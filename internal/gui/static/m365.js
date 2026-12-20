@@ -61,6 +61,7 @@ async function load() {
     ...fact("Administratör", s.adminUpn),
     ...fact("Domän", s.domain ? s.domain + (s.verified ? " (verifierad)" : " (inte verifierad än)") : ""),
     ...fact("Licens", s.skuName || (s.usageLocation ? "Ingen licens" : "")),
+    ...fact("Inloggning", !s.usageLocation ? "" : s.federated ? "Passkey via " + s.idp : s.passkey ? "Passkey (domänen federeras i planen)" : "Lösenord hos Microsoft"),
     ...fact("Dirigentens app", s.clientId));
 
   const recs = [...(s.verifyRecord && !s.verified ? [s.verifyRecord] : []), ...(s.records || [])];
@@ -70,12 +71,19 @@ async function load() {
 
   const users = s.users || [];
   $("users-card").hidden = !s.verified;
+  const gone = (u) => u.action.includes("katalogen") || u.action === "borttagen";
+  $("users-help-pw").hidden = !!s.passkey;
+  $("users-help-pk").hidden = !s.passkey;
+  $("print").hidden = !!s.passkey;
+  $("pw-head").textContent = s.passkey ? "" : "Startlösenord";
   $("users").tBodies[0].replaceChildren(...users.map((u) =>
-    el("tr", { class: u.error ? "bad" : (u.action === "finns inte i katalogen" ? "disabled" : "") },
+    el("tr", { class: u.error ? "bad" : (gone(u) ? "disabled" : "") },
       el("td", {}, u.upn),
       el("td", {}, u.error ? u.action + ": " + u.error : u.action),
       el("td", {}, u.licensed ? "ja" : "nej"),
-      el("td", { class: "mono" }, u.password || ""))));
+      el("td", { class: "mono" }, u.password || ""),
+      el("td", {}, u.action === "spärrad, borttagen ur katalogen"
+        ? el("button", { onclick: () => removeUser(u) }, "Ta bort i Microsoft 365") : ""))));
   const busy = !!s.syncing;
   $("sync").disabled = busy;
   $("sync-status").textContent = busy ? "Synkar: " + (s.syncMessage || "") : (s.syncError ? "Synken misslyckades: " + s.syncError : "");
@@ -95,5 +103,15 @@ $("sync").addEventListener("click", async () => {
   if (!r.ok) $("sync-status").textContent = (await r.json().catch(() => ({}))).error || "Kunde inte starta synken";
   load();
 });
+async function removeUser(u) {
+  if (!window.confirm("Ta bort " + u.upn + " i Microsoft 365? E-post och filer försvinner. Microsoft kan återställa kontot i 30 dagar.")) return;
+  const r = await fetch("api/m365/anvandare/" + encodeURIComponent(u.uid) + "/ta-bort", { method: "POST" });
+  if (!r.ok) {
+    $("sync-status").textContent = "Kunde inte ta bort " + u.upn + ": " + ((await r.json().catch(() => ({}))).error || r.statusText);
+    $("sync-status").className = "err";
+    return;
+  }
+  load();
+}
 $("print").addEventListener("click", () => window.print());
 load();
