@@ -38,6 +38,8 @@ type Config struct {
 	RequirePasskeys bool `json:"requirePasskeys,omitempty"`
 	// Clients är apparna som får logga in användare.
 	Clients []Client `json:"clients,omitempty"`
+	// SAML är appar som loggar in med SAML 2.0.
+	SAML []SAMLServiceProvider `json:"saml,omitempty"`
 }
 
 // Client är en app som använder identitetstjänsten.
@@ -110,6 +112,24 @@ func (c Config) validate() error {
 			if ru, err := url.Parse(r); err != nil || ru.Scheme == "" || ru.Host == "" || ru.Fragment != "" {
 				errs = append(errs, fmt.Errorf("klienten %s har ogiltig redirect-adress %q", cl.ID, r))
 			}
+		}
+	}
+	seenSP := map[string]bool{}
+	for _, sp := range c.SAML {
+		if sp.EntityID == "" || seenSP[sp.EntityID] {
+			errs = append(errs, fmt.Errorf("SAML-appens entityID %q saknas eller finns två gånger", sp.EntityID))
+		}
+		seenSP[sp.EntityID] = true
+		if len(sp.ACSURLs) == 0 {
+			errs = append(errs, fmt.Errorf("SAML-appen %s saknar acsURLs", sp.EntityID))
+		}
+		for _, a := range sp.ACSURLs {
+			if u, err := url.Parse(a); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+				errs = append(errs, fmt.Errorf("SAML-appen %s har ogiltig acs-adress %q", sp.EntityID, a))
+			}
+		}
+		if sp.NameID != "" && sp.NameID != "uid" && sp.NameID != "email" {
+			errs = append(errs, fmt.Errorf("SAML-appen %s: nameID måste vara uid eller email", sp.EntityID))
 		}
 	}
 	return errors.Join(errs...)

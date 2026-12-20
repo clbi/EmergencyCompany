@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loggar in …</title>
+<link rel="stylesheet" href="{{.Base}}/static/style.css">
+<script src="{{.Base}}/static/samlpost.js" defer></script>
+</head>
+<body>
+<main class="box">
+  <form id="saml" method="post" action="{{.ACS}}">
+    <input type="hidden" name="SAMLResponse" value="{{.SAMLResponse}}">
+    {{if .RelayState}}<input type="hidden" name="RelayState" value="{{.RelayState}}">{{end}}
+    <p>Skickar dig vidare till appen …</p>
+    <noscript><button type="submit" class="primary">Fortsätt</button></noscript>
+  </form>
+</main>
+</body>
+</html>

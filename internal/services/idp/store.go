@@ -26,7 +26,9 @@ type authRequest struct {
 	Nonce         string
 	Scope         string
 	CodeChallenge string
-	expires       time.Time
+	// SAML är en väntande SAML-inloggning (se saml.go) i stället för OIDC.
+	SAML    string
+	expires time.Time
 }
 
 // grant är en utfärdad kod som byts mot token.

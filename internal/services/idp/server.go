@@ -42,6 +42,7 @@ type Server struct {
 
 	wa       *webauthn.WebAuthn
 	passkeys *passkeyStore
+	saml     *samlIdP
 }
 
 // NewServer skapar servern. Signeringsnyckel och passkeys sparas i dataDir.
@@ -77,6 +78,14 @@ func NewServer(cfg Config, dir Directory, dataDir string, log *slog.Logger) (*Se
 	for _, c := range cfg.Clients {
 		s.clients[c.ID] = c
 	}
+	cert, err := loadOrCreateSAMLCert(filepath.Join(dataDir, "saml.crt"), keys.key, cfg.Issuer)
+	if err != nil {
+		return nil, err
+	}
+	s.saml = &samlIdP{cert: cert, key: keys.key, sps: map[string]SAMLServiceProvider{}, pending: map[string]samlPending{}}
+	for _, sp := range cfg.SAML {
+		s.saml.sps[sp.EntityID] = sp
+	}
 	return s, nil
 }
 
@@ -100,6 +109,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+b+"/passkey/register/begin", s.passkeyRegisterBegin)
 	mux.HandleFunc("POST "+b+"/passkey/register/finish", s.passkeyRegisterFinish)
 	mux.HandleFunc("POST "+b+"/passkey/delete", s.passkeyDelete)
+	mux.HandleFunc("GET "+b+"/saml/metadata", s.samlMetadataHandler)
+	mux.HandleFunc("GET "+b+"/saml/sso", s.samlSSO)
+	mux.HandleFunc("POST "+b+"/saml/sso", s.samlSSO)
 	return securityHeaders(mux)
 }
 
@@ -193,7 +205,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.message(w, http.StatusBadRequest, "Inloggningen har gått ut", "Gå tillbaka till appen och försök igen.")
 		return
 	}
-	c := s.clients[req.ClientID]
+	c := s.appFor(req)
 	user := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 	retry := func(code int, msg string) {
 		s.loginPage(w, code, s.store.putRequest(req, now), c, user, msg)
@@ -243,6 +255,9 @@ func (s *Server) mustEnroll(uid string) bool {
 // continueURL är adressen som tar användaren vidare efter registrering:
 // samma begäran igen, som nu går direkt tack vare sessionen.
 func (s *Server) continueURL(req authRequest) string {
+	if req.SAML != "" {
+		return s.base + "/saml/sso?pending=" + url.QueryEscape(req.SAML)
+	}
 	if req.ClientID == "" {
 		return s.base + "/konto"
 	}
@@ -270,16 +285,34 @@ func (s *Server) enrollPage(w http.ResponseWriter, req authRequest, required boo
 func (s *Server) finish(w http.ResponseWriter, r *http.Request, req authRequest, id Identity, authTime time.Time) {
 	loc, err := s.codeLocation(req, id, authTime)
 	if err != nil {
-		s.message(w, http.StatusForbidden, "Ingen behörighet", "Ditt konto har inte tillgång till "+s.clients[req.ClientID].Name+". Kontakta IT.")
+		s.message(w, http.StatusForbidden, "Ingen behörighet", "Ditt konto har inte tillgång till "+s.appFor(req).Name+". Kontakta IT.")
 		return
 	}
 	http.Redirect(w, r, loc, http.StatusFound)
+}
+
+// appFor ger appen som inloggningen gäller, även för SAML-appar.
+func (s *Server) appFor(req authRequest) Client {
+	if req.SAML != "" {
+		s.saml.mu.Lock()
+		p := s.saml.pending[req.SAML]
+		s.saml.mu.Unlock()
+		return Client{ID: "saml:" + p.sp.EntityID, Name: p.sp.Name, Groups: p.sp.Groups}
+	}
+	return s.clients[req.ClientID]
 }
 
 var errForbidden = errors.New("användaren saknar behörighet till appen")
 
 // codeLocation utfärdar en kod och ger adressen tillbaka till appen.
 func (s *Server) codeLocation(req authRequest, id Identity, authTime time.Time) (string, error) {
+	if req.SAML != "" {
+		// SAML-svaret skapas när användaren kommer tillbaka med sessionen.
+		if !s.appFor(req).allows(id.Groups) {
+			return "", errForbidden
+		}
+		return s.continueURL(req), nil
+	}
 	if req.ClientID == "" {
 		return s.base + "/konto", nil
 	}
