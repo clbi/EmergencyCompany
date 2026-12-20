@@ -21,7 +21,11 @@ const (
 
 // Network är nätverksinställningen för den installerade maskinen.
 type Network struct {
-	DHCP    bool
+	// Interface är nätverkskortet mot företagets nya nät. Tomt betyder alla
+	// trådbundna kort (maskiner med ett enda kort). Övriga kort får DHCP, till
+	// exempel ett kort mot internet på en värd som blir router.
+	Interface string
+	DHCP      bool
 	Address netip.Prefix // till exempel 10.20.0.2/24
 	Gateway netip.Addr   // kan vara ogiltig (ingen)
 	DNS     []netip.Addr
@@ -33,6 +37,8 @@ type Config struct {
 	Hostname string
 	Network  Network
 }
+
+var ifaceRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,15}$`)
 
 var hostnameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
@@ -51,6 +57,9 @@ func (c Config) Validate() error {
 	}
 	if err := ValidHostname(c.Hostname); err != nil {
 		return err
+	}
+	if c.Network.Interface != "" && !ifaceRE.MatchString(c.Network.Interface) {
+		return fmt.Errorf("ogiltigt nätverkskort %q", c.Network.Interface)
 	}
 	if !c.Network.DHCP && !c.Network.Address.IsValid() {
 		return errors.New("statisk adress saknas")
@@ -71,7 +80,7 @@ func (c Config) Files() map[string]string {
 	if c.Role == Vard {
 		// VM:ar ansluts till bryggan br0, som får maskinens adress.
 		files["etc/systemd/network/05-br0.netdev"] = "[NetDev]\nName=br0\nKind=bridge\n"
-		files["etc/systemd/network/06-uplink.network"] = "[Match]\nType=ether\nName=en* eth*\n\n[Network]\nBridge=br0\n"
+		files["etc/systemd/network/06-uplink.network"] = "[Match]\n" + c.match() + "\n[Network]\nBridge=br0\n"
 	}
 	return files
 }
@@ -88,13 +97,20 @@ func (c Config) Links() map[string]string {
 	}
 }
 
+func (c Config) match() string {
+	if c.Network.Interface != "" {
+		return "Name=" + c.Network.Interface + "\n"
+	}
+	return "Type=ether\nName=en* eth*\n"
+}
+
 func (c Config) networkFile() string {
 	var b strings.Builder
 	b.WriteString("[Match]\n")
 	if c.Role == Vard {
 		b.WriteString("Name=br0\n")
 	} else {
-		b.WriteString("Type=ether\nName=en* eth*\n")
+		b.WriteString(c.match())
 	}
 	b.WriteString("\n[Network]\n")
 	if c.Network.DHCP {

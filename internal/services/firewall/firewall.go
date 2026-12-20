@@ -23,6 +23,7 @@ import (
 	"net/netip"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/clbi/emergencycompany/internal/svc"
 )
@@ -158,8 +159,20 @@ var Service = svc.Service{
 		}
 		env.Log.Info("brandväggen är aktiv", "wan", r.wan, "lan", r.lan, "lanAdress", r.lanAddr.String(),
 			"öppningar", len(r.open), "vidarebefordringar", len(r.forwards))
-		<-ctx.Done()
-		env.Log.Info("tjänsten stannar, reglerna ligger kvar")
-		return nil
+		// systemd-networkd kan ta bort adresser den inte själv satt när den
+		// konfigurerar om kortet, så LAN-adressen kontrolleras regelbundet.
+		tick := time.NewTicker(30 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				env.Log.Info("tjänsten stannar, reglerna ligger kvar")
+				return nil
+			case <-tick.C:
+				if err := ensureLANAddress(r.lan, r.lanAddr); err != nil {
+					env.Log.Warn("kunde inte sätta LAN-adress", "fel", err)
+				}
+			}
+		}
 	},
 }

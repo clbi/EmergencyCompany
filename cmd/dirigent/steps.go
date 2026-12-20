@@ -17,7 +17,7 @@ type Env struct {
 	Katalog   *katalog
 }
 
-// Steps returnerar dirigentens plan. Tjänsterna läggs till i kommande faser.
+// Steps returnerar dirigentens plan.
 func Steps(env *Env) []plan.Step {
 	return []plan.Step{
 		{
@@ -53,8 +53,12 @@ func Steps(env *Env) []plan.Step {
 				_, err := sc.Ask(ctx, plan.Question{
 					ID:      "natverk.subnat",
 					Prompt:  "Vilket IP-nät ska den nya miljön använda?",
-					Help:    "Välj ett nät som inte krockar med det gamla, smittade nätet.",
+					Help:    "Välj ett nät som inte krockar med det gamla, smittade nätet. Routern får första adressen och DHCP delar ut .100–.249.",
 					Default: "10.20.0.0/24",
+					Validate: func(v string) error {
+						_, err := planAddresses(v)
+						return err
+					},
 				})
 				if err != nil {
 					return err
@@ -70,10 +74,40 @@ func Steps(env *Env) []plan.Step {
 			Run:       env.pairHost,
 		},
 		{
-			ID:        "testtjanst",
-			Title:     "Starta testtjänst på värden",
+			ID:        "router",
+			Title:     "Brandvägg och router",
 			DependsOn: []string{"vard"},
-			Run:       env.deployDemo,
+			Run:       env.router,
+		},
+		{
+			ID:        "dns",
+			Title:     "DNS",
+			DependsOn: []string{"router"},
+			Run:       env.dns,
+		},
+		{
+			ID:        "ntp",
+			Title:     "Tidsserver (NTP)",
+			DependsOn: []string{"router"},
+			Run:       env.ntp,
+		},
+		{
+			ID:        "ldap",
+			Title:     "Användarkatalog (LDAP)",
+			DependsOn: []string{"router"},
+			Run:       env.ldap,
+		},
+		{
+			ID:        "dhcp",
+			Title:     "DHCP",
+			DependsOn: []string{"dns", "ntp"},
+			Run:       env.dhcp,
+		},
+		{
+			ID:        "klart",
+			Title:     "Nätet är klart",
+			DependsOn: []string{"dhcp", "ldap"},
+			Run:       env.summary,
 		},
 	}
 }

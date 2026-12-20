@@ -76,6 +76,9 @@ type WorkloadStatus struct {
 	Image  string `json:"image,omitempty"`
 	State  State  `json:"state"`
 	Detail string `json:"detail,omitempty"`
+	// Restarts är hur många gånger containern startats om efter att ha
+	// avslutats. Ökar den kraschar tjänsten.
+	Restarts int `json:"restarts,omitempty"`
 }
 
 // HostInfo beskriver värden.
@@ -85,6 +88,19 @@ type HostInfo struct {
 	CPUs     int    `json:"cpus"`
 	MemoryMB int    `json:"memoryMB"`
 	Kinds    []Kind `json:"kinds"` // vilka typer av arbetslast värden kan köra
+	// Interfaces är fysiska kort och bryggor.
+	Interfaces []Interface `json:"interfaces,omitempty"`
+	// Nameservers är värdens DNS-servrar (till exempel från internetleverantören).
+	Nameservers []string `json:"nameservers,omitempty"`
+}
+
+// Interface är ett nätverkskort på värden.
+type Interface struct {
+	Name         string   `json:"name"`
+	MAC          string   `json:"mac,omitempty"`
+	Addresses    []string `json:"addresses,omitempty"` // IPv4 med prefix
+	Up           bool     `json:"up"`
+	DefaultRoute bool     `json:"defaultRoute,omitempty"`
 }
 
 // Error är ett felsvar från värdagenten.

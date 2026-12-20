@@ -69,6 +69,7 @@ func TestDisks(t *testing.T) {
 func TestWriteRoot(t *testing.T) {
 	root := t.TempDir()
 	cfg := Config{Role: Vard, Hostname: "vard1", Network: Network{
+		Interface: "enp1s0",
 		Address: netip.MustParsePrefix("10.20.0.5/24"),
 		Gateway: netip.MustParseAddr("10.20.0.1"),
 		DNS:     []netip.Addr{netip.MustParseAddr("10.20.0.1")},
@@ -92,6 +93,9 @@ func TestWriteRoot(t *testing.T) {
 			t.Errorf("saknar %q i\n%s", want, net)
 		}
 	}
+	if up := read("etc/systemd/network/06-uplink.network"); !strings.Contains(up, "Name=enp1s0\n") || strings.Contains(up, "eth*") {
+		t.Errorf("bara valt kort ska bryggas:\n%s", up)
+	}
 	link, err := os.Readlink(filepath.Join(root, "etc/systemd/system/multi-user.target.wants/ec-vardagent.service"))
 	if err != nil || link != "/usr/lib/systemd/system/ec-vardagent.service" {
 		t.Fatalf("tjänsten slogs inte på: %q %v", link, err)
@@ -106,5 +110,31 @@ func TestWriteRoot(t *testing.T) {
 	}
 	if err := ValidHostname("Inte_OK"); err == nil {
 		t.Fatal("ogiltigt värdnamn godtogs")
+	}
+}
+
+func TestListNICs(t *testing.T) {
+	sys := t.TempDir()
+	mk := func(name, mac, carrier string, physical bool) {
+		d := filepath.Join(sys, "class", "net", name)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.WriteFile(filepath.Join(d, "address"), []byte(mac+"\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(d, "carrier"), []byte(carrier+"\n"), 0o644)
+		if physical {
+			_ = os.MkdirAll(filepath.Join(d, "device"), 0o755)
+		}
+	}
+	mk("lo", "00:00:00:00:00:00", "1", false)
+	mk("br0", "52:54:00:00:00:01", "1", false)
+	mk("enp2s0", "52:54:00:00:00:02", "0", true)
+	mk("enp1s0", "52:54:00:00:00:01", "1", true)
+	nics, err := ListNICs(sys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nics) != 2 || nics[0].Name != "enp1s0" || !nics[0].Carrier || nics[1].Carrier || nics[1].MAC != "52:54:00:00:00:02" {
+		t.Fatalf("%+v", nics)
 	}
 }

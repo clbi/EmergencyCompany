@@ -145,11 +145,17 @@ func (u *ui) run(ctx context.Context) error {
 	if cfg.Network, err = u.network(); err != nil {
 		return err
 	}
+	if cfg.Network.Interface, err = u.nic(); err != nil {
+		return err
+	}
 
 	u.printf("\nSammanfattning\n")
 	u.printf("  Roll:      %s\n", cfg.Role)
 	u.printf("  Disk:      %s\n", disk)
 	u.printf("  Värdnamn:  %s\n", cfg.Hostname)
+	if cfg.Network.Interface != "" {
+		u.printf("  Kort:      %s\n", cfg.Network.Interface)
+	}
 	if cfg.Network.DHCP {
 		u.printf("  Nätverk:   DHCP\n")
 	} else {
@@ -193,6 +199,24 @@ func (u *ui) run(ctx context.Context) error {
 		return err
 	}
 	return exec.Command("systemctl", "reboot").Run()
+}
+
+// nic frågar vilket kort som går till företagets nät, om det finns flera.
+// Övriga kort får DHCP, till exempel ett kort mot internet.
+func (u *ui) nic() (string, error) {
+	nics, err := installer.ListNICs("/sys")
+	if err != nil || len(nics) < 2 {
+		return "", nil //nolint:nilerr // ett eller inga kort: matcha alla som förut
+	}
+	labels := make([]string, len(nics))
+	for i, n := range nics {
+		labels[i] = n.String()
+	}
+	i, err := u.choose("Vilket nätverkskort går till företagets nya nät (LAN)? Övriga kort får adress via DHCP, till exempel ett kort mot internet.", labels)
+	if err != nil {
+		return "", err
+	}
+	return nics[i].Name, nil
 }
 
 func (u *ui) network() (installer.Network, error) {

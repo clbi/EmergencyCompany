@@ -64,6 +64,15 @@ func (s *LDAPServer) Server() (*gldap.Server, error) {
 	}); err != nil {
 		return nil, err
 	}
+	// Who am I (RFC 4532), som till exempel ldapwhoami använder. gldap kan
+	// inte skicka med authzId, så svaret är bara "lyckades".
+	if err := mux.ExtendedOperation(func(w *gldap.ResponseWriter, r *gldap.Request) {
+		resp := r.NewExtendedResponse(gldap.WithResponseCode(gldap.ResultSuccess))
+		resp.SetResponseName(gldap.ExtendedOperationWhoAmI)
+		_ = w.Write(resp)
+	}, gldap.ExtendedOperationWhoAmI); err != nil {
+		return nil, err
+	}
 	if err := mux.DefaultRoute(func(w *gldap.ResponseWriter, r *gldap.Request) {
 		_ = w.Write(r.NewResponse(gldap.WithResponseCode(gldap.ResultUnwillingToPerform),
 			gldap.WithDiagnosticMessage("katalogen ändras via dirigenten")))
