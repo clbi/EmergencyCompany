@@ -25,6 +25,9 @@ type Volume struct {
 	Host      string `json:"host"`
 	Container string `json:"container"`
 	ReadOnly  bool   `json:"readOnly,omitempty"`
+	// Propagation är monteringens spridning, till exempel "rslave" så att
+	// en disk som monteras på värden efter start syns i containern.
+	Propagation string `json:"propagation,omitempty"`
 }
 
 // Workload beskriver en tjänst som ska köras på värden. Att skicka samma

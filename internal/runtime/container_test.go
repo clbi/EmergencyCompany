@@ -123,11 +123,12 @@ func TestRunArgs(t *testing.T) {
 	got := strings.Join(c.runArgs(agentapi.Workload{
 		Name: "dhcp", Image: "ec/dhcp:1", HostNetwork: true,
 		Env:          map[string]string{"B": "2", "A": "1"},
-		Volumes:      []agentapi.Volume{{Host: "/var/lib/ec/dhcp", Container: "/data", ReadOnly: true}},
+		Volumes: []agentapi.Volume{{Host: "/var/lib/ec/dhcp", Container: "/data", ReadOnly: true},
+			{Host: "/run/disk", Container: "/disk", Propagation: "rslave"}},
 		Capabilities: []string{"NET_ADMIN"},
 		Args:         []string{"-v"},
 	}, "abc"), " ")
-	want := "run -d --name ec-dhcp --restart always --label se.emergencycompany.managed=true --label se.emergencycompany.spec=abc --hostname dhcp --network host -e A=1 -e B=2 -v /var/lib/ec/dhcp:/data:ro --cap-add NET_ADMIN ec/dhcp:1 -v"
+	want := "run -d --name ec-dhcp --restart always --label se.emergencycompany.managed=true --label se.emergencycompany.spec=abc --hostname dhcp --network host -e A=1 -e B=2 -v /var/lib/ec/dhcp:/data:ro -v /run/disk:/disk:rslave --cap-add NET_ADMIN ec/dhcp:1 -v"
 	if got != want {
 		t.Fatalf("\nfick  %s\nville %s", got, want)
 	}
