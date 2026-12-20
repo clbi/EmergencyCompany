@@ -56,9 +56,15 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 		reply(w, nil, err)
 	})
 	// Synk för Samba AD: NT-hashar och nya lösenord. Bara för synkklienter.
+	// Med ?losenord=nej lämnas inga klartextlösenord ut och de väntande
+	// sparas åt Samba AD (för filservern, ADR 0013).
 	mux.HandleFunc("GET /v1/sync", func(w http.ResponseWriter, r *http.Request) {
 		if !syncClient(d, r) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "bara för synkklienter"})
+			return
+		}
+		if r.URL.Query().Get("losenord") == "nej" {
+			writeJSON(w, http.StatusOK, d.SyncHashes())
 			return
 		}
 		writeJSON(w, http.StatusOK, d.Sync())

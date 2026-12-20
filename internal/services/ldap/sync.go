@@ -38,15 +38,31 @@ type SyncData struct {
 // Sync ger användare med NT-hash och väntande lösenord, och grupper. De
 // väntande lösenorden töms.
 func (d *Directory) Sync() SyncData {
+	return d.sync(true)
+}
+
+// SyncHashes är som Sync men utan klartextlösenord, och de väntande
+// lösenorden lämnas kvar åt Samba AD. Filservern behöver bara NT-hashen.
+func (d *Directory) SyncHashes() SyncData {
+	return d.sync(false)
+}
+
+func (d *Directory) sync(passwords bool) SyncData {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	out := SyncData{Users: make([]SyncUser, 0, len(d.users)), Groups: make([]Group, 0, len(d.groups))}
 	for _, u := range d.users {
 		c := *u
 		c.PasswordHash = ""
-		out.Users = append(out.Users, SyncUser{User: c, Password: d.pending[u.UID]})
+		su := SyncUser{User: c}
+		if passwords {
+			su.Password = d.pending[u.UID]
+		}
+		out.Users = append(out.Users, su)
 	}
-	d.pending = nil
+	if passwords {
+		d.pending = nil
+	}
 	for _, g := range d.groups {
 		c := *g
 		c.Members = append([]string(nil), g.Members...)

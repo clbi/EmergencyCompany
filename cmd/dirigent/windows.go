@@ -147,11 +147,12 @@ func (env *Env) windowsNetBoot(s *site) *dhcp.NetBoot {
 }
 
 // ldapSyncClients är klientcertifikaten som får hämta lösenordssynken.
+// Filservern hämtar bara NT-hashar (ADR 0013).
 func (env *Env) ldapSyncClients() []string {
 	if env.Secrets.value(secretSambaActive) == "" {
-		return nil
+		return []string{"filserver"}
 	}
-	return []string{"sambaad"}
+	return []string{"filserver", "sambaad"}
 }
 
 // internalClientCert ger ett klientcertifikat från dirigentens CA, sparat

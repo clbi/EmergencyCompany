@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -93,6 +94,15 @@ func TestRulesWithRealSocd(t *testing.T) {
 		rec("dirigent", "WARN", "fel inloggningskod till GUI:t", map[string]any{"från": "10.20.0.100:5555", "component": "dirigent"})
 		rec("sshd", "INFO", "Failed password for root from 203.0.113.9 port 4242 ssh2", nil)
 	}
+	for i := range 10 {
+		rec("ec-filserver", "WARN", "misslyckad inloggning", map[string]any{"uid": "frida", "klient": "10.20.0.101", "orsak": "NT_STATUS_WRONG_PASSWORD", "component": "filserver"})
+		rec("ec-filserver", "INFO", "fil omdöpt", map[string]any{"uid": "gustav", "klient": "10.20.0.102", "utdelning": "ekonomi",
+			"sökväg": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "component": "filserver"})
+	}
+	for i := range 200 {
+		rec("ec-filserver", "INFO", "fil omdöpt", map[string]any{"uid": "hanna", "klient": "10.20.0.103", "utdelning": "ekonomi",
+			"sökväg": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "ny_sökväg": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx.locked", i), "component": "filserver"})
+	}
 	rec("ec-idp", "INFO", "inloggad med lösenord", map[string]any{"användare": "david", "app": "valv", "component": "idp"})
 	rec("ec-ldap", "INFO", "lagd till i grupp", map[string]any{"grupp": "admins", "uid": "bertil", "av": "dirigent", "component": "ldap"})
 	rec("ec-ldap", "INFO", "lagd till i grupp", map[string]any{"grupp": "ekonomi", "uid": "cecilia", "av": "dirigent", "component": "ldap"})
@@ -121,6 +131,8 @@ func TestRulesWithRealSocd(t *testing.T) {
 		`anna lade till VPN-enheten "Annas laptop"`,
 		"Passkey för erik kan vara kopierad",
 		"Fel lösenord för tjänstekontot uid=idp,ou=services,dc=exempel,dc=se",
+		"Många misslyckade inloggningar på filservern för frida",
+		"hanna döper om eller tar bort väldigt många filer på filservern",
 	}
 	var alerts string
 	deadline := time.Now().Add(15 * time.Second)
@@ -141,7 +153,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	for _, bad := range []string{"cecilia", "david", "Lösenordsspray"} {
+	for _, bad := range []string{"cecilia", "david", "gustav", "Lösenordsspray"} {
 		if strings.Contains(alerts, bad) {
 			t.Errorf("larm som inte borde komma (%s):\n%s", bad, alerts)
 		}
