@@ -82,12 +82,15 @@ IPT = [  # (tabell, regel) som läggs till och tas bort
 ]
 
 # Svar på planens frågor. Frågor som inte finns här får sitt förslag, eller
-# "Nej" för tillval, så att testet klarar nya steg utan att ändras.
+# "Nej" för tillval (annars första valet), så att testet klarar nya steg
+# utan att ändras.
 ANSWERS = {
     "foretag.namn": "Exempel AB",
     "foretag.doman": DOMAIN,
     "natverk.subnat": "10.20.0.0/24",
     "m365.val": "Nej",
+    # Windows-installationen testas för sig; här bara att planen klarar sig utan.
+    "windows.media": "hoppa över",
 }
 
 procs = []
@@ -332,8 +335,11 @@ def answer_for(q, code):
         return ANSWERS[qid]
     if q.get("default"):
         return q["default"]
-    if "Nej" in (q.get("choices") or []):
+    choices = q.get("choices") or []
+    if "Nej" in choices:
         return "Nej"
+    if choices:
+        return choices[0]
     fail(f"okänd fråga utan förslag: {qid}: {q.get('prompt')}")
 
 
