@@ -29,6 +29,13 @@ type Config struct {
 	LDAP string `json:"ldap"`
 	// BaseDN är katalogens bas, till exempel dc=exempel,dc=se.
 	BaseDN string `json:"baseDN"`
+	// LDAPBindDN och LDAPBindPassword är tjänstekontot som används för att
+	// slå upp användare som loggar in med passkey.
+	LDAPBindDN       string `json:"ldapBindDN,omitempty"`
+	LDAPBindPassword string `json:"ldapBindPassword,omitempty"`
+	// RequirePasskeys gör att lösenord bara kan användas för att skapa den
+	// första passkeyn. Därefter loggar användaren bara in med passkey.
+	RequirePasskeys bool `json:"requirePasskeys,omitempty"`
 	// Clients är apparna som får logga in användare.
 	Clients []Client `json:"clients,omitempty"`
 }

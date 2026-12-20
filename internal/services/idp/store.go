@@ -2,9 +2,12 @@ package idp
 
 import (
 	"crypto/rand"
+
 	"encoding/base64"
 	"sync"
 	"time"
+
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 func randomID() string {
@@ -40,6 +43,14 @@ type session struct {
 	expires  time.Time
 }
 
+// ceremony är en pågående WebAuthn-registrering eller -inloggning.
+type ceremony struct {
+	data    webauthn.SessionData
+	uid     string // vid registrering
+	req     string // vid inloggning: authRequest som ska slutföras
+	expires time.Time
+}
+
 // store håller kortlivat tillstånd i minnet. Efter en omstart får användarna
 // logga in igen, vilket är acceptabelt.
 type store struct {
@@ -48,10 +59,37 @@ type store struct {
 	codes    map[string]grant
 	sessions map[string]session
 	failures map[string][]time.Time
+	cers     map[string]ceremony
 }
 
 func newStore() *store {
-	return &store{requests: map[string]authRequest{}, codes: map[string]grant{}, sessions: map[string]session{}, failures: map[string][]time.Time{}}
+	return &store{requests: map[string]authRequest{}, codes: map[string]grant{}, sessions: map[string]session{},
+		failures: map[string][]time.Time{}, cers: map[string]ceremony{}}
+}
+
+func (s *store) putCeremony(c ceremony, now time.Time) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gc(now)
+	id := randomID()
+	c.expires = now.Add(5 * time.Minute)
+	s.cers[id] = c
+	return id
+}
+
+func (s *store) takeCeremony(id string, now time.Time) (ceremony, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.cers[id]
+	delete(s.cers, id)
+	return c, ok && now.Before(c.expires)
+}
+
+func (s *store) hasRequest(id string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.requests[id]
+	return ok && now.Before(r.expires)
 }
 
 func (s *store) gc(now time.Time) {
@@ -68,6 +106,11 @@ func (s *store) gc(now time.Time) {
 	for k, v := range s.sessions {
 		if now.After(v.expires) {
 			delete(s.sessions, k)
+		}
+	}
+	for k, v := range s.cers {
+		if now.After(v.expires) {
+			delete(s.cers, k)
 		}
 	}
 	for k, v := range s.failures {

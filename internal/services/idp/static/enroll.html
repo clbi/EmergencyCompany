@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skapa passkey – {{.Company}}</title>
+<link rel="stylesheet" href="{{.Base}}/static/style.css">
+</head>
+<body data-base="{{.Base}}" data-continue="{{.Continue}}">
+<main class="box">
+  <h1>Skapa en passkey</h1>
+  <p>Med en passkey loggar du in med fingeravtryck, ansikte eller skärmlåsets kod i stället för lösenord. Den kan inte stjälas genom nätfiske.</p>
+  {{if .Required}}<p><strong>Det här krävs innan du kan fortsätta.</strong></p>{{end}}
+  <button type="button" id="passkey-register" class="primary">Skapa passkey</button>
+  <p class="err" role="alert" id="passkey-err"></p>
+  {{if not .Required}}<p class="center"><a href="{{.Continue}}" id="skip">Inte nu</a></p>{{end}}
+</main>
+<script src="{{.Base}}/static/passkey.js"></script>
+</body>
+</html>

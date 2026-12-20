@@ -9,3 +9,15 @@ label { display:grid; gap:.25rem; font-size:.9rem; }
 input { font:inherit; padding:.55rem .7rem; border-radius:.4rem; border:1px solid color-mix(in srgb, CanvasText 25%, Canvas); }
 button { font:inherit; padding:.6rem; border-radius:.4rem; border:0; background:var(--accent); color:white; cursor:pointer; }
 .err { color:var(--fail); }
+.box.wide { width:min(32rem, 94vw); }
+h2 { font-size:1.05rem; margin:1.5rem 0 .5rem; }
+button.primary { width:100%; }
+button.link { background:none; color:var(--fail); padding:.2rem .4rem; width:auto; }
+.or { text-align:center; color:var(--muted); font-size:.9rem; margin:1rem 0 .5rem; }
+.center { text-align:center; }
+a { color:var(--accent); }
+.keys { list-style:none; padding:0; margin:0 0 1rem; display:grid; gap:.5rem; }
+.keys li { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.5rem .75rem; border-radius:.4rem; background:color-mix(in srgb, CanvasText 5%, Canvas); }
+small { color:var(--muted); }
+#passkey-name { width:100%; margin-bottom:.75rem; }
+label:has(#passkey-name) { margin-bottom:.25rem; }

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/services/ldap"
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 type fakeDir map[string]string // uid -> lösenord
@@ -23,6 +25,13 @@ type fakeDir map[string]string // uid -> lösenord
 func (f fakeDir) Authenticate(uid, pw string) (Identity, error) {
 	if want, ok := f[uid]; !ok || want != pw {
 		return Identity{}, ErrBadCredentials
+	}
+	return f.Lookup(uid)
+}
+
+func (f fakeDir) Lookup(uid string) (Identity, error) {
+	if _, ok := f[uid]; !ok {
+		return Identity{}, ErrNoUser
 	}
 	return Identity{UID: uid, Name: "Anna Svensson", GivenName: "Anna", Surname: "Svensson", Mail: uid + "@exempel.se", Groups: []string{"ekonomi"}}, nil
 }
@@ -48,7 +57,7 @@ func setup(t *testing.T, clients ...Client) *env {
 		}
 	}
 	srv, err := NewServer(Config{Issuer: ts.URL, Company: "Exempel AB", Clients: clients},
-		fakeDir{"anna": "rätt-lösenord"}, filepath.Join(t.TempDir(), "key.pem"), nil)
+		fakeDir{"anna": "rätt-lösenord"}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +109,17 @@ func (e *env) login(authQuery url.Values, user, pw string) (*http.Response, *url
 	r, err := e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {user}, "password": {pw}})
 	if err != nil {
 		e.t.Fatal(err)
+	}
+	// Utan passkey erbjuds användaren att skapa en; hoppa över det.
+	if r.StatusCode == http.StatusOK {
+		page := body(r)
+		i := strings.Index(page, `<a href="`)
+		if i < 0 || !strings.Contains(page, `id="skip"`) {
+			e.t.Fatalf("väntade erbjudande om passkey: %s", page)
+		}
+		href := page[i+len(`<a href="`):]
+		href = html.UnescapeString(href[:strings.IndexByte(href, '"')])
+		r = e.get(href)
 	}
 	loc, _ := url.Parse(r.Header.Get("Location"))
 	return r, loc
@@ -302,5 +322,106 @@ func TestLDAPDirectory(t *testing.T) {
 		if _, err := dir.Authenticate(bad[0], bad[1]); err != ErrBadCredentials {
 			t.Errorf("%v: %v", bad, err)
 		}
+	}
+}
+
+func TestRequirePasskeysForcesEnrollment(t *testing.T) {
+	e := setup(t)
+	e.srv.cfg.RequirePasskeys = true
+	r := e.get("/authorize?" + authQuery("app", "").Encode())
+	req := reqRE(body(r))
+	r, err := e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"rätt-lösenord"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := body(r)
+	if r.StatusCode != 200 || !strings.Contains(page, "passkey-register") || strings.Contains(page, `id="skip"`) {
+		t.Fatalf("registrering krävs inte: %d", r.StatusCode)
+	}
+	// Sessionen räcker inte för att komma vidare utan passkey.
+	r = e.get("/authorize?" + authQuery("app", "").Encode())
+	if r.StatusCode != 200 || !strings.Contains(body(r), "passkey-register") {
+		t.Fatalf("kom vidare utan passkey: %d", r.StatusCode)
+	}
+	// Med en passkey kan lösenordet inte längre användas.
+	if err := e.srv.passkeys.add("anna", webauthn.Credential{ID: []byte{1, 2, 3}}, "test", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	e.client.Jar, _ = cookiejar.New(nil)
+	r, _ = e.login(authQuery("app", ""), "anna", "rätt-lösenord")
+	if r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("lösenord godtogs trots passkey: %d", r.StatusCode)
+	}
+}
+
+func TestPasskeyEndpointsNeedJSONAndSession(t *testing.T) {
+	e := setup(t)
+	r, err := e.client.PostForm(e.ts.URL+"/passkey/register/begin", url.Values{})
+	if err != nil || r.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("formulär godtogs: %v %d", err, r.StatusCode)
+	}
+	r, err = e.client.Post(e.ts.URL+"/passkey/register/begin", "application/json", strings.NewReader("{}"))
+	if err != nil || r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("utan session: %v %d", err, r.StatusCode)
+	}
+	r, err = e.client.Post(e.ts.URL+"/passkey/login/begin", "application/json", strings.NewReader(`{"req":"okänd"}`))
+	if err != nil || r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("okänd begäran: %v %d", err, r.StatusCode)
+	}
+	// Med en giltig inloggningsbegäran får man en utmaning.
+	req := reqRE(body(e.get("/authorize?" + authQuery("app", "").Encode())))
+	r, err = e.client.Post(e.ts.URL+"/passkey/login/begin", "application/json", strings.NewReader(`{"req":"`+req+`"}`))
+	if err != nil || r.StatusCode != 200 {
+		t.Fatalf("login/begin: %v %d", err, r.StatusCode)
+	}
+	var out struct {
+		Ceremony  string         `json:"ceremony"`
+		PublicKey map[string]any `json:"publicKey"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&out)
+	_ = r.Body.Close()
+	if out.Ceremony == "" || out.PublicKey["challenge"] == nil || out.PublicKey["rpId"] != "127.0.0.1" {
+		t.Fatalf("%+v", out)
+	}
+}
+
+func TestAccountPage(t *testing.T) {
+	e := setup(t)
+	if page := body(e.get("/konto")); !strings.Contains(page, `name="req"`) {
+		t.Fatal("kontosidan krävde inte inloggning")
+	}
+	req := reqRE(body(e.get("/konto")))
+	r, err := e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"rätt-lösenord"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body(r), "/konto") {
+		t.Fatal("registrering leder inte tillbaka till kontot")
+	}
+	if page := body(e.get("/konto")); !strings.Contains(page, "Anna Svensson") || !strings.Contains(page, "ingen passkey") {
+		t.Fatalf("kontosidan: %s", page)
+	}
+}
+
+func TestPasskeyStorePersists(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "p.json")
+	s, _ := openPasskeys(p)
+	u := s.webauthnUser(Identity{UID: "anna"})
+	if err := s.add("anna", webauthn.Credential{ID: []byte("abc")}, "Telefonen", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := openPasskeys(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid, wu, ok := s2.byHandle(u.handle)
+	if !ok || uid != "anna" || len(wu.creds) != 1 || s2.list("anna")[0].Name != "Telefonen" {
+		t.Fatalf("%v %v", ok, uid)
+	}
+	if removed, err := s2.remove("anna", s2.list("anna")[0].ID()); !removed || err != nil {
+		t.Fatal("kunde inte ta bort")
+	}
+	if _, _, ok := s2.byHandle(u.handle); ok {
+		t.Fatal("användare utan passkeys ska inte kunna logga in")
 	}
 }
