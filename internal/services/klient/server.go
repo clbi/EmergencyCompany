@@ -229,6 +229,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/enroll", s.enroll)
 	mux.HandleFunc("POST /v1/checkin", s.agent(s.checkin))
 	mux.HandleFunc("POST /v1/socd-cert", s.agent(s.socdCert))
+	mux.HandleFunc("POST /v1/escrow", s.agent(s.escrow))
 	mux.HandleFunc("GET /v1/paket/{name}", s.agent(func(w http.ResponseWriter, r *http.Request, _ klientapi.Client) {
 		name := r.PathValue("name")
 		if !validPkg.MatchString(name) {
@@ -349,6 +350,10 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 	}
 	in.Hardening = harda.For(platform)
 	in.CCCP = s.cccp()
+	if platform == klientapi.Windows {
+		in.LocalAdmin = &klientapi.LocalAdmin{Name: LocalAdminName, RotateDays: 30}
+		in.BitLocker = true
+	}
 	in.VPN = s.vpnFor(r.Context(), c, rep)
 	if in.VPN != nil && platform == klientapi.Windows {
 		if p := s.wireguardPackage(); p != nil {
@@ -428,8 +433,42 @@ func (s *Server) socdCert(w http.ResponseWriter, r *http.Request, c klientapi.Cl
 }
 
 // AdminHandler är dirigentens API (ömsesidig TLS med dirigentens CA).
+// LocalAdminName är det lokala administratörskontot på Windows-datorerna
+// (ADR 0016).
+const LocalAdminName = "ec-admin"
+
+var validEscrowName = regexp.MustCompile(`^[A-Za-z0-9:._-]{1,40}$`)
+
+// escrow tar emot ett administratörslösenord eller en BitLocker-nyckel.
+func (s *Server) escrow(w http.ResponseWriter, r *http.Request, c klientapi.Client) {
+	var e klientapi.Escrow
+	if !decode(w, r, &e) {
+		return
+	}
+	if (e.Kind != klientapi.EscrowAdmin && e.Kind != klientapi.EscrowBitLocker) || !validEscrowName.MatchString(e.Name) || len(e.Secret) < 8 || len(e.Secret) > 200 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltig hemlighet"})
+		return
+	}
+	if err := s.Store.Escrow(c.ID, e); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.log().Info("hemlighet sparad", "dator", c.Hostname, "typ", e.Kind, "namn", e.Name)
+	writeJSON(w, http.StatusOK, map[string]string{})
+}
+
 func (s *Server) AdminHandler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/klienter/{id}/hemligheter", func(w http.ResponseWriter, r *http.Request) {
+		sec, ok := s.Store.Secrets(r.PathValue("id"))
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "okänd dator"})
+			return
+		}
+		// Varje visning loggas, så att den syns i socd.
+		s.log().Warn("hemligheter visade", "dator", r.PathValue("id"))
+		writeJSON(w, http.StatusOK, sec)
+	})
 	mux.HandleFunc("GET /v1/klienter", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, s.Store.Clients())
 	})

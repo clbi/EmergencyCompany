@@ -45,6 +45,11 @@ type Report struct {
 	Errors []string `json:"errors,omitempty"`
 	// Hardening är resultatet av senaste härdningen (ADR 0016).
 	Hardening *HardeningResult `json:"hardening,omitempty"`
+	// LocalAdmin är det lokala administratörskontot vars lösenord finns hos
+	// klienthanteringen, och BitLocker hur systemdisken är krypterad
+	// (ADR 0016). Bara Windows.
+	LocalAdmin string `json:"localAdmin,omitempty"`
+	BitLocker  string `json:"bitlocker,omitempty"`
 	// VPN är datorns VPN-tunnel (ADR 0018).
 	VPN *VPNStatus `json:"vpn,omitempty"`
 }
@@ -93,6 +98,13 @@ type Instructions struct {
 	Socd *Socd `json:"socd,omitempty"`
 	// Hardening är härdningsskriptet för datorns plattform (ADR 0016).
 	Hardening *Hardening `json:"hardening,omitempty"`
+	// LocalAdmin är ett lokalt administratörskonto med unikt lösenord per
+	// dator, som agenten lämnar till klienthanteringen innan det sätts. När
+	// kontot finns stängs den inbyggda administratören av (ADR 0016).
+	LocalAdmin *LocalAdmin `json:"localAdmin,omitempty"`
+	// BitLocker krypterar systemdisken med TPM, efter att
+	// återställningsnyckeln lämnats till klienthanteringen (ADR 0016).
+	BitLocker bool `json:"bitlocker,omitempty"`
 	// CCCP talar om var datorn ska skicka sina granskningsrapporter, om
 	// CCCP-servern finns (ADR 0017).
 	CCCP *CCCP `json:"cccp,omitempty"`
@@ -150,6 +162,30 @@ type HardeningResult struct {
 	Applied time.Time `json:"applied"`
 	// Error är skriptets felutskrift om det misslyckades.
 	Error string `json:"error,omitempty"`
+}
+
+// LocalAdmin är ett lokalt administratörskonto som klienthanteringen har
+// lösenordet till.
+type LocalAdmin struct {
+	Name string `json:"name"`
+	// RotateDays är hur ofta lösenordet byts.
+	RotateDays int `json:"rotateDays"`
+}
+
+// Typer av hemligheter som datorerna lämnar till klienthanteringen.
+const (
+	EscrowAdmin     = "admin"
+	EscrowBitLocker = "bitlocker"
+)
+
+// Escrow är en hemlighet som en dator lämnar till klienthanteringen:
+// administratörskontots lösenord eller BitLockers återställningsnyckel.
+type Escrow struct {
+	Kind string `json:"kind"`
+	// Name är kontot eller volymen, till exempel ec-admin eller C:.
+	Name    string    `json:"name"`
+	Secret  string    `json:"secret"`
+	Updated time.Time `json:"updated,omitempty"`
 }
 
 // Plattformar.

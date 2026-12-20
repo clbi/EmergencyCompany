@@ -147,3 +147,91 @@ func (Windows) InstallSocd(ctx context.Context, exe, dir string, s klientapi.Soc
 func (Windows) RunScript(ctx context.Context, file string) (string, error) {
 	return runScript(ctx, file)
 }
+
+// powershell kör ett skript från stdin; värden skickas som miljövariabler så
+// att de inte syns på kommandoraden.
+func powershell(ctx context.Context, script string, env ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-")
+	cmd.Stdin = strings.NewReader("$ErrorActionPreference = 'Stop'\n" + script + "\n")
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// SetLocalAdmin skapar eller uppdaterar administratörskontot (ADR 0016).
+func (Windows) SetLocalAdmin(ctx context.Context, name, password string) error {
+	_, err := powershell(ctx, `
+$n = $env:EC_NAMN
+$p = ConvertTo-SecureString $env:EC_LOSEN -AsPlainText -Force
+if (Get-LocalUser -Name $n -ErrorAction SilentlyContinue) {
+    Set-LocalUser -Name $n -Password $p
+    Enable-LocalUser -Name $n
+} else {
+    New-LocalUser -Name $n -Password $p -Description 'EmergencyCompany: lokal administratör, lösenordet finns i klienthanteringen' | Out-Null
+}
+try { Add-LocalGroupMember -SID 'S-1-5-32-544' -Member $n } catch [Microsoft.PowerShell.Commands.MemberExistsException] { }`,
+		"EC_NAMN="+name, "EC_LOSEN="+password)
+	return err
+}
+
+// DisableBuiltinAdmin stänger av kontot med RID 500.
+func (Windows) DisableBuiltinAdmin(ctx context.Context) error {
+	_, err := powershell(ctx, `Get-LocalUser | Where-Object { $_.SID.Value -like '*-500' -and $_.Enabled } | Disable-LocalUser`)
+	return err
+}
+
+// BitLockerRecovery lägger till en återställningsnyckel på systemdisken om
+// den saknas, utan att slå på krypteringen.
+func (Windows) BitLockerRecovery(ctx context.Context) (string, string, error) {
+	out, err := powershell(ctx, `
+$d = $env:SystemDrive
+$v = Get-BitLockerVolume -MountPoint $d
+$rp = $v.KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword' | Select-Object -First 1
+if (-not $rp) {
+    $tpm = Get-Tpm
+    if (-not ($tpm.TpmPresent -and $tpm.TpmReady)) { 'INGEN-TPM'; exit 0 }
+    Add-BitLockerKeyProtector -MountPoint $d -RecoveryPasswordProtector | Out-Null
+    $v = Get-BitLockerVolume -MountPoint $d
+    $rp = $v.KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword' | Select-Object -First 1
+}
+"$d $($rp.RecoveryPassword)"`)
+	if err != nil {
+		return "", "", err
+	}
+	if out == "INGEN-TPM" {
+		return "", "", ErrNoTPM
+	}
+	f := strings.Fields(out)
+	if len(f) != 2 {
+		return "", "", fmt.Errorf("oväntat svar från Get-BitLockerVolume")
+	}
+	return f[0], f[1], nil
+}
+
+// EnableBitLocker slår på krypteringen med TPM.
+func (Windows) EnableBitLocker(ctx context.Context) (string, error) {
+	out, err := powershell(ctx, `
+$d = $env:SystemDrive
+$v = Get-BitLockerVolume -MountPoint $d
+if ($v.VolumeStatus -eq 'FullyDecrypted') {
+    Enable-BitLocker -MountPoint $d -TpmProtector -EncryptionMethod XtsAes256 -UsedSpaceOnly -SkipHardwareTest | Out-Null
+    $v = Get-BitLockerVolume -MountPoint $d
+}
+if ($v.ProtectionStatus -eq 'Off' -and $v.VolumeStatus -eq 'FullyEncrypted') { Resume-BitLocker -MountPoint $d | Out-Null }
+"$($v.VolumeStatus) $($v.EncryptionPercentage)"`)
+	if err != nil {
+		return "", err
+	}
+	f := strings.Fields(out)
+	switch {
+	case len(f) == 2 && f[0] == "FullyEncrypted":
+		return "krypterad", nil
+	case len(f) == 2 && f[0] == "EncryptionInProgress":
+		return "krypteras (" + f[1] + " %)", nil
+	default:
+		return out, nil
+	}
+}

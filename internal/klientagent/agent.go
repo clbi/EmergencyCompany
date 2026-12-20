@@ -86,8 +86,10 @@ type Agent struct {
 	cccp           *cccpscan.Runner
 	errors         []string
 	packageResults []klientapi.PackageResult
-	vpnOnce        sync.Once
-	vpnSt          *vpnState
+	// bitlockerStatus är systemdiskens kryptering vid senaste incheckningen.
+	bitlockerStatus string
+	vpnOnce         sync.Once
+	vpnSt           *vpnState
 }
 
 // Fil i agentens katalog.
@@ -260,6 +262,8 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 	rep.Packages = a.packageResults
 	rep.Errors = a.errors
 	rep.Hardening = a.lastHardening()
+	rep.LocalAdmin = a.secretsState().AdminName
+	rep.BitLocker = a.bitlockerStatus
 	rep.VPN = a.vpnReport()
 	var in klientapi.Instructions
 	if err := a.post(ctx, a.client, "/v1/checkin", rep, &in); err != nil {
@@ -309,6 +313,8 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 		}
 	}
 	a.harden(ctx, in.Hardening)
+	a.localAdmin(ctx, in.LocalAdmin)
+	a.bitLocker(ctx, in.BitLocker)
 	a.setVPN(in.VPN)
 	if in.Socd != nil && !a.Sys.SocdInstalled() {
 		if err := a.installSocd(ctx, *in.Socd); err != nil {
