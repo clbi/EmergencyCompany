@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
@@ -34,6 +35,9 @@ type Env struct {
 	StepDone func(id string) bool
 	// hostNotes är vad som hänt med värdar som parats från sidan Datorer.
 	hostNotes hostNotes
+	// Backup är backupens läge: backupsteget och schemaläggningen fyller i
+	// det, sidan Backup visar det och det larmar via socd (ADR 0014).
+	Backup *backupstatus.Store
 }
 
 // Steps returnerar dirigentens plan.

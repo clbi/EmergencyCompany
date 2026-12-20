@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/banner"
 	"github.com/clbi/emergencycompany/internal/gui"
 	"github.com/clbi/emergencycompany/internal/guiauth"
@@ -87,8 +88,13 @@ func run(listen, stateDir string, ttys []string) error {
 	if err != nil {
 		return err
 	}
+	bs, err := backupstatus.Open(stateDir, log)
+	if err != nil {
+		return err
+	}
+	go bs.Watch(ctx)
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
-		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs}
+		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs}
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
@@ -127,6 +133,7 @@ func run(listen, stateDir string, ttys []string) error {
 	mux.Handle("/api/m365/", auth.Wrap(env.m365API()))
 	exportAPI := auth.Wrap(env.exportAPI(func() string { return eng.Answers()["foretag.doman"] }))
 	mux.Handle("/api/export", exportAPI)
+	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
 	mux.Handle("/api/export/", exportAPI)
 	computersAPI := auth.Wrap(env.computersAPI(ctx))
 	mux.Handle("/api/datorer", computersAPI)
