@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -63,7 +64,7 @@ func windowsSteps(env *Env, fileServer bool) []plan.Step {
 		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns", "valv"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
-		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd", "cccp"}, Run: env.klientStep},
+		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd", "cccp", "vpn"}, Run: env.klientStep},
 		{ID: "windowsmedia", Title: "Windows: installationsmedium", DependsOn: []string{"windows"}, Run: env.mediaStep},
 		{ID: "windeploy", Title: "Windows: nätverksinstallation", DependsOn: []string{"windowsmedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
 		{ID: "windowsvm", Title: "Windows: virtuella datorer", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
@@ -237,7 +238,7 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 		Katalog: "https://" + net.JoinHostPort(s.HostIP, ldapAdminPort), FileServer: fileServer}
 	sc.Progress(0.3, fmt.Sprintf("skapar Windows-domänen %s (%s) på %s", strings.ToUpper(cfg.Realm), cfg.NetBIOS, ip))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "sambaad", Image: env.sambaImage(), Service: "sambaad", HostNetwork: true, Data: true,
+		Name: "sambaad", Image: env.sambaImage(), Service: "sambaad", HostNetwork: true, Data: true, Inbound: sambaADPorts,
 		Capabilities: []string{"SYS_ADMIN"},
 		Files: map[string]string{"config.json": mustJSON(cfg), "admin-password": adminPw, "join-password": joinPw,
 			"tls.crt": crt, "tls.key": key, "ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
@@ -302,10 +303,13 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	cfg := klient.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.name("pki"),
 		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.name("soc"), socdPort), ServerName: s.name("soc")},
 		CCCP:   &klientapi.CCCP{Server: "https://" + s.name("cccp"), Token: cccpToken},
-		Policy: klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}}}
+		Policy: klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}},
+		// Alla datorer får en VPN-tunnel som alltid är uppe utanför kontoret (ADR 0018).
+		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.name("vpn"), vpnComputersPort), Domain: s.Domain}}
 	sc.Progress(0.3, "startar klienthanteringen på "+s.name("klient"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts("pki", "soc"),
+		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts("pki", "soc", "vpn"),
+		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
 			"foretags-ca.crt": string(caPEM), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert)),
 			"admin.crt": adminCrt, "admin.key": adminKey},
@@ -452,6 +456,7 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, "startar nätverksinstallationen på "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "windeploy", Image: env.sambaImage(), Service: "windeploy", HostNetwork: true, Data: true,
+		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(69), agentapi.TCP(80, 445))},
 		Volumes: []agentapi.Volume{
 			{Host: media.Dir, Container: "/media", ReadOnly: true},
 			{Host: hostIPXEDir, Container: "/ipxe", ReadOnly: true},
@@ -552,3 +557,12 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(1, fmt.Sprintf("Windows installeras på %s. Det tar 20–40 minuter; datorerna syns i klienthanteringen när de är klara.", strings.Join(names, ", ")))
 	return nil
 }
+
+// sambaADPorts är portarna en domänkontrollant behöver (ADR 0016): DNS,
+// Kerberos, LDAP (även CLDAP över UDP för att hitta domänkontrollanten),
+// RPC med dynamiska portar, SMB för sysvol, globala katalogen och NetBIOS.
+var sambaADPorts = &agentapi.Inbound{Ports: slices.Concat(
+	agentapi.TCP(53, 88, 135, 139, 389, 445, 464, 636, 3268, 3269),
+	agentapi.UDP(53, 88, 137, 138, 389, 464),
+	[]agentapi.InboundPort{{Protocol: "tcp", Port: 49152, To: 65535}},
+)}

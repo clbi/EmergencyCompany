@@ -45,6 +45,38 @@ type Report struct {
 	Errors []string `json:"errors,omitempty"`
 	// Hardening är resultatet av senaste härdningen (ADR 0016).
 	Hardening *HardeningResult `json:"hardening,omitempty"`
+	// LocalAdmin är det lokala administratörskontot vars lösenord finns hos
+	// klienthanteringen, och BitLocker hur systemdisken är krypterad
+	// (ADR 0016). Bara Windows.
+	LocalAdmin string `json:"localAdmin,omitempty"`
+	BitLocker  string `json:"bitlocker,omitempty"`
+	// VPN är datorns VPN-tunnel (ADR 0018).
+	VPN *VPNStatus `json:"vpn,omitempty"`
+}
+
+// Lägen för datorns VPN-tunnel.
+const (
+	// VPNUp betyder att tunneln är uppe: datorn är utanför kontoret.
+	VPNUp = "uppe"
+	// VPNOffice betyder att datorn är på kontorets nät (kabel eller Wi-Fi)
+	// och inte behöver tunneln.
+	VPNOffice = "kontoret"
+	// VPNOff betyder att datorn inte har fått någon VPN-inställning.
+	VPNOff = "av"
+	// VPNError betyder att tunneln borde vara uppe men inte kom upp.
+	VPNError = "fel"
+)
+
+// VPNStatus är datorns VPN-tunnel (ADR 0018).
+type VPNStatus struct {
+	// PublicKey är tunnelns publika nyckel. Den privata nyckeln skapas på
+	// datorn och lämnar den aldrig.
+	PublicKey string `json:"publicKey"`
+	// State är VPNUp, VPNOffice, VPNOff eller VPNError.
+	State   string    `json:"state"`
+	Address string    `json:"address,omitempty"`
+	Since   time.Time `json:"since,omitempty"`
+	Error   string    `json:"error,omitempty"`
 }
 
 // PackageResult är ett pakets tillstånd på datorn.
@@ -66,9 +98,19 @@ type Instructions struct {
 	Socd *Socd `json:"socd,omitempty"`
 	// Hardening är härdningsskriptet för datorns plattform (ADR 0016).
 	Hardening *Hardening `json:"hardening,omitempty"`
+	// LocalAdmin är ett lokalt administratörskonto med unikt lösenord per
+	// dator, som agenten lämnar till klienthanteringen innan det sätts. När
+	// kontot finns stängs den inbyggda administratören av (ADR 0016).
+	LocalAdmin *LocalAdmin `json:"localAdmin,omitempty"`
+	// BitLocker krypterar systemdisken med TPM, efter att
+	// återställningsnyckeln lämnats till klienthanteringen (ADR 0016).
+	BitLocker bool `json:"bitlocker,omitempty"`
 	// CCCP talar om var datorn ska skicka sina granskningsrapporter, om
 	// CCCP-servern finns (ADR 0017).
 	CCCP *CCCP `json:"cccp,omitempty"`
+	// VPN är datorns VPN-tunnel, som är uppe hela tiden utom på kontorets
+	// nät (ADR 0018). Saknas den tas tunneln bort.
+	VPN *VPN `json:"vpn,omitempty"`
 
 	// Fälten nedan gäller Mac och Linux (ADR 0015). Windows får sina
 	// motsvarigheter via setup.ps1, registret och Samba AD.
@@ -83,6 +125,26 @@ type Instructions struct {
 	Shares []Share `json:"shares,omitempty"`
 	// Links är företagets tjänster, som bokmärken i webbläsarna.
 	Links []Link `json:"links,omitempty"`
+}
+
+// VPN är datorns WireGuard-tunnel till routern (ADR 0018).
+type VPN struct {
+	// Address är datorns adress i tunneln, till exempel 10.99.0.7.
+	Address string `json:"address"`
+	// ServerPublicKey och Endpoint (värd:port) är routerns.
+	ServerPublicKey string `json:"serverPublicKey"`
+	Endpoint        string `json:"endpoint"`
+	// Routes är näten som går genom tunneln: tunnelns eget nät och LAN.
+	Routes []string `json:"routes"`
+	// DNS är företagets namnservrar, som används för Domain genom tunneln.
+	DNS    []string `json:"dns,omitempty"`
+	Domain string   `json:"domain,omitempty"`
+	// Office är kontorets nät. Har datorn en adress där, och svarar Probe
+	// med ett certifikat för ProbeName från företagets CA, är datorn på
+	// kontoret och tunneln tas ner.
+	Office    []string `json:"office,omitempty"`
+	Probe     string   `json:"probe,omitempty"` // ip:port, till exempel 10.20.0.17:443
+	ProbeName string   `json:"probeName,omitempty"`
 }
 
 // Hardening är ett skript som härdar datorn (ADR 0016). Agenten kör det
@@ -100,6 +162,30 @@ type HardeningResult struct {
 	Applied time.Time `json:"applied"`
 	// Error är skriptets felutskrift om det misslyckades.
 	Error string `json:"error,omitempty"`
+}
+
+// LocalAdmin är ett lokalt administratörskonto som klienthanteringen har
+// lösenordet till.
+type LocalAdmin struct {
+	Name string `json:"name"`
+	// RotateDays är hur ofta lösenordet byts.
+	RotateDays int `json:"rotateDays"`
+}
+
+// Typer av hemligheter som datorerna lämnar till klienthanteringen.
+const (
+	EscrowAdmin     = "admin"
+	EscrowBitLocker = "bitlocker"
+)
+
+// Escrow är en hemlighet som en dator lämnar till klienthanteringen:
+// administratörskontots lösenord eller BitLockers återställningsnyckel.
+type Escrow struct {
+	Kind string `json:"kind"`
+	// Name är kontot eller volymen, till exempel ec-admin eller C:.
+	Name    string    `json:"name"`
+	Secret  string    `json:"secret"`
+	Updated time.Time `json:"updated,omitempty"`
 }
 
 // Plattformar.
@@ -228,6 +314,16 @@ type Client struct {
 	Report   *Report   `json:"report,omitempty"`
 	// Revoked betyder att datorn inte längre får checka in.
 	Revoked bool `json:"revoked,omitempty"`
+	// VPN är datorns senaste VPN-inställning, med nyckeln den gäller för.
+	VPN *ClientVPN `json:"vpn,omitempty"`
+}
+
+// ClientVPN är det klienthanteringen minns om en dators tunnel, så att den
+// kan svara även när VPN-tjänsten inte nås.
+type ClientVPN struct {
+	PublicKey string    `json:"publicKey"`
+	Settings  VPN       `json:"settings"`
+	Updated   time.Time `json:"updated"`
 }
 
 // Policy är det administratören ställer in; klienthanteringen gör om den

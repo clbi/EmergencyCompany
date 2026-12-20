@@ -92,8 +92,10 @@ func newAgent(dir string) *klientagent.Agent {
 	}
 	log := slog.New(slog.NewTextHandler(out, nil))
 	sys := klientagent.NewSystem(dir)
+	tunnel := klientagent.NewTunnel(sys)
 	if *sim != "" {
-		sys = &klientagent.Simulated{Dir: dir, Platform: *sim}
+		s := &klientagent.Simulated{Dir: dir, Platform: *sim}
+		sys, tunnel = s, klientagent.SimulatedTunnel{Sim: s}
 	}
-	return &klientagent.Agent{Dir: dir, Sys: sys, Log: log, Version: version.Version}
+	return &klientagent.Agent{Dir: dir, Sys: sys, Tunnel: tunnel, Log: log, Version: version.Version}
 }

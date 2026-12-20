@@ -142,7 +142,7 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	if fileServer {
 		msg += fmt.Sprintf(" Utdelningarna på %s blir bokmärken i Filer på Linux och genvägar i mappen Filservern på Mac.", s.name("filer"))
 	}
-	msg += fmt.Sprintf(" VPN: användarna skapar en enhet på https://%s och importerar filen i WireGuard.", s.name("vpn"))
+	msg += " Datorn får en VPN-tunnel som är uppe automatiskt utanför kontoret."
 	sc.Progress(1, msg)
 	return nil
 }
