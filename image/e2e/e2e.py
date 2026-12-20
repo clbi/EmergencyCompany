@@ -356,6 +356,7 @@ def run_plan(code):
         for s in steps:
             if s["state"] == "misslyckat":
                 dump_steps(steps)
+                service_logs(s["id"])
                 fail(f"steget {s['id']} misslyckades: {s.get('error')}")
             q = s.get("question")
             if q and q["id"] not in answered:
@@ -374,7 +375,37 @@ def run_plan(code):
             return steps
         time.sleep(3)
     dump_steps(api("GET", "/api/steps"))
+    service_logs()
     fail("planen blev inte klar")
+
+
+# Arbetslaster som hör till ett steg med ett annat namn.
+STEP_WORKLOADS = {"chatt": ["mattermost", "mattermost-db"], "router": ["brandvagg"], "socd": ["socd"],
+                  "klienthantering": ["klient"], "windeploy": ["deploy"], "filserver": ["filer"]}
+
+
+def service_logs(step_id=None):
+    """Sparar loggarna för alla tjänster via sidan Datorer, och skriver ut
+    slutet av loggen för tjänsterna som hör till steget som misslyckades."""
+    try:
+        comp = api("GET", "/api/datorer")
+    except SystemExit as e:
+        info(f"kunde inte läsa /api/datorer: {e}")
+        return
+    os.makedirs(f"{W}/tjanster", exist_ok=True)
+    show = set(STEP_WORKLOADS.get(step_id, [step_id])) if step_id else set()
+    for h in comp.get("hosts") or []:
+        for w in h.get("workloads") or []:
+            name = w["name"]
+            rc, out = curl("-b", f"{W}/cookies.txt", f"{GUI}/api/datorer/vardar/{h['name']}/tjanster/{name}/logg?rader=400")
+            try:
+                text = json.loads(out).get("text") or json.loads(out).get("error", "")
+            except ValueError:
+                text = out
+            open(f"{W}/tjanster/{h['name']}-{name}.log", "w").write(text)
+            if name in show or w.get("state") != "running":
+                lines = text.strip().splitlines()[-40:]
+                print(f"\n----- {h['name']}/{name} ({w.get('state')}, {w.get('restarts', 0)} omstarter) -----\n" + "\n".join(lines), flush=True)
 
 
 def dump_steps(steps):

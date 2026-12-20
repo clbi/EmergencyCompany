@@ -51,5 +51,6 @@ jobs:
             /tmp/ec-e2e/*.log
             /tmp/ec-e2e/*.txt
             /tmp/ec-e2e/*.json
+            /tmp/ec-e2e/tjanster/
             /tmp/ec-e2e/bilder/
           retention-days: 14
