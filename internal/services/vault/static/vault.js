@@ -4,7 +4,7 @@ let items = [];
 let editing = null;
 
 async function call(method, path, body) {
-  const opt = { method, headers: { "X-Valv": "1" } };
+  const opt = { method, headers: { "X-Requested-With": "valv" } };
   if (body !== undefined) {
     opt.headers["Content-Type"] = "application/json";
     opt.body = JSON.stringify(body);

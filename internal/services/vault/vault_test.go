@@ -284,10 +284,10 @@ func TestStaffPage(t *testing.T) {
 	if code, _ := jsonReq("PUT", "/api/delat/a%2Fb", `{"value":"y"}`, nil); code != 400 {
 		t.Fatalf("namn med snedstreck: %d", code)
 	}
-	if code, _ := jsonReq("DELETE", "/api/delat/wifi-gaster", "", nil); code != 403 {
-		t.Fatalf("radering utan X-Valv: %d", code)
+	if code, _ := jsonReq("DELETE", "/api/delat/wifi-gaster", "", map[string]string{"Content-Type": "text/plain"}); code != 403 {
+		t.Fatalf("radering utan X-Requested-With: %d", code)
 	}
-	if code, _ := jsonReq("DELETE", "/api/delat/wifi-gaster", "", map[string]string{"X-Valv": "1"}); code != 204 {
+	if code, _ := jsonReq("DELETE", "/api/delat/wifi-gaster", "", map[string]string{"X-Requested-With": "valv"}); code != 204 {
 		t.Fatalf("radering: %d", code)
 	}
 	// Tjänsternas hemligheter syns inte på personalens sida.
