@@ -1,0 +1,46 @@
+# EmergencyCompany
+
+Ett bootbart USB-minne som bygger upp ett ransomware-drabbat företags kritiska IT från ett blankt papper, i ett svep, medan en tekniker följer progressen och svarar på frågor i ett grafiskt gränssnitt.
+
+## Ordlista
+
+**Dirigent**
+Den maskin som bootats från USB-minnet och installerats i dirigentroll. Kör webb-GUI:t och orkestrerar hela uppbyggnaden. Kör själv inga företagstjänster.
+_Undvik_: master, controller, server.
+
+**Värd**
+En maskin installerad från samma USB-minne i värdroll. Kör tjänstecontainrar och VM:ar på uppdrag av dirigenten. En installation kan ha flera värdar.
+_Undvik_: nod, worker, hypervisor.
+
+**Roll**
+Valet som görs vid installation från USB-minnet: dirigent eller värd.
+
+**Värdagent**
+Programmet på en värd som tar emot och utför uppdrag från dirigenten.
+
+**Tjänst**
+En företagsfunktion som deployas på en värd, till exempel DNS, DHCP, LDAP, brandvägg, identitetstjänst eller Mattermost. Egenbyggda tjänster är små Go-containrar.
+
+**Plan**
+Den ordnade mängd steg som dirigenten kör för att bygga upp företagets miljö, med beroenden mellan stegen.
+
+**Steg**
+En enskild åtgärd i planen, till exempel "deploya DNS på värd 1". Ett steg har ett tillstånd (väntar, kör, klart, misslyckat, väntar på svar) och rapporterar progress.
+
+**Fråga**
+När ett steg behöver information från teknikern pausar det och ställer en fråga i GUI:t, till exempel företagets domännamn eller IP-nät.
+
+**Tekniker**
+Personen på plats hos det drabbade företaget som bootar USB-minnet och svarar på frågor.
+
+**Katalog**
+LDAP-tjänsten med företagets användare och grupper. Användare läggs in i GUI:t, manuellt eller via CSV-import.
+
+**Identitetstjänst**
+Den egna Keycloak-liknande tjänsten som ger alla applikationer gemensam inloggning med passkeys, via OIDC och vid behov SAML. Användarna kommer från katalogen.
+
+**Windows-anslutning**
+Valet för hur Windows-maskiner domänansluts: Entra ID (via M365) eller Samba AD.
+
+**socd**
+Ett separat projekt (Claes) som tar emot loggar och sköter övervakning. Alla tjänster skickar sina loggar dit.

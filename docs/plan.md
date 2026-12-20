@@ -1,0 +1,32 @@
+# Plan
+
+Varje fas avslutas med något som går att demonstrera från början till slut. Begreppen finns i [CONTEXT.md](../CONTEXT.md) och besluten i [docs/adr/](adr/).
+
+## Fas 1: Grund
+
+En bootbar USB-image där man väljer roll (dirigent eller värd) vid installation. Värdagenten kör containrar och VM:ar på uppdrag av dirigenten. Dirigenten har en planmotor med steg, beroenden och frågor, och ett webb-GUI som visar progress och ställer frågor. Alla komponenter loggar från start i ett format som socd kan ta emot.
+
+**Demo:** boota dirigent och värd i QEMU från samma image, para ihop dem och låt dirigenten deploya en testcontainer på värden medan GUI:t visar progress och ställer en fråga.
+
+## Fas 2: Nätverk och katalog
+
+Egna Go-tjänster för brandvägg och router, DNS, DHCP och NTP. LDAP-katalog med användaradministration i GUI:t och CSV-import.
+
+**Demo:** en klient i det nya nätet får adress via DHCP, slår upp namn via DNS, når internet genom brandväggen och kan autentisera mot LDAP.
+
+## Fas 3: Identitet och säkerhet
+
+Intern PKI (certifikatutfärdare), identitetstjänst med passkeys (OIDC och SAML), RADIUS för Wi-Fi, hemlighetsvalv, VPN baserad på WireGuard, deploy av socd och Mattermost med inloggning via identitetstjänsten.
+
+**Demo:** en användare registrerar en passkey, loggar in i Mattermost med den, ansluter till Wi-Fi med sitt konto och kopplar upp via VPN.
+
+## Fas 4: Klienter och samarbete
+
+Deploy av Windows-maskiner (VM:ar och fysiska via nätverksboot) med Windows-anslutning till Entra ID eller Samba AD, egen klienthantering för uppdateringar och policyer, filserver, och M365 som tillval (tenanten skapas manuellt, resten konfigureras via Graph API).
+
+**Demo:** en Windows-maskin installeras automatiskt, ansluts enligt valet, får sina uppdateringar och når filservern med användarens inloggning.
+
+## Utanför planen tills vidare
+
+- Skrivarservice
+- Backup
