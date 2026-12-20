@@ -103,6 +103,13 @@ func TestWriteRoot(t *testing.T) {
 	if !strings.Contains(read("etc/fstab"), "x-systemd.growfs") {
 		t.Fatal("fstab")
 	}
+	if _, ok := cfg.Links()["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"]; ok {
+		t.Fatal("kiosken ska bara slås på för dirigenten")
+	}
+	d := Config{Role: Dirigent, Hostname: "dirigent"}
+	if d.Links()["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"] != "/usr/lib/systemd/system/ec-kiosk.service" {
+		t.Fatalf("kiosken slogs inte på för dirigenten: %v", d.Links())
+	}
 
 	bad := Config{Role: "annat", Hostname: "x"}
 	if err := bad.WriteRoot(t.TempDir()); err == nil {

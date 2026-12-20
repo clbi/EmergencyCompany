@@ -177,11 +177,22 @@ async function saveGroup(ev) {
 
 async function previewCSV() {
   const file = $("csv").files[0];
+  if (file) await preview(await file.text());
+}
+
+// Exportpaketet från ec-export har användarna i samma CSV-format.
+async function previewExport() {
+  const r = await fetch("api/export/anvandare.csv");
+  if (!r.ok) { $("import-err").textContent = "Inget exportpaket är inläst"; return; }
+  $("csv").value = "";
+  await preview(await r.text());
+}
+
+async function preview(text) {
   $("import-err").textContent = "";
   $("preview").replaceChildren();
-  if (!file) return;
   try {
-    previewRows = await api("POST", "import/preview", await file.text(), true);
+    previewRows = await api("POST", "import/preview", text, true);
   } catch (e) { $("import-err").textContent = e.message; return; }
   const ok = previewRows.filter((r) => !(r.errors && r.errors.length));
   $("preview").replaceChildren(
@@ -217,4 +228,10 @@ $("user-form").elements.uid.addEventListener("input", (e) => { e.target.dataset.
 $("cancel").addEventListener("click", resetForm);
 $("group-form").addEventListener("submit", saveGroup);
 $("csv").addEventListener("change", previewCSV);
+$("from-export").addEventListener("click", previewExport);
+fetch("api/export").then((r) => (r.ok ? r.json() : {})).then((s) => {
+  if (!s.loaded) return;
+  $("from-export").hidden = false;
+  $("from-export").textContent = `Hämta ${s.importable} användare från exportpaketet`;
+}).catch(() => {});
 load();

@@ -8,7 +8,7 @@
 </head>
 <body>
 <header>
-  <nav><a href="./">Plan</a> <a href="users.html" aria-current="page">Användare</a> <a href="m365.html">Microsoft 365</a> <span id="me"></span></nav>
+  <nav><a href="./">Plan</a> <a href="users.html" aria-current="page">Användare</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <span id="me"></span></nav>
   <h1>Användare och grupper</h1>
   <div id="status" class="conn" aria-live="polite"></div>
 </header>
@@ -48,10 +48,13 @@
     <ul id="groups" class="plain"></ul>
   </section>
 
-  <section class="card">
+  <section class="card" id="exportpaket">
     <h2>Importera från CSV</h2>
     <p class="help">Rubrikrad med förnamn och efternamn, valfritt användarnamn, e-post och grupper. Semikolon, komma eller tab som avgränsare. Saknas användarnamn föreslås förnamn.efternamn.</p>
-    <input type="file" id="csv" accept=".csv,.txt,text/csv">
+    <div class="inline">
+      <input type="file" id="csv" accept=".csv,.txt,text/csv" aria-label="CSV-fil">
+      <button id="from-export" hidden>Hämta användarna från exportpaketet</button>
+    </div>
     <div class="err" role="alert" id="import-err"></div>
     <div id="preview"></div>
   </section>

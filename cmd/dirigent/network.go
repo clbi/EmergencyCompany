@@ -32,13 +32,13 @@ type addressPlan struct {
 	Router     netip.Addr // första adressen, gateway, DNS och NTP
 	RangeStart netip.Addr
 	RangeEnd   netip.Addr
-	// Services är egna adresser för webbtjänsterna (id, chatt, valv, vpn,
-	// pki, soc), under DHCP-intervallet. Routern sätter dem på LAN-kortet.
+	// Services är egna adresser för tjänsterna (id, chatt, valv, vpn, pki,
+	// soc, filer), under DHCP-intervallet. Routern sätter dem på LAN-kortet.
 	Services map[string]netip.Addr
 }
 
 // serviceNames är tjänsterna med egen adress, i ordning från .10.
-var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc"}
+var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer"}
 
 // planAddresses räknar fram adresserna i subnet. Routern får första adressen.
 // DHCP delar ut .100–.249 i ett /24 och motsvarande i större nät; i mindre
@@ -59,6 +59,10 @@ func planAddresses(s string) (addressPlan, error) {
 	start, end := uint32(100), uint32(249)
 	if hosts < 250 {
 		start, end = hosts/2+1, hosts
+	}
+	// Tjänsternas adresser får inte hamna i DHCP-intervallet i små nät.
+	if first := uint32(10 + len(serviceNames)); start < first {
+		start = first
 	}
 	base := p.Addr().As4()
 	n := uint32(base[0])<<24 | uint32(base[1])<<16 | uint32(base[2])<<8 | uint32(base[3])
@@ -275,7 +279,8 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 			{Name: "_ldaps._tcp", Type: "SRV", Value: "0 5 636 ldap." + s.Domain + "."},
 			{Name: "_ntp._udp", Type: "SRV", Value: "0 5 123 ntp." + s.Domain + "."},
 		}}},
-		Forwarders: fwd,
+		Forwarders:   fwd,
+		ForwardZones: env.windowsForwardZones(s),
 	}
 	for _, n := range serviceNames {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: n, Type: "A", Value: s.Addr.Services[n].String()})
@@ -284,6 +289,12 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	// e-post, Teams och Windows-anslutning fungerar inifrån.
 	for _, r := range env.m365Records() {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: r.Name + ".", Type: r.Type, Value: r.Value, TTL: uint32(max(r.TTL, 0))})
+	}
+	// Exportpaketet (tillval): företagets egna poster från den gamla DNS:en,
+	// utom de som pekade in i det gamla nätet.
+	carry, _ := exportDNS(env.Export.get(), s.Domain)
+	if n := addExportRecords(&cfg.Zones[0], carry); n > 0 {
+		sc.Log.Info("DNS-poster från exportpaketet", "antal", n)
 	}
 	sc.Progress(0.3, fmt.Sprintf("startar DNS för %s på %s, frågor om internet skickas till %s", s.Domain, r, strings.Join(upstream, ", ")))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
@@ -321,6 +332,7 @@ func (env *Env) dhcp(ctx context.Context, sc *plan.StepContext) error {
 		DNS:        []string{r},
 		NTP:        []string{r},
 		Domain:     s.Domain,
+		NetBoot:    env.windowsNetBoot(s),
 	}
 	sc.Progress(0.3, fmt.Sprintf("startar DHCP på %s: delar ut %s–%s", s.LAN, cfg.RangeStart, cfg.RangeEnd))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
@@ -354,7 +366,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) e
 	if err != nil {
 		return err
 	}
-	cfg := ldap.Config{Domain: s.Domain}
+	cfg := ldap.Config{Domain: s.Domain, SyncClients: env.ldapSyncClients()}
 	if h := env.Secrets.value("ldap.idp.hash"); h != "" {
 		cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: "idp", PasswordHash: h})
 	}

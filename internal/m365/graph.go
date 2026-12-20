@@ -169,3 +169,8 @@ func list[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 
 // odataString citerar en sträng i ett $filter-uttryck.
 func odataString(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// List hämtar alla sidor av en samling, till exempel "/users?$select=id".
+func List[T any](ctx context.Context, c *Client, path string) ([]T, error) {
+	return list[T](ctx, c, path)
+}

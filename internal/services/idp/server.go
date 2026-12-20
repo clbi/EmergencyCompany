@@ -237,7 +237,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		retry(http.StatusUnauthorized, "Logga in med din passkey i stället för lösenord.")
 		return
 	}
-	s.startSession(w, id, now)
+	s.startSession(w, id, now, false)
 	s.log.Info("inloggad med lösenord", "användare", id.UID, "app", c.ID)
 	if !has {
 		s.enrollPage(w, req, s.cfg.RequirePasskeys)
@@ -246,8 +246,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	s.finish(w, r, req, id, now)
 }
 
-func (s *Server) startSession(w http.ResponseWriter, id Identity, now time.Time) {
-	sid := s.store.putSession(id, now, sessionTTL)
+func (s *Server) startSession(w http.ResponseWriter, id Identity, now time.Time, passkey bool) {
+	sid := s.store.putSession(id, now, sessionTTL, passkey)
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sid, Path: s.base + "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL.Seconds())})
 }

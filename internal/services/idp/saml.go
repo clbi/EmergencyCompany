@@ -38,7 +38,36 @@ type SAMLServiceProvider struct {
 	NameID string `json:"nameID,omitempty"`
 	// Groups begränsar, om angivet, vilka som får logga in.
 	Groups []string `json:"groups,omitempty"`
+	// EntraDomain gör svaret till det Microsoft Entra ID kräver av en
+	// federerad domän: NameID är beständigt med användarnamnet (som är
+	// användarens onPremisesImmutableId i tenanten), attributet IDPEmail är
+	// uid@EntraDomain (användarens UPN) och en inloggning med passkey
+	// räknas som MFA. NameID ignoreras då.
+	EntraDomain string `json:"entraDomain,omitempty"`
 }
+
+// Microsoft Entra ID (Microsoft 365) som SAML-app; se ADR 0011.
+const (
+	// EntraEntityID är Entra ID:s identitet i AuthnRequest och Audience.
+	EntraEntityID = "urn:federation:MicrosoftOnline"
+	// EntraACS är adressen dit Entra ID vill ha svaret.
+	EntraACS = "https://login.microsoftonline.com/login.srf"
+	// entraMFAClaim och entraMultipleAuthn säger till Entra ID att
+	// användaren redan har loggat in med flera faktorer.
+	entraMFAClaim      = "http://schemas.microsoft.com/claims/authnmethodsreferences"
+	entraMultipleAuthn = "http://schemas.microsoft.com/claims/multipleauthn"
+	nameIDPersistent   = "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent"
+)
+
+// EntraServiceProvider är Microsoft 365 som SAML-app för företagets
+// domän, så att användarna loggar in i M365 via identitetstjänsten.
+func EntraServiceProvider(domain string) SAMLServiceProvider {
+	return SAMLServiceProvider{EntityID: EntraEntityID, Name: "Microsoft 365", ACSURLs: []string{EntraACS}, EntraDomain: domain}
+}
+
+// SAMLEntityID är identitetstjänstens SAML-identitet (Issuer i svaren) för
+// en tjänst med adressen issuer.
+func SAMLEntityID(issuer string) string { return issuer + "/saml/metadata" }
 
 const (
 	samlProtocol  = "urn:oasis:names:tc:SAML:2.0:protocol"
@@ -101,7 +130,7 @@ func loadOrCreateSAMLCert(path string, key *rsa.PrivateKey, issuer string) (*x50
 	return x509.ParseCertificate(der)
 }
 
-func (s *Server) samlEntityID() string { return s.cfg.Issuer + "/saml/metadata" }
+func (s *Server) samlEntityID() string { return SAMLEntityID(s.cfg.Issuer) }
 
 // samlMetadataHandler publicerar IdP-metadata som apparna läser in.
 func (s *Server) samlMetadataHandler(w http.ResponseWriter, _ *http.Request) {
@@ -118,7 +147,7 @@ func (s *Server) samlMetadataHandler(w http.ResponseWriter, _ *http.Request) {
 	kd.CreateAttr("use", "signing")
 	kd.CreateElement("ds:KeyInfo").CreateElement("ds:X509Data").CreateElement("ds:X509Certificate").
 		SetText(base64.StdEncoding.EncodeToString(s.saml.cert.Raw))
-	for _, f := range []string{nameIDUnspec, nameIDEmail} {
+	for _, f := range []string{nameIDUnspec, nameIDEmail, nameIDPersistent} {
 		idp.CreateElement("md:NameIDFormat").SetText(f)
 	}
 	for _, b := range []string{bindingRedir, bindingPOST} {
@@ -234,7 +263,7 @@ func (s *Server) samlSSO(w http.ResponseWriter, r *http.Request) {
 				s.enrollPage(w, req, true)
 				return
 			}
-			s.samlRespond(w, pid, pend, ss.Identity, ss.AuthTime)
+			s.samlRespond(w, pid, pend, ss)
 			return
 		}
 	}
@@ -252,7 +281,8 @@ func contains(list []string, v string) bool {
 
 // samlRespond skickar en signerad Response till appen via ett formulär som
 // skickas automatiskt.
-func (s *Server) samlRespond(w http.ResponseWriter, pid string, p samlPending, id Identity, authTime time.Time) {
+func (s *Server) samlRespond(w http.ResponseWriter, pid string, p samlPending, ss session) {
+	id := ss.Identity
 	c := Client{Name: p.sp.Name, Groups: p.sp.Groups}
 	if !c.allows(id.Groups) {
 		s.message(w, http.StatusForbidden, "Ingen behörighet", "Ditt konto har inte tillgång till "+p.sp.Name+". Kontakta IT.")
@@ -261,7 +291,7 @@ func (s *Server) samlRespond(w http.ResponseWriter, pid string, p samlPending, i
 	s.saml.mu.Lock()
 	delete(s.saml.pending, pid)
 	s.saml.mu.Unlock()
-	resp, err := s.samlResponse(p, id, authTime)
+	resp, err := s.samlResponse(p, id, ss.AuthTime, ss.Passkey)
 	if err != nil {
 		s.log.Error("kunde inte skapa SAML-svar", "fel", err)
 		s.message(w, http.StatusInternalServerError, "Något gick fel", "Inloggningen kunde inte slutföras.")
@@ -281,7 +311,7 @@ func samlTime(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.0
 
 // samlResponse bygger och signerar svaret. Assertionen signeras (enveloped,
 // exklusiv kanonisering, RSA-SHA256), vilket alla vanliga SAML-appar godtar.
-func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time) ([]byte, error) {
+func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time, passkey bool) ([]byte, error) {
 	now := s.now()
 	issuer := s.samlEntityID()
 	doc := etree.NewDocument()
@@ -304,10 +334,14 @@ func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time) ([
 	a.CreateElement("saml:Issuer").SetText(issuer)
 	subj := a.CreateElement("saml:Subject")
 	nid := subj.CreateElement("saml:NameID")
-	if p.sp.NameID == "email" && id.Mail != "" {
+	switch {
+	case p.sp.EntraDomain != "":
+		nid.CreateAttr("Format", nameIDPersistent)
+		nid.SetText(id.UID)
+	case p.sp.NameID == "email" && id.Mail != "":
 		nid.CreateAttr("Format", nameIDEmail)
 		nid.SetText(id.Mail)
-	} else {
+	default:
 		nid.CreateAttr("Format", nameIDUnspec)
 		nid.SetText(id.UID)
 	}
@@ -345,6 +379,12 @@ func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time) ([
 	attr("givenName", id.GivenName)
 	attr("sn", id.Surname)
 	attr("groups", id.Groups...)
+	if p.sp.EntraDomain != "" {
+		attr("IDPEmail", id.UID+"@"+p.sp.EntraDomain)
+		if passkey {
+			attr(entraMFAClaim, entraMultipleAuthn)
+		}
+	}
 
 	ctx := dsig.NewDefaultSigningContext(s.saml)
 	ctx.Canonicalizer = dsig.MakeC14N10ExclusiveCanonicalizerWithPrefixList("")

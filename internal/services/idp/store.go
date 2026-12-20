@@ -42,7 +42,10 @@ type grant struct {
 type session struct {
 	Identity Identity
 	AuthTime time.Time
-	expires  time.Time
+	// Passkey är sant om användaren loggade in med passkey (två faktorer:
+	// enheten och dess upplåsning), inte med lösenord.
+	Passkey bool
+	expires time.Time
 }
 
 // ceremony är en pågående WebAuthn-registrering eller -inloggning.
@@ -158,11 +161,11 @@ func (s *store) takeCode(code string, now time.Time) (grant, bool) {
 	return g, ok && now.Before(g.expires)
 }
 
-func (s *store) putSession(id Identity, now time.Time, ttl time.Duration) string {
+func (s *store) putSession(id Identity, now time.Time, ttl time.Duration, passkey bool) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sid := randomID()
-	s.sessions[sid] = session{Identity: id, AuthTime: now, expires: now.Add(ttl)}
+	s.sessions[sid] = session{Identity: id, AuthTime: now, Passkey: passkey, expires: now.Add(ttl)}
 	return sid
 }
 

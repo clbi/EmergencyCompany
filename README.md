@@ -16,5 +16,6 @@ make build   # statiska binärer i bin/
 
 - `cmd/dirigent`: webb-GUI och planmotor
 - `cmd/vardagent`: agenten på varje värd
+- `cmd/ec-export`: tar ut användare, grupper, DNS och DHCP ur företagets befintliga miljö i förväg (se [docs/export.md](docs/export.md))
 - `internal/`: delade paket
 - `docs/adr/`: arkitekturbeslut

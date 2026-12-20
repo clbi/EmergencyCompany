@@ -140,6 +140,17 @@ func TestRunArgs(t *testing.T) {
 			t.Errorf("saknar %q i %s", want, got)
 		}
 	}
+
+	// Tjänst i en egen avbild: ec-svc monteras in och blir entrypoint.
+	got = strings.Join(c.runArgs(agentapi.Workload{
+		Name: "filserver", Image: "ghcr.io/x/samba", Service: "filserver", Data: true,
+	}, "h"), " ")
+	if want := "-v /d/filserver/data:/data -v /r/ec-svc:/ec-svc:ro --entrypoint /ec-svc ghcr.io/x/samba filserver"; !strings.HasSuffix(got, want) {
+		t.Errorf("\nfick  %s\nville sluta med %s", got, want)
+	}
+	if strings.Contains(got, "--rootfs") || strings.Contains(got, "--read-only") {
+		t.Errorf("avbilden ska inte köras med --rootfs: %s", got)
+	}
 }
 
 func TestNetworkPortIPAndOwner(t *testing.T) {
@@ -191,7 +202,7 @@ func TestNetworkPortIPAndOwner(t *testing.T) {
 func TestValidateWorkload(t *testing.T) {
 	bad := []agentapi.Workload{
 		{Name: "a"},
-		{Name: "a", Image: "x", Service: "dns"},
+		{Name: "a", Image: "x", Service: "DNS"},
 		{Name: "a", Service: "DNS"},
 		{Name: "a", Service: "dns", Files: map[string]string{"../x": ""}},
 		{Name: "a", Service: "dns", Files: map[string]string{"a/b": ""}},
@@ -231,11 +242,69 @@ func TestPrepareWritesFiles(t *testing.T) {
 }
 
 func TestVMInstallArgs(t *testing.T) {
-	got := strings.Join(installArgs(agentapi.Workload{Name: "win1", Image: "/var/lib/ec/win1.qcow2", MemoryMB: 8192, CPUs: 4}, "qemu:///system"), " ")
+	got := strings.Join(installArgs(agentapi.Workload{Name: "win1", Image: "/var/lib/ec/win1.qcow2", MemoryMB: 8192, CPUs: 4}, "qemu:///system", "/var/lib/ec/win1.qcow2", ""), " ")
 	for _, want := range []string{"--name ec-win1", "--memory 8192", "--vcpus 4", "path=/var/lib/ec/win1.qcow2,format=qcow2", "bridge=br0", "--import", "--noautoconsole"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("saknar %q i %s", want, got)
 		}
+	}
+}
+
+func TestWindowsVMInstall(t *testing.T) {
+	dir := t.TempDir()
+	var mu sync.Mutex
+	var calls []string
+	exists := false
+	v := &VMs{ImageDir: dir, KeyPresses: 50 * time.Millisecond, Run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, name+" "+strings.Join(args, " "))
+		switch {
+		case name == "virsh" && args[2] == "domstate":
+			if !exists {
+				return nil, errors.New("finns inte")
+			}
+			return []byte("running\n"), nil
+		case name == "virt-install":
+			exists = true
+		case name == "xorriso":
+			// Svarsfilen ska ligga i katalogen som blir skivan.
+			b, err := os.ReadFile(filepath.Join(args[len(args)-1], "autounattend.xml"))
+			if err != nil || string(b) != "<unattend/>" {
+				t.Errorf("svarsfilen saknas: %v", err)
+			}
+		}
+		return nil, nil
+	}}
+	st, err := v.Apply(context.Background(), agentapi.Workload{Name: "pc-0001", Kind: agentapi.VM, DiskGB: 64, Windows: true,
+		InstallISO: "/var/lib/emergencycompany/media/windows.iso", MAC: "52:54:00:12:34:56",
+		InstallFiles: map[string]string{"autounattend.xml": "<unattend/>"}})
+	if err != nil || st.State != agentapi.Running {
+		t.Fatalf("%v %+v", err, st)
+	}
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	all := strings.Join(calls, "\n")
+	mu.Unlock()
+	for _, want := range []string{
+		"qemu-img create -q -f qcow2 " + dir + "/ec-pc-0001.qcow2 64G",
+		"--cdrom /var/lib/emergencycompany/media/windows.iso",
+		"path=" + dir + "/ec-pc-0001-svarsfil.iso,device=cdrom",
+		"bus=sata", "model=e1000e,mac=52:54:00:12:34:56", "secure-boot", "--tpm backend.type=emulator",
+		"send-key ec-pc-0001 KEY_ENTER",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("saknar %q i\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "--import") {
+		t.Error("installation från ISO ska inte använda --import")
+	}
+	mu.Lock()
+	exists = false
+	mu.Unlock()
+	if _, err := v.Apply(context.Background(), agentapi.Workload{Name: "x", Kind: agentapi.VM}); err == nil {
+		t.Error("VM utan disk godtogs")
 	}
 }
 
@@ -312,5 +381,50 @@ func TestIPForwardEnabledBeforeStart(t *testing.T) {
 	w.Name = "annan"
 	if _, err := c.Apply(context.Background(), w); err != nil || enabled != 1 {
 		t.Fatalf("%v, %d", err, enabled)
+	}
+}
+
+func TestImageLoadedFromImageDir(t *testing.T) {
+	dir := t.TempDir()
+	ref := "docker.io/library/postgres:16-alpine"
+	if got := ArchiveName(ref); got != "docker.io_library_postgres_16-alpine.tar.zst" {
+		t.Fatalf("ArchiveName: %s", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ArchiveName(ref)), []byte("arkiv"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	loaded := map[string]bool{}
+	run := func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		switch {
+		case args[0] == "inspect":
+			return nil, errors.New("no such container")
+		case args[0] == "image" && args[1] == "exists":
+			if !loaded[args[2]] {
+				return nil, errors.New("saknas")
+			}
+		case args[0] == "load":
+			loaded[ref] = true
+		}
+		return nil, nil
+	}
+	c := &Containers{Run: run, DataRoot: t.TempDir(), ImageDir: dir}
+	ctx := context.Background()
+	_, _ = c.Apply(ctx, agentapi.Workload{Name: "db", Kind: agentapi.Container, Image: ref})
+	want := "load -i " + filepath.Join(dir, ArchiveName(ref))
+	if !strings.Contains(strings.Join(calls, "\n"), want) {
+		t.Fatalf("avbilden lästes inte in: %q", calls)
+	}
+
+	// En avbild som redan finns läses inte in igen, och en avbild utan arkiv
+	// lämnas åt `run` att hämta.
+	calls = nil
+	_, _ = c.Apply(ctx, agentapi.Workload{Name: "db", Kind: agentapi.Container, Image: ref})
+	_, _ = c.Apply(ctx, agentapi.Workload{Name: "x", Kind: agentapi.Container, Image: "docker.io/library/annat:1"})
+	for _, call := range calls {
+		if strings.HasPrefix(call, "load") {
+			t.Fatalf("onödig inläsning: %q", calls)
+		}
 	}
 }

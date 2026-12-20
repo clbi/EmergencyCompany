@@ -6,7 +6,7 @@ rm -f /etc/systemd/system-generators/systemd-gpt-auto-generator
 systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service
 # Se även /usr/lib/systemd/system-preset/10-emergencycompany.preset.
 systemctl enable ec-install@tty1.service ec-install@ttyS0.service
-systemctl disable ec-dirigent.service ec-vardagent.service libvirtd-tls.socket libvirtd-tcp.socket
+systemctl disable ec-dirigent.service ec-vardagent.service ec-kiosk.service libvirtd-tls.socket libvirtd-tcp.socket
 ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 
 # Rotkatalog för de inbyggda tjänsterna (ADR 0005): ec-svc och CA-certifikat,
@@ -16,6 +16,11 @@ install -d -m 0755 "$r" "$r/etc/ec" "$r/etc/ssl/certs" "$r/data" "$r/proc" "$r/s
 install -m 0755 /usr/local/bin/ec-svc "$r/ec-svc"
 # socd (loggar och larm) startas av `ec-svc socd`.
 install -m 0755 /usr/local/bin/socd "$r/socd"
+# Klientagenten och socd-agent för Windows, som klienthanteringen delar ut.
+install -d -m 0755 "$r/windows"
+install -m 0644 /usr/local/bin/windows/ec-klient.exe /usr/local/bin/windows/socd-agent.exe "$r/windows/"
+# wimboot för nätverksinstallationen; windeploy får den inmonterad.
+install -m 0644 /usr/local/bin/windows/wimboot /usr/lib/emergencycompany/wimboot
 cp /etc/ssl/certs/ca-certificates.crt "$r/etc/ssl/certs/"
 echo "root:x:0:0::/:/ec-svc" > "$r/etc/passwd"
 echo "root:x:0:" > "$r/etc/group"

@@ -3,6 +3,10 @@
 // identitetstjänsten är igång kan teknikern i stället logga in med sitt
 // företagskonto, om kontot är med i administratörsgruppen. Koden fungerar
 // alltid som reservväg för den som står vid maskinen.
+//
+// Kiosken som visar GUI:t på dirigentens egen skärm loggar in med en nyckel
+// som bara root och kiosktjänsten kan läsa, och bara från maskinen själv.
+// Den som står vid skärmen kan redan se koden, så det ger ingen ny åtkomst.
 package guiauth
 
 import (
@@ -41,6 +45,11 @@ const (
 	cookieName = "ec_dirigent"
 	flowCookie = "ec_dirigent_oidc"
 	sessionTTL = 12 * time.Hour
+	// Kiosken på dirigentens skärm ska inte behöva logga in igen under en
+	// återställning.
+	kioskTTL = 30 * 24 * time.Hour
+	// KioskKeyFile är filen i stateDir med kioskens nyckel.
+	KioskKeyFile = "kiosk-nyckel"
 	// Spärr mot gissning av koden.
 	maxFailures   = 10
 	failureWindow = 5 * time.Minute
@@ -62,6 +71,7 @@ type OIDCSettings struct {
 // Auth är inloggningen.
 type Auth struct {
 	code     string
+	kioskKey string
 	oidcPath string
 	log      *slog.Logger
 	now      func() time.Time
@@ -94,7 +104,11 @@ func New(stateDir string, log *slog.Logger) (*Auth, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Auth{code: code, oidcPath: filepath.Join(stateDir, "oidc.json"), log: log, now: time.Now,
+	kioskKey, err := loadOrCreateKioskKey(filepath.Join(stateDir, KioskKeyFile))
+	if err != nil {
+		return nil, err
+	}
+	return &Auth{code: code, kioskKey: kioskKey, oidcPath: filepath.Join(stateDir, "oidc.json"), log: log, now: time.Now,
 		sessions: map[string]session{}, flows: map[string]flow{}}, nil
 }
 
@@ -108,6 +122,18 @@ func loadOrCreateCode(path string) (string, error) {
 	}
 	code := fmt.Sprintf("%08d", n.Int64())
 	return code, os.WriteFile(path, []byte(code+"\n"), 0o600)
+}
+
+func loadOrCreateKioskKey(path string) (string, error) {
+	if b, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(b))) >= 32 {
+		return strings.TrimSpace(string(b)), nil
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	key := base64.RawURLEncoding.EncodeToString(b)
+	return key, os.WriteFile(path, []byte(key+"\n"), 0o600)
 }
 
 // Code är koden som visas på skärmen, grupperad för att vara lätt att läsa.
@@ -187,6 +213,10 @@ func (a *Auth) User(r *http.Request) string {
 }
 
 func (a *Auth) startSession(w http.ResponseWriter, user string) {
+	a.startSessionTTL(w, user, sessionTTL)
+}
+
+func (a *Auth) startSessionTTL(w http.ResponseWriter, user string, ttl time.Duration) {
 	id := randomID()
 	a.mu.Lock()
 	now := a.now()
@@ -195,10 +225,10 @@ func (a *Auth) startSession(w http.ResponseWriter, user string) {
 			delete(a.sessions, k)
 		}
 	}
-	a.sessions[id] = session{user: user, expires: now.Add(sessionTTL)}
+	a.sessions[id] = session{user: user, expires: now.Add(ttl)}
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: id, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
+		SameSite: http.SameSiteStrictMode, MaxAge: int(ttl.Seconds())})
 }
 
 // Wrap skyddar h. Inloggningssidorna och stilmallen är öppna.
@@ -206,6 +236,7 @@ func (a *Auth) Wrap(h http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login", a.loginPage)
 	mux.HandleFunc("POST /login", a.loginCode)
+	mux.HandleFunc("GET /login/kiosk", a.loginKiosk)
 	mux.HandleFunc("GET /logout", a.logout)
 	mux.HandleFunc("GET /oidc/start", a.oidcStart)
 	mux.HandleFunc("GET /oidc/callback", a.oidcCallback)
@@ -296,6 +327,24 @@ func (a *Auth) loginCode(w http.ResponseWriter, r *http.Request) {
 	a.startSession(w, "tekniker vid dirigenten")
 	a.log.Info("inloggad i GUI:t med kod", "från", r.RemoteAddr)
 	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// loginKiosk loggar in kiosken på dirigentens egen skärm.
+func (a *Auth) loginKiosk(w http.ResponseWriter, r *http.Request) {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	ip := net.ParseIP(host)
+	key := r.URL.Query().Get("nyckel")
+	if ip == nil || !ip.IsLoopback() || a.locked() ||
+		subtle.ConstantTimeCompare([]byte(key), []byte(a.kioskKey)) != 1 {
+		a.mu.Lock()
+		a.failures = append(a.failures, a.now())
+		a.mu.Unlock()
+		a.log.Warn("nekad kioskinloggning", "från", r.RemoteAddr)
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	a.startSessionTTL(w, "dirigentens skärm", kioskTTL)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {

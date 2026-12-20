@@ -1,0 +1,425 @@
+package klient
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"text/template"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/klientapi"
+	"github.com/clbi/emergencycompany/internal/pki"
+	pkisvc "github.com/clbi/emergencycompany/internal/services/pki"
+)
+
+// AgentFile är klientagentens namn bland de inbyggda filerna.
+const AgentFile = "ec-klient.exe"
+
+// SocdAgentFile är socd-agent för Windows bland de inbyggda filerna.
+const SocdAgentFile = "socd-agent.exe"
+
+// Server är klienthanteringens HTTP-delar.
+type Server struct {
+	Store *Store
+	// CA utfärdar agenternas klientcertifikat.
+	CA *pki.CA
+	// BaseURL är klienthanteringens adress, till exempel https://klient.exempel.se.
+	BaseURL string
+	// Token är installationstoken som setup.ps1 ger agenten.
+	Token string
+	// CompanyCA är företagets CA (PEM), som setup.ps1 installerar.
+	CompanyCA []byte
+	// BuiltinDir har ec-klient.exe och socd-agent.exe.
+	BuiltinDir string
+	// PackageDir har uppladdade paket.
+	PackageDir string
+	// Socd är var datorerna ska skicka loggar, eller nil.
+	Socd *klientapi.Socd
+	// SignSocd utfärdar ett klientcertifikat för socd från företagets PKI.
+	SignSocd func(ctx context.Context, csrPEM, name string) (klientapi.SocdCertResponse, error)
+	Log      *slog.Logger
+
+	mu     sync.Mutex
+	hashes map[string]string // sökväg -> sha256, med mtid
+}
+
+func (s *Server) log() *slog.Logger {
+	if s.Log == nil {
+		return slog.New(slog.DiscardHandler)
+	}
+	return s.Log
+}
+
+var validHostname = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`)
+
+// fileHash ger SHA-256 för en fil, och minns den tills filen ändras.
+func (s *Server) fileHash(p string) (string, error) {
+	st, err := os.Stat(p)
+	if err != nil {
+		return "", err
+	}
+	key := fmt.Sprintf("%s|%d|%d", p, st.Size(), st.ModTime().UnixNano())
+	s.mu.Lock()
+	if h, ok := s.hashes[key]; ok {
+		s.mu.Unlock()
+		return h, nil
+	}
+	s.mu.Unlock()
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	sum := hex.EncodeToString(h.Sum(nil))
+	s.mu.Lock()
+	if s.hashes == nil {
+		s.hashes = map[string]string{}
+	}
+	s.hashes[key] = sum
+	s.mu.Unlock()
+	return sum, nil
+}
+
+// packages ger uppladdade paket (namn -> SHA-256).
+func (s *Server) packages() map[string]string {
+	out := map[string]string{}
+	entries, _ := os.ReadDir(s.PackageDir)
+	for _, e := range entries {
+		if e.IsDir() || strings.HasSuffix(e.Name(), ".tmp") {
+			continue
+		}
+		if h, err := s.fileHash(filepath.Join(s.PackageDir, e.Name())); err == nil {
+			out[e.Name()] = h
+		}
+	}
+	return out
+}
+
+// SetupScript är setup.ps1, som svarsfilen hämtar och kör i specialize.
+func (s *Server) SetupScript() ([]byte, error) {
+	sum, err := s.fileHash(filepath.Join(s.BuiltinDir, AgentFile))
+	if err != nil {
+		return nil, fmt.Errorf("klientagenten saknas: %w", err)
+	}
+	var buf bytes.Buffer
+	err = setupTmpl.Execute(&buf, map[string]string{
+		"CA": strings.TrimSpace(string(s.CompanyCA)), "URL": s.BaseURL, "Token": s.Token,
+		"AgentURL": strings.TrimRight(s.BaseURL, "/") + "/agent/" + AgentFile, "AgentSHA256": strings.ToUpper(sum),
+	})
+	return bytes.ReplaceAll(buf.Bytes(), []byte("\n"), []byte("\r\n")), err
+}
+
+var setupTmpl = template.Must(template.New("setup").Parse(`# Skapad av EmergencyCompanys klienthantering. Körs som SYSTEM när Windows
+# installeras: installerar företagets CA och klientagenten.
+$ErrorActionPreference = 'Stop'
+$tmp = Join-Path $env:WINDIR 'Temp'
+Start-Transcript -Path (Join-Path $tmp 'ec-setup.log') -Append | Out-Null
+$ca = @'
+{{.CA}}
+'@
+$caFile = Join-Path $tmp 'ec-foretags-ca.crt'
+[IO.File]::WriteAllText($caFile, $ca)
+& certutil.exe -f -addstore Root $caFile | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "certutil: $LASTEXITCODE" }
+$exe = Join-Path $tmp 'ec-klient.exe'
+for ($i = 0; $i -lt 30; $i++) {
+  try { Invoke-WebRequest -UseBasicParsing -Uri '{{.AgentURL}}' -OutFile $exe; break } catch { Start-Sleep -Seconds 10 }
+}
+if ((Get-FileHash -Algorithm SHA256 $exe).Hash -ne '{{.AgentSHA256}}') { throw 'fel kontrollsumma för ec-klient.exe' }
+& $exe install -server '{{.URL}}' -token '{{.Token}}'
+if ($LASTEXITCODE -ne 0) { throw "ec-klient install: $LASTEXITCODE" }
+Stop-Transcript | Out-Null
+`))
+
+// PublicHandler är det som nås utan klientcertifikat, även över HTTP:
+// setup.ps1, företagets CA och klientagenten.
+func (s *Server) PublicHandler() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /setup.ps1", func(w http.ResponseWriter, _ *http.Request) {
+		b, err := s.SetupScript()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write(b)
+	})
+	mux.HandleFunc("GET /ca.crt", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+		_, _ = w.Write(s.CompanyCA)
+	})
+	mux.HandleFunc("GET /agent/"+AgentFile, func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, filepath.Join(s.BuiltinDir, AgentFile))
+	})
+	return mux
+}
+
+// Handler är HTTPS-API:t för agenterna.
+func (s *Server) Handler() http.Handler {
+	mux := s.PublicHandler()
+	mux.HandleFunc("POST /v1/enroll", s.enroll)
+	mux.HandleFunc("POST /v1/checkin", s.agent(s.checkin))
+	mux.HandleFunc("POST /v1/socd-cert", s.agent(s.socdCert))
+	mux.HandleFunc("GET /v1/paket/{name}", s.agent(func(w http.ResponseWriter, r *http.Request, _ klientapi.Client) {
+		name := r.PathValue("name")
+		if !validPkg.MatchString(name) {
+			http.NotFound(w, r)
+			return
+		}
+		p := filepath.Join(s.PackageDir, name)
+		if name == SocdAgentFile {
+			p = filepath.Join(s.BuiltinDir, SocdAgentFile)
+		}
+		http.ServeFile(w, r, p)
+	}))
+	return mux
+}
+
+func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
+	var req klientapi.EnrollRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if s.Token == "" || req.Token != s.Token {
+		s.log().Warn("registrering med fel token", "namn", req.Hostname, "från", r.RemoteAddr)
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "fel installationstoken"})
+		return
+	}
+	if !validHostname.MatchString(req.Hostname) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltigt datornamn"})
+		return
+	}
+	csr, err := parseCSR(req.CSR)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	id, err := s.Store.Add(strings.ToUpper(req.Hostname))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	cert, err := s.CA.Issue(csr.PublicKey, id, pki.Client, nil, 5*365*24*time.Hour)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.log().Info("ny dator registrerad", "namn", req.Hostname, "id", id, "från", r.RemoteAddr)
+	writeJSON(w, http.StatusOK, klientapi.EnrollResponse{ID: id, Certificate: string(pki.EncodeCert(cert)), CA: string(pki.EncodeCert(s.CA.Cert))})
+}
+
+func parseCSR(p string) (*x509.CertificateRequest, error) {
+	block, _ := pem.Decode([]byte(p))
+	if block == nil || block.Type != "CERTIFICATE REQUEST" {
+		return nil, errors.New("csr saknas")
+	}
+	csr, err := x509.ParseCertificateRequest(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	if err := csr.CheckSignature(); err != nil {
+		return nil, fmt.Errorf("ogiltig csr: %w", err)
+	}
+	return csr, nil
+}
+
+// agent kräver ett klientcertifikat från klienthanteringens CA för en dator
+// som inte spärrats.
+func (s *Server) agent(next func(http.ResponseWriter, *http.Request, klientapi.Client)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "klientcertifikat krävs"})
+			return
+		}
+		if _, err := r.TLS.PeerCertificates[0].Verify(x509.VerifyOptions{Roots: s.CA.Pool(), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "okänt klientcertifikat"})
+			return
+		}
+		c, ok := s.Store.Get(r.TLS.PeerCertificates[0].Subject.CommonName)
+		if !ok || c.Revoked {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "datorn är spärrad eller okänd"})
+			return
+		}
+		next(w, r, c)
+	}
+}
+
+func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Client) {
+	var rep klientapi.Report
+	if !decode(w, r, &rep) {
+		return
+	}
+	if rep.Hostname != "" && !validHostname.MatchString(rep.Hostname) {
+		rep.Hostname = ""
+	}
+	if err := s.Store.Checkin(c.ID, rep); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	for _, e := range rep.Errors {
+		s.log().Warn("fel på dator", "namn", c.Hostname, "fel", e)
+	}
+	var socd *klientapi.Socd
+	if s.Socd != nil {
+		if sum, err := s.fileHash(filepath.Join(s.BuiltinDir, SocdAgentFile)); err == nil {
+			sd := *s.Socd
+			sd.AgentURL = strings.TrimRight(s.BaseURL, "/") + "/v1/paket/" + SocdAgentFile
+			sd.AgentSHA256 = sum
+			socd = &sd
+		}
+	}
+	writeJSON(w, http.StatusOK, Instructions(s.Store.Policy(), s.BaseURL, s.packages(), socd))
+}
+
+func (s *Server) socdCert(w http.ResponseWriter, r *http.Request, c klientapi.Client) {
+	var req klientapi.SocdCertRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if s.SignSocd == nil || s.Socd == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "socd finns inte"})
+		return
+	}
+	if _, err := parseCSR(req.CSR); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	// Namnet bestäms här och inte av datorn, så att en dator inte kan
+	// utge sig för att vara en server i socd.
+	name := "klient-" + strings.ToLower(c.Hostname)
+	resp, err := s.SignSocd(r.Context(), req.CSR, name)
+	if err != nil {
+		s.log().Error("kunde inte utfärda certifikat för socd", "namn", name, "fel", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	s.log().Info("certifikat för socd utfärdat", "namn", name)
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// AdminHandler är dirigentens API (ömsesidig TLS med dirigentens CA).
+func (s *Server) AdminHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/klienter", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, s.Store.Clients())
+	})
+	mux.HandleFunc("DELETE /v1/klienter/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Store.Revoke(r.PathValue("id")); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return
+		}
+		s.log().Warn("dator spärrad", "id", r.PathValue("id"))
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /v1/policy", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, s.Store.Policy())
+	})
+	mux.HandleFunc("PUT /v1/policy", func(w http.ResponseWriter, r *http.Request) {
+		var p klientapi.Policy
+		if !decode(w, r, &p) {
+			return
+		}
+		if err := Validate(p); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := s.Store.SetPolicy(p); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		s.log().Info("ny policy för klienterna", "paket", len(p.Packages), "registervärden", len(p.Registry))
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("PUT /v1/paket/{name}", func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("name")
+		if !validPkg.MatchString(name) || name == SocdAgentFile {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltigt paketnamn"})
+			return
+		}
+		if err := os.MkdirAll(s.PackageDir, 0o700); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		tmp := filepath.Join(s.PackageDir, name+".tmp")
+		f, err := os.Create(tmp)
+		if err == nil {
+			_, err = io.Copy(f, http.MaxBytesReader(w, r.Body, 4<<30))
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+		}
+		if err == nil {
+			err = os.Rename(tmp, filepath.Join(s.PackageDir, name))
+		}
+		if err != nil {
+			_ = os.Remove(tmp)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		sum, _ := s.fileHash(filepath.Join(s.PackageDir, name))
+		s.log().Info("paket uppladdat", "namn", name, "sha256", sum)
+		writeJSON(w, http.StatusOK, map[string]string{"name": name, "sha256": sum})
+	})
+	return mux
+}
+
+// PKISigner ger SignSocd mot företagets PKI (POST /v1/sign) med en klient
+// som har ett klientcertifikat från dirigentens CA.
+func PKISigner(client *http.Client, pkiURL string) func(ctx context.Context, csrPEM, name string) (klientapi.SocdCertResponse, error) {
+	return func(ctx context.Context, csrPEM, name string) (klientapi.SocdCertResponse, error) {
+		body, _ := json.Marshal(pkisvc.SignRequest{CSR: csrPEM, Client: true, ClientName: name, ValidityDays: 825})
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(pkiURL, "/")+"/v1/sign", bytes.NewReader(body))
+		if err != nil {
+			return klientapi.SocdCertResponse{}, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			return klientapi.SocdCertResponse{}, err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+			return klientapi.SocdCertResponse{}, fmt.Errorf("PKI:n svarade %s: %s", resp.Status, strings.TrimSpace(string(b)))
+		}
+		var sr pkisvc.SignResponse
+		if err := json.NewDecoder(resp.Body).Decode(&sr); err != nil {
+			return klientapi.SocdCertResponse{}, err
+		}
+		return klientapi.SocdCertResponse{Certificate: sr.Certificate, CA: sr.CA}, nil
+	}
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltig JSON: " + err.Error()})
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}

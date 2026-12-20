@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exportpaket – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="exportpaket.html" aria-current="page">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <span id="me"></span></nav>
+  <h1>Exportpaket</h1>
+  <div id="status" class="conn" aria-live="polite"></div>
+</header>
+<main>
+  <section class="card">
+    <h2>Läs in exportpaket</h2>
+    <p class="help">Paketet som <code>ec-export</code> tog ut ur företagets gamla miljö (.zip eller krypterat .ecx). Läs in det innan du svarar på planens första frågor, så fylls svaren i åt dig.</p>
+    <form id="upload" class="inline">
+      <input type="file" id="file" accept=".zip,.ecx" aria-label="Exportpaket" required>
+      <input type="password" id="pass" placeholder="lösenfras om paketet är krypterat" aria-label="Lösenfras" autocomplete="off">
+      <button class="primary" type="submit">Läs in</button>
+    </form>
+    <div class="err" role="alert" id="upload-err"></div>
+  </section>
+
+  <div id="content" hidden>
+    <section class="card">
+      <h2>Paketet</h2>
+      <dl id="facts" class="facts"></dl>
+      <div id="warnings"></div>
+      <div class="actions"><button class="danger" id="remove">Ta bort paketet</button></div>
+    </section>
+
+    <section class="card">
+      <h2>Förslag till planens frågor</h2>
+      <p class="help">Fylls i när frågorna visas på sidan Plan. Det nya nätet väljs så att det inte krockar med det gamla.</p>
+      <dl id="answers" class="facts"></dl>
+    </section>
+
+    <section class="card">
+      <h2>Användare och grupper</h2>
+      <p id="users-sum"></p>
+      <p><a href="users.html#exportpaket">Importera användarna på sidan Användare</a>. De får nya lösenord; inga lösenord följer med från den gamla miljön.</p>
+      <table id="groups"><thead><tr><th>Grupp</th><th>Namn i gamla miljön</th><th>Typ</th><th>Medlemmar</th></tr></thead><tbody></tbody></table>
+    </section>
+
+    <section class="card">
+      <h2>DNS</h2>
+      <p class="help" id="dns-help"></p>
+      <table id="dns"><thead><tr><th>Namn</th><th>Typ</th><th>Värde</th></tr></thead><tbody></tbody></table>
+      <h3>Interna namn i det gamla nätet</h3>
+      <p class="help">De pekade på servrar i det gamla nätet och tas inte med. Lägg upp tjänsterna igen och ge dem namn i den nya miljön.</p>
+      <table id="dns-internal"><thead><tr><th>Namn</th><th>Typ</th><th>Gammal adress</th></tr></thead><tbody></tbody></table>
+      <p class="help" id="zones"></p>
+    </section>
+
+    <section class="card">
+      <h2>DHCP i den gamla miljön</h2>
+      <p class="help">Fasta adresser visar ofta skrivare och andra apparater som behöver en adress i det nya nätet.</p>
+      <table id="dhcp"><thead><tr><th>Nät</th><th>Namn</th><th>Fasta adresser</th></tr></thead><tbody></tbody></table>
+    </section>
+
+    <section class="card">
+      <h2>Datorer och servrar</h2>
+      <table id="os"><thead><tr><th>Operativsystem</th><th>Antal</th></tr></thead><tbody></tbody></table>
+      <p class="help" id="servers"></p>
+    </section>
+
+    <section class="card" id="m365-card" hidden>
+      <h2>Microsoft 365</h2>
+      <dl id="m365" class="facts"></dl>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Samla in för hand</h2>
+    <p class="help">Detta finns inte i paketet men behövs för att få igång verksamheten.</p>
+    <ul id="checklist"></ul>
+  </section>
+</main>
+<script src="exportpaket.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
