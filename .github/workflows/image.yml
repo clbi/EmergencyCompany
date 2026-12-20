@@ -18,7 +18,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mkosi systemd-ukify systemd-boot systemd-repart kmod cpio zstd mtools dosfstools e2fsprogs bubblewrap
       - name: Bygg imagen
-        run: sudo make image
+        run: sudo env "PATH=$PATH" make image
       - name: Packa
         run: sudo zstd -T0 -10 out/emergencycompany.raw -o emergencycompany.raw.zst
       - uses: actions/upload-artifact@v4
