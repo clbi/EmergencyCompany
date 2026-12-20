@@ -145,12 +145,24 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 		return agentapi.RestoreResult{Target: target}, nil
 	}
 
-	// Hela /data: stoppa, spara undan, återställ, starta.
+	// Hela /data: stoppa, spara undan, återställ, starta. När hela företaget
+	// återställs finns varken containern eller datan än.
 	ctr := runtime.Prefix + req.Workload
-	if msg, err := b.exec(ctx, b.container(), "stop", ctr); err != nil {
-		return agentapi.RestoreResult{}, fmt.Errorf("stoppa %s: %s", ctr, msg)
+	exists := true
+	if b.Runtime != nil {
+		if _, err := b.Runtime.Get(ctx, req.Workload); errors.Is(err, runtime.ErrNotFound) {
+			exists = false
+		}
+	}
+	if exists {
+		if msg, err := b.exec(ctx, b.container(), "stop", ctr); err != nil {
+			return agentapi.RestoreResult{}, fmt.Errorf("stoppa %s: %s", ctr, msg)
+		}
 	}
 	start := func() {
+		if !exists {
+			return
+		}
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
 		if msg, err := b.exec(sctx, b.container(), "start", ctr); err != nil {
@@ -158,21 +170,31 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 		}
 	}
 	prev := dir + ".fore-aterstallning-" + stamp
-	if err := os.Rename(dir, prev); err != nil {
+	if err := os.Rename(dir, prev); errors.Is(err, os.ErrNotExist) {
+		prev = ""
+	} else if err != nil {
 		start()
+		return agentapi.RestoreResult{}, err
+	}
+	undo := func() {
+		if prev != "" {
+			_ = os.Rename(prev, dir)
+		}
+		start()
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		undo()
 		return agentapi.RestoreResult{}, err
 	}
 	tmp := dir + ".aterstalls"
 	_ = os.RemoveAll(tmp)
 	if msg, err := b.resticEnv(ctx, env, "restore", req.Snapshot+":"+src, "--target", tmp); err != nil {
 		_ = os.RemoveAll(tmp)
-		_ = os.Rename(prev, dir)
-		start()
+		undo()
 		return agentapi.RestoreResult{}, fmt.Errorf("restic restore: %s", msg)
 	}
 	if err := os.Rename(tmp, dir); err != nil {
-		_ = os.Rename(prev, dir)
-		start()
+		undo()
 		return agentapi.RestoreResult{}, err
 	}
 	start()

@@ -42,14 +42,26 @@ type Env struct {
 	// Backup är backupens läge: backupsteget och schemaläggningen fyller i
 	// det, sidan Backup visar det och det larmar via socd (ADR 0014).
 	Backup *backupstatus.Store
+	// Restart startar om dirigenten (efter att tillståndet lästs tillbaka
+	// från backup). Tom betyder att inget händer.
+	Restart func()
+	// restoring är backupdisken som delas ut till värdarna medan hela
+	// företaget återställs.
+	restoring restorer
 }
 
 // Steps returnerar dirigentens plan.
 func Steps(env *Env) []plan.Step {
 	steps := append([]plan.Step{
 		{
-			ID:    "foretag",
-			Title: "Företagets uppgifter",
+			ID:    "start",
+			Title: "Nystart eller återställning",
+			Run:   env.startStep,
+		},
+		{
+			ID:        "foretag",
+			Title:     "Företagets uppgifter",
+			DependsOn: []string{"start"},
 			Run: func(ctx context.Context, sc *plan.StepContext) error {
 				if _, err := sc.Ask(ctx, plan.Question{
 					ID:     "foretag.namn",
