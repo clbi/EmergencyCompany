@@ -27,6 +27,8 @@ type simState struct {
 	Socd      *klientapi.Socd   `json:"socd,omitempty"`
 	// Configured är de senaste instruktionerna för Mac och Linux.
 	Configured *klientapi.Instructions `json:"configured,omitempty"`
+	// Hardened är det härdningsskript som senast skulle ha körts.
+	Hardened string `json:"hardened,omitempty"`
 }
 
 func (s *Simulated) state() simState {

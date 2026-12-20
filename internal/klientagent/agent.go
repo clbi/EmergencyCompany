@@ -241,6 +241,7 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 	rep.Socd = a.Sys.SocdInstalled()
 	rep.Packages = a.packageResults
 	rep.Errors = a.errors
+	rep.Hardening = a.lastHardening()
 	var in klientapi.Instructions
 	if err := a.post(ctx, a.client, "/v1/checkin", rep, &in); err != nil {
 		return 0, fmt.Errorf("incheckning: %w", err)
@@ -283,6 +284,7 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 			a.fail("%v", err)
 		}
 	}
+	a.harden(ctx, in.Hardening)
 	if in.Socd != nil && !a.Sys.SocdInstalled() {
 		if err := a.installSocd(ctx, *in.Socd); err != nil {
 			a.fail("socd-agent: %v", err)
