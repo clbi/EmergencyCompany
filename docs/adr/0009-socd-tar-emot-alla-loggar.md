@@ -20,5 +20,6 @@ socd tar emot syslog över TLS med klientcertifikat (port 6514), sparar i SQLite
 
 - En värd som paras ihop efter socd-steget behöver ett eget klientcertifikat och `SetLogging`. Det gör socd-steget för alla värdar som finns. Fas 4 ska anropa samma sak när den lägger till värdar.
 - Klienter (Windows, Mac och Linux) ska logga med socd-agent. Det kopplas in när fas 4 deployar klienter.
-- socd har inga regler än. Regler hålls utanför socd-repot och behöver ett eget grundpaket för EmergencyCompany.
+- Grundreglerna för EmergencyCompany ligger i `internal/services/socd/rules/`. De byggs in i `ec-svc` och skrivs till `/data/rules/emergencycompany/` vid varje start. Egna regler läggs bredvid i `/data/rules/` och lämnas orörda. Reglerna larmar på misslyckade inloggningar (inloggningstjänsten, LDAP, dirigenten, socd, SSH, Wi-Fi), lösenordsspray, kopierade passkeys, nya administratörer, nekad åtkomst i valvet, nya VPN-enheter, DHCP utan adresser och tjänster som inte startar. `TestRulesWithRealSocd` provar dem mot en riktig socd.
+- Ändrade gruppmedlemskap i katalogen loggas (`lagd till i grupp`, `borttagen ur grupp`), så att regeln för nya administratörer har något att gå på.
 - Demon `scripts/demo-fas3.py` visar att dirigenten, värdagenten och alla containrar hamnar i socd.

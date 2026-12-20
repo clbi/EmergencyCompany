@@ -7,6 +7,7 @@ package socd
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
 	"net"
@@ -54,8 +55,8 @@ var Service = svc.Service{
 		if err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Join(env.DataDir, "rules"), 0o750); err != nil {
-			return err
+		if err := InstallRules(filepath.Join(env.DataDir, "rules")); err != nil {
+			return fmt.Errorf("installera grundreglerna: %w", err)
 		}
 		bin := os.Getenv("EC_SOCD_BIN")
 		if bin == "" {
@@ -75,6 +76,49 @@ var Service = svc.Service{
 		}
 		return fmt.Errorf("socd: %w", err)
 	},
+}
+
+//go:embed rules/*.yml
+var rulesFS embed.FS
+
+// RulesDir är katalogen under socd:s regelkatalog där grundreglerna läggs.
+// Den skrivs om vid varje start; egna regler läggs bredvid.
+const RulesDir = "emergencycompany"
+
+// InstallRules lägger grundreglerna i dir/emergencycompany och tar bort
+// gamla grundregler som inte längre finns.
+func InstallRules(dir string) error {
+	target := filepath.Join(dir, RulesDir)
+	if err := os.MkdirAll(target, 0o750); err != nil {
+		return err
+	}
+	entries, err := rulesFS.ReadDir("rules")
+	if err != nil {
+		return err
+	}
+	keep := map[string]bool{}
+	for _, e := range entries {
+		b, err := rulesFS.ReadFile("rules/" + e.Name())
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(target, e.Name()), b, 0o640); err != nil {
+			return err
+		}
+		keep[e.Name()] = true
+	}
+	old, err := os.ReadDir(target)
+	if err != nil {
+		return err
+	}
+	for _, e := range old {
+		if !keep[e.Name()] {
+			if err := os.Remove(filepath.Join(target, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Args ger argumenten till `socd serve`.
