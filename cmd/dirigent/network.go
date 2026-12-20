@@ -367,6 +367,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) e
 		return err
 	}
 	cfg := ldap.Config{Domain: s.Domain, SyncClients: env.ldapSyncClients()}
+	cfg.Listen, cfg.ListenTLS = env.ldapListen(s)
 	if h := env.Secrets.value("ldap.idp.hash"); h != "" {
 		cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: "idp", PasswordHash: h})
 	}

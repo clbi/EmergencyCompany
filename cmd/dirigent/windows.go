@@ -146,13 +146,34 @@ func (env *Env) windowsNetBoot(s *site) *dhcp.NetBoot {
 	return &dhcp.NetBoot{Server: ip, IPXEScript: "http://" + ip + "/boot.ipxe"}
 }
 
+// sambaSyncCert är namnet (CN) på Samba AD:s klientcertifikat mot katalogen.
+const sambaSyncCert = "sambaad.synk"
+
 // ldapSyncClients är klientcertifikaten som får hämta lösenordssynken.
 // Filservern hämtar bara NT-hashar (ADR 0013).
 func (env *Env) ldapSyncClients() []string {
 	if env.Secrets.value(secretSambaActive) == "" {
 		return []string{"filserver"}
 	}
-	return []string{"filserver", "sambaad"}
+	return []string{"filserver", sambaSyncCert}
+}
+
+// ldapListen ger katalogens adresser. Samba AD har 389 och 636 på sin egen
+// adress på samma värd, så då lyssnar katalogen bara på värdens och
+// routerns adresser och loopback i stället för på alla.
+func (env *Env) ldapListen(s *site) (plain, tls string) {
+	if env.Secrets.value(secretSambaActive) == "" {
+		return "", ""
+	}
+	var p, t []string
+	seen := map[string]bool{}
+	for _, ip := range []string{"127.0.0.1", s.Addr.Router.String(), s.HostIP} {
+		if ip != "" && !seen[ip] {
+			seen[ip] = true
+			p, t = append(p, net.JoinHostPort(ip, "389")), append(t, net.JoinHostPort(ip, "636"))
+		}
+	}
+	return strings.Join(p, ","), strings.Join(t, ",")
 }
 
 // internalClientCert ger ett klientcertifikat från dirigentens CA, sparat
@@ -193,7 +214,7 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	if err != nil {
 		return err
 	}
-	crt, key, err := env.internalClientCert("sambaad.synk")
+	crt, key, err := env.internalClientCert(sambaSyncCert)
 	if err != nil {
 		return err
 	}
