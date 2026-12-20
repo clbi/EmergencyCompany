@@ -36,7 +36,9 @@ type Workload struct {
 
 	// Service kör en av de inbyggda tjänsterna (ec-svc <Service>) från värdens
 	// rotkatalog för tjänster, i stället för en containerimage. Det kräver
-	// varken registry eller internet (se ADR 0005).
+	// varken registry eller internet (se ADR 0005). Anges även Image körs
+	// tjänsten i den avbilden, med ec-svc inmonterad på /ec-svc, för tjänster
+	// som behöver andra program (till exempel Samba).
 	Service string `json:"service,omitempty"`
 	// Files skrivs av värdagenten och monteras skrivskyddat på /etc/ec i
 	// containern. Nycklarna är filnamn utan kataloger.

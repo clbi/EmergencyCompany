@@ -140,6 +140,17 @@ func TestRunArgs(t *testing.T) {
 			t.Errorf("saknar %q i %s", want, got)
 		}
 	}
+
+	// Tjänst i en egen avbild: ec-svc monteras in och blir entrypoint.
+	got = strings.Join(c.runArgs(agentapi.Workload{
+		Name: "filserver", Image: "ghcr.io/x/samba", Service: "filserver", Data: true,
+	}, "h"), " ")
+	if want := "-v /d/filserver/data:/data -v /r/ec-svc:/ec-svc:ro --entrypoint /ec-svc ghcr.io/x/samba filserver"; !strings.HasSuffix(got, want) {
+		t.Errorf("\nfick  %s\nville sluta med %s", got, want)
+	}
+	if strings.Contains(got, "--rootfs") || strings.Contains(got, "--read-only") {
+		t.Errorf("avbilden ska inte köras med --rootfs: %s", got)
+	}
 }
 
 func TestNetworkPortIPAndOwner(t *testing.T) {
@@ -191,7 +202,7 @@ func TestNetworkPortIPAndOwner(t *testing.T) {
 func TestValidateWorkload(t *testing.T) {
 	bad := []agentapi.Workload{
 		{Name: "a"},
-		{Name: "a", Image: "x", Service: "dns"},
+		{Name: "a", Image: "x", Service: "DNS"},
 		{Name: "a", Service: "DNS"},
 		{Name: "a", Service: "dns", Files: map[string]string{"../x": ""}},
 		{Name: "a", Service: "dns", Files: map[string]string{"a/b": ""}},

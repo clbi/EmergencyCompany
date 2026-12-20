@@ -72,8 +72,6 @@ var validService = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 
 func validate(w agentapi.Workload) error {
 	switch {
-	case w.Service != "" && w.Image != "":
-		return fmt.Errorf("ange antingen image eller service, inte båda")
 	case w.Service == "" && w.Image == "":
 		return fmt.Errorf("image eller service saknas")
 	case w.Service != "" && !validService.MatchString(w.Service):
@@ -173,7 +171,7 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 	if err := validate(w); err != nil {
 		return agentapi.WorkloadStatus{}, err
 	}
-	if w.Service != "" && c.bin() != "podman" {
+	if w.Service != "" && w.Image == "" && c.bin() != "podman" {
 		return agentapi.WorkloadStatus{}, fmt.Errorf("inbyggda tjänster kräver podman")
 	}
 	if w.IPForward {
@@ -278,7 +276,13 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 	for _, cap := range w.Capabilities {
 		args = append(args, "--cap-add", cap)
 	}
-	if w.Service != "" {
+	switch {
+	case w.Service != "" && w.Image != "":
+		// Tjänsten körs i en avbild med de program den behöver, och ec-svc
+		// monteras in från värdens rotkatalog för tjänster.
+		args = append(args, "-v", filepath.Join(c.rootfs(), "ec-svc")+":/ec-svc:ro", "--entrypoint", "/ec-svc", w.Image, w.Service)
+		return append(args, w.Args...)
+	case w.Service != "":
 		args = append(args, "--read-only", "--rootfs", c.rootfs(), "/ec-svc", w.Service)
 		return append(args, w.Args...)
 	}
