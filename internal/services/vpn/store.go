@@ -23,6 +23,9 @@ type Peer struct {
 	PublicKey string     `json:"publicKey"`
 	Address   netip.Addr `json:"address"`
 	Created   time.Time  `json:"created"`
+	// Computer betyder att enheten är en av företagets datorer, med en
+	// tunnel som klientagenten håller uppe (ADR 0018). Den har ingen User.
+	Computer bool `json:"computer,omitempty"`
 }
 
 // ErrNoAddress betyder att tunnelns nät är fullt.
@@ -107,6 +110,40 @@ func (s *Store) Add(user, name string, pub wgtypes.Key, max int) (Peer, error) {
 	return p, nil
 }
 
+// PutComputer lägger till eller uppdaterar en av företagets datorer. id är
+// klienthanteringens id för datorn. Den ger enheten och om något ändrades.
+func (s *Store) PutComputer(id, name string, pub wgtypes.Key) (Peer, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pid := "dator-" + id
+	for i, p := range s.peers {
+		if p.ID != pid {
+			continue
+		}
+		if p.PublicKey == pub.String() && p.Name == name {
+			return p, false, nil
+		}
+		old := p
+		s.peers[i].PublicKey, s.peers[i].Name = pub.String(), name
+		if err := s.saveLocked(); err != nil {
+			s.peers[i] = old
+			return Peer{}, false, err
+		}
+		return s.peers[i], true, nil
+	}
+	addr, err := s.freeAddressLocked()
+	if err != nil {
+		return Peer{}, false, err
+	}
+	p := Peer{ID: pid, Name: name, PublicKey: pub.String(), Address: addr, Created: time.Now().UTC(), Computer: true}
+	s.peers = append(s.peers, p)
+	if err := s.saveLocked(); err != nil {
+		s.peers = s.peers[:len(s.peers)-1]
+		return Peer{}, false, err
+	}
+	return p, true, nil
+}
+
 // Remove tar bort en enhet. user måste äga den, om inte user är "".
 func (s *Store) Remove(id, user string) error {
 	s.mu.Lock()
@@ -126,12 +163,13 @@ func (s *Store) Remove(id, user string) error {
 }
 
 // List returnerar enheterna för user, eller alla om user är "".
+// Företagets datorer har ingen användare och syns bara i alla.
 func (s *Store) List(user string) []Peer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []Peer{}
 	for _, p := range s.peers {
-		if user == "" || p.User == user {
+		if user == "" || (p.User == user && !p.Computer) {
 			out = append(out, p)
 		}
 	}
@@ -155,9 +193,12 @@ func (s *Store) PeerConfigs() []PeerConfig {
 // ClientSettings är det som behövs för en klients konfiguration.
 type ClientSettings struct {
 	ServerPublic wgtypes.Key
-	Endpoint  string
-	DNS       []string
-	Routes    []netip.Prefix
+	Endpoint     string
+	DNS          []string
+	// Routes är tunnelns nät och LAN.
+	Routes []netip.Prefix
+	// LAN är bara näten bakom routern (Config.Routes).
+	LAN []netip.Prefix
 }
 
 // ClientConfig skriver en konfiguration i wg-quick-format, som WireGuards

@@ -22,11 +22,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/cccpscan"
@@ -71,12 +73,23 @@ type Agent struct {
 	Version string
 	// RootCAs är företagets CA; nil betyder systemets.
 	RootCAs *x509.CertPool
+	// Tunnel är datorns VPN-tunnel (ADR 0018), eller nil.
+	Tunnel Tunnel
+	// Now, Addrs och Probe ersätter klockan, datorns adresser och frågan
+	// till klienthanteringen på kontoret, för tester.
+	Now   func() time.Time
+	Addrs func() []netip.Addr
+	Probe func(ctx context.Context, addr, name string) error
 
 	cfg            Config
 	client         *http.Client
 	cccp           *cccpscan.Runner
 	errors         []string
 	packageResults []klientapi.PackageResult
+	// bitlockerStatus är systemdiskens kryptering vid senaste incheckningen.
+	bitlockerStatus string
+	vpnOnce         sync.Once
+	vpnSt           *vpnState
 }
 
 // Fil i agentens katalog.
@@ -249,6 +262,9 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 	rep.Packages = a.packageResults
 	rep.Errors = a.errors
 	rep.Hardening = a.lastHardening()
+	rep.LocalAdmin = a.secretsState().AdminName
+	rep.BitLocker = a.bitlockerStatus
+	rep.VPN = a.vpnReport()
 	var in klientapi.Instructions
 	if err := a.post(ctx, a.client, "/v1/checkin", rep, &in); err != nil {
 		return 0, fmt.Errorf("incheckning: %w", err)
@@ -297,6 +313,9 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 		}
 	}
 	a.harden(ctx, in.Hardening)
+	a.localAdmin(ctx, in.LocalAdmin)
+	a.bitLocker(ctx, in.BitLocker)
+	a.setVPN(in.VPN)
 	if in.Socd != nil && !a.Sys.SocdInstalled() {
 		if err := a.installSocd(ctx, *in.Socd); err != nil {
 			a.fail("socd-agent: %v", err)
@@ -441,6 +460,12 @@ func (a *Agent) applyCCCP(ctx context.Context, c klientapi.CCCP, caPEM string) e
 // Run checkar in tills ctx avbryts. Misslyckade incheckningar görs om med
 // allt längre paus, upp till fem minuter. CCCP-granskningen körs vid sidan om.
 func (a *Agent) Run(ctx context.Context) error {
+	if a.cfg.Server == "" {
+		_ = a.load()
+	}
+	vctx, stop := context.WithCancel(ctx)
+	defer stop()
+	go a.runVPN(vctx)
 	go a.cccpRunner().Run(ctx)
 	wait := 15 * time.Second
 	for {
