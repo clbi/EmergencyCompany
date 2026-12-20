@@ -7,6 +7,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/dns"
 	"github.com/clbi/emergencycompany/internal/services/firewall"
 	"github.com/clbi/emergencycompany/internal/services/idp"
+	"github.com/clbi/emergencycompany/internal/services/klient"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/services/ntp"
 	"github.com/clbi/emergencycompany/internal/services/pki"
@@ -24,6 +25,7 @@ var services = []svc.Service{
 	dns.Service,
 	firewall.Service,
 	idp.Service,
+	klient.Service,
 	ldap.Service,
 	ntp.Service,
 	pki.Service,
