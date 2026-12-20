@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 )
 
 // AdminHandler är admin-API:t som dirigenten använder för att ändra katalogen.
@@ -71,11 +72,39 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 			return
 		}
 		g.CN = r.PathValue("cn")
+		before := map[string]bool{}
+		for _, old := range d.Groups() {
+			if strings.EqualFold(old.CN, g.CN) {
+				for _, m := range old.Members {
+					before[m] = true
+				}
+			}
+		}
 		out, err := d.PutGroup(g)
+		if err == nil {
+			// Ändrade gruppmedlemskap loggas var för sig, så att socd kan
+			// larma på till exempel nya administratörer.
+			after := map[string]bool{}
+			for _, m := range out.Members {
+				after[m] = true
+				if !before[m] {
+					log.Info("lagd till i grupp", "grupp", out.CN, "uid", m, "av", caller(r))
+				}
+			}
+			for m := range before {
+				if !after[m] {
+					log.Info("borttagen ur grupp", "grupp", out.CN, "uid", m, "av", caller(r))
+				}
+			}
+		}
 		reply(w, out, err)
 	})
 	mux.HandleFunc("DELETE /v1/groups/{cn}", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, d.DeleteGroup(r.PathValue("cn")))
+		err := d.DeleteGroup(r.PathValue("cn"))
+		if err == nil {
+			log.Info("grupp borttagen", "grupp", r.PathValue("cn"), "av", caller(r))
+		}
+		reply(w, nil, err)
 	})
 	// Synkklienter får bara läsa synken, inte ändra katalogen.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +114,14 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// caller är namnet i klientcertifikatet, för loggen.
+func caller(r *http.Request) string {
+	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
+		return "okänd"
+	}
+	return r.TLS.PeerCertificates[0].Subject.CommonName
 }
 
 // syncClient säger om anropet kommer från en synkklient (klientcertifikatets

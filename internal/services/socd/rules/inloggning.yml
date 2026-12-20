@@ -1,0 +1,132 @@
+# Grundregler för EmergencyCompany: inloggning. Tjänsternas loggrader ser ut
+# som "meddelande nyckel=värde ..." (internal/logging), med app = containerns
+# namn (ec-idp, ec-ldap ...) eller dirigent/vardagent.
+id: ec-idp-gissar-losenord
+title: "Många misslyckade inloggningar för {{user}}"
+description: >-
+  Någon har gissat fel lösenord för samma konto många gånger i
+  inloggningstjänsten. Kontot låses tillfälligt. Kontrollera med användaren om
+  det var hen; annars kan någon försöka ta över kontot.
+severity: high
+tags: [inloggning, bruteforce]
+where:
+  app: ec-idp
+regex:
+  message: '^misslyckad inloggning(?: .*)? användare=(?P<user>\S+)'
+threshold:
+  count: 5
+  window: 10m
+  group_by: [user]
+suppress: 1h
+---
+id: ec-idp-losenordsspray
+title: "Lösenordsspray mot inloggningstjänsten"
+description: >-
+  Många misslyckade inloggningar mot olika konton på kort tid. Det tyder på
+  att någon provar vanliga lösenord mot många konton.
+severity: critical
+tags: [inloggning, bruteforce]
+where:
+  app: ec-idp
+regex:
+  message: '^misslyckad inloggning '
+threshold:
+  count: 20
+  window: 10m
+  group_by: [host]
+suppress: 1h
+---
+id: ec-passkey-kopia
+title: "Passkey för {{user}} kan vara kopierad"
+description: >-
+  Passkeyns räknare gick bakåt, vilket händer om nyckeln har kopierats till en
+  annan enhet. Ta bort passkeyn och låt användaren skapa en ny.
+severity: critical
+tags: [inloggning, passkey]
+where:
+  app: ec-idp
+regex:
+  message: '^passkeyns räknare gick bakåt.*(?:^| )användare=(?P<user>\S+)'
+---
+id: ec-passkey-ny
+title: "Ny passkey för {{user}}"
+description: En användare har registrerat en passkey. Väntat när någon loggar in första gången.
+severity: info
+tags: [inloggning, passkey]
+where:
+  app: ec-idp
+regex:
+  message: '^passkey registrerad(?: .*)? användare=(?P<user>\S+)'
+---
+id: ec-ldap-gissar-losenord
+title: "Många misslyckade inloggningar i katalogen för {{name}}"
+description: >-
+  Upprepade felaktiga lösenord direkt mot LDAP-katalogen (inte via
+  inloggningstjänsten), till exempel från ett program eller en angripare på
+  nätet.
+severity: high
+tags: [inloggning, bruteforce, ldap]
+where:
+  app: ec-ldap
+regex:
+  message: '^misslyckad inloggning(?: .*)? namn="?(?P<name>[^" ]+)'
+threshold:
+  count: 10
+  window: 10m
+  group_by: [name]
+suppress: 1h
+---
+id: ec-ldap-tjanstekonto
+title: "Fel lösenord för tjänstekontot {{name}}"
+description: >-
+  Tjänstekontona används bara av EmergencyCompanys egna tjänster med
+  lösenord som dirigenten skapat. Ett fel lösenord betyder att någon annan
+  försöker använda kontot.
+severity: high
+tags: [inloggning, ldap]
+where:
+  app: ec-ldap
+regex:
+  message: '^misslyckad inloggning för tjänstekonto(?: .*)? namn="?(?P<name>[^" ]+)'
+suppress: 30m
+---
+id: ec-dirigent-fel-kod
+title: "Många fel inloggningskoder till dirigenten"
+description: >-
+  Någon provar koder mot dirigentens webbgränssnitt. Koden står bara på
+  dirigentens skärm.
+severity: high
+tags: [inloggning, dirigent]
+where:
+  app: dirigent
+regex:
+  message: '^fel inloggningskod till GUI:t'
+threshold:
+  count: 5
+  window: 10m
+  group_by: [host]
+suppress: 1h
+---
+id: ec-dirigent-ej-admin
+title: "{{user}} försökte logga in i dirigenten utan att vara administratör"
+severity: medium
+tags: [inloggning, dirigent]
+where:
+  app: dirigent
+regex:
+  message: '^inloggning nekad, inte administratör(?: .*)? användare=(?P<user>\S+)'
+suppress: 1h
+---
+id: ec-socd-gissar-losenord
+title: "Många misslyckade inloggningar i socd från {{src_ip}}"
+severity: high
+tags: [inloggning, socd]
+where:
+  app: socd-web
+regex:
+  message: '^login failed from (?P<src_ip>\S+)'
+threshold:
+  count: 5
+  window: 15m
+  group_by: [src_ip]
+suppress: 1h
