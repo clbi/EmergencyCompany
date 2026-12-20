@@ -2,3 +2,10 @@
 /out/
 *.test
 __pycache__/
+# Binärer från go build ./cmd/... i repots rot
+/dirigent
+/ec-export
+/ec-install
+/ec-klient
+/ec-svc
+/vardagent

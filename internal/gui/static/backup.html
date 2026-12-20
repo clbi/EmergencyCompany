@@ -22,9 +22,31 @@
   </section>
 
   <section class="card">
+    <h2>Förbered en ny backupdisk</h2>
+    <p class="help">Sätt i en USB-disk i backupvärden. Allt på disken raderas, och den får nästa etikett (EC-BACKUP-1, EC-BACKUP-2 …) och ett krypterat förråd med återställningsnyckeln. Förbered minst två diskar.</p>
+    <div id="newdisk"></div>
+    <p id="newdisk-msg" class="help" aria-live="polite"></p>
+  </section>
+
+  <section class="card">
     <h2>Senaste backup per arbetslast</h2>
     <p class="help">Larm skickas till socd om en arbetslast saknar lyckad backup i mer än 26 timmar, och om en backup har ovanligt många ändrade filer jämfört med den senaste veckan.</p>
+    <p><button type="button" id="now">Ta backup nu</button> <span id="now-msg" class="help" aria-live="polite"></span></p>
     <table id="workloads"><thead><tr><th>Värd</th><th>Arbetslast</th><th>Senaste lyckade</th><th>Ändrade filer</th><th>Tillagt</th><th>Läge</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Återställ</h2>
+    <p class="help">Välj en tjänst och en tidpunkt. En mapp på filservern läses tillbaka till en ny mapp (återställt-&lt;datum&gt;) i samma utdelning, så att inget skrivs över. Utan mapp återställs tjänstens hela data: tjänsten stoppas en stund, den nuvarande datan sparas undan på värden och tjänsten startas igen.</p>
+    <p><button type="button" id="snap-load">Visa backuper på disken</button></p>
+    <div id="restore-form" hidden>
+      <p><label>Tjänst <select id="r-workload"></select></label></p>
+      <p><label>Tidpunkt <select id="r-snapshot"></select></label></p>
+      <p id="r-path-row"><label>Mapp på filservern (till exempel ekonomi/Avtal; tomt = hela filservern) <input id="r-path" size="40"></label></p>
+      <p><label><input type="checkbox" id="r-ok"> Jag har valt rätt tjänst och tidpunkt</label></p>
+      <p><button type="button" id="r-go" disabled>Återställ</button></p>
+    </div>
+    <p id="restore-msg" class="help" aria-live="polite"></p>
   </section>
 
   <section class="card">

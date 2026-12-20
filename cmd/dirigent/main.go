@@ -96,7 +96,14 @@ func run(listen, stateDir string, ttys []string) error {
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
 		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
 
+	env.Restart = func() {
+		// systemd startar dirigenten igen (Restart=always).
+		log.Info("dirigenten startar om efter återställning från backup")
+		os.Exit(0)
+	}
 	go env.watchBackuplager(ctx)
+	backups := newBackupRunner(env, log)
+	go backups.Run(ctx)
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
@@ -136,6 +143,11 @@ func run(listen, stateDir string, ttys []string) error {
 	exportAPI := auth.Wrap(env.exportAPI(func() string { return eng.Answers()["foretag.doman"] }))
 	mux.Handle("/api/export", exportAPI)
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
+	mux.Handle("/api/backup/diskar", auth.Wrap(env.backupDisksAPI()))
+	mux.Handle("POST /api/backup/nu", auth.Wrap(backups.backupNowAPI()))
+	restoreAPI := auth.Wrap(backups.restoreAPI())
+	mux.Handle("GET /api/backup/ogonblicksbilder", restoreAPI)
+	mux.Handle("POST /api/backup/aterstall", restoreAPI)
 	mux.Handle("/api/export/", exportAPI)
 	computersAPI := auth.Wrap(env.computersAPI(ctx))
 	mux.Handle("/api/datorer", computersAPI)

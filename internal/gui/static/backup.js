@@ -115,4 +115,125 @@ async function load() {
   timer = setTimeout(load, 30000);
 }
 
+async function loadDisks() {
+  const box = $("newdisk");
+  let r;
+  try {
+    const res = await fetch("api/backup/diskar");
+    r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+  } catch (e) {
+    box.replaceChildren(el("p", { class: "help" }, "Kunde inte läsa diskarna i backupvärden: " + e.message));
+    return;
+  }
+  if (!r.lager) {
+    box.replaceChildren(el("p", { class: "help" }, "Backuplagret är inte driftsatt än. Kör planen klart först."));
+    return;
+  }
+  const free = (r.disks || []).filter((d) => !d.mounted || d.backup);
+  if (!free.length) {
+    box.replaceChildren(el("p", { class: "help" }, "Ingen USB-disk som kan förberedas sitter i " + r.host + "."),
+      button("Sök igen", loadDisks));
+    return;
+  }
+  const rows = free.map((d) => {
+    const desc = d.device + " – " + (d.model || "USB-disk") + ", " + bytes(d.size) + (d.label ? " (" + d.label + ")" : "");
+    const check = el("input", { type: "checkbox", id: "ok-" + d.device });
+    const go = button("Radera och gör till " + r.next, () => prepare(d.device, go));
+    go.disabled = true;
+    check.addEventListener("change", () => { go.disabled = !check.checked; });
+    return el("div", { class: "row" }, el("p", {}, desc),
+      el("label", {}, check, " Jag förstår att allt på " + d.device + " raderas"), go);
+  });
+  box.replaceChildren(...rows, button("Sök igen", loadDisks));
+}
+
+function button(text, fn) {
+  const b = el("button", { type: "button" }, text);
+  b.addEventListener("click", fn);
+  return b;
+}
+
+async function prepare(device, btn) {
+  btn.disabled = true;
+  $("newdisk-msg").textContent = "Förbereder " + device + " …";
+  try {
+    const res = await fetch("api/backup/diskar", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ device, confirm: device }) });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    $("newdisk-msg").textContent = device + " är nu " + r.label + ". Märk disken med etiketten så att den går att känna igen.";
+  } catch (e) {
+    $("newdisk-msg").textContent = "Det gick inte: " + e.message;
+  }
+  loadDisks();
+  load();
+}
+
+$("now").addEventListener("click", async () => {
+  $("now").disabled = true;
+  try {
+    const res = await fetch("api/backup/nu", { method: "POST" });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    $("now-msg").textContent = "Backupen är startad. Resultatet syns i tabellen när varje arbetslast är klar.";
+  } catch (e) {
+    $("now-msg").textContent = "Det gick inte: " + e.message;
+  }
+  $("now").disabled = false;
+});
+
+let snaps = [];
+
+function fillSnapshots() {
+  const w = $("r-workload").value;
+  $("r-snapshot").replaceChildren(...snaps.filter((s) => s.host + "/" + s.workload === w)
+    .map((s) => el("option", { value: s.id }, when(s.time) + " (" + s.id.slice(0, 8) + ")")));
+  $("r-path-row").hidden = !w.endsWith("/filserver");
+}
+
+$("snap-load").addEventListener("click", async () => {
+  $("restore-msg").textContent = "Läser backupdisken …";
+  try {
+    const res = await fetch("api/backup/ogonblicksbilder");
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    snaps = r.filter((s) => s.host !== "dirigent");
+  } catch (e) {
+    $("restore-msg").textContent = "Det gick inte: " + e.message;
+    return;
+  }
+  const keys = [...new Set(snaps.map((s) => s.host + "/" + s.workload))].sort();
+  if (!keys.length) {
+    $("restore-msg").textContent = "Det finns inga backuper på disken som sitter i.";
+    return;
+  }
+  $("r-workload").replaceChildren(...keys.map((k) => el("option", { value: k }, k.replace("/", ": "))));
+  fillSnapshots();
+  $("restore-form").hidden = false;
+  $("restore-msg").textContent = "";
+});
+$("r-workload").addEventListener("change", fillSnapshots);
+$("r-ok").addEventListener("change", () => { $("r-go").disabled = !$("r-ok").checked; });
+$("r-go").addEventListener("click", async () => {
+  const [host, workload] = $("r-workload").value.split("/");
+  let path = $("r-path-row").hidden ? "" : $("r-path").value.trim().replace(/^[\\/]+/, "");
+  if (path) path = "utdelningar/" + path;
+  $("r-go").disabled = true;
+  $("r-ok").checked = false;
+  $("restore-msg").textContent = "Återställer " + workload + " …";
+  try {
+    const res = await fetch("api/backup/aterstall", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ host, workload, snapshot: $("r-snapshot").value, path }) });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    $("restore-msg").textContent = path
+      ? "Klart. Mappen finns nu som " + r.target.replace(/^.*\/utdelningar\//, "") + " på filservern."
+      : "Klart. " + workload + " kör igen med datan från backupen." + (r.previous ? " Den tidigare datan ligger kvar i " + r.previous + " på " + host + "." : "");
+  } catch (e) {
+    $("restore-msg").textContent = "Det gick inte: " + e.message;
+  }
+});
+
 load();
+loadDisks();
