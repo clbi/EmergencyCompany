@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -102,6 +103,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+b+"/token", s.token)
 	mux.HandleFunc("GET "+b+"/userinfo", s.userinfo)
 	mux.HandleFunc("POST "+b+"/userinfo", s.userinfo)
+	mux.HandleFunc("GET "+b+"/api/v4/user", s.gitlabUser)
 	mux.HandleFunc("GET "+b+"/logout", s.logout)
 	mux.HandleFunc("GET "+b+"/konto", s.account)
 	mux.HandleFunc("POST "+b+"/passkey/login/begin", s.passkeyLoginBegin)
@@ -152,6 +154,9 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	req := authRequest{ClientID: c.ID, RedirectURI: redirect, State: q.Get("state"), Nonce: q.Get("nonce"),
 		Scope: q.Get("scope"), CodeChallenge: q.Get("code_challenge")}
+	if c.GitLab && !hasScope(req.Scope, "openid") {
+		req.Scope = "openid profile email groups"
+	}
 	switch {
 	case q.Get("response_type") != "code":
 		s.redirectError(w, r, req, "unsupported_response_type", "bara response_type=code stöds")
@@ -456,17 +461,46 @@ func (s *Server) claims(id Identity, scope string) map[string]any {
 	return c
 }
 
-func (s *Server) userinfo(w http.ResponseWriter, r *http.Request) {
+// accessClaims kontrollerar åtkomsttoken i Authorization-huvudet.
+func (s *Server) accessClaims(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok {
 		w.Header().Set("WWW-Authenticate", `Bearer`)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
-		return
+		return nil, false
 	}
 	claims, err := s.keys.verify(strings.TrimSpace(tok), s.now())
 	if err != nil || claims["aud"] != s.cfg.Issuer+"/userinfo" {
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
+		return nil, false
+	}
+	return claims, true
+}
+
+// gitlabUser svarar som GitLabs /api/v4/user, för appar som loggar in
+// som mot GitLab. id är ett stabilt tal härlett ur användarnamnet.
+func (s *Server) gitlabUser(w http.ResponseWriter, r *http.Request) {
+	claims, ok := s.accessClaims(w, r)
+	if !ok {
+		return
+	}
+	cid, _ := claims["client_id"].(string)
+	if c, ok := s.clients[cid]; !ok || !c.GitLab {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "appen använder inte GitLab-gränssnittet"})
+		return
+	}
+	uid, _ := claims["sub"].(string)
+	sum := sha256.Sum256([]byte("gitlab-id:" + uid))
+	id := int64(binary.BigEndian.Uint64(sum[:8]) >> 16) // 48 bitar, alltid positivt
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": id, "username": uid, "login": uid, "email": claims["email"], "name": claims["name"], "state": "active",
+	})
+}
+
+func (s *Server) userinfo(w http.ResponseWriter, r *http.Request) {
+	claims, ok := s.accessClaims(w, r)
+	if !ok {
 		return
 	}
 	out := map[string]any{}

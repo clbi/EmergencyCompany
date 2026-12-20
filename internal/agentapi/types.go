@@ -13,6 +13,8 @@ const (
 
 // Port publicerar en port från arbetslasten på värden.
 type Port struct {
+	// HostIP begränsar porten till en av värdens adresser; tom betyder alla.
+	HostIP    string `json:"hostIP,omitempty"`
 	Host      int    `json:"host"`
 	Container int    `json:"container"`
 	Protocol  string `json:"protocol,omitempty"` // tcp (standard) eller udp
@@ -52,6 +54,12 @@ type Workload struct {
 	// IPForward slår på IPv4-forwarding på värden innan containern startar
 	// (för brandvägg och router). Kräver HostNetwork.
 	IPForward bool `json:"ipForward,omitempty"`
+	// Network kopplar containern till ett eget podman-nät där containrarna
+	// når varandra med namn (ec-<namn>). Nätet skapas vid behov.
+	Network string `json:"network,omitempty"`
+	// Owner är UID som äger /etc/ec och /data, för images som inte kör
+	// som root (till exempel Mattermost).
+	Owner int `json:"owner,omitempty"`
 
 	// VM
 	MemoryMB int    `json:"memoryMB,omitempty"`
