@@ -8,6 +8,16 @@ on:
 jobs:
   go:
     runs-on: ubuntu-latest
+    services:
+      # Databas för testet mot riktig CCCP-server (ADR 0017).
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: cccp
+          POSTGRES_PASSWORD: cccp
+          POSTGRES_DB: cccp
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U cccp" --health-interval 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -30,6 +40,12 @@ jobs:
           PATH=$PWD/bin:$PATH go test -race -run TestBackupAgainstRestServer -v ./internal/vardbackup/
       - name: Loggexport och grundregler mot riktig socd
         run: make socd && EC_SOCD_BIN=$PWD/bin/socd go test -run 'TestRealSocd|TestRulesWithRealSocd' -v ./internal/logging/ ./internal/services/socd/
+      - name: CCCP-servern och granskningen av den här datorn på riktigt
+        run: |
+          make cccp
+          EC_CCCP_BIN=$PWD/bin/cccp-server EC_CCCP_TOOL=$PWD/bin/cccp/wincompliance-tool.zip \
+            EC_CCCP_DATABASE='postgres://cccp:cccp@127.0.0.1:5432/cccp?sslmode=disable' \
+            go test -run TestWithRealServer -v ./internal/services/cccp/
       - name: Lint
         uses: golangci/golangci-lint-action@v8
         with:

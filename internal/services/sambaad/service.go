@@ -96,6 +96,22 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 
 	s := &Samba{Dir: filepath.Join(env.DataDir, "samba"), Realm: cfg.Realm, Run: ExecRunner}
+	if file := RestoreFile(filepath.Join(env.DataDir, RestoreDir)); file != "" && !s.Provisioned() {
+		env.Log.Info("återställer domänen från backup", "fil", filepath.Base(file))
+		name, err := s.Restore(ctx, file, cfg.HostName, cfg.IP)
+		if err != nil {
+			return err
+		}
+		// Synken börjar om från början så att användare som lagts till
+		// eller ändrats sedan backupen kommer med.
+		if err := os.Remove(filepath.Join(env.DataDir, "synk.json")); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if err := os.RemoveAll(filepath.Join(env.DataDir, RestoreDir)); err != nil {
+			return err
+		}
+		env.Log.Info("domänen återställd", "domankontrollant", name)
+	}
 	if !s.Provisioned() {
 		env.Log.Info("skapar domänen", "realm", strings.ToUpper(cfg.Realm), "netbios", cfg.NetBIOS)
 		if err := s.Provision(ctx, ProvisionOptions{NetBIOS: cfg.NetBIOS, HostName: cfg.HostName, IP: cfg.IP,

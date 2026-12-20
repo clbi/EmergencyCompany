@@ -46,6 +46,11 @@ type Config struct {
 	// VPN ger alla datorer en VPN-tunnel som alltid är uppe utanför
 	// kontoret (ADR 0018). Den kräver admin.crt och admin.key.
 	VPN *VPNConfig `json:"vpn,omitempty"`
+	// CCCP är CCCP-servern som datorerna skickar sina granskningsrapporter
+	// till, om den finns (ADR 0017).
+	CCCP *klientapi.CCCP `json:"cccp,omitempty"`
+	// CCCPTool är granskningsverktyget, standard /cccp/wincompliance-tool.zip.
+	CCCPTool string `json:"cccpTool,omitempty"`
 }
 
 // Service är klienthanteringen.
@@ -72,6 +77,9 @@ func run(ctx context.Context, env *svc.Env) error {
 	if cfg.UnixDir == "" {
 		cfg.UnixDir = "/klienter"
 	}
+	if cfg.CCCPTool == "" {
+		cfg.CCCPTool = "/cccp/" + CCCPToolFile
+	}
 	if err := Validate(cfg.Policy); err != nil {
 		return fmt.Errorf("policy: %w", err)
 	}
@@ -94,7 +102,8 @@ func run(ctx context.Context, env *svc.Env) error {
 		return err
 	}
 	srv := &Server{Store: store, CA: ca, BaseURL: cfg.URL, Token: cfg.Token, CompanyCA: companyCA, IP: cfg.IP,
-		BuiltinDir: cfg.BuiltinDir, UnixDir: cfg.UnixDir, PackageDir: filepath.Join(env.DataDir, "paket"), Socd: cfg.Socd, Log: env.Log}
+		BuiltinDir: cfg.BuiltinDir, UnixDir: cfg.UnixDir, PackageDir: filepath.Join(env.DataDir, "paket"), Socd: cfg.Socd,
+		CCCP: cfg.CCCP, CCCPTool: cfg.CCCPTool, Log: env.Log}
 	adminClient := func() (*http.Client, error) {
 		adminCert, err := tls.X509KeyPair(read("admin.crt"), read("admin.key"))
 		if err != nil {
@@ -135,7 +144,7 @@ func run(ctx context.Context, env *svc.Env) error {
 			}
 		}()
 	}
-	env.Log.Info("lyssnar", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil, "vpn", cfg.VPN != nil)
+	env.Log.Info("lyssnar", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil, "cccp", cfg.CCCP != nil, "vpn", cfg.VPN != nil)
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()

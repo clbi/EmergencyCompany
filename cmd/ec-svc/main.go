@@ -4,6 +4,7 @@ package main
 
 import (
 	"github.com/clbi/emergencycompany/internal/services/backuplager"
+	"github.com/clbi/emergencycompany/internal/services/cccp"
 	"github.com/clbi/emergencycompany/internal/services/dhcp"
 	"github.com/clbi/emergencycompany/internal/services/dns"
 	"github.com/clbi/emergencycompany/internal/services/filserver"
@@ -25,6 +26,7 @@ import (
 // services är alla inbyggda tjänster. Nya tjänster läggs till här.
 var services = []svc.Service{
 	backuplager.Service,
+	cccp.Service,
 	dhcp.Service,
 	dns.Service,
 	filserver.Service,

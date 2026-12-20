@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -193,15 +194,30 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 		env.hostNotes.set(host, "parad, men loggarna kunde inte kopplas till socd: "+err.Error()+". Kör om steget Loggning och larm.")
 		return
 	}
+	// CCCP-granskningen kopplas in om CCCP-servern finns (ADR 0017).
+	extra := ""
+	if env.stepDone("cccp") {
+		if err := env.hostCCCP(ctx, s, host); err != nil {
+			extra = "CCCP-granskningen kunde inte kopplas in: " + err.Error() + ". Kör om steget Efterlevnad och sårbarheter."
+		} else {
+			extra = "Den granskar sig själv och skickar rapporten till CCCP-servern."
+		}
+	}
+	note := func(n string) string {
+		if extra == "" {
+			return n
+		}
+		return strings.TrimSuffix(n, ".") + ". " + extra
+	}
 	if env.stepDone("backuplager") {
 		if err := env.admitBackupHost(ctx, s); err != nil {
-			env.hostNotes.set(host, "parad och skickar sina loggar till socd, men backuplagret kunde inte släppa in den: "+err.Error()+". Kör om steget Backuplager.")
+			env.hostNotes.set(host, note("parad och skickar sina loggar till socd, men backuplagret kunde inte släppa in den: "+err.Error()+". Kör om steget Backuplager."))
 			return
 		}
-		env.hostNotes.set(host, "parad, skickar sina loggar till socd och tas med i nattens backup")
+		env.hostNotes.set(host, note("parad, skickar sina loggar till socd och tas med i nattens backup"))
 		return
 	}
-	env.hostNotes.set(host, "parad och skickar sina loggar till socd")
+	env.hostNotes.set(host, note("parad och skickar sina loggar till socd"))
 }
 
 // pickHost frågar vilken värd ett steg ska köra på när fler än en är parad,
