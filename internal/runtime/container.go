@@ -33,6 +33,21 @@ type Containers struct {
 	ServiceRootfs string
 	// DataRoot är katalogen där arbetslasternas filer och data sparas.
 	DataRoot string
+	// EnableForwarding slår på IPv4-forwarding för Workload.IPForward.
+	// Standard är EnableIPv4Forwarding.
+	EnableForwarding func() error
+}
+
+// EnableIPv4Forwarding slår på IPv4-forwarding och sparar inställningen i
+// /etc/sysctl.d så att den gäller även efter omstart. Att spara kan
+// misslyckas i liveläge (skrivskyddad rot); det ignoreras.
+func EnableIPv4Forwarding() error {
+	if err := os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("1\n"), 0o644); err != nil {
+		return err
+	}
+	_ = os.WriteFile("/etc/sysctl.d/90-emergencycompany-router.conf",
+		[]byte("# Skapad av värdagenten: värden är router för företagets nät.\nnet.ipv4.ip_forward = 1\n"), 0o644)
+	return nil
 }
 
 func (c *Containers) rootfs() string {
@@ -59,6 +74,9 @@ func validate(w agentapi.Workload) error {
 		return fmt.Errorf("image eller service saknas")
 	case w.Service != "" && !validService.MatchString(w.Service):
 		return fmt.Errorf("ogiltig tjänst %q", w.Service)
+	}
+	if w.IPForward && !w.HostNetwork {
+		return fmt.Errorf("ipForward kräver hostNetwork")
 	}
 	for name := range w.Files {
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
@@ -115,6 +133,15 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 	}
 	if w.Service != "" && c.bin() != "podman" {
 		return agentapi.WorkloadStatus{}, fmt.Errorf("inbyggda tjänster kräver podman")
+	}
+	if w.IPForward {
+		enable := c.EnableForwarding
+		if enable == nil {
+			enable = EnableIPv4Forwarding
+		}
+		if err := enable(); err != nil {
+			return agentapi.WorkloadStatus{}, fmt.Errorf("slå på IP-forwarding: %w", err)
+		}
 	}
 	hash := specHash(w)
 	out, err := c.run(ctx, "inspect", "--type", "container", "--format",

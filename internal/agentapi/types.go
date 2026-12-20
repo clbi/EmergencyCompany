@@ -49,6 +49,9 @@ type Workload struct {
 	Volumes      []Volume          `json:"volumes,omitempty"`
 	HostNetwork  bool              `json:"hostNetwork,omitempty"`
 	Capabilities []string          `json:"capabilities,omitempty"`
+	// IPForward slår på IPv4-forwarding på värden innan containern startar
+	// (för brandvägg och router). Kräver HostNetwork.
+	IPForward bool `json:"ipForward,omitempty"`
 
 	// VM
 	MemoryMB int    `json:"memoryMB,omitempty"`
