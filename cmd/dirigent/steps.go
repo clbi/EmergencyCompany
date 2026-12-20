@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/backupstatus"
+	"github.com/clbi/emergencycompany/internal/cccpscan"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
@@ -42,6 +43,8 @@ type Env struct {
 	// Backup är backupens läge: backupsteget och schemaläggningen fyller i
 	// det, sidan Backup visar det och det larmar via socd (ADR 0014).
 	Backup *backupstatus.Store
+	// CCCP är dirigentens egen CCCP-granskning (ADR 0017), eller nil.
+	CCCP *cccpscan.Runner
 	// Restart startar om dirigenten (efter att tillståndet lästs tillbaka
 	// från backup). Tom betyder att inget händer.
 	Restart func()

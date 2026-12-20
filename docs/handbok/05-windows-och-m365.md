@@ -59,4 +59,4 @@ När steget **Windows: nätverksinstallation** är klart:
 
 ### Klienthantering
 
-`https://klient.<domän>` håller datorerna uppdaterade (Windows Update installeras automatiskt kl. 03) och installerar socd-agenten så att datorernas loggar hamnar i socd. Datorerna syns på sidan **Datorer** i dirigentens GUI med namn, Windows-version, senaste incheckning, adress, om socd-agenten är installerad, vilka program som installerats och fel. En dator som inte checkat in på en halvtimme markeras röd.
+`https://klient.<domän>` håller datorerna uppdaterade (Windows Update installeras automatiskt kl. 03) och installerar socd-agenten så att datorernas loggar hamnar i socd. Datorerna granskar sig också själva med CCCP varje dygn och skickar rapporten till `https://cccp.<domän>`. Datorerna syns på sidan **Datorer** i dirigentens GUI med namn, Windows-version, senaste incheckning, adress, om socd-agenten är installerad, när senaste CCCP-rapporten skickades, vilka program som installerats och fel. En dator som inte checkat in på en halvtimme markeras röd.

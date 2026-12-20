@@ -30,7 +30,7 @@ spec = importlib.util.spec_from_file_location("fas2", os.path.join(os.path.dirna
 fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, bg, step, answer = fas2.W, fas2.sh, fas2.ns, fas2.bg, fas2.step, fas2.answer
-fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db", "socd"]
+fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db", "socd", "cccp", "cccp-db"]
 SHOTS = os.environ.get("EC_DEMO_SKARMBILDER", f"{W}/bilder")
 
 
@@ -47,6 +47,8 @@ def socd_search(*args):
 def main():
     if not os.path.exists("bin/socd"):
         sys.exit("bygg socd först: make socd")
+    if not os.path.exists("bin/cccp-server"):
+        sys.exit("bygg CCCP-servern först: make cccp")
     sh("pkill -f 'wireguard-go wg0'", check=False)  # från en tidigare körning med --behall
     code = fas2.setup()
     fas2.answer_network(code)
