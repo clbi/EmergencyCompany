@@ -1,0 +1,6 @@
+# PAM för ec-kiosk.service: en inloggningssession via logind så att cage får
+# tillgång till skärm och tangentbord.
+auth     required pam_permit.so
+account  required pam_permit.so
+session  required pam_unix.so
+session  required pam_systemd.so

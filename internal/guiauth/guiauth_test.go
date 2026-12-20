@@ -8,6 +8,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -173,5 +175,50 @@ func TestSafeNext(t *testing.T) {
 		if got := safeNext(in); got != want {
 			t.Errorf("%q: %q", in, got)
 		}
+	}
+}
+
+func TestKioskLogin(t *testing.T) {
+	dir := t.TempDir()
+	a, err := New(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, KioskKeyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := strings.TrimSpace(string(b))
+	if again, _ := New(dir, nil); again.kioskKey != key {
+		t.Fatal("nyckeln ska vara densamma efter omstart")
+	}
+	h := a.Wrap(protected())
+
+	// Från en annan dator hjälper inte ens rätt nyckel.
+	req := httptest.NewRequest("GET", "/login/kiosk?nyckel="+url.QueryEscape(key), nil)
+	req.RemoteAddr = "192.0.2.10:4000"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Header().Get("Location") != "/login" || len(rec.Result().Cookies()) != 0 {
+		t.Fatalf("kioskinloggning utifrån: %d %v", rec.Code, rec.Header())
+	}
+
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	c := newClient()
+	r, _ := c.Get(srv.URL + "/login/kiosk?nyckel=fel")
+	if r.Header.Get("Location") != "/login" {
+		t.Fatalf("fel nyckel: %d %s", r.StatusCode, r.Header.Get("Location"))
+	}
+	r, _ = c.Get(srv.URL + "/login/kiosk?nyckel=" + url.QueryEscape(key))
+	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/" {
+		t.Fatalf("kioskinloggning: %d %s", r.StatusCode, r.Header.Get("Location"))
+	}
+	if ck := r.Cookies(); len(ck) != 1 || ck[0].MaxAge < 24*3600*7 {
+		t.Fatalf("kioskens session ska vara lång: %+v", ck)
+	}
+	r, _ = c.Get(srv.URL + "/api/me")
+	if page := read(r); !strings.Contains(page, "dirigentens skärm") {
+		t.Fatalf("/api/me: %s", page)
 	}
 }
