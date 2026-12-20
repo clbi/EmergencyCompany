@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/hosts"
+	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
 )
@@ -21,6 +22,10 @@ type Env struct {
 	GUIURLs func() []string
 	// Images skriver över standardavbilder, till exempel "mattermost".
 	Images map[string]string
+	// Logs är dirigentens egen loggexport; socd-steget kopplar in den.
+	Logs *logging.Exporter
+	// M365 är tillvalet Microsoft 365.
+	M365 *m365Env
 }
 
 // Steps returnerar dirigentens plan.
@@ -115,7 +120,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, phase3Steps(env)...)
+	}, append(phase3Steps(env), m365Steps(env)...)...)
 }
 
 func validDomain(s string) error {

@@ -12,8 +12,8 @@ Alla komponenter (dirigent, värdagent och tjänster) loggar strukturerat från 
 
 ## Konsekvenser
 
-Loggformat och överföring behöver stämmas av mot socd. Det är en öppen fråga tills socd:s gränssnitt är känt.
+socd ([clbi/ProxmoxSoc](https://github.com/clbi/ProxmoxSoc)) tar emot syslog över TLS med klientcertifikat. Exporten i `internal/logging` skickar därför RFC 5424-meddelanden med octet counting till port 6514, buffrar på disk tills socd svarar och håller anslutningen öppen. Hur socd driftsätts och kopplas in beskrivs i ADR 0009.
 
-## Antagande (2026-12-20)
+## Ersatt antagande
 
-Tills socd:s gränssnitt är känt antar vi att socd tar emot OTLP-loggar över HTTP med JSON-kodning (`POST /v1/logs`). Det är en öppen standard som de flesta loggsystem stöder, och exporten ligger isolerad i `internal/logging` så att den går att byta.
+Innan socd:s gränssnitt var känt antog vi OTLP/HTTP (`POST /v1/logs`). Det byttes mot syslog över TLS i december 2026.

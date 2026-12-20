@@ -12,6 +12,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/pki"
 	"github.com/clbi/emergencycompany/internal/services/radius"
 	"github.com/clbi/emergencycompany/internal/services/sambaad"
+	"github.com/clbi/emergencycompany/internal/services/socd"
 	"github.com/clbi/emergencycompany/internal/services/vault"
 	"github.com/clbi/emergencycompany/internal/services/vpn"
 	"github.com/clbi/emergencycompany/internal/svc"
@@ -28,6 +29,7 @@ var services = []svc.Service{
 	pki.Service,
 	radius.Service,
 	sambaad.Service,
+	socd.Service,
 	vault.Service,
 	vpn.Service,
 }

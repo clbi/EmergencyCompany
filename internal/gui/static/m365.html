@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Microsoft 365 – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="m365">
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="m365.html" aria-current="page">Microsoft 365</a> <span id="me"></span></nav>
+  <h1>Microsoft 365</h1>
+  <div id="status" class="conn" aria-live="polite"></div>
+</header>
+<main id="main" hidden>
+  <section id="login" class="question" hidden aria-live="polite"></section>
+
+  <section class="card">
+    <h2>Tenant</h2>
+    <dl id="tenant" class="facts"></dl>
+  </section>
+
+  <section class="card" id="dns-card" hidden>
+    <h2>DNS-poster hos domänens DNS-leverantör</h2>
+    <p class="help">Lägg in posterna där domänen är registrerad. Den interna DNS:en har dem redan. Befintliga MX- och SPF-poster för en gammal e-posttjänst ska ersättas.</p>
+    <table id="dns"><thead><tr><th>Namn</th><th>Typ</th><th>Värde</th><th>Används för</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card" id="users-card" hidden>
+    <h2>Användare</h2>
+    <p class="help">Användarna kommer från katalogen. Nya konton får ett startlösenord som byts vid första inloggningen på <a href="https://www.office.com" rel="noopener" target="_blank">office.com</a>. Konton som tagits bort ur katalogen tas inte bort i Microsoft 365.</p>
+    <div class="inline">
+      <button class="primary" id="sync">Synka användare och team nu</button>
+      <button id="print">Skriv ut startlösenord</button>
+      <span id="sync-status" class="help" aria-live="polite"></span>
+    </div>
+    <table id="users"><thead><tr><th>Inloggning</th><th>Status</th><th>Licens</th><th>Startlösenord</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card" id="teams-card" hidden>
+    <h2>Teams och SharePoint</h2>
+    <p class="help">Ett team för hela företaget och ett per grupp i katalogen. Varje team har en SharePoint-webbplats för filer.</p>
+    <table id="teams"><thead><tr><th>Team</th><th>E-post</th><th>SharePoint</th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<script src="m365.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>

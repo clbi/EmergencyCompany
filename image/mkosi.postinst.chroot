@@ -14,6 +14,8 @@ ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 r=/usr/lib/emergencycompany/rootfs
 install -d -m 0755 "$r" "$r/etc/ec" "$r/etc/ssl/certs" "$r/data" "$r/proc" "$r/sys" "$r/dev" "$r/tmp" "$r/run"
 install -m 0755 /usr/local/bin/ec-svc "$r/ec-svc"
+# socd (loggar och larm) startas av `ec-svc socd`.
+install -m 0755 /usr/local/bin/socd "$r/socd"
 cp /etc/ssl/certs/ca-certificates.crt "$r/etc/ssl/certs/"
 echo "root:x:0:0::/:/ec-svc" > "$r/etc/passwd"
 echo "root:x:0:" > "$r/etc/group"

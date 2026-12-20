@@ -57,7 +57,8 @@ func phase3Steps(env *Env) []plan.Step {
 		{ID: "radius", Title: "Wi-Fi-inloggning (RADIUS)", DependsOn: []string{"valv"}, Run: env.radiusStep},
 		{ID: "vpn", Title: "VPN (WireGuard)", DependsOn: []string{"idp"}, Run: env.vpnStep},
 		{ID: "chatt", Title: "Chatt (Mattermost)", DependsOn: []string{"valv"}, Run: env.chatStep},
-		{ID: "fas3klar", Title: "Inloggning och tjänster är klara", DependsOn: []string{"klart", "radius", "vpn", "chatt"}, Run: env.phase3Summary},
+		{ID: "socd", Title: "Loggning och larm (socd)", DependsOn: []string{"valv"}, Run: env.socdStep},
+		{ID: "fas3klar", Title: "Inloggning och tjänster är klara", DependsOn: []string{"klart", "radius", "vpn", "chatt", "socd"}, Run: env.phase3Summary},
 	}
 }
 
@@ -116,6 +117,16 @@ func (env *Env) companyClient(s *site) (*http.Client, error) {
 // companyCert ger ett certifikat från företagets PKI, sparat bland
 // hemligheterna. Namnen är DNS-namn och adresser.
 func (env *Env) companyCert(ctx context.Context, s *site, name string, names ...string) (string, string, error) {
+	return env.signCompany(ctx, s, name, "", names...)
+}
+
+// companyClientCert ger ett klientcertifikat från företagets PKI med cn som
+// namn, sparat bland hemligheterna.
+func (env *Env) companyClientCert(ctx context.Context, s *site, name, cn string) (string, string, error) {
+	return env.signCompany(ctx, s, name, cn)
+}
+
+func (env *Env) signCompany(ctx context.Context, s *site, name, clientName string, names ...string) (string, string, error) {
 	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
 		return c, k, nil
 	}
@@ -135,7 +146,8 @@ func (env *Env) companyCert(ctx context.Context, s *site, name string, names ...
 	if err != nil {
 		return "", "", err
 	}
-	body, _ := json.Marshal(pkisvc.SignRequest{CSR: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})), ValidityDays: 365})
+	body, _ := json.Marshal(pkisvc.SignRequest{CSR: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})), ValidityDays: 365,
+		Client: clientName != "", ClientName: clientName})
 	hc, err := env.companyClient(s)
 	if err != nil {
 		return "", "", err
@@ -149,7 +161,7 @@ func (env *Env) companyCert(ctx context.Context, s *site, name string, names ...
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return "", "", fmt.Errorf("PKI:n utfärdade inget certifikat för %v: %s %s", names, resp.Status, strings.TrimSpace(string(b)))
+		return "", "", fmt.Errorf("PKI:n utfärdade inget certifikat för %s: %s %s", name, resp.Status, strings.TrimSpace(string(b)))
 	}
 	var sr pkisvc.SignResponse
 	if err := json.NewDecoder(resp.Body).Decode(&sr); err != nil {
@@ -610,7 +622,7 @@ func (env *Env) phase3Summary(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("Klart. Inloggning: %s. Chatt: https://%s. Valv: https://%s. VPN: https://%s. Wi-Fi: RADIUS %s:1812. Datorerna ska lita på företagets CA: https://%s/ca.crt.",
-		s.issuer(), s.name("chatt"), s.name("valv"), s.name("vpn"), s.Addr.Router, s.name("pki")))
+	sc.Progress(1, fmt.Sprintf("Klart. Inloggning: %s. Chatt: https://%s. Valv: https://%s. VPN: https://%s. Wi-Fi: RADIUS %s:1812. Loggar och larm: https://%s. Datorerna ska lita på företagets CA: https://%s/ca.crt.",
+		s.issuer(), s.name("chatt"), s.name("valv"), s.name("vpn"), s.Addr.Router, s.name("soc"), s.name("pki")))
 	return nil
 }

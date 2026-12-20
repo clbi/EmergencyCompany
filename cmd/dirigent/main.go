@@ -19,6 +19,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/gui"
 	"github.com/clbi/emergencycompany/internal/guiauth"
 	"github.com/clbi/emergencycompany/internal/hosts"
+	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -31,7 +32,6 @@ func main() {
 		showVersion = flag.Bool("version", false, "skriv ut version och avsluta")
 		listen      = flag.String("listen", ":8080", "adress för webb-GUI:t")
 		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/dirigent", "katalog för tillstånd och loggbuffert")
-		socd        = flag.String("socd", "", "adress till socd för loggexport, till exempel https://socd.intern:4318")
 		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där adressen till GUI:t visas")
 	)
 	flag.Parse()
@@ -39,22 +39,26 @@ func main() {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *socd, strings.Split(*ttys, ",")); err != nil {
+	if err := run(*listen, *stateDir, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "dirigent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, socd string, ttys []string) error {
+func run(listen, stateDir string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	exp, err := logging.NewExporter(filepath.Join(stateDir, "logg"), socd, "dirigent")
+	exp, err := logging.NewExporter(filepath.Join(stateDir, "logg"), "dirigent")
 	if err != nil {
 		return err
 	}
 	go exp.Run(ctx, 10*time.Second)
 	log := logging.New(logging.Options{Component: "dirigent", Output: os.Stderr, Exporter: exp})
+	// Dirigentmaskinens systemlogg (inloggningar, kärnan) följer med till socd.
+	if _, err := os.Stat("/run/systemd/journal/socket"); err == nil {
+		go (&logfwd.Forwarder{Exporter: exp, Journal: true, StateDir: filepath.Join(stateDir, "logg"), Log: log}).Run(ctx)
+	}
 	log.Info("dirigent startar", "version", version.Version, "listen", listen)
 
 	reg, err := hosts.Open(stateDir)
@@ -75,8 +79,12 @@ func run(listen, stateDir, socd string, ttys []string) error {
 	if err != nil {
 		return err
 	}
-	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir,
-		GUIURLs: func() []string { return guiURLs(listen) }}
+	ms, err := openM365(stateDir)
+	if err != nil {
+		return err
+	}
+	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
+		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}}
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
@@ -102,6 +110,8 @@ func run(listen, stateDir, socd string, ttys []string) error {
 		w.Header().Set("Content-Disposition", `attachment; filename="foretags-ca.crt"`)
 		_, _ = w.Write(b)
 	})
+	mux.Handle("/api/m365", auth.Wrap(env.m365API()))
+	mux.Handle("/api/m365/", auth.Wrap(env.m365API()))
 	mux.Handle("/", auth.Wrap(gui.Handler(eng, useradmin.Handler(useradmin.Config{
 		Directory: kat.Directory,
 		Domain:    func() string { return eng.Answers()["foretag.doman"] },
