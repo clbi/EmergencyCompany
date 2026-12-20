@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jimlambrt/gldap"
@@ -26,6 +27,15 @@ type Config struct {
 	// AdminListen är admin-API:t, standard ":7389".
 	AdminListen    string `json:"adminListen,omitempty"`
 	AllowAnonymous bool   `json:"allowAnonymous,omitempty"`
+	// ServiceAccounts får binda och läsa hela katalogen, till exempel
+	// identitetstjänsten. Lösenorden anges som argon2id-hashar (HashPassword).
+	ServiceAccounts []ServiceAccount `json:"serviceAccounts,omitempty"`
+}
+
+// ServiceAccount är ett tjänstekonto, cn=<Name>,ou=services,<bas>.
+type ServiceAccount struct {
+	Name         string `json:"name"`
+	PasswordHash string `json:"passwordHash"`
 }
 
 // Service är LDAP-tjänsten.
@@ -66,6 +76,10 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 
 	ls := NewLDAPServer(dir, cfg.Domain, cfg.AllowAnonymous, env.Log)
+	ls.Services = map[string]string{}
+	for _, a := range cfg.ServiceAccounts {
+		ls.Services[strings.ToLower(a.Name)] = a.PasswordHash
+	}
 	errc := make(chan error, 3)
 	var stops []func()
 

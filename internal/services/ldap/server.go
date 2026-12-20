@@ -19,6 +19,10 @@ type LDAPServer struct {
 	base           string
 	allowAnonymous bool
 	log            *slog.Logger
+	// Services är tjänstekonton (namn -> argon2id-hash) som andra tjänster,
+	// till exempel identitetstjänsten, binder med för att slå upp användare.
+	// DN är cn=<namn>,ou=services,<bas>.
+	Services map[string]string
 
 	mu    sync.Mutex
 	bound map[int]string // anslutning -> inloggad användares DN
@@ -85,6 +89,18 @@ func (s *LDAPServer) Server() (*gldap.Server, error) {
 	return srv, nil
 }
 
+// ServiceDN är ett tjänstekontos DN.
+func ServiceDN(base, name string) string { return "cn=" + name + ",ou=services," + base }
+
+func (s *LDAPServer) serviceFromBindName(name string) (string, bool) {
+	n := NormalizeDN(name)
+	suffix := ",ou=services," + NormalizeDN(s.base)
+	if !strings.HasPrefix(n, "cn=") || !strings.HasSuffix(n, suffix) {
+		return "", false
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(n, "cn="), suffix), true
+}
+
 // uidFromBindName tolkar "uid=alice,ou=people,dc=…", "alice" och
 // "alice@exempel.se".
 func (s *LDAPServer) uidFromBindName(name string) (string, bool) {
@@ -118,6 +134,18 @@ func (s *LDAPServer) bind(w *gldap.ResponseWriter, r *gldap.Request) {
 	s.mu.Unlock()
 	if m.UserName == "" && m.Password == "" {
 		resp.SetResultCode(gldap.ResultSuccess) // anonym
+		return
+	}
+	if name, ok := s.serviceFromBindName(m.UserName); ok {
+		hash, known := s.Services[name]
+		if ok, _ := VerifyPassword(hash, string(m.Password)); !known || !ok {
+			s.log.Warn("misslyckad inloggning för tjänstekonto", "namn", m.UserName)
+			return
+		}
+		s.mu.Lock()
+		s.bound[r.ConnectionID()] = ServiceDN(s.base, name)
+		s.mu.Unlock()
+		resp.SetResultCode(gldap.ResultSuccess)
 		return
 	}
 	uid, ok := s.uidFromBindName(m.UserName)

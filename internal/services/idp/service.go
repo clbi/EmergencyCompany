@@ -26,7 +26,7 @@ var Service = svc.Service{
 		if cfg.Listen == "" {
 			cfg.Listen = ":443"
 		}
-		dir := &LDAPDirectory{URL: cfg.LDAP, BaseDN: cfg.BaseDN}
+		dir := &LDAPDirectory{URL: cfg.LDAP, BaseDN: cfg.BaseDN, BindDN: cfg.LDAPBindDN, BindPassword: cfg.LDAPBindPassword}
 		if caPEM, err := env.File("ca.crt"); err == nil {
 			pool := x509.NewCertPool()
 			if !pool.AppendCertsFromPEM(caPEM) {
@@ -34,7 +34,7 @@ var Service = svc.Service{
 			}
 			dir.TLS = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 		}
-		srv, err := NewServer(cfg, dir, filepath.Join(env.DataDir, "signing.key"), env.Log)
+		srv, err := NewServer(cfg, dir, env.DataDir, env.Log)
 		if err != nil {
 			return err
 		}

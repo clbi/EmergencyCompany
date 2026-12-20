@@ -274,3 +274,43 @@ func TestLDAPS(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestServiceAccountBind(t *testing.T) {
+	d := newDir(t)
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	addr := l.Addr().String()
+	_ = l.Close()
+	ls := NewLDAPServer(d, "exempel.se", false, nil)
+	hash, err := HashPassword("tjänstelösenord-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls.Services = map[string]string{"idp": hash}
+	srv, err := ls.Server()
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = srv.Run(addr) }()
+	t.Cleanup(func() { _ = srv.Stop() })
+	for i := 0; i < 100 && !srv.Ready(); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	c, err := goldap.DialURL("ldap://" + addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if err := c.Bind("cn=idp,ou=services,dc=exempel,dc=se", "fel"); err == nil {
+		t.Fatal("fel lösenord godtogs")
+	}
+	if err := c.Bind("cn=okand,ou=services,dc=exempel,dc=se", "tjänstelösenord-123"); err == nil {
+		t.Fatal("okänt tjänstekonto godtogs")
+	}
+	if err := c.Bind("cn=idp,ou=services,dc=exempel,dc=se", "tjänstelösenord-123"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := c.Search(goldap.NewSearchRequest("ou=people,dc=exempel,dc=se", goldap.ScopeWholeSubtree, goldap.NeverDerefAliases, 0, 0, false, "(uid=alice)", nil, nil))
+	if err != nil || len(res.Entries) != 1 {
+		t.Fatalf("sökning som tjänstekonto: %v", err)
+	}
+}

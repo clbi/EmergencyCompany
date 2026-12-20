@@ -11,8 +11,11 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 //go:embed static
@@ -36,14 +39,21 @@ type Server struct {
 	clients map[string]Client
 	log     *slog.Logger
 	now     func() time.Time
+
+	wa       *webauthn.WebAuthn
+	passkeys *passkeyStore
 }
 
-// NewServer skapar servern. keyPath är var signeringsnyckeln sparas.
-func NewServer(cfg Config, dir Directory, keyPath string, log *slog.Logger) (*Server, error) {
+// NewServer skapar servern. Signeringsnyckel och passkeys sparas i dataDir.
+func NewServer(cfg Config, dir Directory, dataDir string, log *slog.Logger) (*Server, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	keys, err := loadOrCreateKey(keyPath)
+	keys, err := loadOrCreateKey(filepath.Join(dataDir, "signing.key"))
+	if err != nil {
+		return nil, err
+	}
+	pk, err := openPasskeys(filepath.Join(dataDir, "passkeys.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -54,8 +64,16 @@ func NewServer(cfg Config, dir Directory, keyPath string, log *slog.Logger) (*Se
 	if cfg.Company == "" {
 		cfg.Company = "Logga in"
 	}
+	wa, err := webauthn.New(&webauthn.Config{
+		RPID:          u.Hostname(),
+		RPDisplayName: cfg.Company,
+		RPOrigins:     []string{u.Scheme + "://" + u.Host},
+	})
+	if err != nil {
+		return nil, err
+	}
 	s := &Server{cfg: cfg, base: strings.TrimSuffix(u.Path, "/"), dir: dir, keys: keys, store: newStore(),
-		clients: map[string]Client{}, log: log, now: time.Now}
+		clients: map[string]Client{}, log: log, now: time.Now, wa: wa, passkeys: pk}
 	for _, c := range cfg.Clients {
 		s.clients[c.ID] = c
 	}
@@ -76,6 +94,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+b+"/userinfo", s.userinfo)
 	mux.HandleFunc("POST "+b+"/userinfo", s.userinfo)
 	mux.HandleFunc("GET "+b+"/logout", s.logout)
+	mux.HandleFunc("GET "+b+"/konto", s.account)
+	mux.HandleFunc("POST "+b+"/passkey/login/begin", s.passkeyLoginBegin)
+	mux.HandleFunc("POST "+b+"/passkey/login/finish", s.passkeyLoginFinish)
+	mux.HandleFunc("POST "+b+"/passkey/register/begin", s.passkeyRegisterBegin)
+	mux.HandleFunc("POST "+b+"/passkey/register/finish", s.passkeyRegisterFinish)
+	mux.HandleFunc("POST "+b+"/passkey/delete", s.passkeyDelete)
 	return securityHeaders(mux)
 }
 
@@ -133,6 +157,10 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	if ck, err := r.Cookie(sessionCookie); err == nil && q.Get("prompt") != "login" {
 		if ss, ok := s.store.session(ck.Value, now); ok {
+			if s.mustEnroll(ss.Identity.UID) {
+				s.enrollPage(w, req, true)
+				return
+			}
 			s.finish(w, r, req, ss.Identity, ss.AuthTime)
 			return
 		}
@@ -187,26 +215,84 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.store.succeed(user)
+	has := len(s.passkeys.list(id.UID)) > 0
+	if s.cfg.RequirePasskeys && has {
+		retry(http.StatusUnauthorized, "Logga in med din passkey i stället för lösenord.")
+		return
+	}
+	s.startSession(w, id, now)
+	s.log.Info("inloggad med lösenord", "användare", id.UID, "app", c.ID)
+	if !has {
+		s.enrollPage(w, req, s.cfg.RequirePasskeys)
+		return
+	}
+	s.finish(w, r, req, id, now)
+}
+
+func (s *Server) startSession(w http.ResponseWriter, id Identity, now time.Time) {
 	sid := s.store.putSession(id, now, sessionTTL)
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sid, Path: s.base + "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL.Seconds())})
-	s.log.Info("inloggad", "användare", id.UID, "app", c.ID)
-	s.finish(w, r, req, id, now)
+}
+
+// mustEnroll säger om användaren måste skapa en passkey innan den kommer vidare.
+func (s *Server) mustEnroll(uid string) bool {
+	return s.cfg.RequirePasskeys && len(s.passkeys.list(uid)) == 0
+}
+
+// continueURL är adressen som tar användaren vidare efter registrering:
+// samma begäran igen, som nu går direkt tack vare sessionen.
+func (s *Server) continueURL(req authRequest) string {
+	if req.ClientID == "" {
+		return s.base + "/konto"
+	}
+	v := url.Values{"response_type": {"code"}, "client_id": {req.ClientID}, "redirect_uri": {req.RedirectURI}, "scope": {req.Scope}}
+	for k, val := range map[string]string{"state": req.State, "nonce": req.Nonce, "code_challenge": req.CodeChallenge} {
+		if val != "" {
+			v.Set(k, val)
+		}
+	}
+	if req.CodeChallenge != "" {
+		v.Set("code_challenge_method", "S256")
+	}
+	return s.base + "/authorize?" + v.Encode()
+}
+
+func (s *Server) enrollPage(w http.ResponseWriter, req authRequest, required bool) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = templates.ExecuteTemplate(w, "enroll.html", map[string]any{
+		"Base": s.base, "Company": s.cfg.Company, "Continue": s.continueURL(req), "Required": required,
+	})
 }
 
 // finish skickar användaren tillbaka till appen med en kod.
 func (s *Server) finish(w http.ResponseWriter, r *http.Request, req authRequest, id Identity, authTime time.Time) {
+	loc, err := s.codeLocation(req, id, authTime)
+	if err != nil {
+		s.message(w, http.StatusForbidden, "Ingen behörighet", "Ditt konto har inte tillgång till "+s.clients[req.ClientID].Name+". Kontakta IT.")
+		return
+	}
+	http.Redirect(w, r, loc, http.StatusFound)
+}
+
+var errForbidden = errors.New("användaren saknar behörighet till appen")
+
+// codeLocation utfärdar en kod och ger adressen tillbaka till appen.
+func (s *Server) codeLocation(req authRequest, id Identity, authTime time.Time) (string, error) {
+	if req.ClientID == "" {
+		return s.base + "/konto", nil
+	}
 	c := s.clients[req.ClientID]
 	if !c.allows(id.Groups) {
-		s.message(w, http.StatusForbidden, "Ingen behörighet", "Ditt konto har inte tillgång till "+c.Name+". Kontakta IT.")
-		return
+		return "", errForbidden
 	}
 	code := s.store.putCode(grant{authRequest: req, Identity: id, AuthTime: authTime}, s.now())
 	v := url.Values{"code": {code}}
 	if req.State != "" {
 		v.Set("state", req.State)
 	}
-	http.Redirect(w, r, addQuery(req.RedirectURI, v), http.StatusFound)
+	return addQuery(req.RedirectURI, v), nil
 }
 
 func (s *Server) redirectError(w http.ResponseWriter, r *http.Request, req authRequest, code, desc string) {

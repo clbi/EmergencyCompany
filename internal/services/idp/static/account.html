@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mitt konto – {{.Company}}</title>
+<link rel="stylesheet" href="{{.Base}}/static/style.css">
+</head>
+<body data-base="{{.Base}}" data-continue="{{.Base}}/konto">
+<main class="box wide">
+  <h1>{{.User.Name}}</h1>
+  <p class="app">{{.User.UID}}{{if .User.Mail}} · {{.User.Mail}}{{end}}</p>
+  <h2>Passkeys</h2>
+  {{if .Passkeys}}
+  <ul class="keys">
+    {{range .Passkeys}}<li><div><strong>{{.Name}}</strong><br><small>Skapad {{.Created}}, senast använd {{.LastUsed}}</small></div>
+      {{if $.CanDelete}}<button type="button" class="link" data-delete="{{.ID}}">Ta bort</button>{{end}}</li>{{end}}
+  </ul>
+  {{else}}<p>Du har ingen passkey än.</p>{{end}}
+  <label>Namn på ny passkey <input id="passkey-name" placeholder="till exempel Jobbdatorn" maxlength="60"></label>
+  <button type="button" id="passkey-register" class="primary">Lägg till passkey</button>
+  <p class="err" role="alert" id="passkey-err"></p>
+  <p class="center"><a href="{{.Base}}/logout">Logga ut</a></p>
+</main>
+<script src="{{.Base}}/static/passkey.js"></script>
+</body>
+</html>
