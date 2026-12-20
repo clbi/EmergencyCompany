@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,7 +22,7 @@ func TestGUIFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(Handler(e))
+	srv := httptest.NewServer(Handler(e, nil))
 	defer srv.Close()
 
 	// Sidan serveras med säkerhetshuvuden.
@@ -104,4 +105,33 @@ func TestGUIFlow(t *testing.T) {
 	if len(steps) != 1 || steps[0].State != plan.Done {
 		t.Fatalf("steg: %+v", steps)
 	}
+}
+
+func TestDirectoryMounted(t *testing.T) {
+	dir := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(r.Method + " " + r.URL.Path))
+	})
+	e, err := plan.New(nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Handler(e, dir))
+	defer srv.Close()
+	for _, m := range []string{"GET", "PUT", "POST", "DELETE"} {
+		req, _ := http.NewRequest(m, srv.URL+"/api/katalog/users", nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if string(b) != m+" /api/katalog/users" {
+			t.Fatalf("%s gav %q", m, b)
+		}
+	}
+	resp, err := http.Get(srv.URL + "/users.html")
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("users.html: %v %v", err, resp)
+	}
+	_ = resp.Body.Close()
 }

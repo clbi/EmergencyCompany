@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Användare – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html" aria-current="page">Användare</a></nav>
+  <h1>Användare och grupper</h1>
+  <div id="status" class="conn" aria-live="polite"></div>
+</header>
+<main id="main" hidden>
+  <section id="secret" class="secret" hidden aria-live="polite"></section>
+
+  <section class="card">
+    <h2 id="form-title">Ny användare</h2>
+    <form id="user-form" class="grid">
+      <label>Förnamn <input name="givenName" required autocomplete="off"></label>
+      <label>Efternamn <input name="surname" required autocomplete="off"></label>
+      <label>Användarnamn <input name="uid" required pattern="[a-z][a-z0-9._\-]{0,31}" autocomplete="off"></label>
+      <label>E-post <input name="mail" type="email" autocomplete="off"></label>
+      <fieldset id="user-groups"><legend>Grupper</legend></fieldset>
+      <label class="check"><input name="disabled" type="checkbox"> Inaktiverad</label>
+      <div class="actions">
+        <button class="primary" type="submit" id="save">Skapa och generera lösenord</button>
+        <button type="button" id="cancel" hidden>Avbryt</button>
+      </div>
+      <div class="err" role="alert" id="user-err"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Användare</h2>
+    <table id="users"><thead><tr><th>Användarnamn</th><th>Namn</th><th>E-post</th><th>Grupper</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Grupper</h2>
+    <form id="group-form" class="inline">
+      <input name="cn" placeholder="gruppnamn, t.ex. ekonomi" required pattern="[a-z][a-z0-9._\-]{0,63}" aria-label="Gruppnamn" autocomplete="off">
+      <input name="description" placeholder="beskrivning" aria-label="Beskrivning" autocomplete="off">
+      <button class="primary" type="submit">Skapa grupp</button>
+      <div class="err" role="alert" id="group-err"></div>
+    </form>
+    <ul id="groups" class="plain"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Importera från CSV</h2>
+    <p class="help">Rubrikrad med förnamn och efternamn, valfritt användarnamn, e-post och grupper. Semikolon, komma eller tab som avgränsare. Saknas användarnamn föreslås förnamn.efternamn.</p>
+    <input type="file" id="csv" accept=".csv,.txt,text/csv">
+    <div class="err" role="alert" id="import-err"></div>
+    <div id="preview"></div>
+  </section>
+</main>
+<script src="users.js"></script>
+</body>
+</html>

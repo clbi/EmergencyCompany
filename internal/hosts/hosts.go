@@ -113,11 +113,17 @@ func (r *Registry) Client(name string) (*agentapi.Client, error) {
 	if !ok {
 		return nil, fmt.Errorf("värden %q är inte parad", name)
 	}
-	return agentapi.NewClient("https://"+h.APIAddr, &tls.Config{
+	return agentapi.NewClient("https://"+h.APIAddr, r.ClientTLS()), nil
+}
+
+// ClientTLS är TLS-konfigurationen dirigenten använder mot tjänster vars
+// certifikat dess CA har utfärdat: CA:n som rot och dirigentens klientcertifikat.
+func (r *Registry) ClientTLS() *tls.Config {
+	return &tls.Config{
 		RootCAs:      r.ca.Pool(),
 		Certificates: []tls.Certificate{r.cert},
 		MinVersion:   tls.VersionTLS13,
-	}), nil
+	}
 }
 
 func (r *Registry) saveLocked() error {

@@ -21,6 +21,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/useradmin"
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
@@ -65,7 +66,11 @@ func run(listen, stateDir, socd string, ttys []string) error {
 			log.Warn("kan inte lyssna efter värdar", "fel", err)
 		}
 	}()
-	env := &Env{Hosts: reg, Discovery: disc}
+	kat, err := openKatalog(stateDir, reg)
+	if err != nil {
+		return err
+	}
+	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat}
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
@@ -75,7 +80,10 @@ func run(listen, stateDir, socd string, ttys []string) error {
 
 	go showAddress(ctx, listen, ttys)
 
-	srv := &http.Server{Addr: listen, Handler: gui.Handler(eng), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: listen, Handler: gui.Handler(eng, useradmin.Handler(useradmin.Config{
+		Directory: kat.Directory,
+		Domain:    func() string { return eng.Answers()["foretag.doman"] },
+	})), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
 	go func() {

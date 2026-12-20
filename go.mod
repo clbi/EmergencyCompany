@@ -10,6 +10,7 @@ require (
 	github.com/jimlambrt/gldap v0.1.13
 	github.com/miekg/dns v1.1.62
 	golang.org/x/crypto v0.32.0
+	golang.org/x/text v0.21.0
 )
 
 require (

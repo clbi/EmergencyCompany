@@ -24,9 +24,15 @@ type Engine interface {
 	Retry(stepID string) error
 }
 
-// Handler returnerar GUI:ts HTTP-handler.
-func Handler(e Engine) http.Handler {
+// Handler returnerar GUI:ts HTTP-handler. directory, om den inte är nil,
+// hanterar användaradministrationens API under /api/katalog/.
+func Handler(e Engine, directory http.Handler) http.Handler {
 	mux := http.NewServeMux()
+	if directory != nil {
+		for _, m := range []string{"GET", "PUT", "POST", "DELETE"} {
+			mux.Handle(m+" /api/katalog/", directory)
+		}
+	}
 	sub, _ := fs.Sub(static, "static")
 	mux.Handle("GET /", http.FileServerFS(sub))
 	mux.HandleFunc("GET /api/steps", func(w http.ResponseWriter, _ *http.Request) {
