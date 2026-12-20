@@ -126,14 +126,15 @@ func Steps(env *Env) []plan.Step {
 	return withWindows(env, steps)
 }
 
-// withWindows lägger till Windows-stegen. Finns filservern sköter den
-// utdelningarna, annars gör Samba AD det.
+// withWindows lägger till Windows-stegen och stegen för Mac och Linux. Finns
+// filservern sköter den utdelningarna, annars gör Samba AD det.
 func withWindows(env *Env, steps []plan.Step) []plan.Step {
 	fileServer := false
 	for _, st := range steps {
 		fileServer = fileServer || st.ID == "filserver"
 	}
-	return append(steps, windowsSteps(env, fileServer)...)
+	steps = append(steps, windowsSteps(env, fileServer)...)
+	return append(steps, unixSteps(env, fileServer)...)
 }
 
 func validDomain(s string) error {

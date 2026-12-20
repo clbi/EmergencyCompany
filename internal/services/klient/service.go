@@ -1,6 +1,7 @@
 // Package klient är klienthanteringen: den tar emot klientagenterna på
-// företagets Windows-datorer och ger dem policyer, Windows Update-inställningar,
-// program och certifikat för socd (se ADR 0008).
+// företagets Windows-, Mac- och Linux-datorer och ger dem policyer,
+// uppdateringsinställningar, program, Wi-Fi, utdelningar och certifikat för
+// socd (se ADR 0008 och ADR 0015).
 package klient
 
 import (
@@ -40,12 +41,14 @@ type Config struct {
 	Policy klientapi.Policy `json:"policy"`
 	// BuiltinDir har ec-klient.exe och socd-agent.exe, standard /windows.
 	BuiltinDir string `json:"builtinDir,omitempty"`
+	// UnixDir har agenterna för Mac och Linux, standard /klienter.
+	UnixDir string `json:"unixDir,omitempty"`
 }
 
 // Service är klienthanteringen.
 var Service = svc.Service{
 	Name:        "klient",
-	Description: "klienthantering för Windows-datorerna",
+	Description: "klienthantering för Windows-, Mac- och Linux-datorerna",
 	Run:         run,
 }
 
@@ -62,6 +65,9 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 	if cfg.BuiltinDir == "" {
 		cfg.BuiltinDir = "/windows"
+	}
+	if cfg.UnixDir == "" {
+		cfg.UnixDir = "/klienter"
 	}
 	if err := Validate(cfg.Policy); err != nil {
 		return fmt.Errorf("policy: %w", err)
@@ -85,7 +91,7 @@ func run(ctx context.Context, env *svc.Env) error {
 		return err
 	}
 	srv := &Server{Store: store, CA: ca, BaseURL: cfg.URL, Token: cfg.Token, CompanyCA: companyCA,
-		BuiltinDir: cfg.BuiltinDir, PackageDir: filepath.Join(env.DataDir, "paket"), Socd: cfg.Socd, Log: env.Log}
+		BuiltinDir: cfg.BuiltinDir, UnixDir: cfg.UnixDir, PackageDir: filepath.Join(env.DataDir, "paket"), Socd: cfg.Socd, Log: env.Log}
 	if cfg.PKI != "" && cfg.Socd != nil {
 		adminCert, err := tls.X509KeyPair(read("admin.crt"), read("admin.key"))
 		if err != nil {

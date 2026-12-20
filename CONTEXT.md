@@ -52,11 +52,18 @@ Den uppackade Windows-ISO:n på en värd, som både Windows-VM:ar och nätverksi
 `autounattend.xml` som dirigenten skriver för varje Windows-installation, så att installationen går utan frågor.
 
 **Klienthantering**
-Den egna tjänsten som håller företagets Windows-datorer uppdaterade och ger dem policyer och program.
+Den egna tjänsten som håller företagets Windows-, Mac- och Linux-datorer uppdaterade och ger dem policyer, program, företagets CA, Wi-Fi och utdelningar.
 _Undvik_: MDM, Intune, SCCM.
 
 **Klientagent**
-Programmet `ec-klient` som körs som Windows-tjänst på varje klient och checkar in hos klienthanteringen.
+Programmet `ec-klient` som körs som tjänst på varje klient (Windows-tjänst, launchd på Mac, systemd på Linux) och checkar in hos klienthanteringen.
+
+**Installationsskript**
+`install.sh` från klienthanteringen, som ansluter en Mac eller Linux-dator: det installerar företagets CA och klientagenten. Dirigenten visar kommandot med skriptets kontrollsumma. Windows motsvarighet är `setup.ps1`.
+
+**Mac-profil**
+`foretaget.mobileconfig` från klienthanteringen, med företagets CA och Wi-Fi. Användaren godkänner den i Systeminställningar.
+_Undvik_: MDM-profil (det finns ingen MDM).
 
 **Filserver**
 Tjänsten `filserver` på `filer.<domän>` med en utdelning per grupp i katalogen, en gemensam utdelning och hemkataloger. Användarna loggar in med användarnamn och lösenord från katalogen.

@@ -86,7 +86,7 @@ func TestAgentAgainstServer(t *testing.T) {
 	// Agenten installeras med fel token först.
 	adir := filepath.Join(dir, "agent")
 	agent := func() *klientagent.Agent {
-		return &klientagent.Agent{Dir: adir, Sys: klientagent.NewSystem(adir), RootCAs: company.Pool(), Version: "test"}
+		return &klientagent.Agent{Dir: adir, Sys: &klientagent.Simulated{Dir: adir}, RootCAs: company.Pool(), Version: "test"}
 	}
 	_ = klientagent.SaveConfig(adir, klientagent.Config{Server: ts.URL, Token: "fel"})
 	if _, err := agent().Checkin(context.Background()); err == nil || !strings.Contains(err.Error(), "403") {

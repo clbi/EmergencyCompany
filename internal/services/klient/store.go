@@ -20,11 +20,14 @@ type Store struct {
 	mu      sync.Mutex
 	clients map[string]*klientapi.Client
 	policy  klientapi.Policy
+	env     klientapi.Environment
 }
 
 type stored struct {
 	Clients []*klientapi.Client `json:"clients"`
 	Policy  *klientapi.Policy   `json:"policy,omitempty"`
+	// Environment är Wi-Fi, utdelningar och tjänster för Mac och Linux.
+	Environment klientapi.Environment `json:"environment"`
 }
 
 // OpenStore läser path, eller börjar med initial som policy.
@@ -47,11 +50,12 @@ func OpenStore(path string, initial klientapi.Policy) (*Store, error) {
 	if st.Policy != nil {
 		s.policy = *st.Policy
 	}
+	s.env = st.Environment
 	return s, nil
 }
 
 func (s *Store) saveLocked() error {
-	st := stored{Policy: &s.policy}
+	st := stored{Policy: &s.policy, Environment: s.env}
 	for _, c := range s.clients {
 		st.Clients = append(st.Clients, c)
 	}
@@ -141,5 +145,20 @@ func (s *Store) SetPolicy(p klientapi.Policy) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.policy = p
+	return s.saveLocked()
+}
+
+// Environment ger det dirigenten berättat om nätet.
+func (s *Store) Environment() klientapi.Environment {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.env
+}
+
+// SetEnvironment ersätter det.
+func (s *Store) SetEnvironment(e klientapi.Environment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.env = e
 	return s.saveLocked()
 }

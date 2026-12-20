@@ -15,7 +15,8 @@
 </header>
 <main>
   <p>Med VPN når du företagets nät hemifrån. Installera appen <b>WireGuard</b> på datorn eller telefonen,
-    lägg till en enhet här och skanna QR-koden eller läs in filen i appen.</p>
+    lägg till en enhet här och skanna QR-koden eller läs in filen i appen. På Mac finns WireGuard i App Store.
+    På Linux läser du in filen med <code>nmcli connection import type wireguard file &lt;filen&gt;.conf</code>.</p>
   <form id="add" class="bar">
     <input id="name" placeholder="Enhetens namn, t.ex. Annas mobil" maxlength="40" required aria-label="Enhetens namn">
     <button type="submit">Lägg till enhet</button>
