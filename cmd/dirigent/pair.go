@@ -16,8 +16,8 @@ import (
 // koden som teknikern läser av på värdens skärm. Steget är klart direkt om en
 // värd redan är parad.
 func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
-	if hs := env.Hosts.List(); len(hs) > 0 {
-		sc.Progress(1, fmt.Sprintf("parad med %s", hs[0].Name))
+	if h, ok := env.Hosts.Primary(); ok {
+		sc.Progress(1, fmt.Sprintf("parad med %s. Fler värdar läggs till på sidan Datorer.", h.Name))
 		return nil
 	}
 	sc.Progress(0, "letar efter värdar på nätet… starta en maskin från USB-minnet i rollen värd")
@@ -43,6 +43,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		choice, err := sc.Ask(ctx, plan.Question{
 			ID:      "vard.val",
 			Prompt:  "Flera värdar hittades. Vilken ska paras ihop först?",
+			Help:    "Den första värden blir router och kör tjänsterna, så välj maskinen med två nätverkskort. De andra lägger du till på sidan Datorer.",
 			Choices: labels,
 			Secret:  true,
 		})
@@ -62,17 +63,11 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		Help:   "Koden har sex siffror. Den bevisar att det är rätt maskin som paras ihop.",
 		Secret: true,
 		Validate: func(code string) error {
-			pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			defer cancel()
-			res, err := pairing.Pair(pctx, env.Hosts.CA(), target.Addr, normalizeCode(code))
-			if errors.Is(err, pairing.ErrWrongCode) {
-				return errors.New("fel kod, försök igen. Efter fem fel visar värden en ny kod")
+			name, err := env.pairWith(ctx, target.Addr, code)
+			if err == nil {
+				sc.Log.Info("värd parad", "värd", name)
 			}
-			if err != nil {
-				return err
-			}
-			sc.Log.Info("värd parad", "värd", res.Hostname, "fingeravtryck", res.Fingerprint)
-			return env.Hosts.Add(res.Hostname, host, pairing.APIPort, res.Fingerprint)
+			return err
 		},
 	})
 	if err != nil {
@@ -90,7 +85,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		info, err := c.Info(ictx)
 		cancel()
 		if err == nil {
-			sc.Progress(1, fmt.Sprintf("parad med %s (%d CPU, %d MB minne)", info.Hostname, info.CPUs, info.MemoryMB))
+			sc.Progress(1, fmt.Sprintf("parad med %s (%d CPU, %d MB minne). Fler värdar läggs till på sidan Datorer.", info.Hostname, info.CPUs, info.MemoryMB))
 			return nil
 		}
 		select {
@@ -99,6 +94,25 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+// pairWith parar ihop värden som lyssnar på addr (värd:port för parning)
+// med koden från dess skärm och sparar den. Den returnerar värdens namn.
+func (env *Env) pairWith(ctx context.Context, addr, code string) (string, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", fmt.Errorf("ogiltig adress %q", addr)
+	}
+	pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	res, err := pairing.Pair(pctx, env.Hosts.CA(), addr, normalizeCode(code))
+	if errors.Is(err, pairing.ErrWrongCode) {
+		return "", errors.New("fel kod, försök igen. Efter fem fel visar värden en ny kod")
+	}
+	if err != nil {
+		return "", err
+	}
+	return res.Hostname, env.Hosts.Add(res.Hostname, host, pairing.APIPort, res.Fingerprint)
 }
 
 func normalizeCode(s string) string {

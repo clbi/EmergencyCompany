@@ -6,7 +6,7 @@
 - Dirigenten sparar svar och tillstånd. En omstart av dirigenten eller värden gör inget; planen fortsätter.
 - Ett svar kan inte ändras efteråt ([#103](https://github.com/clbi/EmergencyCompany/issues/103)). Ett fel i domännamn, nät eller nätverkskort kräver att dirigent och värd installeras om. Läs igenom svaret innan du skickar det.
 - När socd är igång finns alla loggar där, sökbara, även från uppbyggnaden (de buffras tills socd svarar).
-- Före socd finns i dag inget enkelt sätt att läsa en tjänsts logg. Felen hänvisar till `podman logs ec-<namn>` på värden, men imagen har ingen dokumenterad inloggning på värdens konsol ([#100](https://github.com/clbi/EmergencyCompany/issues/100)).
+- När en tjänst inte startar visar stegets fel de sista raderna i tjänstens logg. Hela loggen för varje tjänst finns på sidan **Datorer** (*Visa logg*), även innan socd är igång. Du behöver aldrig ett skal på värden.
 
 ## Installationen
 
@@ -23,6 +23,8 @@
 |---|---|
 | Steget står länge på "letar efter värdar…" | Värden har inte startat än, sitter inte på samma switch som dirigenten, eller dirigenten och värden är i olika nät. Kontrollera kablar och adresserna från installationen. |
 | "fel kod" | Läs koden från värdens skärm igen. Efter fem fel visar värden en ny kod. |
+| En extra värd syns inte under *Lägg till värd* | Samma orsaker som ovan. Värden annonserar sig var femte sekund; sidan uppdateras var tionde. |
+| Värden står som "svarar inte" på sidan Datorer | Den är avstängd eller har tappat nätet. Tjänsterna på routervärden påverkas inte av en extra värd. |
 
 ## Nätet
 
@@ -32,7 +34,7 @@
 | LAN och WAN förväxlade | Datorerna får ingen adress och internet når inte ut. Svar kan inte ändras i GUI:t, så dirigenten och värden måste installeras om ([#103](https://github.com/clbi/EmergencyCompany/issues/103)). Kontrollera korten noga innan du svarar. |
 | Tjänsterna (id, chatt, …) svarar inte från dirigenten fast routern är klar | Planens nät och adresserna från installationen är olika ([#97](https://github.com/clbi/EmergencyCompany/issues/97)). Installera om dirigent och värd med adresser i samma nät och börja om. |
 | Datorer får ingen adress | Sitter de på den nya switchen? Finns ett annat DHCP (en 4G-router, det gamla nätet) på samma switch? |
-| "{tjänst} startar inte, se loggen på värden" | Se socd om den är igång, annars [#100](https://github.com/clbi/EmergencyCompany/issues/100). Vanligaste orsaken är att en adress i .10–.19 redan används av något annat på switchen. |
+| "{tjänst} startar inte. Sista raderna i loggen …" | Läs loggraderna i felet, eller hela loggen på sidan Datorer. Vanligaste orsaken är att en adress i .10–.19 redan används av något annat på switchen. |
 | Internet fungerar inte för datorerna | WAN-kortet har ingen adress från internetleverantören. Testa kabeln i en vanlig dator. Statisk WAN-adress stöds inte än. |
 
 ## Microsoft 365

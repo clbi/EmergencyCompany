@@ -329,7 +329,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 		return nil
 	}); err != nil {
-		return fmt.Errorf("inloggningstjänsten svarar inte: %w", err)
+		return withLog(ctx, s.Client, "idp", fmt.Errorf("inloggningstjänsten svarar inte: %w", err))
 	}
 	// Dirigenten själv loggar nu också in via identitetstjänsten.
 	caPEM, _, _ := env.companyCA()
@@ -414,6 +414,9 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 		Access: []vault.Access{{CN: clientCN(cn), Prefixes: []string{""}, Write: true}},
 		OIDC: &oidcclient.Config{Issuer: s.issuer(), ClientID: "valv", ClientSecret: sec,
 			RedirectURL: "https://" + s.name("valv") + "/oidc/callback", Scopes: []string{"profile", "groups"}},
+		// Administratörerna behöver tjänsternas lösenord (Windows lokala
+		// administratör, Samba AD:s Administrator) och ser dem på sidan.
+		AdminGroups: []string{adminGroup},
 	}
 	sc.Progress(0.3, "startar valvet på https://"+s.name("valv"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
@@ -429,7 +432,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := waitFor(ctx, time.Minute, func() error {
 		return env.vaultPut(ctx, s, "tjanster/dirigent/kontroll", vault.Entry{Value: "ok"})
 	}); err != nil {
-		return fmt.Errorf("valvet svarar inte: %w", err)
+		return withLog(ctx, s.Client, "valv", fmt.Errorf("valvet svarar inte: %w", err))
 	}
 	for _, n := range env.Secrets.names() {
 		if n == "valv.nyckel" || strings.HasSuffix(n, ".key") || strings.HasSuffix(n, ".crt") || strings.HasSuffix(n, ".hash") {

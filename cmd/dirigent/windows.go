@@ -230,7 +230,7 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 		}
 		return err
 	}); err != nil {
-		return fmt.Errorf("domänkontrollanten svarar inte på %s: %w (se podman logs ec-sambaad på värden)", ip, err)
+		return withLog(ctx, s.Client, "sambaad", fmt.Errorf("domänkontrollanten svarar inte på %s: %w", ip, err))
 	}
 	now := time.Now().UTC()
 	for _, e := range []struct{ path, title, user, pw, note string }{
@@ -306,7 +306,7 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 		sum = hex.EncodeToString(h[:])
 		return nil
 	}); err != nil {
-		return fmt.Errorf("klienthanteringen svarar inte: %w", err)
+		return withLog(ctx, s.Client, "klient", fmt.Errorf("klienthanteringen svarar inte: %w", err))
 	}
 	if _, err := env.Secrets.set("klient.setup.sha256", sum); err != nil {
 		return err

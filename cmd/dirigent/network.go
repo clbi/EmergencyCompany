@@ -100,28 +100,48 @@ func answer(ctx context.Context, sc *plan.StepContext, id string) (string, error
 // site samlar svar och värdens uppgifter. WAN och LAN är tomma innan
 // routersteget frågat efter dem.
 func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) (*site, error) {
+	return env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts)
+}
+
+// savedSite är site utanför planen, till exempel för GUI:ts sidor, med de
+// svar som finns sparade.
+func (env *Env) savedSite(ctx context.Context, withPorts bool) (*site, error) {
+	answers := map[string]string{}
+	if env.Answers != nil {
+		answers = env.Answers()
+	}
+	return env.siteWith(ctx, func(id string) (string, error) {
+		if v, ok := answers[id]; ok {
+			return v, nil
+		}
+		return "", fmt.Errorf("planen har inte kommit så långt (%s saknas)", id)
+	}, withPorts)
+}
+
+func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error), withPorts bool) (*site, error) {
 	s := &site{}
 	var err error
-	if s.Company, err = answer(ctx, sc, "foretag.namn"); err != nil {
+	if s.Company, err = get("foretag.namn"); err != nil {
 		return nil, err
 	}
-	if s.Domain, err = answer(ctx, sc, "foretag.doman"); err != nil {
+	if s.Domain, err = get("foretag.doman"); err != nil {
 		return nil, err
 	}
 	s.Domain = strings.ToLower(strings.TrimSpace(s.Domain))
-	subnet, err := answer(ctx, sc, "natverk.subnat")
+	subnet, err := get("natverk.subnat")
 	if err != nil {
 		return nil, err
 	}
 	if s.Addr, err = planAddresses(subnet); err != nil {
 		return nil, err
 	}
-	hs := env.Hosts.List()
-	if len(hs) == 0 {
+	// Tjänsterna kör på den först parade värden, som också är router.
+	h, ok := env.Hosts.Primary()
+	if !ok {
 		return nil, errors.New("ingen värd är parad")
 	}
-	s.Host = hs[0].Name
-	if s.HostIP, _, err = net.SplitHostPort(hs[0].APIAddr); err != nil {
+	s.Host = h.Name
+	if s.HostIP, _, err = net.SplitHostPort(h.APIAddr); err != nil {
 		return nil, err
 	}
 	if s.Client, err = env.Hosts.Client(s.Host); err != nil {
@@ -131,10 +151,10 @@ func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) 
 		return nil, fmt.Errorf("kunde inte nå värden %s: %w", s.Host, err)
 	}
 	if withPorts {
-		if s.LAN, err = answer(ctx, sc, "natverk.lan"); err != nil {
+		if s.LAN, err = get("natverk.lan"); err != nil {
 			return nil, err
 		}
-		if s.WAN, err = answer(ctx, sc, "natverk.wan"); err != nil {
+		if s.WAN, err = get("natverk.wan"); err != nil {
 			return nil, err
 		}
 		s.LAN, s.WAN = nameOf(s.LAN), nameOf(s.WAN)
@@ -386,7 +406,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) e
 	sc.Progress(0.6, "väntar på katalogens admin-API på "+url)
 	client := dirclient.New(url, env.Hosts.ClientTLS())
 	if err := waitFor(ctx, time.Minute, func() error { _, err := client.Users(ctx); return err }); err != nil {
-		return fmt.Errorf("katalogen svarar inte: %w", err)
+		return withLog(ctx, s.Client, "ldap", fmt.Errorf("katalogen svarar inte: %w", err))
 	}
 	return env.Katalog.SetAdminURL(url)
 }
@@ -478,10 +498,27 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 			return err
 		}
 		if st.State != agentapi.Running || st.Restarts > first {
-			return fmt.Errorf("%s startar inte, se loggen på värden (podman logs ec-%s)", w.Name, w.Name)
+			return withLog(ctx, s.Client, w.Name, fmt.Errorf("%s startar inte", w.Name))
 		}
 	}
 	return nil
+}
+
+// failLogLines är hur många loggrader ett misslyckat steg visar.
+const failLogLines = 25
+
+// withLog lägger arbetslastens senaste loggrader till felet, så att
+// teknikern ser varför tjänsten inte startar direkt i stegets fel i GUI:t.
+// Hela loggen finns på sidan Datorer.
+func withLog(ctx context.Context, c *agentapi.Client, name string, err error) error {
+	lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	text, lerr := c.Logs(lctx, name, failLogLines)
+	text = strings.TrimSpace(text)
+	if lerr != nil || text == "" {
+		return fmt.Errorf("%w. Loggen för %s finns på sidan Datorer", err, name)
+	}
+	return fmt.Errorf("%w. Sista raderna i loggen för %s:\n%s", err, name, text)
 }
 
 func mustJSON(v any) string {

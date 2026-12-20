@@ -65,3 +65,6 @@ dl.facts dd { margin:0; }
 .mono, .pw { font-family:ui-monospace, monospace; word-break:break-all; }
 .question .help, .step .msg { white-space:pre-line; }
 @media print { body.m365 #users-card { display:block; } body.m365 #users-card .inline, body.m365 #users-card p { display:none; } }
+pre.log { max-height:24rem; overflow:auto; margin:0; padding:.5rem .75rem; font:.8rem/1.4 ui-monospace, monospace; white-space:pre-wrap; word-break:break-all; background:color-mix(in srgb, CanvasText 8%, Canvas); border-radius:.35rem; }
+h3 { font-size:1rem; margin:1rem 0 .4rem; }
+td.nowrap { white-space:nowrap; }
