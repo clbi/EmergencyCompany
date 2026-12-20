@@ -140,3 +140,38 @@ func TestForwardAndServeOverNetwork(t *testing.T) {
 		t.Fatalf("TCP: %v %v", r, err)
 	}
 }
+
+func TestForwardZone(t *testing.T) {
+	// Samba AD:s DNS svarar 10.20.0.16 på allt i ad.exempel.se.
+	ad := &mdns.Server{Addr: "127.0.0.1:0", Net: "udp", Handler: mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
+		m := new(mdns.Msg)
+		m.SetReply(r)
+		rr, _ := mdns.NewRR(r.Question[0].Name + " 60 IN A 10.20.0.16")
+		m.Answer = []mdns.RR{rr}
+		_ = w.WriteMsg(m)
+	})}
+	ready := make(chan struct{})
+	ad.NotifyStartedFunc = func() { close(ready) }
+	go func() { _ = ad.ListenAndServe() }()
+	<-ready
+	defer func() { _ = ad.Shutdown() }()
+
+	cfg := testConfig()
+	cfg.ForwardZones = []ForwardZone{{Name: "ad.exempel.se", Servers: []string{ad.PacketConn.LocalAddr().String()}}}
+	s, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := ask(t, s, "_ldap._tcp.dc._msdcs.ad.exempel.se", mdns.TypeA)
+	if len(r.Answer) != 1 || r.Answer[0].(*mdns.A).A.String() != "10.20.0.16" {
+		t.Fatalf("AD-zonen vidarebefordrades inte: %v", r)
+	}
+	// Resten av företagets zon besvaras fortfarande här.
+	r = ask(t, s, "vard1.exempel.se", mdns.TypeA)
+	if !r.Authoritative || len(r.Answer) != 1 || r.Answer[0].(*mdns.A).A.String() != "10.20.0.5" {
+		t.Fatalf("egen zon: %v", r)
+	}
+	if _, err := New(Config{ForwardZones: []ForwardZone{{Name: "ad.exempel.se"}}}); err == nil {
+		t.Fatal("zon utan servrar godtogs")
+	}
+}

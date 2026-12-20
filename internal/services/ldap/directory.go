@@ -27,6 +27,9 @@ type User struct {
 	Disabled    bool   `json:"disabled,omitempty"`
 	// PasswordHash är en argon2id-hash i PHC-format. Den lämnas aldrig ut av API:t.
 	PasswordHash string `json:"passwordHash,omitempty"`
+	// NTHash är MD4 av lösenordet i UTF-16LE, hexkodad, för Samba AD (se
+	// ADR 0008). Den lämnas bara ut till synkklienter.
+	NTHash string `json:"ntHash,omitempty"`
 }
 
 // Group är en grupp i katalogen.
@@ -65,6 +68,13 @@ type Directory struct {
 	mu     sync.RWMutex
 	users  map[string]*User
 	groups map[string]*Group
+	// pending är nya lösenord i klartext som väntar på att hämtas av en
+	// synkklient (Samba AD), så att den kan skapa AES-nycklar. De sparas
+	// aldrig på disk och lämnas ut en gång.
+	pending map[string]string
+	// SyncClients är namnen (CN) på klientcertifikat som får hämta synken.
+	// Finns det synkklienter sparas nya lösenord tills de hämtats.
+	SyncClients []string
 }
 
 type stored struct {
@@ -123,7 +133,7 @@ func (d *Directory) Users() []User {
 	out := make([]User, 0, len(d.users))
 	for _, u := range d.users {
 		c := *u
-		c.PasswordHash = ""
+		c.PasswordHash, c.NTHash = "", ""
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].UID < out[j].UID })
@@ -139,7 +149,7 @@ func (d *Directory) User(uid string) (User, error) {
 		return User{}, ErrNotFound
 	}
 	c := *u
-	c.PasswordHash = ""
+	c.PasswordHash, c.NTHash = "", ""
 	return c, nil
 }
 
@@ -165,7 +175,7 @@ func (d *Directory) PutUser(u User) (User, error) {
 	defer d.mu.Unlock()
 	if old, ok := d.users[u.UID]; ok {
 		u.UIDNumber = old.UIDNumber
-		u.PasswordHash = old.PasswordHash
+		u.PasswordHash, u.NTHash = old.PasswordHash, old.NTHash
 	} else {
 		u.UIDNumber = d.nextLocked(firstUIDNumber, func() []int {
 			var n []int
@@ -174,14 +184,14 @@ func (d *Directory) PutUser(u User) (User, error) {
 			}
 			return n
 		})
-		u.PasswordHash = ""
+		u.PasswordHash, u.NTHash = "", ""
 	}
 	d.users[u.UID] = &u
 	if err := d.saveLocked(); err != nil {
 		return User{}, err
 	}
 	c := u
-	c.PasswordHash = ""
+	c.PasswordHash, c.NTHash = "", ""
 	return c, nil
 }
 
@@ -203,6 +213,7 @@ func (d *Directory) DeleteUser(uid string) error {
 		return ErrNotFound
 	}
 	delete(d.users, uid)
+	delete(d.pending, uid)
 	for _, g := range d.groups {
 		g.Members = remove(g.Members, uid)
 	}
@@ -225,6 +236,13 @@ func (d *Directory) SetPassword(uid, password string) error {
 		return ErrNotFound
 	}
 	u.PasswordHash = h
+	u.NTHash = NTHash(password)
+	if len(d.SyncClients) > 0 {
+		if d.pending == nil {
+			d.pending = map[string]string{}
+		}
+		d.pending[uid] = password
+	}
 	return d.saveLocked()
 }
 
