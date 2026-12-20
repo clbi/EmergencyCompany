@@ -52,6 +52,7 @@ Startar utan frågor:
 - **Wi-Fi-inloggning (RADIUS)**: ställ in accesspunkterna på WPA2/WPA3-Enterprise med RADIUS-server routerns adress, port 1812. Hemligheten finns i valvet under *RADIUS för Wi-Fi-accesspunkterna*. Användarna väljer EAP-TTLS med PAP, servernamnet `radius.<domän>` och företagets CA.
 - **Chatt (Mattermost)** på `https://chatt.<domän>`. Den som loggar in först blir administratör där, så logga in själv direkt.
 - **Loggning och larm (socd)** på `https://soc.<domän>`. Lösenordet ligger i valvet under *socd (loggar och larm)*. Se [kapitel 7](07-larm.md).
+- **Efterlevnad och sårbarheter (CCCP)** på `https://cccp.<domän>`. Logga in med din passkey (gruppen `admins`); reservkontot `admin` ligger i valvet under *CCCP-servern (reservkonto)*. Dirigenten och värdarna granskar sig själva varje dygn och skickar rapport och programlista dit, och klienterna gör det via klienthanteringen. Där ser du varje maskins poäng, vilka kontroller som inte uppfylls, kända sårbarheter och vad som ska patchas först.
 
 ### VPN (WireGuard)
 

@@ -45,6 +45,10 @@ Valet för hur Windows-maskiner domänansluts: Entra ID (via M365) eller Samba A
 **socd**
 Ett separat projekt (Claes) som tar emot loggar och sköter övervakning. Alla tjänster skickar sina loggar dit.
 
+**CCCP**
+Claes granskningsverktyg ComplianceCheckerCrossPlatform (WinCompliance). Varje maskin granskar sig själv varje dygn och skickar rapporten och en SBOM till **CCCP-servern** på `cccp.<domän>`, som visar efterlevnad, sårbarheter och vad som ska patchas först.
+_Undvik_: compliance-agent, skanner.
+
 **Windows-media**
 Den uppackade Windows-ISO:n på en värd, som både Windows-VM:ar och nätverksinstallation använder. Teknikern anger var ISO:n finns; den ligger inte på USB-minnet.
 

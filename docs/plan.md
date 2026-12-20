@@ -18,7 +18,7 @@ Egna Go-tjänster för brandvägg och router, DNS, DHCP och NTP. LDAP-katalog me
 
 ## Fas 3: Identitet och säkerhet
 
-Intern PKI (certifikatutfärdare), identitetstjänst med passkeys (OIDC och SAML), RADIUS för Wi-Fi, hemlighetsvalv, VPN baserad på WireGuard, deploy av socd och Mattermost med inloggning via identitetstjänsten.
+Intern PKI (certifikatutfärdare), identitetstjänst med passkeys (OIDC och SAML), RADIUS för Wi-Fi, hemlighetsvalv, VPN baserad på WireGuard, deploy av socd och Mattermost med inloggning via identitetstjänsten, och CCCP-servern som tar emot granskningsrapporter från alla maskiner ([ADR 0017](adr/0017-cccp.md)).
 
 **Demo:** en användare registrerar en passkey, loggar in i Mattermost med den, ansluter till Wi-Fi med sitt konto och kopplar upp via VPN.
 
