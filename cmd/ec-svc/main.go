@@ -2,10 +2,15 @@
 // `ec-svc <tjänst>`; värdagenten startar den i en container (se ADR 0005).
 package main
 
-import "github.com/clbi/emergencycompany/internal/svc"
+import (
+	"github.com/clbi/emergencycompany/internal/services/ntp"
+	"github.com/clbi/emergencycompany/internal/svc"
+)
 
 // services är alla inbyggda tjänster. Nya tjänster läggs till här.
-var services = []svc.Service{}
+var services = []svc.Service{
+	ntp.Service,
+}
 
 func main() {
 	svc.Main(services)
