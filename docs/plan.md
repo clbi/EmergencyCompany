@@ -26,11 +26,25 @@ Intern PKI (certifikatutfärdare), identitetstjänst med passkeys (OIDC och SAML
 
 Deploy av Windows-maskiner (VM:ar och fysiska via nätverksboot) med Windows-anslutning till Entra ID eller Samba AD, egen klienthantering för uppdateringar och policyer, filserver, och M365 som tillval (tenanten skapas manuellt, resten konfigureras via Graph API).
 
-Besluten för Windows står i [ADR 0008](adr/0008-windows-klienter.md) och för M365 i [ADR 0010](adr/0010-m365-som-tillval.md) och [ADR 0011](adr/0011-m365-inloggning-med-passkey.md) (inloggning med passkey).
+Besluten för Windows står i [ADR 0008](adr/0008-windows-klienter.md) och för M365 i [ADR 0010](adr/0010-m365-som-tillval.md) och [ADR 0011](adr/0011-m365-inloggning-med-passkey.md) (inloggning med passkey). Filservern beskrivs i [ADR 0013](adr/0013-filserver.md).
 
 **Demo:** en Windows-maskin installeras automatiskt, ansluts enligt valet, får sina uppdateringar och når filservern med användarens inloggning.
+
+## Fas 5: Backup
+
+Backup som en angripare inte kan radera ([ADR 0014](adr/0014-backup.md)): USB-diskar som turas om och ett backuplager som bara tar emot nya backuper, en valbar låst kopia i S3, dagliga backuper av allt som inte går att bygga om, larm i socd, och återställning av en fil, en tjänst eller hela företaget från USB-minnet.
+
+1. Backuplager: `ec-svc backuplager` (rest-server, bara tillägg) på backupvärden med förrådet på USB-disken som sitter i, med certifikat, brandvägg och DNS.
+2. Värdagenten tar backup av sina arbetslaster med restic på uppdrag av dirigenten, med paus, `pg_dump` och `samba-tool`.
+3. Dirigenten schemalägger, skapar återställningsnyckeln och tar backup av sitt eget tillstånd.
+4. Rensning och veckovist återställningsprov på backuplagret.
+5. Molnkopia till S3 med Object Lock (tillval).
+6. Larm i socd och sidan Backup i GUI:t, med diskbyte och nya diskar.
+7. Återställning av filer och enstaka tjänster från GUI:t.
+8. Återställ hela företaget från backup vid installation av dirigenten.
+
+**Demo:** företaget körs med backup, en "angripare" på en värd krypterar filservern och försöker radera backuperna, socd larmar, raderingen nekas, och en ny dirigent från USB-minnet återställer hela företaget till tiden före attacken.
 
 ## Utanför planen tills vidare
 
 - Skrivarservice
-- Backup

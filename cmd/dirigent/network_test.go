@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/netip"
 	"testing"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
@@ -12,7 +13,6 @@ func TestPlanAddresses(t *testing.T) {
 		{"10.20.0.7/24", "10.20.0.1", "10.20.0.100", "10.20.0.249"},
 		{"172.16.0.0/16", "172.16.0.1", "172.16.0.100", "172.16.0.249"},
 		{"192.168.5.0/25", "192.168.5.1", "192.168.5.64", "192.168.5.126"},
-		{"192.168.5.32/27", "192.168.5.33", "192.168.5.48", "192.168.5.62"},
 	}
 	for _, c := range cases {
 		p, err := planAddresses(c.in)
@@ -21,6 +21,19 @@ func TestPlanAddresses(t *testing.T) {
 		}
 		if p.Router.String() != c.router || p.RangeStart.String() != c.start || p.RangeEnd.String() != c.end {
 			t.Errorf("%s: %+v", c.in, p)
+		}
+	}
+	// I ett /27 delar DHCP ut den övre delen, ovanför tjänsternas adresser.
+	p, err := planAddresses("192.168.5.32/27")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.RangeEnd.String() != "192.168.5.62" || p.RangeStart.Compare(netip.MustParseAddr("192.168.5.48")) < 0 {
+		t.Errorf("/27: %+v", p)
+	}
+	for n, a := range p.Services {
+		if a.Compare(p.RangeStart) >= 0 {
+			t.Errorf("%s (%s) ligger i DHCP-intervallet från %s", n, a, p.RangeStart)
 		}
 	}
 	for _, bad := range []string{"", "10.20.0.0", "8.8.8.0/24", "10.0.0.0/8", "10.20.0.0/29", "fd00::/64"} {

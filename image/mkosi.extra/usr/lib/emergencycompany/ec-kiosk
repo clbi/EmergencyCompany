@@ -1,0 +1,10 @@
+#!/bin/bash
+# Startas av ec-kiosk.service i cage. Väntar på dirigenten och visar GUI:t i
+# helskärm, inloggat med kioskens nyckel.
+set -eu
+key=$(tr -d '\n' < "$CREDENTIALS_DIRECTORY/kiosk-nyckel")
+until (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; do
+    sleep 1
+done
+exec /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser --full-screen \
+    "http://localhost:8080/login/kiosk?nyckel=$key"

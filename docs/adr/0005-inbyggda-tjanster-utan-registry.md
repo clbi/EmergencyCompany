@@ -14,7 +14,7 @@ Alla egna tjänster byggs in i en statisk Go-binär, `ec-svc`, med ett underkomm
 - Beständig data (till exempel DHCP-leases och katalogen) ligger på `/data` om arbetslasten begär det (`Workload.Data`).
 - Tjänsterna loggar till stderr; värdagenten läser containerloggarna och skickar dem till socd (ADR 0009).
 
-Färdiga produkter som Mattermost och Samba AD körs som vanliga containerimages (se #18 för offline-läge).
+Färdiga produkter som Mattermost och Samba AD körs som vanliga containerimages. De följer med på USB-minnet som arkiv (image/avbilder.txt) och läses in i Podman utan internet (#18).
 
 ## Konsekvenser
 

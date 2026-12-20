@@ -58,6 +58,14 @@ _Undvik_: MDM, Intune, SCCM.
 **Klientagent**
 Programmet `ec-klient` som körs som Windows-tjänst på varje klient och checkar in hos klienthanteringen.
 
+**Filserver**
+Tjänsten `filserver` på `filer.<domän>` med en utdelning per grupp i katalogen, en gemensam utdelning och hemkataloger. Användarna loggar in med användarnamn och lösenord från katalogen.
+_Undvik_: NAS, filserver i Samba AD.
+
+**Utdelning**
+En mapp på filservern som nås över SMB, till exempel `\\filer.foretaget.se\ekonomi`. Gruppens medlemmar i katalogen får åtkomst.
+_Undvik_: share, nätverksenhet.
+
 **M365-tenant**
 Företagets Microsoft 365-miljö (tillval). Skapas och licensieras av en människa; dirigenten konfigurerar domän, användare och Teams via Microsoft Graph med sin egen appregistrering. Användarna kommer från katalogen. Företagets domän kan **federeras** till identitetstjänsten, så att användarna loggar in i M365 med sin passkey.
 _Undvik_: Office-kontot, Azure.
@@ -65,3 +73,23 @@ _Undvik_: Office-kontot, Azure.
 **Exportpaket**
 Det som `ec-export` tar ut ur företagets befintliga, friska miljö i förväg: användare, grupper och datorer ur AD och Entra ID, DNS-zoner, DHCP-intervall och förslag till dirigentens första frågor. En zip-fil, eventuellt krypterad med en lösenfras (`.ecx`), som förvaras offline och läses in av dirigenten.
 _Undvik_: backup, säkerhetskopia (paketet innehåller inga data eller hemligheter).
+
+**Backup**
+Krypterade, dagliga kopior av allt i företagets miljö som inte går att bygga om från USB-minnet: dirigentens tillstånd och tjänsternas `/data`. Tas med restic.
+_Undvik_: säkerhetskopia (om exportpaketet), snapshot.
+
+**Backupdisk**
+En USB-disk med etiketten `EC-BACKUP-<n>` och ett krypterat förråd. Minst två turas om: en sitter i backupvärden, den andra förvaras utanför huset.
+
+**Backuplager**
+Tjänsten på backupvärden som tar emot backuperna till disken som sitter i, `backup.<domän>`. Den tar bara emot nya backuper och kan inte ombes radera något; bara den själv rensar gamla.
+_Undvik_: backupserver, NAS.
+
+**Molnkopia**
+En kopia av backuperna i en S3-hink med Object Lock, som ingen kan radera förrän låstiden gått ut. Tillval.
+
+**Återställningsnyckel**
+Det lösenord på 24 ord som krypterar backuperna. Visas en gång vid uppbyggnaden och skrivs ut. Utan den går ingen backup att läsa.
+
+**Återställning**
+Att läsa tillbaka backup: en mapp på filservern, en tjänsts data, eller hela företaget när dirigenten installeras från USB-minnet.

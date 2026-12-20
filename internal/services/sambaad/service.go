@@ -113,6 +113,11 @@ func run(ctx context.Context, env *svc.Env) error {
 	if krb, err := s.Krb5Conf(); err == nil {
 		_ = os.WriteFile("/etc/krb5.conf", krb, 0o644)
 	}
+	// Datorerna läser grupprinciper och inloggningsskript i sysvol och
+	// netlogon, så katalogerna ovanför måste gå att gå igenom.
+	if err := traversable(filepath.Join(s.Dir, "state", "sysvol")); err != nil {
+		return fmt.Errorf("sysvol: %w", err)
+	}
 	shares := map[string]string{}
 	if cfg.FileServer {
 		shares = map[string]string{"gemensam": filepath.Join(env.DataDir, "utdelningar", "gemensam"),

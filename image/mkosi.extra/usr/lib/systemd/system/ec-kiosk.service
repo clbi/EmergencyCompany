@@ -1,0 +1,35 @@
+[Unit]
+Description=EmergencyCompany GUI på dirigentens skärm
+Documentation=https://github.com/clbi/EmergencyCompany/issues/17
+# Bara på en installerad dirigent med grafik. Installationsprogrammet slår på
+# tjänsten för rollen dirigent.
+ConditionPathExists=/etc/emergencycompany/roll
+ConditionPathExists=/sys/class/drm/card0
+After=ec-dirigent.service systemd-user-sessions.service systemd-logind.service
+Wants=ec-dirigent.service
+Conflicts=getty@tty7.service
+
+[Service]
+User=ec-kiosk
+PAMName=ec-kiosk
+# Nyckeln som loggar in kiosken i GUI:t, se internal/guiauth.
+LoadCredential=kiosk-nyckel:/var/lib/emergencycompany/dirigent/kiosk-nyckel
+StateDirectory=ec-kiosk
+Environment=HOME=/var/lib/ec-kiosk XDG_SESSION_TYPE=wayland
+# Mjukvarurendering fungerar på all grafik, även utan 3D-drivrutin.
+Environment=WLR_RENDERER=pixman
+ExecStart=/usr/bin/cage -s -- /usr/lib/emergencycompany/ec-kiosk
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

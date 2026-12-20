@@ -7,7 +7,8 @@ Samba AD, och anger ett påhittat Windows-medium (en liten ISO med samma
 filer som Windows PE behöver). Sedan visar demon:
 
   * Samba AD: användaren från katalogen finns i Windows-domänen och kan
-    logga in med sitt lösenord; ett nytt lösenord i GUI:t synkas dit;
+    logga in med sitt lösenord; ett nytt lösenord i GUI:t synkas dit, och
+    samma lösenord gäller på filservern;
   * nätverksboot-kedjan som en PXE-dator ser den: DHCP pekar på TFTP,
     iPXE hämtar skriptet, wimboot, svarsfilen med datornamn och domän,
     och Windows PE ansluter till installationsfilerna över SMB;
@@ -23,7 +24,8 @@ Kräver allt som demo-fas3.py kräver utom webbläsardelen, och dessutom
 7zip, xorriso, ipxe, smbclient och Samba-avbilden i Podman
 (ghcr.io/clbi/emergencycompany/samba:latest, bygg den med
 `podman build -t ghcr.io/clbi/emergencycompany/samba:latest images/samba`).
-wimboot hämtas med `make windows`. Kör från repots rot:
+wimboot hämtas med `make windows`. Podman behöver netavark och aardvark-dns
+så att Mattermost hittar sin databas. Tar ungefär 8 minuter. Kör från repots rot:
 
     sudo -E python3 scripts/demo-fas4.py
 """
@@ -127,7 +129,7 @@ def main():
     r = smb("//ad.exempel.se/netlogon", "AD\\anna.svensson", "fel-losenord", "ls")
     print(f"   fel lösenord: {'inloggad (fel!)' if r.returncode == 0 else 'nekad'}")
     shares = smb("//ad.exempel.se", "AD\\anna.svensson", u["password"])
-    print("   utdelningar: " + ", ".join(sorted({l.split()[0] for l in shares.stdout.splitlines() if "Disk" in l})))
+    print("   utdelningar på domänkontrollanten: " + ", ".join(sorted({l.split()[0] for l in shares.stdout.splitlines() if "Disk" in l})))
 
     step("Samba AD: nytt lösenord i GUI:t synkas till domänen")
     u2 = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "newPassword": True})
@@ -140,6 +142,20 @@ def main():
         sys.exit("det nya lösenordet kom aldrig fram till Samba AD")
     old = smb("//ad.exempel.se/netlogon", "AD\\anna.svensson", u["password"], "ls").returncode == 0
     print(f"   nya lösenordet fungerar efter {int(time.time() - t0)} s, det gamla {'fungerar fortfarande (fel!)' if old else 'är spärrat'}")
+
+    step("filservern: samma konto och lösenord")
+    t0 = time.time()
+    while time.time() - t0 < 120:
+        r = smb("//filer.exempel.se/hem", "anna.svensson", u2["password"], "ls")
+        if r.returncode == 0:
+            break
+        time.sleep(5)
+    else:
+        sys.exit("filservern släppte inte in anna.svensson: " + r.stdout + r.stderr)
+    shares = smb("//filer.exempel.se", "anna.svensson", u2["password"])
+    print("   utdelningar på filer.exempel.se: " + ", ".join(sorted({l.split()[0] for l in shares.stdout.splitlines() if "Disk" in l})))
+    r = smb("//filer.exempel.se/hem", "anna.svensson", u2["password"], "mkdir dokument; ls")
+    print("   i \\\\filer.exempel.se\\hem: " + ", ".join(sorted(f for f in re.findall(r"^\s+(\S+)\s+[A-Z]+\s+\d+", r.stdout, re.M) if f not in (".", ".."))))
 
     step("nätverksboot: en PXE-dator startar")
     script = f"{W}/pxe.sh"

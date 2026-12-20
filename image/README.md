@@ -4,7 +4,7 @@ Imagen byggs med [mkosi](https://github.com/systemd/mkosi) och är baserad på U
 
 ## Bygga
 
-Kräver Linux, root, mkosi (version 20 eller senare) och nätåtkomst till Ubuntus paketarkiv.
+Kräver Linux, root, mkosi (version 20 eller senare), skopeo, zstd och nätåtkomst till Ubuntus paketarkiv och Docker Hub.
 
 ```sh
 sudo make image          # bygger out/emergencycompany.raw
@@ -24,7 +24,11 @@ sudo dd if=out/emergencycompany.raw of=/dev/sdX bs=4M conv=fsync status=progress
 1. Maskinen startar från USB-minnet med skrivskyddad rot. Installationsprogrammet visas på skärmen (och på serieporten).
 2. Teknikern väljer roll (dirigent eller värd), disk, värdnamn och nätverk.
 3. USB-minnets partitioner kopieras till disken, och roll, nätverk och värdnamn skrivs in. Roten växer till hela disken vid första start.
-4. Efter omstart startar `ec-dirigent.service` eller `ec-vardagent.service`. En värd visar sin parningskod på konsolen; dirigentens GUI nås på port 8080.
+4. Efter omstart startar `ec-dirigent.service` eller `ec-vardagent.service`. En värd visar sin parningskod på konsolen. Dirigentens GUI visas i helskärm på maskinens egen skärm (`ec-kiosk.service`, WebKitGTK:s MiniBrowser i cage) och nås från andra datorer på port 8080. Ctrl+Alt+F1 visar konsolen med adressen och inloggningskoden, Ctrl+Alt+F7 går tillbaka till GUI:t.
+
+## Containeravbilder offline
+
+Avbilderna i [avbilder.txt](avbilder.txt) (Mattermost, Postgres och Samba) hämtas av `make avbilder` och läggs på USB-minnet i `/usr/lib/emergencycompany/images` som zstd-komprimerade docker-arkiv. Värdagenten läser in en avbild därifrån med `podman load` om den saknas lokalt, så tjänsterna startar utan internet. En avbild som inte finns på USB-minnet hämtas från internet som tidigare. Lägg till nya avbilder i listan när en tjänst får en ny standardavbild.
 
 ## Testa i QEMU
 
@@ -35,5 +39,4 @@ sudo make image-test     # startar imagen och installerar på en tom disk, se im
 ## Kända begränsningar
 
 - Datorn måste starta med UEFI och Secure Boot avstängt (imagen är inte signerad).
-- Initrd innehåller alla kärnmoduler och är därför stor (cirka 400 MB), vilket gör starten från USB långsam. Kan bantas när vi vet vilken hårdvara som ska stödjas.
-- Containerimages hämtas från internet. Offline-läge med images på USB-minnet kommer senare.
+- Initrd innehåller bara kärnmoduler för att hitta roten: USB-lagring, NVMe, SATA, SD/eMMC, virtio och filsystemen ext4 och FAT. En dator vars systemdisk sitter på en annan styrenhet (till exempel hårdvaru-RAID) kan starta från USB-minnet men inte från den installerade disken förrän modulen läggs till i `KernelModulesInitrdInclude=` i `mkosi.conf`.

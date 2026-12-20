@@ -54,7 +54,7 @@ func TestLDAPWithSambaAD(t *testing.T) {
 	}
 	env := &Env{Secrets: sec}
 	s := &site{HostIP: "10.20.0.2", Addr: addressPlan{Router: netip.MustParseAddr("10.20.0.1")}}
-	if p, tl := env.ldapListen(s); p != "" || tl != "" || env.ldapSyncClients() != nil {
+	if p, tl := env.ldapListen(s); p != "" || tl != "" || len(env.ldapSyncClients()) != 1 {
 		t.Fatalf("utan Samba AD: %q %q %v", p, tl, env.ldapSyncClients())
 	}
 	if _, err := sec.set(secretSambaActive, "1"); err != nil {
@@ -67,7 +67,7 @@ func TestLDAPWithSambaAD(t *testing.T) {
 		t.Fatalf("%q %q", p, tl)
 	}
 	// Synkklienten är samma namn som Samba AD:s klientcertifikat.
-	if c := env.ldapSyncClients(); len(c) != 1 || c[0] != sambaSyncCert {
+	if c := env.ldapSyncClients(); len(c) != 2 || c[1] != sambaSyncCert {
 		t.Fatalf("%v", c)
 	}
 }

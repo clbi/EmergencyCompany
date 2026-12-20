@@ -9,7 +9,7 @@ export GOTOOLCHAIN := local
 SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
 SOCD_GO ?= go1.26.0
 
-.PHONY: all build export windows socd test lint fmt clean image image-test
+.PHONY: all build export windows socd test lint fmt clean image image-test avbilder
 
 all: lint test build
 
@@ -57,9 +57,13 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build socd windows
+image: build socd windows avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
+
+# Hämtar containeravbilderna som följer med på USB-minnet (kräver skopeo och zstd).
+avbilder:
+	scripts/hamta-avbilder.sh image/avbilder.txt out/avbilder
 
 # Startar imagen i QEMU och installerar den på en tom disk.
 image-test:

@@ -4,6 +4,14 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+  # Bygg också när något som påverkar imagen ändras, så att trasiga byggen
+  # upptäcks innan de mergas.
+  pull_request:
+    paths:
+      - "image/**"
+      - "scripts/hamta-avbilder.sh"
+      - "Makefile"
+      - ".github/workflows/image.yml"
 
 jobs:
   image:
@@ -16,9 +24,13 @@ jobs:
       - name: Installera byggverktyg
         run: |
           sudo apt-get update
-          sudo apt-get install -y mkosi systemd-ukify systemd-boot systemd-repart kmod cpio zstd mtools dosfstools e2fsprogs bubblewrap
+          sudo apt-get install -y mkosi systemd-ukify systemd-boot systemd-repart kmod cpio zstd mtools dosfstools e2fsprogs bubblewrap skopeo
       - name: Bygg imagen
         run: sudo env "PATH=$PATH" make image
+      - name: Storlek
+        run: |
+          ls -lh out/
+          sudo du -sh out/avbilder
       - name: Packa
         run: sudo zstd -T0 -10 out/emergencycompany.raw -o emergencycompany.raw.zst
       - uses: actions/upload-artifact@v4

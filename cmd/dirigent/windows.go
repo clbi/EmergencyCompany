@@ -150,11 +150,12 @@ func (env *Env) windowsNetBoot(s *site) *dhcp.NetBoot {
 const sambaSyncCert = "sambaad.synk"
 
 // ldapSyncClients är klientcertifikaten som får hämta lösenordssynken.
+// Filservern hämtar bara NT-hashar (ADR 0013).
 func (env *Env) ldapSyncClients() []string {
 	if env.Secrets.value(secretSambaActive) == "" {
-		return nil
+		return []string{"filserver"}
 	}
-	return []string{sambaSyncCert}
+	return []string{"filserver", sambaSyncCert}
 }
 
 // ldapListen ger katalogens adresser. Samba AD har 389 och 636 på sin egen

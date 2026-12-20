@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**"]
+    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**", "internal/services/filserver/**"]
   pull_request:
-    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**"]
+    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**", "internal/services/filserver/**"]
 
 jobs:
   samba:
@@ -29,6 +29,10 @@ jobs:
         run: |
           CGO_ENABLED=0 go test -c -tags sambaintegration -o windeploy.test ./internal/services/windeploy
           docker run --rm -v "$PWD/windeploy.test:/windeploy.test:ro" samba-test /windeploy.test -test.v
+      - name: Filservern med riktig smbd
+        run: |
+          CGO_ENABLED=0 go test -c -tags filserverintegration -o filserver.test ./internal/services/filserver
+          docker run --rm -v "$PWD/filserver.test:/filserver.test:ro" samba-test /filserver.test -test.v
       - name: Publicera
         if: github.event_name != 'pull_request'
         run: |

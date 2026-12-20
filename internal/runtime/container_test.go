@@ -383,3 +383,48 @@ func TestIPForwardEnabledBeforeStart(t *testing.T) {
 		t.Fatalf("%v, %d", err, enabled)
 	}
 }
+
+func TestImageLoadedFromImageDir(t *testing.T) {
+	dir := t.TempDir()
+	ref := "docker.io/library/postgres:16-alpine"
+	if got := ArchiveName(ref); got != "docker.io_library_postgres_16-alpine.tar.zst" {
+		t.Fatalf("ArchiveName: %s", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ArchiveName(ref)), []byte("arkiv"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	loaded := map[string]bool{}
+	run := func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		switch {
+		case args[0] == "inspect":
+			return nil, errors.New("no such container")
+		case args[0] == "image" && args[1] == "exists":
+			if !loaded[args[2]] {
+				return nil, errors.New("saknas")
+			}
+		case args[0] == "load":
+			loaded[ref] = true
+		}
+		return nil, nil
+	}
+	c := &Containers{Run: run, DataRoot: t.TempDir(), ImageDir: dir}
+	ctx := context.Background()
+	_, _ = c.Apply(ctx, agentapi.Workload{Name: "db", Kind: agentapi.Container, Image: ref})
+	want := "load -i " + filepath.Join(dir, ArchiveName(ref))
+	if !strings.Contains(strings.Join(calls, "\n"), want) {
+		t.Fatalf("avbilden lästes inte in: %q", calls)
+	}
+
+	// En avbild som redan finns läses inte in igen, och en avbild utan arkiv
+	// lämnas åt `run` att hämta.
+	calls = nil
+	_, _ = c.Apply(ctx, agentapi.Workload{Name: "db", Kind: agentapi.Container, Image: ref})
+	_, _ = c.Apply(ctx, agentapi.Workload{Name: "x", Kind: agentapi.Container, Image: "docker.io/library/annat:1"})
+	for _, call := range calls {
+		if strings.HasPrefix(call, "load") {
+			t.Fatalf("onödig inläsning: %q", calls)
+		}
+	}
+}

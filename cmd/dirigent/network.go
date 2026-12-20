@@ -32,13 +32,13 @@ type addressPlan struct {
 	Router     netip.Addr // första adressen, gateway, DNS och NTP
 	RangeStart netip.Addr
 	RangeEnd   netip.Addr
-	// Services är egna adresser för webbtjänsterna (id, chatt, valv, vpn,
-	// pki, soc), under DHCP-intervallet. Routern sätter dem på LAN-kortet.
+	// Services är egna adresser för tjänsterna (id, chatt, valv, vpn, pki,
+	// soc, filer), under DHCP-intervallet. Routern sätter dem på LAN-kortet.
 	Services map[string]netip.Addr
 }
 
 // serviceNames är tjänsterna med egen adress, i ordning från .10.
-var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient"}
+var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer"}
 
 // planAddresses räknar fram adresserna i subnet. Routern får första adressen.
 // DHCP delar ut .100–.249 i ett /24 och motsvarande i större nät; i mindre
@@ -59,6 +59,10 @@ func planAddresses(s string) (addressPlan, error) {
 	start, end := uint32(100), uint32(249)
 	if hosts < 250 {
 		start, end = hosts/2+1, hosts
+	}
+	// Tjänsternas adresser får inte hamna i DHCP-intervallet i små nät.
+	if first := uint32(10 + len(serviceNames)); start < first {
+		start = first
 	}
 	base := p.Addr().As4()
 	n := uint32(base[0])<<24 | uint32(base[1])<<16 | uint32(base[2])<<8 | uint32(base[3])
