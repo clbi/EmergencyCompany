@@ -186,6 +186,19 @@ func guessPorts(ifs []agentapi.Interface, hostIP string) (lan, wan string) {
 	return lan, wan
 }
 
+// hostPort är kortet som har adressen hostIP, om något.
+func hostPort(ifs []agentapi.Interface, hostIP string) string {
+	ip, _ := netip.ParseAddr(hostIP)
+	for _, i := range ifs {
+		for _, a := range i.Addresses {
+			if p, err := netip.ParsePrefix(a); err == nil && p.Addr() == ip {
+				return i.Name
+			}
+		}
+	}
+	return ""
+}
+
 func nameOf(label string) string { return strings.Fields(label)[0] }
 
 // router frågar efter WAN och LAN och startar brandväggen.
@@ -230,6 +243,10 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		Validate: func(v string) error {
 			if nameOf(v) == lanName {
 				return errors.New("WAN och LAN måste vara olika kort")
+			}
+			// Kortet som dirigenten når värden på sitter på företagets nät.
+			if nameOf(v) == hostPort(s.Info.Interfaces, s.HostIP) {
+				return fmt.Errorf("dirigenten når värden på %s via det här kortet, så det går till företagets nät och inte mot internet. Välj ett annat kort, eller ändra svaret om LAN under Besvarade frågor", s.HostIP)
 			}
 			return nil
 		},
