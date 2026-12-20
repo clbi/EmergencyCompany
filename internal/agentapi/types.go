@@ -106,6 +106,9 @@ type WorkloadStatus struct {
 	// Restarts är hur många gånger containern startats om efter att ha
 	// avslutats. Ökar den kraschar tjänsten.
 	Restarts int `json:"restarts,omitempty"`
+	// Log är de sista raderna i loggen när arbetslasten har stannat eller
+	// startats om, så att felet syns utan att man loggar in på värden.
+	Log []string `json:"log,omitempty"`
 }
 
 // HostInfo beskriver värden.

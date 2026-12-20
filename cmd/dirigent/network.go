@@ -496,10 +496,21 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 			return err
 		}
 		if st.State != agentapi.Running || st.Restarts > first {
-			return fmt.Errorf("%s startar inte, se loggen på värden (podman logs ec-%s)", w.Name, w.Name)
+			return fmt.Errorf("%s startar inte, se loggen på värden (podman logs ec-%s)%s", w.Name, w.Name, logTail(st.Log))
 		}
 	}
 	return nil
+}
+
+// logTail visar de sista loggraderna från en tjänst som inte startar.
+func logTail(lines []string) string {
+	if len(lines) > 5 {
+		lines = lines[len(lines)-5:]
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(lines, " | ")
 }
 
 func mustJSON(v any) string {

@@ -345,7 +345,25 @@ func (c *Containers) Get(ctx context.Context, name string) (agentapi.WorkloadSta
 	if len(f) == 4 {
 		st.Restarts, _ = strconv.Atoi(f[3])
 	}
+	if st.State != agentapi.Running || st.Restarts > 0 {
+		st.Log = c.tail(ctx, name)
+	}
 	return st, nil
+}
+
+// tail ger de sista raderna i containerns logg.
+func (c *Containers) tail(ctx context.Context, name string) []string {
+	out, err := c.run(ctx, "logs", "--tail", "15", Prefix+name)
+	if err != nil {
+		return nil
+	}
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return lines
 }
 
 func status(name, image, state string) agentapi.WorkloadStatus {

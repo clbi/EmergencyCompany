@@ -52,6 +52,8 @@ func (f *fakePodman) run(_ context.Context, _ string, args ...string) ([]byte, e
 		delete(f.ctr, args[len(args)-1])
 	case "start":
 		f.ctr[args[1]]["status"] = "running"
+	case "logs":
+		return []byte(f.ctr[args[len(args)-1]]["logs"]), nil
 	case "ps":
 		var lines []string
 		for n, c := range f.ctr {
@@ -426,5 +428,24 @@ func TestImageLoadedFromImageDir(t *testing.T) {
 		if strings.HasPrefix(call, "load") {
 			t.Fatalf("onödig inläsning: %q", calls)
 		}
+	}
+}
+
+func TestContainersGetShowsLogWhenStopped(t *testing.T) {
+	f := &fakePodman{ctr: map[string]map[string]string{
+		Prefix + "uppe": {"image": "img", "status": "running", "restarts": "0", "logs": "ska inte visas"},
+		Prefix + "nere": {"image": "img", "status": "exited", "restarts": "3", "logs": "startar\n\nfel: kan inte lyssna på 10.20.0.18:80\n"},
+	}}
+	c := &Containers{Run: f.run}
+	st, err := c.Get(context.Background(), "uppe")
+	if err != nil || st.Log != nil {
+		t.Fatalf("körande container: %+v, %v", st, err)
+	}
+	st, err = c.Get(context.Background(), "nere")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"startar", "fel: kan inte lyssna på 10.20.0.18:80"}; fmt.Sprint(st.Log) != fmt.Sprint(want) {
+		t.Fatalf("Log = %q, vill ha %q", st.Log, want)
 	}
 }
