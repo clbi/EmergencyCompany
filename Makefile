@@ -13,7 +13,14 @@ SOCD_GO ?= go1.26.0
 # tjänsternas rotkatalog och i /usr/local/bin.
 RESTIC_VERSION ?= v0.18.1
 
-.PHONY: all build export windows klienter socd restic test lint fmt clean image image-test avbilder
+# CCCP (ADR 0017): CCCP-servern byggs från en låst version med den Go den
+# kräver, och granskningsverktyget (skript) hämtas som zip från samma låsta
+# version av klientrepot.
+CCCP_SERVER_VERSION ?= 596c97aae2cfcfc50ae052638df3f4939ecb5a73
+CCCP_SERVER_GO ?= go1.27.0
+CCCP_TOOL_VERSION ?= c4381904ad733780c2a2b4708cc92b591625e723
+
+.PHONY: all build export windows klienter socd restic cccp test lint fmt clean image image-test avbilder
 
 all: lint test build
 
@@ -64,6 +71,14 @@ socd:
 	GOTOOLCHAIN=$(SOCD_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
 		go install -ldflags "-s -w" github.com/clbi/proxmoxsoc/cmd/socd@$(SOCD_VERSION)
 
+cccp:
+	GOTOOLCHAIN=$(CCCP_SERVER_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
+		go install -ldflags "-s -w -X main.version=$(CCCP_SERVER_VERSION)" github.com/clbi/CCCP-Server/cmd/cccp-server@$(CCCP_SERVER_VERSION)
+	rm -rf $(BIN)/cccp && mkdir -p $(BIN)/cccp && git init -q $(BIN)/cccp/src
+	git -C $(BIN)/cccp/src fetch -q --depth 1 https://github.com/clbi/ComplianceCheckerCrossPlatform-CCCP $(CCCP_TOOL_VERSION)
+	git -C $(BIN)/cccp/src archive --format=zip --prefix=wincompliance/ -o ../wincompliance-tool.zip FETCH_HEAD -- . ':!tests'
+	rm -rf $(BIN)/cccp/src
+
 restic:
 	GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
 		go install -ldflags "-s -w" github.com/restic/restic/cmd/restic@$(RESTIC_VERSION)
@@ -82,7 +97,7 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build socd restic windows klienter avbilder
+image: build socd restic cccp windows klienter avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 

@@ -132,6 +132,8 @@ def setup():
     shutil.copy(f"{W}/bin/ec-svc", f"{rootfs}/ec-svc")
     if os.path.exists("bin/socd"):  # make socd
         shutil.copy("bin/socd", f"{rootfs}/socd")
+    if os.path.exists("bin/cccp-server"):  # make cccp
+        shutil.copy("bin/cccp-server", f"{rootfs}/cccp-server")
     open(f"{rootfs}/etc/passwd", "w").write("root:x:0:0::/:/ec-svc\n")
     open(f"{rootfs}/etc/group", "w").write("root:x:0:\n")
 

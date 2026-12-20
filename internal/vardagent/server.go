@@ -40,6 +40,25 @@ func WithLogging(set func(agentapi.Logging) error) Option {
 	}
 }
 
+// WithCCCP tar emot PUT /v1/cccp, var värden ska skicka sina CCCP-rapporter.
+func WithCCCP(set func(agentapi.CCCP) error) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		mux.HandleFunc("PUT /v1/cccp", func(w http.ResponseWriter, r *http.Request) {
+			var c agentapi.CCCP
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&c); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig CCCP-konfiguration: " + err.Error()})
+				return
+			}
+			if err := set(c); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
+				return
+			}
+			log.Info("skickar CCCP-rapporter", "server", c.Server)
+			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+}
+
 // WithMedia tar emot PUT och GET /v1/media/{namn}: installationsmedier som
 // hämtas och packas upp på värden.
 func WithMedia(m *media.Store) Option {

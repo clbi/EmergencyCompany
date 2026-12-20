@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -430,6 +431,36 @@ func (env *Env) restoreWorkload(ctx context.Context, sc *plan.StepContext, s *si
 	}
 	sc.Log.Info("återställd från backup", "arbetslast", name, "ogonblicksbild", id, "mal", res.Target)
 	st.Done[name] = true
+	if err := writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), st); err != nil {
+		return err
+	}
+	if len(st.Done) >= len(st.Snapshots) {
+		return env.finishRestore(sc.Log)
+	}
+	return nil
+}
+
+// finishRestore tar bort kopian av molnkopian i dirigenten och slutar dela
+// ut förrådet när alla tjänster är återställda, eller senast vid första
+// nattliga backupen efter återställningen.
+func (env *Env) finishRestore(log *slog.Logger) error {
+	st, err := env.loadRestoreState()
+	if err != nil || st == nil || st.Dir == "" {
+		return err
+	}
+	env.restoring.mu.Lock()
+	if env.restoring.server != nil {
+		_ = env.restoring.server.Close()
+		env.restoring.server, env.restoring.url = nil, ""
+	}
+	env.restoring.mu.Unlock()
+	if err := os.RemoveAll(st.Dir); err != nil {
+		return err
+	}
+	if log != nil {
+		log.Info("kopian av molnkopian är borttagen från dirigenten", "katalog", st.Dir)
+	}
+	st.Dir = ""
 	return writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), st)
 }
 

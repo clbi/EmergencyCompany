@@ -30,6 +30,7 @@ Datorn eller telefonen måste lita på företagets CA (`https://pki.<domän>/ca.
 
 - *RADIUS för Wi-Fi-accesspunkterna*: hemligheten till accesspunkterna
 - *socd (loggar och larm)*: lösenordet till socd
+- *CCCP-servern (reservkonto)*: kontot `admin` i CCCP, om inloggningstjänsten inte fungerar
 
 Dirigenten sparar också tjänsternas egna hemligheter i valvet under `tjanster/`, bland annat Windows lokala administratör och Samba AD:s administratör. Medlemmar i gruppen `admins` ser dem på valvets sida under **Tjänsternas lösenord**. De kan visas och kopieras men inte ändras där, och varje visning ger ett larm i socd (*{användare} visade tjänstelösenordet …*). Valv som startades före den här ändringen visar dem efter att steget Hemlighetsvalv körts om.
 

@@ -205,6 +205,18 @@ type Logging struct {
 	Key        string `json:"key"`
 }
 
+// CCCP är var värden ska skicka sina CCCP-rapporter (PUT /v1/cccp, ADR 0017).
+type CCCP struct {
+	// Server är CCCP-serverns adress, till exempel https://cccp.exempel.se.
+	Server string `json:"server"`
+	// Token är serverns registreringstoken.
+	Token string `json:"token"`
+	// CA är företagets CA (PEM).
+	CA string `json:"ca"`
+	// Address är serverns IP-adress, som värden lägger i /etc/hosts.
+	Address string `json:"address,omitempty"`
+}
+
 // Error är ett felsvar från värdagenten.
 type Error struct {
 	Message string `json:"error"`
