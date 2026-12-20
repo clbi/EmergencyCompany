@@ -171,9 +171,9 @@ func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*back
 		return nil, err
 	}
 	hink, err := sc.Ask(ctx, plan.Question{
-		ID:     "backup.moln.hink",
-		Prompt: "Hinkens adress",
-		Help:   "Leverantörens S3-adress och hinkens namn, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.",
+		ID:       "backup.moln.hink",
+		Prompt:   "Hinkens adress",
+		Help:     "Leverantörens S3-adress och hinkens namn, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.",
 		Validate: func(v string) error { _, err := normalizeHink(v); return err },
 	})
 	if err != nil {
