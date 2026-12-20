@@ -32,6 +32,7 @@ Allt ligger i imagen, så att maskinen är härdad redan när den startar först
 - Imagen får paketen `auditd`, `sudo`, `libpam-pwquality` och `nftables`. dpkg:s databas behålls (`CleanPackageMetadata=auto`) så att CCCP och SBOM:er ser vilka paket som finns.
 - Installationsprogrammet monterar `/dev/shm` med `nosuid,nodev,noexec`.
 - Dirigenten får en egen brandvägg (`ec-brandvagg.service`, `brandvagg-dirigent.nft`): allt in nekas utom GUI:t (TCP 8080), värdarnas parningsannonser (UDP 7445), DHCP-svar och ICMP. Dirigenten ansluter själv till värdarna och socd, så svaren släpps in som etablerad trafik.
+- Värdarna får en egen brandvägg som värdagenten sköter (`internal/hostfw`, tabellen `inet ec_vard`), eftersom portarna beror på vilka tjänster planen lägger på värden. Allt in nekas utom värdagentens API (TCP 7443), svar, ICMP, DHCP-svar, trafik från containrarnas egna nät (`podman*`) och de portar som varje arbetslast med `HostNetwork` anger i `Workload.Inbound`. Portarna öppnas innan tjänsten startar och stängs när den tas bort, och sparas i `brandvagg.json` så att de laddas igen när värden startar om. Brandväggen laddas först efter parningen. Trafik som routas eller bryggas (internet för klienterna, VM:ar på `br0`, publicerade containerportar) går genom forward och påverkas inte; gränsen mot internet sköter routerns brandväggstjänst i sina egna tabeller. En arbetslast med `HostNetwork` som saknar `Inbound` gör att brandväggen står öppen, så att en ny tjänst inte slutar fungera tyst; ett test i `cmd/dirigent` ser till att alla dirigentens arbetslaster anger portar. Tjänster som körde innan värden fick brandväggen räknas också dit tills dirigenten har deployat om dem.
 
 ### Windows-klienter
 
@@ -54,7 +55,6 @@ Samma mekanism som för Windows, med ett `sh`-skript per plattform. På Linux sa
 | Kontroll | Maskin | Varför | Vad som gäller |
 | --- | --- | --- | --- |
 | WC-LNX-NET-001 IPv4-forwarding | Värdar | Routervärden och värdar med containrar eller VM:ar måste vidarebefordra trafik | Gränsen mot internet skyddas av brandväggstjänsten ([ADR 0006](0006-varden-ar-router.md)) |
-| WC-LNX-NET-020/021 värdbrandvägg | Värdar | Tjänsterna lyssnar på egna adresser och portar som beror på planen. En brandvägg med policy drop kräver att värdagenten öppnar portarna för varje arbetslast | Uppföljning: värdagenten ska öppna arbetslasternas portar i en egen tabell. Routervärdens brandvägg nekar redan allt in från WAN |
 | WC-LNX-LOG-022 central loggning | Dirigent, värdar | Loggarna skickas till socd av dirigenten och värdagenten själva och av socd-agent ([ADR 0009](0009-socd-tar-emot-alla-loggar.md)), som CCCP inte känner igen | CCCP bör känna igen socd-agent; tas upp med CCCP |
 | WC-LNX-MAL-001 AppArmor | Dirigent, värdar | AppArmor-profilerna skulle också gälla Podman och libvirt och måste provas mot alla tjänster först | Uppföljning |
 | WC-LNX-MAL-002/003 EDR och filintegritet | Dirigent, värdar | Ingen EDR ingår. Filintegriteten för programmen ges av att imagen byggs om från USB-minnet | socd larmar på misstänkt beteende |

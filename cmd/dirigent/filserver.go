@@ -41,6 +41,7 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.2, "startar filservern på "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "filserver", Image: env.sambaImage(), Service: "filserver", HostNetwork: true, Data: true,
+		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(445)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
 			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {

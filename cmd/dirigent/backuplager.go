@@ -73,7 +73,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	files["config.json"] = mustJSON(cfg)
 	sc.Progress(0.2, "startar backuplagret på "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "backuplager", Service: "backuplager", HostNetwork: true,
+		Name: "backuplager", Service: "backuplager", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files:   files,
 		Volumes: []agentapi.Volume{{Host: backupDiskHostDir, Container: backuplager.DiskDir, Propagation: "rslave"}},
 	}); err != nil {
