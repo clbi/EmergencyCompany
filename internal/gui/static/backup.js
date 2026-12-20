@@ -183,5 +183,57 @@ $("now").addEventListener("click", async () => {
   $("now").disabled = false;
 });
 
+let snaps = [];
+
+function fillSnapshots() {
+  const w = $("r-workload").value;
+  $("r-snapshot").replaceChildren(...snaps.filter((s) => s.host + "/" + s.workload === w)
+    .map((s) => el("option", { value: s.id }, when(s.time) + " (" + s.id.slice(0, 8) + ")")));
+  $("r-path-row").hidden = !w.endsWith("/filserver");
+}
+
+$("snap-load").addEventListener("click", async () => {
+  $("restore-msg").textContent = "Läser backupdisken …";
+  try {
+    const res = await fetch("api/backup/ogonblicksbilder");
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    snaps = r.filter((s) => s.host !== "dirigent");
+  } catch (e) {
+    $("restore-msg").textContent = "Det gick inte: " + e.message;
+    return;
+  }
+  const keys = [...new Set(snaps.map((s) => s.host + "/" + s.workload))].sort();
+  if (!keys.length) {
+    $("restore-msg").textContent = "Det finns inga backuper på disken som sitter i.";
+    return;
+  }
+  $("r-workload").replaceChildren(...keys.map((k) => el("option", { value: k }, k.replace("/", ": "))));
+  fillSnapshots();
+  $("restore-form").hidden = false;
+  $("restore-msg").textContent = "";
+});
+$("r-workload").addEventListener("change", fillSnapshots);
+$("r-ok").addEventListener("change", () => { $("r-go").disabled = !$("r-ok").checked; });
+$("r-go").addEventListener("click", async () => {
+  const [host, workload] = $("r-workload").value.split("/");
+  let path = $("r-path-row").hidden ? "" : $("r-path").value.trim().replace(/^[\\/]+/, "");
+  if (path) path = "utdelningar/" + path;
+  $("r-go").disabled = true;
+  $("r-ok").checked = false;
+  $("restore-msg").textContent = "Återställer " + workload + " …";
+  try {
+    const res = await fetch("api/backup/aterstall", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ host, workload, snapshot: $("r-snapshot").value, path }) });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    $("restore-msg").textContent = path
+      ? "Klart. Mappen finns nu som " + r.target.replace(/^.*\/utdelningar\//, "") + " på filservern."
+      : "Klart. " + workload + " kör igen med datan från backupen." + (r.previous ? " Den tidigare datan ligger kvar i " + r.previous + " på " + host + "." : "");
+  } catch (e) {
+    $("restore-msg").textContent = "Det gick inte: " + e.message;
+  }
+});
+
 load();
 loadDisks();
