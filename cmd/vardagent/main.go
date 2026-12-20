@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/banner"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
@@ -36,19 +37,20 @@ func main() {
 		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/vardagent", "katalog för certifikat, tillstånd och loggbuffert")
 		ctrBinary   = flag.String("container-binary", "podman", "podman eller docker")
 		socd        = flag.String("socd", "", "adress till socd för loggexport")
+		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där parningskoden visas, till exempel /dev/tty1,/dev/ttyS0")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *ctrBinary, *socd); err != nil {
+	if err := run(*listen, *stateDir, *ctrBinary, *socd, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "vardagent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, ctrBinary, socd string) error {
+func run(listen, stateDir, ctrBinary, socd string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -76,7 +78,7 @@ func run(listen, stateDir, ctrBinary, socd string) error {
 
 	tlsDir := filepath.Join(stateDir, "tls")
 	if !pairing.Paired(tlsDir) {
-		if err := pair(ctx, tlsDir, log); err != nil {
+		if err := pair(ctx, tlsDir, log, ttys); err != nil {
 			return err
 		}
 	}
@@ -108,7 +110,7 @@ func run(listen, stateDir, ctrBinary, socd string) error {
 
 // pair väntar på att en dirigent parar ihop sig med värden. Koden skrivs ut
 // på konsolen så att teknikern kan läsa av den.
-func pair(ctx context.Context, dir string, log *slog.Logger) error {
+func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string) error {
 	hostname, _ := os.Hostname()
 	actx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -120,11 +122,12 @@ func pair(ctx context.Context, dir string, log *slog.Logger) error {
 		}
 	}()
 	h := &pairing.Host{Dir: dir, Hostname: hostname, Log: log, OnCode: func(code string) {
-		fmt.Fprintf(os.Stderr, "\n  ================================================\n"+
-			"   Värd %s väntar på att paras ihop.\n"+
-			"   Ange den här koden i dirigentens webbgränssnitt:\n\n"+
-			"            %s %s\n"+
-			"  ================================================\n\n", hostname, code[:3], code[3:])
+		banner.Write(os.Stderr, ttys, banner.Box(
+			fmt.Sprintf("Värd %s (%s) väntar på att paras ihop.", hostname, strings.Join(banner.Addresses(), ", ")),
+			"Ange den här koden i dirigentens webbgränssnitt:",
+			"",
+			"         "+code[:3]+" "+code[3:],
+		))
 	}}
 	return h.Run(ctx, fmt.Sprintf(":%d", pairing.PairPort))
 }

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Körs i imagen efter att paketen installerats.
+set -eu
+# Ubuntu stänger av systemd-gpt-auto-generator; vi behöver den för /dev/gpt-auto-root.
+rm -f /etc/systemd/system-generators/systemd-gpt-auto-generator
+systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service
+# Se även /usr/lib/systemd/system-preset/10-emergencycompany.preset.
+systemctl enable ec-install@tty1.service ec-install@ttyS0.service
+systemctl disable ec-dirigent.service ec-vardagent.service libvirtd-tls.socket libvirtd-tcp.socket
+ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
