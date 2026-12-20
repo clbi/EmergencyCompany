@@ -1,0 +1,62 @@
+#!/bin/sh
+# Härdar dirigent och värdar (ADR 0016). Körs av mkosi.postinst.chroot när
+# imagen byggs, och kan köras igen på en installerad maskin. Konfigurationen
+# som bara är filer ligger i mkosi.extra (sysctl.d, modprobe.d, audit,
+# pwquality, faillock, sudoers.d, journald och containers); här görs det som
+# måste ändras i paketens egna filer. Målet är att en nyinstallerad maskin
+# klarar CCCP:s profil baseline (ComplianceCheckerCrossPlatform).
+set -eu
+
+# Sätter nyckel värde i en fil med mellanslag som avgränsare (login.defs).
+satt() {
+	if grep -Eq "^[[:space:]]*#?[[:space:]]*$2([[:space:]]|$)" "$1"; then
+		sed -i -E "s|^[[:space:]]*#?[[:space:]]*$2([[:space:]].*)?$|$2 $3|" "$1"
+	else
+		printf '%s %s\n' "$2" "$3" >>"$1"
+	fi
+}
+
+# Lösenordsregler för lokala konton.
+satt /etc/login.defs PASS_MAX_DAYS 365
+satt /etc/login.defs PASS_MIN_DAYS 1
+satt /etc/login.defs PASS_WARN_AGE 7
+satt /etc/login.defs ENCRYPT_METHOD YESCRYPT
+if grep -q '^#\?[[:space:]]*INACTIVE=' /etc/default/useradd; then
+	sed -i -E 's/^#?[[:space:]]*INACTIVE=.*/INACTIVE=45/' /etc/default/useradd
+else
+	echo INACTIVE=45 >>/etc/default/useradd
+fi
+
+# su bara för gruppen root (pam_wheel utan grupp wheel betyder gid 0).
+if ! grep -Eq '^[[:space:]]*auth[[:space:]]+required[[:space:]]+pam_wheel\.so' /etc/pam.d/su; then
+	if grep -Eq '^#[[:space:]]*auth[[:space:]]+required[[:space:]]+pam_wheel\.so[[:space:]]*$' /etc/pam.d/su; then
+		sed -i -E 's/^#[[:space:]]*(auth[[:space:]]+required[[:space:]]+pam_wheel\.so)[[:space:]]*$/\1 use_uid/' /etc/pam.d/su
+	else
+		sed -i '1a auth       required   pam_wheel.so use_uid' /etc/pam.d/su
+	fi
+fi
+
+# Lösenordskvalitet och spärr efter felaktiga inloggningar i PAM.
+pam-auth-update --package --enable pwquality ec-pwhistory ec-faillock ec-faillock-notify
+
+# Behörigheter.
+chmod 0440 /etc/sudoers.d/60-ec-harda
+chown root:root /etc/sudoers.d/60-ec-harda
+chmod 0700 /root
+chmod 0644 /etc/issue /etc/issue.net
+chmod 0644 /etc/passwd /etc/group
+chmod 0640 /etc/shadow /etc/gshadow
+chown root:shadow /etc/shadow /etc/gshadow
+for f in /etc/passwd- /etc/group-; do [ -e "$f" ] && chmod 0644 "$f"; done
+for f in /etc/shadow- /etc/gshadow-; do [ -e "$f" ] && chmod 0640 "$f" && chown root:shadow "$f"; done
+chmod 0600 /etc/ssh/sshd_config 2>/dev/null || true
+chmod 0700 /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly 2>/dev/null || true
+chmod 0600 /etc/crontab 2>/dev/null || true
+
+# Granskning (auditd) och beständig journal.
+install -d -m 2755 -g systemd-journal /var/log/journal 2>/dev/null || install -d -m 2755 /var/log/journal
+sed -i -E 's/^max_log_file[[:space:]]*=.*/max_log_file = 32/' /etc/audit/auditd.conf
+systemctl enable auditd.service
+
+# Tjänster som inte behövs.
+systemctl disable avahi-daemon.service avahi-daemon.socket cups.service cups.socket 2>/dev/null || true

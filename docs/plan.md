@@ -45,6 +45,10 @@ Backup som en angripare inte kan radera ([ADR 0014](adr/0014-backup.md)): USB-di
 
 **Demo:** företaget körs med backup, en "angripare" på en värd krypterar filservern och försöker radera backuperna, socd larmar, raderingen nekas, och en ny dirigent från USB-minnet återställer hela företaget till tiden före attacken.
 
+## Härdning
+
+Alla maskiner som deployas är härdade enligt [ADR 0016](adr/0016-hardning.md) och mäts med CCCP:s profil `baseline`: dirigent och värdar redan i USB-imagen, Windows-, Mac- och Linux-klienter med ett härdningsskript från klienthanteringen.
+
 ## Utanför planen tills vidare
 
 - Skrivarservice

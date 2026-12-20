@@ -67,13 +67,19 @@ func (c Config) Validate() error {
 	return nil
 }
 
+// fstab monterar roten skrivbar (den växer till hela disken) och /dev/shm
+// utan körbara filer, enheter och setuid (ADR 0016).
+const fstab = "# Skapad av ec-install. Roten monteras skrivbar och växer till hela disken.\n" +
+	"/dev/gpt-auto-root / auto rw,x-systemd.growfs 0 0\n" +
+	"tmpfs /dev/shm tmpfs rw,nosuid,nodev,noexec 0 0\n"
+
 // Files returnerar filerna som ska skrivas i målets rotfilsystem, med
 // sökvägar relativa till roten.
 func (c Config) Files() map[string]string {
 	files := map[string]string{
 		"etc/hostname":                      c.Hostname + "\n",
 		"etc/emergencycompany/roll":         string(c.Role) + "\n",
-		"etc/fstab":                         "# Skapad av ec-install. Roten monteras skrivbar och växer till hela disken.\n/dev/gpt-auto-root / auto rw,x-systemd.growfs 0 0\n",
+		"etc/fstab":                         fstab,
 		"etc/repart.d/50-root.conf":         "[Partition]\nType=root\n",
 		"etc/systemd/network/10-ec.network": c.networkFile(),
 	}
@@ -98,6 +104,9 @@ func (c Config) Links() map[string]string {
 	if c.Role == Dirigent {
 		// GUI:t visas också på dirigentens egen skärm.
 		links["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"] = "/usr/lib/systemd/system/ec-kiosk.service"
+		// Dirigenten har en egen brandvägg som bara släpper in GUI:t och
+		// värdarnas annonser (ADR 0016).
+		links["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"] = "/usr/lib/systemd/system/ec-brandvagg.service"
 	}
 	return links
 }
