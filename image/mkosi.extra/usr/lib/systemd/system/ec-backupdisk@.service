@@ -1,0 +1,11 @@
+[Unit]
+Description=EmergencyCompany backupdisk %I
+BindsTo=dev-%i.device
+After=dev-%i.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/mkdir -p /run/emergencycompany/backupdisk
+ExecStart=/usr/bin/mount -o nosuid,nodev,noexec /dev/%I /run/emergencycompany/backupdisk
+ExecStop=/usr/bin/umount -l /run/emergencycompany/backupdisk
