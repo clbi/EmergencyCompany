@@ -25,6 +25,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/hostnet"
 	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
+	"github.com/clbi/emergencycompany/internal/media"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/runtime"
@@ -109,7 +110,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs string, ttys []string) error
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: vardagent.Handler(rt, info, log, vardagent.WithLogging(func(l agentapi.Logging) error {
+		Handler: vardagent.Handler(rt, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithLogging(func(l agentapi.Logging) error {
 			err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 			if err == nil {
 				go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()
