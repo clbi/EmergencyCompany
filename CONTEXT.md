@@ -58,6 +58,14 @@ _Undvik_: MDM, Intune, SCCM.
 **Klientagent**
 Programmet `ec-klient` som körs som Windows-tjänst på varje klient och checkar in hos klienthanteringen.
 
+**Filserver**
+Tjänsten `filserver` på `filer.<domän>` med en utdelning per grupp i katalogen, en gemensam utdelning och hemkataloger. Användarna loggar in med användarnamn och lösenord från katalogen.
+_Undvik_: NAS, filserver i Samba AD.
+
+**Utdelning**
+En mapp på filservern som nås över SMB, till exempel `\\filer.foretaget.se\ekonomi`. Gruppens medlemmar i katalogen får åtkomst.
+_Undvik_: share, nätverksenhet.
+
 **M365-tenant**
 Företagets Microsoft 365-miljö (tillval). Skapas och licensieras av en människa; dirigenten konfigurerar domän, användare och Teams via Microsoft Graph med sin egen appregistrering. Användarna kommer från katalogen. Företagets domän kan **federeras** till identitetstjänsten, så att användarna loggar in i M365 med sin passkey.
 _Undvik_: Office-kontot, Azure.

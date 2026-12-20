@@ -1,0 +1,37 @@
+# Grundregler för EmergencyCompany: filservern (ec-filserver, ADR 0013).
+id: ec-filserver-gissar-losenord
+title: "Många misslyckade inloggningar på filservern för {{user}}"
+description: >-
+  Någon har angett fel lösenord för samma konto många gånger mot filservern.
+  Ett gammalt sparat lösenord i Windows ger också det här; annars kan någon
+  försöka gissa lösenordet.
+severity: high
+tags: [inloggning, bruteforce, filserver]
+where:
+  app: ec-filserver
+regex:
+  message: '^misslyckad inloggning(?: .*)? uid=(?P<user>\S+)'
+threshold:
+  count: 10
+  window: 10m
+  group_by: [user]
+suppress: 1h
+---
+id: ec-filserver-massandring
+title: "{{user}} döper om eller tar bort väldigt många filer på filservern"
+description: >-
+  Ett konto har döpt om eller tagit bort hundratals filer på några minuter.
+  Det är så ransomware ser ut när den krypterar en utdelning. Stäng av kontot i
+  katalogen och koppla bort datorn som anges i larmets loggrader (klient) från
+  nätet tills det är utrett.
+severity: critical
+tags: [filserver, ransomware]
+where:
+  app: ec-filserver
+regex:
+  message: '^fil (?:omdöpt|borttagen)(?: .*)? uid=(?P<user>\S+)'
+threshold:
+  count: 200
+  window: 5m
+  group_by: [user]
+suppress: 30m

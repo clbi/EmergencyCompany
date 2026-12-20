@@ -363,7 +363,12 @@ func TestSyncOnlyForSyncClients(t *testing.T) {
 	if code, _ := do(samba, "PUT", "/v1/users/erik/password", map[string]string{"password": "password-9999"}); code != 403 {
 		t.Fatalf("synkklienten fick sätta lösenord: %d", code)
 	}
-	code, body := do(samba, "GET", "/v1/sync", nil)
+	// Filservern hämtar hashar utan att ta klartextlösenordet från Samba AD.
+	code, body := do(samba, "GET", "/v1/sync?losenord=nej", nil)
+	if code != 200 || bytes.Contains(body, []byte("password-1234")) || !bytes.Contains(body, []byte(NTHash("password-1234"))) {
+		t.Fatalf("synk utan lösenord: %d %s", code, body)
+	}
+	code, body = do(samba, "GET", "/v1/sync", nil)
 	var sd SyncData
 	if code != 200 || json.Unmarshal(body, &sd) != nil {
 		t.Fatalf("synk: %d %s", code, body)
