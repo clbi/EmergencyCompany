@@ -8,7 +8,7 @@
 </head>
 <body class="m365">
 <header>
-  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="m365.html" aria-current="page">Microsoft 365</a> <span id="me"></span></nav>
+  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html" aria-current="page">Microsoft 365</a> <span id="me"></span></nav>
   <h1>Microsoft 365</h1>
   <div id="status" class="conn" aria-live="polite"></div>
 </header>
@@ -28,13 +28,15 @@
 
   <section class="card" id="users-card" hidden>
     <h2>Användare</h2>
-    <p class="help">Användarna kommer från katalogen. Nya konton får ett startlösenord som byts vid första inloggningen på <a href="https://www.office.com" rel="noopener" target="_blank">office.com</a>. Konton som tagits bort ur katalogen tas inte bort i Microsoft 365.</p>
+    <p class="help" id="users-help-pw">Användarna kommer från katalogen. Nya konton får ett startlösenord som byts vid första inloggningen på <a href="https://www.office.com" rel="noopener" target="_blank">office.com</a>.</p>
+    <p class="help" id="users-help-pk" hidden>Användarna kommer från katalogen och loggar in på <a href="https://www.office.com" rel="noopener" target="_blank">office.com</a> med sin passkey via företagets inloggning. De har inga egna lösenord hos Microsoft.</p>
+    <p class="help">Konton som tagits bort ur katalogen spärras och loggas ut i Microsoft 365, men e-post och filer finns kvar tills du tar bort kontot. Microsoft kan återställa ett borttaget konto i 30 dagar.</p>
     <div class="inline">
       <button class="primary" id="sync">Synka användare och team nu</button>
       <button id="print">Skriv ut startlösenord</button>
       <span id="sync-status" class="help" aria-live="polite"></span>
     </div>
-    <table id="users"><thead><tr><th>Inloggning</th><th>Status</th><th>Licens</th><th>Startlösenord</th></tr></thead><tbody></tbody></table>
+    <table id="users"><thead><tr><th>Inloggning</th><th>Status</th><th>Licens</th><th id="pw-head">Startlösenord</th><th></th></tr></thead><tbody></tbody></table>
   </section>
 
   <section class="card" id="teams-card" hidden>

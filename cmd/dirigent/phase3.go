@@ -276,6 +276,9 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		Issuer: s.issuer(), Listen: net.JoinHostPort(s.svc("id"), "443"), Company: s.Company, MailDomain: s.Domain,
 		LDAP: "ldaps://" + net.JoinHostPort(s.Addr.Router.String(), "636"), BaseDN: ldap.BaseDN(s.Domain),
 		LDAPBindDN: ldap.ServiceDN(ldap.BaseDN(s.Domain), "idp"), LDAPBindPassword: pw,
+		// Microsoft 365 finns alltid med; den används först när domänen
+		// federeras till identitetstjänsten (steget m365passkey, ADR 0011).
+		SAML: []idp.SAMLServiceProvider{idp.EntraServiceProvider(s.Domain)},
 	}
 	var dirigentRedirects []string
 	for _, u := range env.GUIURLs() {

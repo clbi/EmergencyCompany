@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**"]
+    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**"]
   pull_request:
-    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**"]
+    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**"]
 
 jobs:
   samba:
@@ -25,6 +25,10 @@ jobs:
         run: |
           CGO_ENABLED=0 go test -c -tags sambaintegration -o sambaad.test ./internal/services/sambaad
           docker run --rm --cap-add SYS_ADMIN -v "$PWD/sambaad.test:/sambaad.test:ro" samba-test /sambaad.test -test.v
+      - name: Nätverksinstallationens SMB-utdelning
+        run: |
+          CGO_ENABLED=0 go test -c -tags sambaintegration -o windeploy.test ./internal/services/windeploy
+          docker run --rm -v "$PWD/windeploy.test:/windeploy.test:ro" samba-test /windeploy.test -test.v
       - name: Publicera
         if: github.event_name != 'pull_request'
         run: |

@@ -28,7 +28,7 @@ sudo dd if=out/emergencycompany.raw of=/dev/sdX bs=4M conv=fsync status=progress
 
 ## Containeravbilder offline
 
-Avbilderna i [avbilder.txt](avbilder.txt) hämtas av `make avbilder` och läggs på USB-minnet i `/usr/lib/emergencycompany/images` som zstd-komprimerade docker-arkiv. Värdagenten läser in en avbild därifrån med `podman load` om den saknas lokalt, så Mattermost och Postgres startar utan internet. En avbild som inte finns på USB-minnet hämtas från internet som tidigare. Lägg till nya avbilder i listan när en tjänst får en ny standardavbild.
+Avbilderna i [avbilder.txt](avbilder.txt) (Mattermost, Postgres och Samba) hämtas av `make avbilder` och läggs på USB-minnet i `/usr/lib/emergencycompany/images` som zstd-komprimerade docker-arkiv. Värdagenten läser in en avbild därifrån med `podman load` om den saknas lokalt, så tjänsterna startar utan internet. En avbild som inte finns på USB-minnet hämtas från internet som tidigare. Lägg till nya avbilder i listan när en tjänst får en ny standardavbild.
 
 ## Testa i QEMU
 

@@ -21,7 +21,7 @@ Företaget kan välja Microsoft 365 för e-post, Teams och SharePoint, och då a
 
 ## Konsekvenser
 
-- Lösenorden i M365 är separata från katalogens. Federation, så att användarna loggar in i M365 med passkey via identitetstjänsten, kräver WS-Federation för Windows-anslutning och skjuts upp.
+- Lösenorden i M365 är separata från katalogens. Ersatt av [ADR 0011](0011-m365-inloggning-med-passkey.md): användarna kan logga in i M365 med passkey via identitetstjänsten, och konton som tas bort ur katalogen spärras.
 - Synken går bara från katalogen till tenanten, och bara när planen körs eller någon trycker på synka. En återkommande synk kan läggas till senare.
 - Autopilot och provisioneringspaket för Entra-anslutna Windows-datorer ingår inte här.
 - Allt mot Microsoft testas mot en falsk tenant i minnet (`internal/m365/m365test`). Ett första prov mot en riktig tenant behöver en människa med en testtenant.
