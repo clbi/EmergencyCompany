@@ -1,0 +1,93 @@
+package agentapi
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+// Client pratar med en värdagent.
+type Client struct {
+	base string
+	http *http.Client
+}
+
+// NewClient skapar en klient mot baseURL (till exempel https://10.20.0.5:7443).
+func NewClient(baseURL string, tlsConfig *tls.Config) *Client {
+	return &Client{
+		base: baseURL,
+		http: &http.Client{
+			Timeout:   10 * time.Minute, // en imagehämtning kan ta tid
+			Transport: &http.Transport{TLSClientConfig: tlsConfig},
+		},
+	}
+}
+
+// Info hämtar information om värden.
+func (c *Client) Info(ctx context.Context) (HostInfo, error) {
+	var out HostInfo
+	return out, c.do(ctx, http.MethodGet, "/v1/info", nil, &out)
+}
+
+// Apply ser till att arbetslasten kör enligt specifikationen.
+func (c *Client) Apply(ctx context.Context, w Workload) (WorkloadStatus, error) {
+	var out WorkloadStatus
+	return out, c.do(ctx, http.MethodPut, "/v1/workloads/"+url.PathEscape(w.Name), w, &out)
+}
+
+// Get hämtar en arbetslasts tillstånd.
+func (c *Client) Get(ctx context.Context, name string) (WorkloadStatus, error) {
+	var out WorkloadStatus
+	return out, c.do(ctx, http.MethodGet, "/v1/workloads/"+url.PathEscape(name), nil, &out)
+}
+
+// List listar alla arbetslaster som värdagenten hanterar.
+func (c *Client) List(ctx context.Context) ([]WorkloadStatus, error) {
+	var out []WorkloadStatus
+	return out, c.do(ctx, http.MethodGet, "/v1/workloads", nil, &out)
+}
+
+// Remove tar bort en arbetslast.
+func (c *Client) Remove(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodDelete, "/v1/workloads/"+url.PathEscape(name), nil, nil)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		var e Error
+		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&e) == nil && e.Message != "" {
+			return &e
+		}
+		return fmt.Errorf("värdagenten svarade %s", resp.Status)
+	}
+	if out == nil || resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}

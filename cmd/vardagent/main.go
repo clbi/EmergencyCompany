@@ -2,20 +2,139 @@
 package main
 
 import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	goruntime "runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
 
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/logging"
+	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/runtime"
+	"github.com/clbi/emergencycompany/internal/vardagent"
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
 func main() {
-	showVersion := flag.Bool("version", false, "skriv ut version och avsluta")
+	var (
+		showVersion = flag.Bool("version", false, "skriv ut version och avsluta")
+		listen      = flag.String("listen", ":7443", "adress för API:t")
+		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/vardagent", "katalog för certifikat, tillstånd och loggbuffert")
+		ctrBinary   = flag.String("container-binary", "podman", "podman eller docker")
+		socd        = flag.String("socd", "", "adress till socd för loggexport")
+	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "vardagent: inte implementerad än")
-	os.Exit(1)
+	if err := run(*listen, *stateDir, *ctrBinary, *socd); err != nil {
+		fmt.Fprintln(os.Stderr, "vardagent:", err)
+		os.Exit(1)
+	}
+}
+
+func run(listen, stateDir, ctrBinary, socd string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	exp, err := logging.NewExporter(filepath.Join(stateDir, "logg"), socd, "vardagent")
+	if err != nil {
+		return err
+	}
+	go exp.Run(ctx, 10*time.Second)
+	log := logging.New(logging.Options{Component: "vardagent", Output: os.Stderr, Exporter: exp})
+
+	rt := runtime.Multi{}
+	kinds := []agentapi.Kind{}
+	if _, err := exec.LookPath(ctrBinary); err == nil {
+		rt[agentapi.Container] = &runtime.Containers{Binary: ctrBinary}
+		kinds = append(kinds, agentapi.Container)
+	}
+	if _, err := exec.LookPath("virsh"); err == nil {
+		rt[agentapi.VM] = &runtime.VMs{}
+		kinds = append(kinds, agentapi.VM)
+	}
+	info := func() agentapi.HostInfo {
+		h, _ := os.Hostname()
+		return agentapi.HostInfo{Hostname: h, Version: version.Version, CPUs: goruntime.NumCPU(), MemoryMB: memoryMB(), Kinds: kinds}
+	}
+
+	tlsDir := filepath.Join(stateDir, "tls")
+	tlsConf, err := serverTLS(tlsDir)
+	if err != nil {
+		return fmt.Errorf("värden är inte parad med en dirigent (%w)", err)
+	}
+	srv := &http.Server{
+		Addr:              listen,
+		Handler:           vardagent.Handler(rt, info, log),
+		TLSConfig:         tlsConf,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	log.Info("vardagent startar", "version", version.Version, "listen", listen, "typer", kinds)
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServeTLS("", "") }()
+	select {
+	case <-ctx.Done():
+	case err := <-errc:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = exp.Flush(shutdown)
+	return srv.Shutdown(shutdown)
+}
+
+// serverTLS läser värdens certifikat och dirigentens CA. Bara klienter med
+// certifikat från den CA:n släpps in.
+func serverTLS(dir string) (*tls.Config, error) {
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "vard.crt"), filepath.Join(dir, "vard.key"))
+	if err != nil {
+		return nil, err
+	}
+	caPEM, err := os.ReadFile(filepath.Join(dir, "ca.crt"))
+	if err != nil {
+		return nil, err
+	}
+	ca, err := pki.DecodeCert(caPEM)
+	if err != nil {
+		return nil, err
+	}
+	pool := (&pki.CA{Cert: ca}).Pool()
+	return &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		ClientCAs:    pool,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		MinVersion:   tls.VersionTLS13,
+	}, nil
+}
+
+func memoryMB() int {
+	f, err := os.Open("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = f.Close() }()
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		if v, ok := strings.CutPrefix(s.Text(), "MemTotal:"); ok {
+			kb, _ := strconv.Atoi(strings.Fields(v)[0])
+			return kb / 1024
+		}
+	}
+	return 0
 }
