@@ -4,12 +4,21 @@ BIN := bin
 # Använd den installerade Go-versionen; beroendena är valda för go.mod:s version.
 export GOTOOLCHAIN := local
 
-.PHONY: all build test lint fmt clean image image-test avbilder
+# socd (Claes loggsystem, github.com/clbi/proxmoxsoc) byggs från en låst
+# version. Det kräver en nyare Go än resten, som hämtas vid behov.
+SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
+SOCD_GO ?= go1.26.0
+
+.PHONY: all build socd test lint fmt clean image image-test avbilder
 
 all: lint test build
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/ ./cmd/...
+
+socd:
+	GOTOOLCHAIN=$(SOCD_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
+		go install -ldflags "-s -w" github.com/clbi/proxmoxsoc/cmd/socd@$(SOCD_VERSION)
 
 test:
 	go test -race ./...
@@ -25,7 +34,7 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build avbilder
+image: build socd avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 

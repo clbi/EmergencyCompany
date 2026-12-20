@@ -8,11 +8,13 @@ Kör hela planen (fas 2 och fas 3) via dirigentens API och visar sedan:
     med enbart passkeyn (en virtuell autentiserare i Chromium);
   * Wi-Fi-inloggning med EAP-TTLS mot RADIUS, som en accesspunkt gör;
   * VPN: användaren hämtar en WireGuard-konfiguration från
-    självbetjäningssidan och når företagets nät från internet.
+    självbetjäningssidan och når företagets nät från internet;
+  * loggar från dirigenten, värden och alla containrar hamnar i socd.
 
 Kräver allt som demo-fas2.py kräver, och dessutom Node med Playwright,
 eapol_test, wg och wireguard-go. Avbildningarna för Mattermost och Postgres
-måste finnas i Podman. Kör från repots rot:
+måste finnas i Podman, och socd måste vara byggd (`make socd`). Kör från
+repots rot:
 
     sudo python3 scripts/demo-fas3.py
 """
@@ -28,7 +30,7 @@ spec = importlib.util.spec_from_file_location("fas2", os.path.join(os.path.dirna
 fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, bg, step, answer = fas2.W, fas2.sh, fas2.ns, fas2.bg, fas2.step, fas2.answer
-fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db"]
+fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db", "socd"]
 SHOTS = os.environ.get("EC_DEMO_SKARMBILDER", f"{W}/bilder")
 
 
@@ -36,7 +38,16 @@ def secrets():
     return json.load(open(f"{W}/dir/hemligheter.json"))
 
 
+def socd_search(*args):
+    # Samma socd-program läser händelsedatabasen i containerns datakatalog.
+    out = sh(f"bin/socd search -data {W}/vard/workloads/socd/data -since 2h -limit 10000 -json " + " ".join(args))
+    return [json.loads(l) for l in out.splitlines() if l.startswith("{")]
+
+
 def main():
+    if not os.path.exists("bin/socd"):
+        sys.exit("bygg socd först: make socd")
+    sh("pkill -f 'wireguard-go wg0'", check=False)  # från en tidigare körning med --behall
     code = fas2.setup()
     fas2.answer_network(code)
     q = fas2.wait_question("vpn.adress", timeout=600)
@@ -60,7 +71,7 @@ def main():
     r = subprocess.run(["ip", "netns", "exec", "ec-cli", "env", "-i", f"PATH={os.environ['PATH']}", f"HOME={home}",
                         f"NODE_PATH={node_path}", f"PLAYWRIGHT_BROWSERS_PATH={browsers}", "node",
                         os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo-fas3-webblasare.js"),
-                        "anna.svensson", u["password"], SHOTS, f"{W}/wg-anna.conf"], text=True)
+                        "anna.svensson", u["password"], SHOTS, f"{W}/wg-anna.conf", secrets()["socd.webb"]], text=True)
     if r.returncode != 0:
         sys.exit("webbläsardelen misslyckades")
 
@@ -106,6 +117,23 @@ def main():
     print(f"   chatten genom VPN svarar: {json.loads(out)['status']}")
     out = ns("ec-inet", "busybox nslookup chatt.exempel.se 10.20.0.1")
     print(f"   företagets DNS genom VPN: chatt.exempel.se -> {re.findall(r'Address: ([0-9.]+)', out)[-1]}")
+    step("socd: loggar från alla servrar")
+    time.sleep(15)  # värden och dirigenten skickar var tionde sekund
+    evs = socd_search()
+    by = {}
+    for e in evs:
+        key = f"{e.get('Host') or e.get('host')} / {e.get('App') or e.get('app')}"
+        by[key] = by.get(key, 0) + 1
+    for k in sorted(by):
+        print(f"   {by[k]:5}  {k}")
+    apps = {(e.get("App") or e.get("app")) for e in evs}
+    want = {"dirigent", "vardagent", "ec-dns", "ec-idp", "ec-mattermost", "ec-mattermost-db", "ec-radius"}
+    if not want <= apps:
+        sys.exit(f"saknas i socd: {sorted(want - apps)}")
+    for what, q in [("inloggningar med passkey", "passkey"), ("nekad Wi-Fi-inloggning", "-app ec-radius nekad")]:
+        hits = socd_search(q)
+        print(f"   {what}: {len(hits)} st, till exempel: {hits[0]['Message'][:110] if hits else '-'}")
+
     print(f"\nDemo klar. Skärmbilder i {SHOTS}, loggar i {W}")
 
 

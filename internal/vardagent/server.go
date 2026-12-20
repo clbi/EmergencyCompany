@@ -14,8 +14,30 @@ import (
 	"github.com/clbi/emergencycompany/internal/runtime"
 )
 
+// Option ändrar API:t.
+type Option func(*http.ServeMux, *slog.Logger)
+
+// WithLogging tar emot PUT /v1/logging, var värden ska skicka sina loggar.
+func WithLogging(set func(agentapi.Logging) error) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		mux.HandleFunc("PUT /v1/logging", func(w http.ResponseWriter, r *http.Request) {
+			var l agentapi.Logging
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&l); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig loggkonfiguration: " + err.Error()})
+				return
+			}
+			if err := set(l); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
+				return
+			}
+			log.Info("skickar loggar till socd", "adress", l.Address, "namn", l.ServerName)
+			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+}
+
 // Handler returnerar API:t. info anropas för varje /v1/info.
-func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger) http.Handler {
+func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger, opts ...Option) http.Handler {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -77,6 +99,9 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	for _, o := range opts {
+		o(mux, log)
+	}
 	return mux
 }
 

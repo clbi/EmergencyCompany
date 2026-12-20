@@ -26,6 +26,8 @@ Intern PKI (certifikatutfärdare), identitetstjänst med passkeys (OIDC och SAML
 
 Deploy av Windows-maskiner (VM:ar och fysiska via nätverksboot) med Windows-anslutning till Entra ID eller Samba AD, egen klienthantering för uppdateringar och policyer, filserver, och M365 som tillval (tenanten skapas manuellt, resten konfigureras via Graph API).
 
+Besluten för Windows står i [ADR 0008](adr/0008-windows-klienter.md).
+
 **Demo:** en Windows-maskin installeras automatiskt, ansluts enligt valet, får sina uppdateringar och når filservern med användarens inloggning.
 
 ## Utanför planen tills vidare

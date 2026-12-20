@@ -40,7 +40,11 @@ func TestRunAndConfig(t *testing.T) {
 	if code := run([]string{"finns-inte"}, services, &out); code != 2 {
 		t.Fatal("okänd tjänst")
 	}
-	if !Exists(filepath.Join(dataDir, "logg")) {
-		t.Fatal("loggbufferten skapades inte i /data")
+	// Tjänsterna loggar bara till stderr; värdagenten skickar vidare till socd.
+	if Exists(filepath.Join(dataDir, "logg")) {
+		t.Fatal("tjänsten ska inte buffra loggar själv")
+	}
+	if !strings.Contains(out.String(), `"msg":"tjänsten startar"`) {
+		t.Fatalf("ingen JSON-logg på stderr: %s", out.String())
 	}
 }

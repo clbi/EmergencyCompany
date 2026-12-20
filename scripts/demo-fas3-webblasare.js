@@ -1,6 +1,6 @@
 // Webbläsardelen av demo-fas3.py: körs i klientens namnrymd.
 //
-//   node demo-fas3-webblasare.js <användare> <lösenord> <katalog för skärmbilder> <fil för VPN-konfigurationen>
+//   node demo-fas3-webblasare.js <användare> <lösenord> <katalog för skärmbilder> <fil för VPN-konfigurationen> [socd-lösenord]
 //
 // Öppnar chatten, loggar in med lösenord via inloggningstjänsten, skapar en
 // passkey i en virtuell autentiserare och loggar sedan in igen med bara
@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 
 const fs = require('fs');
 
-const [user, password, shots, vpnFile] = process.argv.slice(2);
+const [user, password, shots, vpnFile, socdPassword] = process.argv.slice(2);
 const chat = 'https://chatt.exempel.se';
 
 async function shot(page, name) {
@@ -85,5 +85,17 @@ async function inChat(page) {
   await download.saveAs(vpnFile);
   fs.chmodSync(vpnFile, 0o600);
   console.log(`   VPN-konfigurationen hämtad som ${download.suggestedFilename()}`);
+
+  if (socdPassword) {
+    console.log('   loggar in i socd med lösenordet från valvet');
+    await page.goto('https://soc.exempel.se/login');
+    await page.fill('#pw', socdPassword);
+    await page.click('form[action="/login"] button');
+    await page.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await page.waitForTimeout(1000);
+    await shot(page, 'socd-oversikt');
+    await page.goto('https://soc.exempel.se/search?q=passkey&since=1h');
+    await shot(page, 'socd-sok');
+  }
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });

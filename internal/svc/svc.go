@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"sort"
 	"syscall"
-	"time"
 
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/version"
@@ -93,24 +92,12 @@ func run(args []string, services []Service, stderr io.Writer) int {
 	defer stop()
 
 	env := &Env{ConfigDir: dirFromEnv("EC_CONFIG_DIR", ConfigDir), DataDir: dirFromEnv("EC_DATA_DIR", DataDir), Args: args[1:]}
-	var exp *logging.Exporter
-	logDir := filepath.Join(env.DataDir, "logg")
-	if st, err := os.Stat(env.DataDir); err != nil || !st.IsDir() {
-		logDir = filepath.Join(os.TempDir(), "ec-logg")
-	}
-	if e, err := logging.NewExporter(logDir, os.Getenv("EC_SOCD"), s.Name); err == nil {
-		exp = e
-		go exp.Run(ctx, 10*time.Second)
-	}
-	env.Log = logging.New(logging.Options{Component: s.Name, Output: stderr, Exporter: exp})
+	// Tjänsterna loggar JSON till stderr. Värdagenten läser containerns
+	// logg och skickar den vidare till socd (ADR 0004).
+	env.Log = logging.New(logging.Options{Component: s.Name, Output: stderr})
 	env.Log.Info("tjänsten startar", "version", version.Version)
 
 	err := s.Run(ctx, env)
-	if exp != nil {
-		fctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		_ = exp.Flush(fctx)
-		cancel()
-	}
 	if err != nil && !errors.Is(err, context.Canceled) {
 		env.Log.Error("tjänsten avslutades med fel", "fel", err)
 		return 1

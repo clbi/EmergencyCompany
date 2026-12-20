@@ -23,6 +23,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/banner"
 	"github.com/clbi/emergencycompany/internal/hostnet"
+	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
@@ -37,7 +38,6 @@ func main() {
 		listen      = flag.String("listen", ":7443", "adress för API:t")
 		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/vardagent", "katalog för certifikat, tillstånd och loggbuffert")
 		ctrBinary   = flag.String("container-binary", "podman", "podman eller docker")
-		socd        = flag.String("socd", "", "adress till socd för loggexport")
 		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "rotkatalog med ec-svc för inbyggda tjänster")
 		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där parningskoden visas, till exempel /dev/tty1,/dev/ttyS0")
 	)
@@ -46,17 +46,17 @@ func main() {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *socd, strings.Split(*ttys, ",")); err != nil {
+	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "vardagent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, ctrBinary, serviceRootfs, socd string, ttys []string) error {
+func run(listen, stateDir, ctrBinary, serviceRootfs string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	exp, err := logging.NewExporter(filepath.Join(stateDir, "logg"), socd, "vardagent")
+	exp, err := logging.NewExporter(filepath.Join(stateDir, "logg"), "vardagent")
 	if err != nil {
 		return err
 	}
@@ -93,13 +93,29 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, socd string, ttys []string)
 			return err
 		}
 	}
+	// Loggar från containrarna och systemjournalen följer med till socd.
+	fwd := &logfwd.Forwarder{Exporter: exp, StateDir: filepath.Join(stateDir, "logg"), Log: log}
+	if _, ok := rt[agentapi.Container]; ok {
+		fwd.Podman = ctrBinary
+	}
+	if _, err := os.Stat("/run/systemd/journal/socket"); err == nil {
+		fwd.Journal = true
+	}
+	go fwd.Run(ctx)
+
 	tlsConf, err := serverTLS(tlsDir)
 	if err != nil {
 		return fmt.Errorf("värden är inte parad med en dirigent (%w)", err)
 	}
 	srv := &http.Server{
-		Addr:              listen,
-		Handler:           vardagent.Handler(rt, info, log),
+		Addr: listen,
+		Handler: vardagent.Handler(rt, info, log, vardagent.WithLogging(func(l agentapi.Logging) error {
+			err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
+			if err == nil {
+				go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()
+			}
+			return err
+		})),
 		TLSConfig:         tlsConf,
 		ReadHeaderTimeout: 10 * time.Second,
 	}

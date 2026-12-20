@@ -30,6 +30,10 @@ type Config struct {
 	// ServiceAccounts får binda och läsa hela katalogen, till exempel
 	// identitetstjänsten. Lösenorden anges som argon2id-hashar (HashPassword).
 	ServiceAccounts []ServiceAccount `json:"serviceAccounts,omitempty"`
+	// SyncClients är namnen på klientcertifikat (från dirigentens CA) som
+	// får hämta NT-hashar och nya lösenord via /v1/sync, till exempel
+	// Samba AD (se ADR 0008).
+	SyncClients []string `json:"syncClients,omitempty"`
 }
 
 // ServiceAccount är ett tjänstekonto, cn=<Name>,ou=services,<bas>.
@@ -66,6 +70,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	if err != nil {
 		return err
 	}
+	dir.SyncClients = cfg.SyncClients
 	cert, err := tls.X509KeyPair(must(env.File("tls.crt")), must(env.File("tls.key")))
 	if err != nil {
 		return fmt.Errorf("läs certifikat: %w", err)

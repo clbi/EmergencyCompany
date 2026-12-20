@@ -53,6 +53,11 @@ func (c *Client) List(ctx context.Context) ([]WorkloadStatus, error) {
 	return out, c.do(ctx, http.MethodGet, "/v1/workloads", nil, &out)
 }
 
+// SetLogging talar om för värden var den ska skicka sina loggar.
+func (c *Client) SetLogging(ctx context.Context, l Logging) error {
+	return c.do(ctx, http.MethodPut, "/v1/logging", l, nil)
+}
+
 // Remove tar bort en arbetslast.
 func (c *Client) Remove(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/workloads/"+url.PathEscape(name), nil, nil)

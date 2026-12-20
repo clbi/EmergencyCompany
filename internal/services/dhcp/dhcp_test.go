@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/insomniacslk/dhcp/dhcpv4"
+	"github.com/insomniacslk/dhcp/iana"
 )
 
 func cfg() Config {
@@ -148,5 +149,46 @@ func TestReplyAddr(t *testing.T) {
 	m.GatewayIPAddr = net.ParseIP("10.30.0.1")
 	if a := replyAddr(m, nil).String(); a != "10.30.0.1:67" {
 		t.Fatal(a)
+	}
+}
+
+func TestNetBoot(t *testing.T) {
+	c := cfg()
+	c.NetBoot = &NetBoot{Server: "10.20.0.15", IPXEScript: "http://10.20.0.15/boot.ipxe"}
+	p, err := NewPool(c, filepath.Join(t.TempDir(), "leases.json"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pxe := func(arch iana.Arch) dhcpv4.Modifier {
+		return func(d *dhcpv4.DHCPv4) {
+			d.UpdateOption(dhcpv4.OptClassIdentifier("PXEClient:Arch:00007:UNDI:003016"))
+			d.UpdateOption(dhcpv4.OptClientArch(arch))
+		}
+	}
+	cases := []struct {
+		name string
+		mod  dhcpv4.Modifier
+		want string
+	}{
+		{"vanlig klient", func(*dhcpv4.DHCPv4) {}, ""},
+		{"UEFI", pxe(iana.EFI_X86_64), "ipxe.efi"},
+		{"BIOS", pxe(iana.INTEL_X86PC), "undionly.kpxe"},
+		{"iPXE", func(d *dhcpv4.DHCPv4) { d.UpdateOption(dhcpv4.OptUserClass("iPXE")) }, "http://10.20.0.15/boot.ipxe"},
+	}
+	for _, tc := range cases {
+		offer := p.Handle(discover(t, "52:54:00:00:01:01", tc.mod))
+		if offer == nil {
+			t.Fatalf("%s: inget erbjudande", tc.name)
+		}
+		if got := offer.BootFileNameOption(); got != tc.want {
+			t.Errorf("%s: bootfil %q, vill ha %q", tc.name, got, tc.want)
+		}
+		if tc.want != "" && !offer.ServerIPAddr.Equal(net.ParseIP("10.20.0.15")) {
+			t.Errorf("%s: next-server %v", tc.name, offer.ServerIPAddr)
+		}
+	}
+	c.NetBoot = &NetBoot{Server: "x"}
+	if _, err := NewPool(c, filepath.Join(t.TempDir(), "l.json"), nil); err == nil {
+		t.Fatal("ogiltig netBoot godtogs")
 	}
 }

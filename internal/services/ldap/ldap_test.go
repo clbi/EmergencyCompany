@@ -314,3 +314,71 @@ func TestServiceAccountBind(t *testing.T) {
 		t.Fatalf("sökning som tjänstekonto: %v", err)
 	}
 }
+
+func TestNTHash(t *testing.T) {
+	// Känt värde: NT-hashen för "password".
+	if got := NTHash("password"); got != "8846f7eaee8fb117ad06bdd830b7586c" {
+		t.Fatalf("NTHash = %s", got)
+	}
+}
+
+func TestSyncOnlyForSyncClients(t *testing.T) {
+	d := newDir(t)
+	d.SyncClients = []string{"sambaad"}
+	ca, _ := pki.NewCA("dirigent")
+	srvCert, _ := ca.IssueKeyPair("ldap", pki.Server, []string{"127.0.0.1"}, time.Hour)
+	srv := httptest.NewUnstartedServer(AdminHandler(d, nil))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{srvCert}, ClientCAs: ca.Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
+	srv.StartTLS()
+	defer srv.Close()
+	clientFor := func(name string) *http.Client {
+		c, _ := ca.IssueKeyPair(name, pki.Client, nil, time.Hour)
+		return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: ca.Pool(), Certificates: []tls.Certificate{c}, MinVersion: tls.VersionTLS13}}}
+	}
+	do := func(c *http.Client, method, path string, body any) (int, []byte) {
+		b, _ := json.Marshal(body)
+		req, _ := http.NewRequest(method, srv.URL+path, bytes.NewReader(b))
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var buf bytes.Buffer
+		_, _ = buf.ReadFrom(resp.Body)
+		return resp.StatusCode, buf.Bytes()
+	}
+	dirigent, samba := clientFor("dirigent"), clientFor("sambaad")
+	if code, _ := do(dirigent, "PUT", "/v1/users/erik", User{GivenName: "Erik", Surname: "Ek"}); code != 200 {
+		t.Fatalf("skapa: %d", code)
+	}
+	if code, _ := do(dirigent, "PUT", "/v1/users/erik/password", map[string]string{"password": "password-1234"}); code != 204 {
+		t.Fatalf("lösenord: %d", code)
+	}
+	if code, body := do(dirigent, "GET", "/v1/users/erik", nil); code != 200 || bytes.Contains(body, []byte(NTHash("password-1234"))) {
+		t.Fatalf("NT-hashen läckte i vanliga API:t: %s", body)
+	}
+	if code, _ := do(dirigent, "GET", "/v1/sync", nil); code != 403 {
+		t.Fatalf("dirigenten fick hämta synken: %d", code)
+	}
+	if code, _ := do(samba, "PUT", "/v1/users/erik/password", map[string]string{"password": "password-9999"}); code != 403 {
+		t.Fatalf("synkklienten fick sätta lösenord: %d", code)
+	}
+	code, body := do(samba, "GET", "/v1/sync", nil)
+	var sd SyncData
+	if code != 200 || json.Unmarshal(body, &sd) != nil {
+		t.Fatalf("synk: %d %s", code, body)
+	}
+	var erik *SyncUser
+	for i := range sd.Users {
+		if sd.Users[i].UID == "erik" {
+			erik = &sd.Users[i]
+		}
+	}
+	if erik == nil || erik.NTHash != NTHash("password-1234") || erik.Password != "password-1234" || erik.PasswordHash != "" {
+		t.Fatalf("synkad användare: %+v", erik)
+	}
+	_, body = do(samba, "GET", "/v1/sync", nil)
+	if bytes.Contains(body, []byte("password-1234")) {
+		t.Fatal("lösenordet i klartext lämnades ut två gånger")
+	}
+}

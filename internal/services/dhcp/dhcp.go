@@ -18,6 +18,7 @@ import (
 
 	"github.com/insomniacslk/dhcp/dhcpv4"
 	"github.com/insomniacslk/dhcp/dhcpv4/server4"
+	"github.com/insomniacslk/dhcp/iana"
 
 	"github.com/clbi/emergencycompany/internal/svc"
 )
@@ -36,6 +37,21 @@ type Config struct {
 	Domain       string        `json:"domain,omitempty"`
 	LeaseSeconds int           `json:"leaseSeconds,omitempty"`
 	Reservations []Reservation `json:"reservations,omitempty"`
+	// NetBoot pekar PXE-klienter till en boot-server (se ADR 0008).
+	NetBoot *NetBoot `json:"netBoot,omitempty"`
+}
+
+// NetBoot är nätverksboot via TFTP och iPXE.
+type NetBoot struct {
+	// Server är TFTP-serverns adress (next-server).
+	Server string `json:"server"`
+	// BIOSFile och UEFIFile hämtas över TFTP av datorns PXE-firmware,
+	// standard undionly.kpxe och ipxe.efi.
+	BIOSFile string `json:"biosFile,omitempty"`
+	UEFIFile string `json:"uefiFile,omitempty"`
+	// IPXEScript är skriptet som iPXE hämtar när det väl startat, till
+	// exempel http://10.20.0.15/boot.ipxe.
+	IPXEScript string `json:"ipxeScript"`
 }
 
 // Reservation är en fast adress för en MAC-adress.
@@ -89,6 +105,7 @@ type Pool struct {
 	end      netip.Addr
 	router   netip.Addr
 	dns, ntp []net.IP
+	netboot  netip.Addr
 	lease    time.Duration
 	reserved map[string]Reservation // mac -> reservation
 	resIPs   map[netip.Addr]string  // ip -> mac
@@ -127,6 +144,20 @@ func NewPool(cfg Config, path string, log *slog.Logger) (*Pool, error) {
 	}
 	if p.server, err = parse("serverIP", cfg.ServerIP); err != nil {
 		return nil, err
+	}
+	if nb := cfg.NetBoot; nb != nil {
+		if p.netboot, err = netip.ParseAddr(nb.Server); err != nil || !p.netboot.Is4() {
+			return nil, fmt.Errorf("netBoot.server %q är ingen IPv4-adress", nb.Server)
+		}
+		if nb.IPXEScript == "" {
+			return nil, fmt.Errorf("netBoot.ipxeScript saknas")
+		}
+		if nb.BIOSFile == "" {
+			p.cfg.NetBoot.BIOSFile = "undionly.kpxe"
+		}
+		if nb.UEFIFile == "" {
+			p.cfg.NetBoot.UEFIFile = "ipxe.efi"
+		}
 	}
 	if p.start, err = parse("rangeStart", cfg.RangeStart); err != nil {
 		return nil, err
@@ -384,6 +415,11 @@ func (p *Pool) reply(req *dhcpv4.DHCPv4, typ dhcpv4.MessageType, ip netip.Addr) 
 		if p.cfg.Domain != "" {
 			mods = append(mods, dhcpv4.WithOption(dhcpv4.OptDomainName(p.cfg.Domain)))
 		}
+		if f := p.bootFile(req); f != "" {
+			mods = append(mods, dhcpv4.WithServerIP(net.IP(p.netboot.AsSlice())),
+				dhcpv4.WithOption(dhcpv4.OptTFTPServerName(p.netboot.String())),
+				dhcpv4.WithOption(dhcpv4.OptBootFileName(f)))
+		}
 		if ip.IsValid() {
 			mods = append(mods, dhcpv4.WithYourIP(net.IP(ip.AsSlice())))
 			d := p.lease
@@ -397,6 +433,32 @@ func (p *Pool) reply(req *dhcpv4.DHCPv4, typ dhcpv4.MessageType, ip netip.Addr) 
 		return nil
 	}
 	return resp
+}
+
+// bootFile väljer bootfil för en PXE-klient: iPXE-skriptet om klienten
+// redan kör iPXE, annars iPXE för UEFI eller BIOS. Tom för vanliga klienter.
+func (p *Pool) bootFile(req *dhcpv4.DHCPv4) string {
+	nb := p.cfg.NetBoot
+	if nb == nil {
+		return ""
+	}
+	for _, uc := range req.UserClass() {
+		if uc == "iPXE" {
+			return nb.IPXEScript
+		}
+	}
+	if !strings.HasPrefix(req.ClassIdentifier(), "PXEClient") {
+		return ""
+	}
+	for _, a := range req.ClientArch() {
+		switch a {
+		case iana.EFI_X86_64, iana.EFI_BC:
+			return nb.UEFIFile
+		case iana.INTEL_X86PC:
+			return nb.BIOSFile
+		}
+	}
+	return ""
 }
 
 func (p *Pool) handler(conn net.PacketConn, peer net.Addr, req *dhcpv4.DHCPv4) {
