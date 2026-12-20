@@ -24,7 +24,8 @@ const backupDiskHostDir = "/run/emergencycompany/backupdisk"
 
 func backupSteps(env *Env) []plan.Step {
 	return []plan.Step{
-		{ID: "backuplager", Title: "Backuplager", DependsOn: []string{"socd"}, Run: env.backuplagerStep},
+		{ID: "backupnyckel", Title: "Backup: återställningsnyckel", DependsOn: []string{"valv"}, Run: env.backupKeyStep},
+		{ID: "backuplager", Title: "Backuplager", DependsOn: []string{"socd", "backupnyckel"}, Run: env.backuplagerStep},
 	}
 }
 
@@ -126,11 +127,6 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	sc.Progress(1, fmt.Sprintf("Backuplagret är igång på %s (%s), på %s. Det tar bara emot nya backuper och kan inte radera dem; det rensar själv gamla backuper och provar en återställning varje söndag.%s %s",
 		s.name("backup"), ip, s.Host, moln, disk))
 	return nil
-}
-
-// backupPassword är förrådens lösenord, återställningsnyckeln (ADR 0014).
-func (env *Env) backupPassword() (string, error) {
-	return env.Secrets.get("backup.losenord", randomSecret)
 }
 
 const (
