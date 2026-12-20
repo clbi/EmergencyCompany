@@ -31,6 +31,7 @@
   <section class="card">
     <h2>Senaste backup per arbetslast</h2>
     <p class="help">Larm skickas till socd om en arbetslast saknar lyckad backup i mer än 26 timmar, och om en backup har ovanligt många ändrade filer jämfört med den senaste veckan.</p>
+    <p><button type="button" id="now">Ta backup nu</button> <span id="now-msg" class="help" aria-live="polite"></span></p>
     <table id="workloads"><thead><tr><th>Värd</th><th>Arbetslast</th><th>Senaste lyckade</th><th>Ändrade filer</th><th>Tillagt</th><th>Läge</th></tr></thead><tbody></tbody></table>
   </section>
 

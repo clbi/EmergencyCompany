@@ -115,6 +115,10 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	}
 	if env.Backup != nil {
 		applyLagerStatus(env.Backup, st)
+		plan, _ := env.backupPlan(ctx, sc.Log)
+		if err := env.Backup.Enable(defaultBackupTime, plan); err != nil {
+			return err
+		}
 	}
 	disk := "Ingen backupdisk sitter i ännu; förbered en under Backup."
 	if st.Disk != "" {

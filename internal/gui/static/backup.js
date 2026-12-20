@@ -170,5 +170,18 @@ async function prepare(device, btn) {
   load();
 }
 
+$("now").addEventListener("click", async () => {
+  $("now").disabled = true;
+  try {
+    const res = await fetch("api/backup/nu", { method: "POST" });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    $("now-msg").textContent = "Backupen är startad. Resultatet syns i tabellen när varje arbetslast är klar.";
+  } catch (e) {
+    $("now-msg").textContent = "Det gick inte: " + e.message;
+  }
+  $("now").disabled = false;
+});
+
 load();
 loadDisks();

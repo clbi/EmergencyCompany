@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
-	"github.com/clbi/emergencycompany/internal/services/backuplager"
 )
 
 // backupDisksFile minns den senaste backupdiskens nummer, så att en ny disk
@@ -166,47 +165,13 @@ func (b *backupDisks) run(ctx context.Context, device string) (string, error) {
 // initRepo skapar förrådet på backupdisken genom backuplagret, med
 // dirigentens klientcertifikat och återställningsnyckeln.
 func (b *backupDisks) initRepo(ctx context.Context) error {
-	env := b.env
-	var conn backuplagerConn
-	raw, err := os.ReadFile(filepath.Join(env.StateDir, backuplagerFile))
-	if err == nil {
-		err = json.Unmarshal(raw, &conn)
-	}
-	if err != nil {
-		return err
-	}
-	caPEM, _, err := env.companyCA()
-	if err != nil {
-		return err
-	}
-	pw, err := env.backupPassword()
-	if err != nil {
-		return err
-	}
-	dir, err := os.MkdirTemp("", "ec-restic-")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	files := map[string]string{
-		"ca.crt":     string(caPEM),
-		"klient.pem": env.Secrets.value("socd.klient.dirigent.crt") + "\n" + env.Secrets.value("socd.klient.dirigent.key"),
-		"losenord":   pw + "\n",
-	}
-	for n, v := range files {
-		if err := os.WriteFile(filepath.Join(dir, n), []byte(v), 0o600); err != nil {
-			return err
+	return b.env.withRestic(ctx, func(repo string, environ, flags []string) error {
+		cmd := exec.CommandContext(ctx, "restic", append(append([]string{"-r", repo}, flags...), "init")...)
+		cmd.Env = append(os.Environ(), environ...)
+		out, err := cmd.CombinedOutput()
+		if err != nil && !strings.Contains(string(out), "already") {
+			return fmt.Errorf("restic init: %v: %s", err, strings.TrimSpace(string(out)))
 		}
-	}
-	// Backuplagrets certifikat gäller även dess IP-adress, så dirigenten
-	// behöver inte företagets DNS.
-	repo := "rest:" + conn.URL + "/" + backuplager.RepoName + "/"
-	cmd := exec.CommandContext(ctx, "restic", "-r", repo, "--cacert", filepath.Join(dir, "ca.crt"),
-		"--tls-client-cert", filepath.Join(dir, "klient.pem"), "--no-cache", "init")
-	cmd.Env = append(os.Environ(), "RESTIC_PASSWORD_FILE="+filepath.Join(dir, "losenord"))
-	out, err := cmd.CombinedOutput()
-	if err != nil && !strings.Contains(string(out), "already") {
-		return fmt.Errorf("restic init: %v: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
+		return nil
+	})
 }
