@@ -41,6 +41,8 @@ type Report struct {
 	Socd bool `json:"socd"`
 	// Errors är fel sedan förra incheckningen.
 	Errors []string `json:"errors,omitempty"`
+	// Hardening är resultatet av senaste härdningen (ADR 0016).
+	Hardening *HardeningResult `json:"hardening,omitempty"`
 }
 
 // PackageResult är ett pakets tillstånd på datorn.
@@ -60,6 +62,8 @@ type Instructions struct {
 	Packages []Package       `json:"packages,omitempty"`
 	// Socd talar om var socd-agenten ska skicka loggarna, om socd finns.
 	Socd *Socd `json:"socd,omitempty"`
+	// Hardening är härdningsskriptet för datorns plattform (ADR 0016).
+	Hardening *Hardening `json:"hardening,omitempty"`
 
 	// Fälten nedan gäller Mac och Linux (ADR 0015). Windows får sina
 	// motsvarigheter via setup.ps1, registret och Samba AD.
@@ -74,6 +78,23 @@ type Instructions struct {
 	Shares []Share `json:"shares,omitempty"`
 	// Links är företagets tjänster, som bokmärken i webbläsarna.
 	Links []Link `json:"links,omitempty"`
+}
+
+// Hardening är ett skript som härdar datorn (ADR 0016). Agenten kör det
+// som SYSTEM eller root när SHA256 ändras och en gång per dygn.
+type Hardening struct {
+	// Name är skriptets filnamn: windows.ps1, linux.sh eller macos.sh.
+	Name   string `json:"name"`
+	Script string `json:"script"`
+	SHA256 string `json:"sha256"`
+}
+
+// HardeningResult är hur senaste körningen av härdningsskriptet gick.
+type HardeningResult struct {
+	SHA256  string    `json:"sha256"`
+	Applied time.Time `json:"applied"`
+	// Error är skriptets felutskrift om det misslyckades.
+	Error string `json:"error,omitempty"`
 }
 
 // Plattformar.

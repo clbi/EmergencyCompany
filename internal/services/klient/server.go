@@ -23,6 +23,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/services/klient/harda"
 	pkisvc "github.com/clbi/emergencycompany/internal/services/pki"
 )
 
@@ -309,17 +310,23 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 	for _, e := range rep.Errors {
 		s.log().Warn("fel på dator", "namn", c.Hostname, "fel", e)
 	}
-	platform := klientapi.PlatformOf(rep)
-	if platform == klientapi.Windows {
-		writeJSON(w, http.StatusOK, Instructions(s.Store.Policy(), s.BaseURL, s.packages(), s.socdFor(s.BuiltinDir, SocdAgentFile)))
-		return
+	if h := rep.Hardening; h != nil && h.Error != "" {
+		s.log().Warn("härdningen misslyckades på dator", "namn", c.Hostname, "fel", h.Error)
 	}
-	if (platform != klientapi.Darwin && platform != klientapi.Linux) || (rep.Arch != "amd64" && rep.Arch != "arm64") {
+	platform := klientapi.PlatformOf(rep)
+	var in klientapi.Instructions
+	switch {
+	case platform == klientapi.Windows:
+		in = Instructions(s.Store.Policy(), s.BaseURL, s.packages(), s.socdFor(s.BuiltinDir, SocdAgentFile))
+	case (platform != klientapi.Darwin && platform != klientapi.Linux) || (rep.Arch != "amd64" && rep.Arch != "arm64"):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "okänd plattform " + platform + "/" + rep.Arch})
 		return
+	default:
+		socd := s.socdFor(s.UnixDir, "socd-agent-"+platform+"-"+rep.Arch)
+		in = UnixInstructions(s.Store.Policy(), s.Store.Environment(), platform, string(s.CompanyCA), s.BaseURL, s.packages(), socd)
 	}
-	socd := s.socdFor(s.UnixDir, "socd-agent-"+platform+"-"+rep.Arch)
-	writeJSON(w, http.StatusOK, UnixInstructions(s.Store.Policy(), s.Store.Environment(), platform, string(s.CompanyCA), s.BaseURL, s.packages(), socd))
+	in.Hardening = harda.For(platform)
+	writeJSON(w, http.StatusOK, in)
 }
 
 // socdFor ger var socd-agenten ska skicka loggar och var programmet finns,

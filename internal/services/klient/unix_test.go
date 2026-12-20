@@ -147,11 +147,15 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 		Installed  []string                `json:"installed"`
 		Socd       *klientapi.Socd         `json:"socd"`
 		Configured *klientapi.Instructions `json:"configured"`
+		Hardened   string                  `json:"hardened"`
 	}
 	sb, _ := os.ReadFile(filepath.Join(adir, "simulerad.json"))
 	_ = json.Unmarshal(sb, &sim)
 	if len(sim.Registry) != 0 {
 		t.Errorf("Linux fick registervärden: %v", sim.Registry)
+	}
+	if sim.Hardened != "linux.sh" {
+		t.Errorf("Linux fick härdningsskriptet %q", sim.Hardened)
 	}
 	c := sim.Configured
 	if c == nil || !strings.Contains(c.CA, "BEGIN CERTIFICATE") || c.Wifi == nil || c.Wifi.SSID != "Företaget" || len(c.Shares) != 1 || len(c.Links) != 1 || c.Updates == nil || c.Updates.Hour != 3 {

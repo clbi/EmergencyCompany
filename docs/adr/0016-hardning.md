@@ -41,11 +41,13 @@ Klienthanteringen får en inbyggd härdning som gäller alla Windows-klienter oc
 - Avancerad granskning med `auditpol`, loggstorlekar med `wevtutil`, PowerShell-loggning och kommandoraden i processhändelser.
 - Registervärdena i baseline: LSA-skydd, NTLMv2, inga LM-hashar, WDigest av, SMB-signering, SMBv1, LLMNR, UAC, RDP med NLA, WinRM utan Basic, AutoRun, SmartScreen, Schannel utan SSL och RC4, Point and Print, telemetri och virtualiseringsbaserat skydd (Credential Guard och HVCI).
 - Windows-brandväggen i alla profiler med inkommande nekat, Defender (molnskydd, PUA, nätverksskydd, skript och nedladdningar) och borttagna funktioner (SMBv1, PowerShell 2.0, Telnet och TFTP).
-- Fjärregistret stängs av.
+- Fjärregistret stängs av, och TLS 1.0 och 1.1 stängs av i Schannel.
+
+Skripten ligger i `internal/services/klient/harda`. Resultatet (när skriptet senast kördes och eventuellt fel) rapporteras vid incheckningen och visas i kolumnen *Härdad* på sidan Datorer.
 
 ### Mac- och Linux-klienter
 
-Samma mekanism som för Windows, med ett `sh`-skript per plattform. På Linux samma inställningar som för dirigent och värdar (utan brandväggen, där `ufw` slås på med inkommande nekat). På Mac: brandvägg med smygläge, Gatekeeper, automatiska uppdateringar, skärmlås, inga lösenordstips, inloggningstext, lösenordspolicy med `pwpolicy` och avstängd fildelning och fjärrhantering. FileVault slås inte på av skriptet eftersom det kräver användarens lösenord; det görs med profilen ([ADR 0015](0015-mac-och-linux-klienter.md)) och visas som avvikelse tills dess.
+Samma mekanism som för Windows, med ett `sh`-skript per plattform. På Linux samma inställningar som för dirigent och värdar (ett test i `internal/services/klient/harda` ser till att kärninställningarna är desamma), plus `ufw` eller `firewalld` med inkommande nekat, skärmlås i GNOME, ingen automatisk inloggning och SSH-inställningar om SSH-servern finns. Skriptet fungerar på Debian- och Ubuntu-familjen och Fedora/RHEL. På Mac: brandvägg med smygläge, Gatekeeper, automatiska uppdateringar, skärmlås, inga lösenordstips, inloggningstext, lösenordspolicy med `pwpolicy` och avstängd fildelning och fjärrhantering. FileVault slås inte på av skriptet eftersom det kräver användarens lösenord; det görs med profilen ([ADR 0015](0015-mac-och-linux-klienter.md)) och visas som avvikelse tills dess.
 
 ### Kända avvikelser från baseline
 
@@ -61,6 +63,9 @@ Samma mekanism som för Windows, med ett `sh`-skript per plattform. På Linux sa
 | WC-SYS-013 utskriftshanteraren | Windows | Användarna kan behöva skriva ut, och skrivarservice ingår inte i planen än | Point and Print-skydden är på |
 | WC-CRY-002 med flera, BitLocker | Windows | Återställningsnyckeln måste sparas någonstans innan disken krypteras, och Samba AD har inget stöd för det | Uppföljning: agenten slår på BitLocker och lämnar nyckeln till valvet |
 | WC-AUTH-007, WC-MAL-025, WC-PLT-002 VBS | Windows-VM:ar | Kräver nästlad virtualisering på värden | Gäller fysiska datorer |
+| WC-AUTH-009 LAPS | Windows | Samba AD har inte Windows LAPS-schemat. Den inbyggda administratörens lösenord slumpas per dator och sparas i valvet ([ADR 0008](0008-windows-klienter.md)), vilket ger samma skydd | Entra-anslutna datorer kan använda Windows LAPS när tenanten slår på det |
+| WC-LNX-SSH-018 SSH-åtkomst per grupp | Linux-klienter | Vilka som får logga in med SSH beror på vem som använder datorn | Sätts av den som slår på SSH |
+| WC-LNX-SVC-008 CUPS | Linux-klienter | Användarna skriver ut | Skrivardelning och avahi stängs av |
 | WC-ACC-030 inbyggda administratören | Windows | Kontot är reservåtkomst med slumpat lösenord i valvet ([ADR 0008](0008-windows-klienter.md)) | Uppföljning: eget administratörskonto med lösenord i valvet, sedan stängs kontot av |
 
 ## Konsekvenser
