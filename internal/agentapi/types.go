@@ -116,6 +116,18 @@ type Interface struct {
 	DefaultRoute bool     `json:"defaultRoute,omitempty"`
 }
 
+// Logging talar om var värden ska skicka sina loggar (socd) och med vilket
+// klientcertifikat. Alla fält är PEM utom adresserna.
+type Logging struct {
+	// Address är socd:s syslog-mottagning, till exempel 10.20.0.15:6514.
+	Address string `json:"address"`
+	// ServerName är namnet i socd:s servercertifikat.
+	ServerName string `json:"serverName"`
+	CA         string `json:"ca"`
+	Cert       string `json:"cert"`
+	Key        string `json:"key"`
+}
+
 // Error är ett felsvar från värdagenten.
 type Error struct {
 	Message string `json:"error"`

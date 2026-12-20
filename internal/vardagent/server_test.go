@@ -103,3 +103,34 @@ func TestAPIOverMutualTLS(t *testing.T) {
 		t.Fatal("anslutning utan klientcertifikat godtogs")
 	}
 }
+
+func TestSetLogging(t *testing.T) {
+	var got agentapi.Logging
+	h := Handler(&fakeRuntime{w: map[string]agentapi.Workload{}}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil,
+		WithLogging(func(l agentapi.Logging) error {
+			if l.Address == "" {
+				return errors.New("adress saknas")
+			}
+			got = l
+			return nil
+		}))
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	c := agentapi.NewClient(srv.URL, nil)
+	if err := c.SetLogging(context.Background(), agentapi.Logging{Address: "10.20.0.15:6514", ServerName: "soc.exempel.se"}); err != nil {
+		t.Fatal(err)
+	}
+	if got.ServerName != "soc.exempel.se" {
+		t.Fatalf("fick %+v", got)
+	}
+	var apiErr *agentapi.Error
+	if err := c.SetLogging(context.Background(), agentapi.Logging{}); !errors.As(err, &apiErr) {
+		t.Fatalf("väntade API-fel, fick %v", err)
+	}
+	// Utan WithLogging finns inte endpointen.
+	plain := httptest.NewServer(Handler(&fakeRuntime{w: map[string]agentapi.Workload{}}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil))
+	defer plain.Close()
+	if err := agentapi.NewClient(plain.URL, nil).SetLogging(context.Background(), agentapi.Logging{Address: "x:1"}); err == nil {
+		t.Fatal("väntade fel")
+	}
+}

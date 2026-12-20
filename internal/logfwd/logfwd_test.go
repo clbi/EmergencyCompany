@@ -1,0 +1,109 @@
+package logfwd
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/logging"
+)
+
+func TestParseContainerLine(t *testing.T) {
+	r, ok := ParseContainerLine(`2026-12-20T18:10:25.958123456+00:00 {"time":"x","level":"WARN","msg":"misslyckad inloggning","component":"idp","användare":"anna"}`)
+	if !ok || r.Level != "WARN" || r.Msg != "misslyckad inloggning" || r.Attrs["användare"] != "anna" || r.Attrs["time"] != nil {
+		t.Fatalf("slog: %+v", r)
+	}
+	if r.Time.Nanosecond() != 958123456 {
+		t.Fatalf("tid: %v", r.Time)
+	}
+	r, _ = ParseContainerLine(`2026-12-20T18:10:25Z {"timestamp":"2026-12-20 18:10:25.958 Z","level":"error","msg":"Failed","caller":"app/x.go:1"}`)
+	if r.Level != "ERROR" || r.Msg != "Failed" {
+		t.Fatalf("mattermost: %+v", r)
+	}
+	r, _ = ParseContainerLine(`2026-12-20T18:10:25Z 2026-12-20 18:10:25.1 UTC [42] FATAL:  password authentication failed for user "mm"`)
+	if r.Level != "CRIT" || !strings.Contains(r.Msg, "password authentication failed") {
+		t.Fatalf("postgres: %+v", r)
+	}
+	r, _ = ParseContainerLine(`2026-12-20T18:10:25Z time=2026-12-20T19:22:07.028Z level=WARN msg="rule failed"`)
+	if r.Level != "WARN" {
+		t.Fatalf("logfmt: %+v", r)
+	}
+	r, _ = ParseContainerLine(`2026-12-20T18:10:25Z vanlig rad`)
+	if r.Level != "INFO" || r.Msg != "vanlig rad" {
+		t.Fatalf("text: %+v", r)
+	}
+	if _, ok := ParseContainerLine("ingen tidsstämpel"); ok {
+		t.Fatal("godtog rad utan tid")
+	}
+}
+
+func TestParseJournal(t *testing.T) {
+	r, ok := ParseJournal([]byte(`{"MESSAGE":"Failed password for root from 203.0.113.9 port 22 ssh2","PRIORITY":"6","SYSLOG_IDENTIFIER":"sshd","__REALTIME_TIMESTAMP":"1766253025000000","_SYSTEMD_UNIT":"ssh.service","_PID":"77"}`), 1)
+	if !ok || r.App != "sshd" || r.Level != "INFO" || r.Time.Unix() != 1766253025 || r.Attrs["unit"] != "ssh.service" {
+		t.Fatalf("sshd: %+v", r)
+	}
+	r, ok = ParseJournal([]byte(`{"MESSAGE":[104,101,106],"PRIORITY":"3","_COMM":"kernel"}`), 1)
+	if !ok || r.Msg != "hej" || r.Level != "ERROR" || r.App != "kernel" {
+		t.Fatalf("binärt: %+v", r)
+	}
+	if _, ok := ParseJournal([]byte(`{"MESSAGE":"x","CONTAINER_NAME":"ec-dns"}`), 1); ok {
+		t.Fatal("containerpost ska hoppas över")
+	}
+	if _, ok := ParseJournal([]byte(`{"MESSAGE":"x","_PID":"1"}`), 1); ok {
+		t.Fatal("egen post ska hoppas över")
+	}
+}
+
+// TestFollowsContainers kör Forwarder mot en falsk podman.
+func TestFollowsContainers(t *testing.T) {
+	dir := t.TempDir()
+	podman := filepath.Join(dir, "podman")
+	script := `#!/bin/sh
+case "$1" in
+ps) echo "ec-dns"; echo "annan"; echo "ec-mattermost";;
+logs)
+  for a; do last=$a; done
+  case "$*" in *--since*) since=1;; esac
+  if [ "$last" = ec-dns ] && [ -z "$since" ]; then
+    echo '2026-12-20T18:00:00Z {"level":"INFO","msg":"tjänsten startar","component":"dns"}'
+  fi
+  if [ "$last" = ec-dns ]; then
+    echo '2026-12-20T18:00:01Z {"level":"WARN","msg":"okänd zon","component":"dns"}'
+  fi
+  if [ "$last" = ec-mattermost ]; then
+    echo '2026-12-20T18:00:02Z server started' >&2
+  fi
+  if [ "$last" = annan ]; then echo '2026-12-20T18:00:03Z ska inte med'; fi
+  sleep 0.2;;
+esac
+`
+	if err := os.WriteFile(podman, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	expDir := filepath.Join(dir, "exp")
+	exp, _ := logging.NewExporter(expDir, "vardagent")
+	ctx, cancel := context.WithCancel(context.Background())
+	f := &Forwarder{Exporter: exp, Podman: podman, StateDir: dir, Interval: 100 * time.Millisecond}
+	done := make(chan struct{})
+	go func() { f.Run(ctx); close(done) }()
+	time.Sleep(time.Second)
+	cancel()
+	<-done
+
+	b, _ := os.ReadFile(filepath.Join(expDir, "spool.jsonl"))
+	s := string(b)
+	// "okänd zon" läses varje gång podman startas om men skickas bara en gång.
+	if strings.Count(s, "tjänsten startar") != 1 || strings.Count(s, "okänd zon") != 1 || strings.Count(s, "server started") != 1 {
+		t.Fatalf("spool:\n%s", s)
+	}
+	if strings.Contains(s, "ska inte med") || !strings.Contains(s, `"app":"ec-mattermost"`) {
+		t.Fatalf("spool:\n%s", s)
+	}
+	st, _ := os.ReadFile(filepath.Join(dir, stateFile))
+	if !strings.Contains(string(st), "ec-dns") {
+		t.Fatalf("positioner sparades inte: %s", st)
+	}
+}
