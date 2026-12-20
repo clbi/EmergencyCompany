@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
@@ -28,6 +29,9 @@ type Env struct {
 	M365 *m365Env
 	// Export är det inlästa exportpaketet från ec-export, om något.
 	Export *exportStore
+	// Backup är backupens läge: backupsteget och schemaläggningen fyller i
+	// det, sidan Backup visar det och det larmar via socd (ADR 0014).
+	Backup *backupstatus.Store
 }
 
 // Steps returnerar dirigentens plan.
