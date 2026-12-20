@@ -36,6 +36,20 @@
   </section>
 
   <section class="card">
+    <h2>Återställ</h2>
+    <p class="help">Välj en tjänst och en tidpunkt. En mapp på filservern läses tillbaka till en ny mapp (återställt-&lt;datum&gt;) i samma utdelning, så att inget skrivs över. Utan mapp återställs tjänstens hela data: tjänsten stoppas en stund, den nuvarande datan sparas undan på värden och tjänsten startas igen.</p>
+    <p><button type="button" id="snap-load">Visa backuper på disken</button></p>
+    <div id="restore-form" hidden>
+      <p><label>Tjänst <select id="r-workload"></select></label></p>
+      <p><label>Tidpunkt <select id="r-snapshot"></select></label></p>
+      <p id="r-path-row"><label>Mapp på filservern (till exempel ekonomi/Avtal; tomt = hela filservern) <input id="r-path" size="40"></label></p>
+      <p><label><input type="checkbox" id="r-ok"> Jag har valt rätt tjänst och tidpunkt</label></p>
+      <p><button type="button" id="r-go" disabled>Återställ</button></p>
+    </div>
+    <p id="restore-msg" class="help" aria-live="polite"></p>
+  </section>
+
+  <section class="card">
     <h2>Molnkopia</h2>
     <dl id="cloud" class="facts"></dl>
   </section>
