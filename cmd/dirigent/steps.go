@@ -21,6 +21,8 @@ type Env struct {
 	GUIURLs func() []string
 	// Images skriver över standardavbilder, till exempel "mattermost".
 	Images map[string]string
+	// M365 är tillvalet Microsoft 365.
+	M365 *m365Env
 }
 
 // Steps returnerar dirigentens plan.
@@ -115,7 +117,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, phase3Steps(env)...)
+	}, append(phase3Steps(env), m365Steps(env)...)...)
 }
 
 func validDomain(s string) error {

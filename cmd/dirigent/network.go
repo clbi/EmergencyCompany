@@ -280,6 +280,11 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	for _, n := range serviceNames {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: n, Type: "A", Value: s.Addr.Services[n].String()})
 	}
+	// Microsoft 365 (tillval): samma poster som i den publika DNS:en, så att
+	// e-post, Teams och Windows-anslutning fungerar inifrån.
+	for _, r := range env.m365Records() {
+		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: r.Name + ".", Type: r.Type, Value: r.Value, TTL: uint32(max(r.TTL, 0))})
+	}
 	sc.Progress(0.3, fmt.Sprintf("startar DNS för %s på %s, frågor om internet skickas till %s", s.Domain, r, strings.Join(upstream, ", ")))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dns", Service: "dns", HostNetwork: true,
