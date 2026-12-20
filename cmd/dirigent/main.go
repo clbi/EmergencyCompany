@@ -17,6 +17,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/banner"
+	"github.com/clbi/emergencycompany/internal/cccpscan"
 	"github.com/clbi/emergencycompany/internal/gui"
 	"github.com/clbi/emergencycompany/internal/guiauth"
 	"github.com/clbi/emergencycompany/internal/hosts"
@@ -34,19 +35,20 @@ func main() {
 		listen      = flag.String("listen", ":8080", "adress för webb-GUI:t")
 		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/dirigent", "katalog för tillstånd och loggbuffert")
 		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där adressen till GUI:t visas")
+		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "CCCP-verktyget (zip) för dirigentens egen granskning")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, strings.Split(*ttys, ",")); err != nil {
+	if err := run(*listen, *stateDir, *cccpTool, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "dirigent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir string, ttys []string) error {
+func run(listen, stateDir, cccpTool string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -94,7 +96,8 @@ func run(listen, stateDir string, ttys []string) error {
 	}
 	go bs.Watch(ctx)
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
-		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
+		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs,
+		CCCP: cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)}
 
 	env.Restart = func() {
 		// systemd startar dirigenten igen (Restart=always).
@@ -145,6 +148,7 @@ func run(listen, stateDir string, ttys []string) error {
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
 	mux.Handle("/api/backup/diskar", auth.Wrap(env.backupDisksAPI()))
 	mux.Handle("POST /api/backup/nu", auth.Wrap(backups.backupNowAPI()))
+	mux.Handle("POST /api/backup/klockslag", auth.Wrap(backups.scheduleAPI()))
 	restoreAPI := auth.Wrap(backups.restoreAPI())
 	mux.Handle("GET /api/backup/ogonblicksbilder", restoreAPI)
 	mux.Handle("POST /api/backup/aterstall", restoreAPI)

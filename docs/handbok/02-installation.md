@@ -24,7 +24,7 @@ Med nätet `10.20.0.0/24` blir adresserna:
 | Router (sätts av planen) | 10.20.0.1 |
 | Värd | 10.20.0.2/24 |
 | Dirigent | 10.20.0.3/24 |
-| Tjänsterna (sätts av planen) | 10.20.0.10–10.20.0.20 |
+| Tjänsterna (sätts av planen) | 10.20.0.10–10.20.0.21 |
 | DHCP till datorer | 10.20.0.100–10.20.0.249 |
 
 ![Nätverkskarta med alla adresser i 10.20.0.0/24](natverkskarta.svg)

@@ -61,6 +61,8 @@ async function load() {
     ? "Backup varje natt" + (s.schedule ? " kl. " + s.schedule : "") + "."
     : "Backupen är inte driftsatt än. Den kommer med i planen.";
 
+  if (!schedDirty) $("sched").value = s.schedule || "01:00";
+
   const d = s.disk || {};
   const notice = [];
   if (s.enabled && !d.label) {
@@ -169,6 +171,24 @@ async function prepare(device, btn) {
   loadDisks();
   load();
 }
+
+let schedDirty = false;
+$("sched").addEventListener("input", () => { schedDirty = true; $("sched-msg").textContent = ""; });
+$("sched-save").addEventListener("click", async () => {
+  $("sched-save").disabled = true;
+  try {
+    const res = await fetch("api/backup/klockslag", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ time: $("sched").value }) });
+    const b = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(b.error || res.statusText);
+    schedDirty = false;
+    $("sched-msg").textContent = "Sparat. Nästa backup startar kl. " + b.time + ".";
+    load();
+  } catch (e) {
+    $("sched-msg").textContent = "Det gick inte: " + e.message;
+  }
+  $("sched-save").disabled = false;
+});
 
 $("now").addEventListener("click", async () => {
   $("now").disabled = true;

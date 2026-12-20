@@ -73,7 +73,10 @@
 <rect x="640" y="662" width="285" height="50" rx="8" fill="#fff" stroke="#2f6ea8"/>
 <text x="652" y="683" class="ip">10.20.0.20</text><text x="765" y="683" class="t">backup</text>
 <text x="652" y="702" class="s">Backuplagret (restic)</text>
-<text x="940" y="700" class="s">Namnen blir &lt;namn&gt;.&lt;domän&gt; i DNS.</text>
+<rect x="940" y="662" width="285" height="50" rx="8" fill="#fff" stroke="#2f6ea8"/>
+<text x="952" y="683" class="ip">10.20.0.21</text><text x="1065" y="683" class="t">cccp</text>
+<text x="952" y="702" class="s">CCCP-servern (efterlevnad)</text>
+<text x="640" y="728" class="s">Namnen blir &lt;namn&gt;.&lt;domän&gt; i DNS.</text>
 <line x1="180" y1="732" x2="180" y2="790" stroke="#0b4f8a" stroke-width="3"/>
 <text x="192" y="762" class="s">LAN-kortet (br0)</text>
 <rect x="30" y="784" width="1220" height="12" rx="6" fill="#0b4f8a"/>

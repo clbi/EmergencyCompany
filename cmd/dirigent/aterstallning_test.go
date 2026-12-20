@@ -87,6 +87,12 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	if _, err := localRepo(context.Background(), key, "backup", "--host", "vard1", "--tag", "arbetslast:ldap", ldapData); err != nil {
 		t.Fatal(err)
 	}
+	filData := filepath.Join(tmp, "filserver", "data")
+	_ = os.MkdirAll(filData, 0o755)
+	_ = os.WriteFile(filepath.Join(filData, "avtal.pdf"), []byte("avtal"), 0o644)
+	if _, err := localRepo(context.Background(), key, "backup", "--host", "vard1", "--tag", "arbetslast:filserver", filData); err != nil {
+		t.Fatal(err)
+	}
 
 	if cloud {
 		// Ingen disk i dirigenten; förrådet nås som molnkopian.
@@ -196,7 +202,11 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	if err := e2.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = env.restoring.server.Close() }()
+	defer func() {
+		if env.restoring.server != nil {
+			_ = env.restoring.server.Close()
+		}
+	}()
 	g := fr.got
 	if g.Workload != "ldap" || g.Snapshot != st.Snapshots["ldap"] || g.Password != key || g.Repository != "rest:https://127.0.0.1:"+restorePort+"/foretag/" {
 		t.Fatalf("begäran: %+v", g)
@@ -216,4 +226,32 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 		t.Fatalf("förrådet via dirigenten: %v %v", res, err)
 	}
 	_ = res.Body.Close()
+
+	// När den sista tjänsten är återställd tas kopian av molnkopian bort.
+	e3, _ := plan.New([]plan.Step{{ID: "filserver", Title: "Filserver", Run: func(ctx context.Context, sc *plan.StepContext) error {
+		return env.restoreBeforeDeploy(ctx, sc, s, agentapi.Workload{Name: "filserver", Data: true})
+	}}}, nil, nil)
+	if err := e3.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, err = os.Stat(filepath.Join(env.StateDir, cloudCopyDir))
+	if !os.IsNotExist(err) || cloud != (env.restoring.server == nil) {
+		t.Fatalf("kopian av molnkopian: %v, servern kör: %v", err, env.restoring.server != nil)
+	}
+}
+
+func TestFinishRestoreOnBackup(t *testing.T) {
+	env := &Env{StateDir: t.TempDir()}
+	dir := filepath.Join(env.StateDir, cloudCopyDir)
+	_ = os.MkdirAll(filepath.Join(dir, "foretag"), 0o700)
+	_ = writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), restoreState{Snapshots: map[string]string{"ldap": "a"}, Dir: dir})
+	_ = os.WriteFile(filepath.Join(env.StateDir, backuplagerFile), []byte("{}"), 0o600)
+	r := newBackupRunner(env, nil)
+	_ = r.RunOnce(context.Background()) // misslyckas utan nyckel, men städar först
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("kopian ligger kvar")
+	}
+	if st, _ := env.loadRestoreState(); st == nil || st.Dir != "" {
+		t.Fatalf("%+v", st)
+	}
 }

@@ -41,13 +41,15 @@ type backupRunner struct {
 	poll time.Duration
 	// selfBackup tar backup av dirigentens tillstånd; byts ut i testerna.
 	selfBackup func(ctx context.Context) backupstatus.Backup
+	// rescheduled väcker Run när klockslaget ändrats.
+	rescheduled chan struct{}
 }
 
 func newBackupRunner(env *Env, log *slog.Logger) *backupRunner {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	r := &backupRunner{env: env, log: log, poll: 30 * time.Second}
+	r := &backupRunner{env: env, log: log, poll: 30 * time.Second, rescheduled: make(chan struct{}, 1)}
 	r.selfBackup = r.backupSelf
 	return r
 }
@@ -71,14 +73,27 @@ func nextBackup(now time.Time, at string) time.Time {
 	return t
 }
 
-// Run väntar till klockan 01.00 varje natt och tar backup.
+// schedule är klockslaget för den nattliga backupen.
+func (r *backupRunner) schedule() string {
+	if r.env.Backup != nil {
+		if s := r.env.Backup.Get().Schedule; s != "" {
+			return s
+		}
+	}
+	return defaultBackupTime
+}
+
+// Run väntar till klockslaget (standard 01.00) varje natt och tar backup.
 func (r *backupRunner) Run(ctx context.Context) {
 	for {
-		t := time.NewTimer(time.Until(nextBackup(time.Now(), defaultBackupTime)))
+		t := time.NewTimer(time.Until(nextBackup(time.Now(), r.schedule())))
 		select {
 		case <-ctx.Done():
 			t.Stop()
 			return
+		case <-r.rescheduled:
+			t.Stop()
+			continue
 		case <-t.C:
 		}
 		if r.enabled() {
@@ -98,6 +113,10 @@ func (r *backupRunner) RunOnce(ctx context.Context) error {
 	env := r.env
 	if !r.enabled() {
 		return errors.New("backuplagret är inte driftsatt än")
+	}
+	// Företaget kör igen; kopian av molnkopian behövs inte längre.
+	if err := env.finishRestore(r.log); err != nil {
+		r.log.Warn("kunde inte ta bort kopian av molnkopian", "fel", err)
 	}
 	req, err := r.request()
 	if err != nil {
@@ -362,5 +381,29 @@ func (r *backupRunner) backupNowAPI() http.Handler {
 			}
 		}()
 		writeJSONResponse(w, http.StatusAccepted, map[string]string{"state": "startad"})
+	})
+}
+
+// scheduleAPI byter klockslaget från sidan Backup.
+func (r *backupRunner) scheduleAPI() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body struct {
+			Time string `json:"time"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<10)).Decode(&body); err != nil {
+			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ogiltig begäran"})
+			return
+		}
+		if err := r.env.Backup.SetSchedule(body.Time); err != nil {
+			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		select {
+		case r.rescheduled <- struct{}{}:
+		default:
+		}
+		at := r.schedule()
+		r.log.Info("backupens klockslag ändrat", "klockslag", at)
+		writeJSONResponse(w, http.StatusOK, map[string]string{"time": at})
 	})
 }

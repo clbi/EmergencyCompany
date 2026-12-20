@@ -92,6 +92,7 @@ ANSWERS = {
     "m365.val": "Nej",
     # Windows-installationen testas för sig; här bara att planen klarar sig utan.
     "windows.media": "hoppa över",
+    "wifi.ssid": "Exempel",
 }
 
 procs = []

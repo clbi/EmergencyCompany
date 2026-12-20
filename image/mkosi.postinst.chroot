@@ -19,6 +19,14 @@ install -d -m 0755 "$r" "$r/etc/ec" "$r/etc/ssl/certs" "$r/data" "$r/proc" "$r/s
 install -m 0755 /usr/local/bin/ec-svc "$r/ec-svc"
 # socd (loggar och larm) startas av `ec-svc socd`.
 install -m 0755 /usr/local/bin/socd "$r/socd"
+# CCCP-servern startas av `ec-svc cccp`. Granskningsverktyget används av
+# dirigenten och värdarna själva och delas ut till klienterna (ADR 0017).
+install -m 0755 /usr/local/bin/cccp-server "$r/cccp-server"
+rm -f /usr/local/bin/cccp-server
+install -d -m 0755 /usr/lib/emergencycompany/cccp "$r/cccp"
+install -m 0644 /usr/local/bin/cccp/wincompliance-tool.zip /usr/lib/emergencycompany/cccp/
+install -m 0644 /usr/local/bin/cccp/wincompliance-tool.zip "$r/cccp/"
+rm -rf /usr/local/bin/cccp
 # restic för backupen (ADR 0014): värdagenten kör den och backuplagret rensar med den.
 install -m 0755 /usr/local/bin/restic "$r/restic"
 # Klientagenten och socd-agent för Windows, som klienthanteringen delar ut.
