@@ -21,6 +21,8 @@ jobs:
         run: make build
       - name: Klientagenten för Windows
         run: GOOS=windows GOARCH=amd64 go vet ./cmd/ec-klient ./internal/klientagent && GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/ec-klient
+      - name: Klientagenten för Mac
+        run: GOOS=darwin GOARCH=arm64 go vet ./cmd/ec-klient ./internal/klientagent && GOOS=darwin GOARCH=arm64 go build -o /dev/null ./cmd/ec-klient
       - name: Värdens backup mot riktig restic och rest-server
         run: |
           make restic

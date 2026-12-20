@@ -40,6 +40,22 @@ func Validate(p klientapi.Policy) error {
 		if !validPkg.MatchString(pk.Name) {
 			return fmt.Errorf("ogiltigt paketnamn %q", pk.Name)
 		}
+		switch pk.Platform {
+		case "", klientapi.Windows:
+		case klientapi.Darwin:
+			if !strings.HasSuffix(pk.Name, ".pkg") {
+				return fmt.Errorf("paketet %s: Mac-paket ska vara .pkg", pk.Name)
+			}
+		case klientapi.Linux:
+			if !strings.HasSuffix(pk.Name, ".deb") && !strings.HasSuffix(pk.Name, ".rpm") {
+				return fmt.Errorf("paketet %s: Linux-paket ska vara .deb eller .rpm", pk.Name)
+			}
+		default:
+			return fmt.Errorf("paketet %s: okänd plattform %q (windows, darwin eller linux)", pk.Name, pk.Platform)
+		}
+		if pk.Platform != "" && pk.Platform != klientapi.Windows && (pk.DetectKey != "" || !strings.HasPrefix(pk.DetectFile, "/")) {
+			return fmt.Errorf("paketet %s behöver detectFile med en absolut sökväg, till exempel /usr/bin/firefox", pk.Name)
+		}
 		if pk.DetectKey == "" && pk.DetectFile == "" {
 			return fmt.Errorf("paketet %s behöver detectKey eller detectFile, annars installeras det vid varje incheckning", pk.Name)
 		}
@@ -102,7 +118,36 @@ func Instructions(p klientapi.Policy, baseURL string, files map[string]string, s
 		in.CheckinSeconds = 60 * p.CheckinMinutes
 	}
 	in.Registry = append(UpdateValues(p.Updates), p.Registry...)
+	in.Packages = packagesFor(p, klientapi.Windows, baseURL, files)
+	return in
+}
+
+// UnixInstructions är svaret till en Mac eller Linux-dator (ADR 0015):
+// företagets CA, uppdateringar, Wi-Fi, utdelningar, bokmärken och paketen
+// för plattformen.
+func UnixInstructions(p klientapi.Policy, env klientapi.Environment, platform, ca, baseURL string, files map[string]string, socd *klientapi.Socd) klientapi.Instructions {
+	in := klientapi.Instructions{CheckinSeconds: 300, Socd: socd, CA: ca, Wifi: env.Wifi, Shares: env.Shares, Links: env.Links}
+	if p.CheckinMinutes > 0 {
+		in.CheckinSeconds = 60 * p.CheckinMinutes
+	}
+	u := p.Updates
+	in.Updates = &u
+	in.Packages = packagesFor(p, platform, baseURL, files)
+	return in
+}
+
+// packagesFor ger paketen för en plattform som laddats upp eller har en
+// egen adress.
+func packagesFor(p klientapi.Policy, platform, baseURL string, files map[string]string) []klientapi.Package {
+	var out []klientapi.Package
 	for _, pk := range p.Packages {
+		pp := pk.Platform
+		if pp == "" {
+			pp = klientapi.Windows
+		}
+		if pp != platform {
+			continue
+		}
 		if sum, ok := files[pk.Name]; ok && pk.URL == "" {
 			pk.URL = strings.TrimRight(baseURL, "/") + path.Join("/v1/paket", pk.Name)
 			pk.SHA256 = sum
@@ -110,7 +155,38 @@ func Instructions(p klientapi.Policy, baseURL string, files map[string]string, s
 		if pk.URL == "" || !validHash.MatchString(pk.SHA256) {
 			continue // paketet är inte uppladdat än
 		}
-		in.Packages = append(in.Packages, pk)
+		out = append(out, pk)
 	}
-	return in
+	return out
+}
+
+var (
+	validHost  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+	validShare = regexp.MustCompile(`^smb://[a-z0-9.-]+/[A-Za-z0-9._$ -]{1,80}$`)
+	validLink  = regexp.MustCompile(`^https://[a-z0-9.-]+(:[0-9]+)?(/[^\s"'<>]*)?$`)
+)
+
+// ValidateEnvironment kontrollerar det dirigenten berättar om nätet. Det
+// hamnar i konfigurationsfiler och profiler på datorerna, så bara enkla
+// värden godtas.
+func ValidateEnvironment(e klientapi.Environment) error {
+	if w := e.Wifi; w != nil {
+		if len(w.SSID) == 0 || len(w.SSID) > 32 || strings.ContainsAny(w.SSID, "\x00\n\r\"'\\<>&") {
+			return fmt.Errorf("ogiltigt namn på Wi-Fi-nätet (1–32 tecken, utan citattecken)")
+		}
+		if !validHost.MatchString(w.ServerName) {
+			return fmt.Errorf("ogiltigt namn på RADIUS-servern %q", w.ServerName)
+		}
+	}
+	for _, s := range e.Shares {
+		if !validShare.MatchString(s.URL) || s.Name == "" || len(s.Name) > 80 || strings.ContainsAny(s.Name, "\x00\n\r\"'\\<>&") {
+			return fmt.Errorf("ogiltig utdelning %q %q", s.Name, s.URL)
+		}
+	}
+	for _, l := range e.Links {
+		if !validLink.MatchString(l.URL) || l.Name == "" || len(l.Name) > 80 || strings.ContainsAny(l.Name, "\x00\n\r\"'\\<>&") {
+			return fmt.Errorf("ogiltig länk %q %q", l.Name, l.URL)
+		}
+	}
+	return nil
 }

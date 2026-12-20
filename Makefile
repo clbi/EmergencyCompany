@@ -13,7 +13,7 @@ SOCD_GO ?= go1.26.0
 # tjänsternas rotkatalog och i /usr/local/bin.
 RESTIC_VERSION ?= v0.18.1
 
-.PHONY: all build export windows socd restic test lint fmt clean image image-test avbilder
+.PHONY: all build export windows klienter socd restic test lint fmt clean image image-test avbilder
 
 all: lint test build
 
@@ -43,6 +43,23 @@ windows:
 	curl -sSfL -o $(BIN)/windows/wimboot https://github.com/ipxe/wimboot/releases/download/$(WIMBOOT_VERSION)/wimboot
 	echo "$(WIMBOOT_SHA256)  $(BIN)/windows/wimboot" | sha256sum -c -
 
+# Klientagenten och socd-agent för Mac och Linux (ADR 0015), som
+# klienthanteringen delar ut från /klienter i tjänsternas rotkatalog.
+# socd-agent byggs i modulens katalog, eftersom go install inte kan lägga
+# korskompilerade program i GOBIN.
+UNIX_PLATFORMS = linux-amd64 linux-arm64 darwin-amd64 darwin-arm64
+
+klienter:
+	for p in $(UNIX_PLATFORMS); do \
+		GOOS=$${p%-*} GOARCH=$${p#*-} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/klienter/ec-klient-$$p ./cmd/ec-klient || exit 1; \
+	done
+	dir=$$(cd /tmp && GOTOOLCHAIN=$(SOCD_GO) GOFLAGS=-mod=mod go mod download -json github.com/clbi/proxmoxsoc@$(SOCD_VERSION) | sed -n 's/^\t"Dir": "\(.*\)",$$/\1/p'); \
+	test -n "$$dir" || exit 1; \
+	for p in $(UNIX_PLATFORMS); do \
+		(cd "$$dir" && GOTOOLCHAIN=$(SOCD_GO) GOOS=$${p%-*} GOARCH=$${p#*-} CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" \
+			-o $(abspath $(BIN))/klienter/socd-agent-$$p ./cmd/socd-agent) || exit 1; \
+	done
+
 socd:
 	GOTOOLCHAIN=$(SOCD_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
 		go install -ldflags "-s -w" github.com/clbi/proxmoxsoc/cmd/socd@$(SOCD_VERSION)
@@ -65,7 +82,7 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build socd restic windows avbilder
+image: build socd restic windows klienter avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 

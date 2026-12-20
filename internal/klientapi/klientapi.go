@@ -1,5 +1,6 @@
 // Package klientapi är protokollet mellan klienthanteringen (ec-svc klient)
-// och klientagenten (ec-klient) på Windows-datorerna (se ADR 0008).
+// och klientagenten (ec-klient) på företagets datorer: Windows (ADR 0008),
+// Mac och Linux (ADR 0015).
 package klientapi
 
 import "time"
@@ -22,13 +23,18 @@ type EnrollResponse struct {
 
 // Report är det agenten berättar vid varje incheckning.
 type Report struct {
-	Hostname     string    `json:"hostname"`
-	AgentVersion string    `json:"agentVersion"`
-	OS           string    `json:"os"`        // till exempel Windows 11 Pro
-	OSVersion    string    `json:"osVersion"` // till exempel 24H2 (26100.2605)
-	Domain       string    `json:"domain,omitempty"`
-	Addresses    []string  `json:"addresses,omitempty"`
-	Booted       time.Time `json:"booted,omitempty"`
+	Hostname     string `json:"hostname"`
+	AgentVersion string `json:"agentVersion"`
+	// Platform är GOOS: windows, darwin eller linux. Tom betyder windows
+	// (agenter från innan Mac och Linux fanns).
+	Platform string `json:"platform,omitempty"`
+	// Arch är GOARCH, till exempel amd64 eller arm64.
+	Arch      string    `json:"arch,omitempty"`
+	OS        string    `json:"os"`        // till exempel Windows 11 Pro
+	OSVersion string    `json:"osVersion"` // till exempel 24H2 (26100.2605)
+	Domain    string    `json:"domain,omitempty"`
+	Addresses []string  `json:"addresses,omitempty"`
+	Booted    time.Time `json:"booted,omitempty"`
 	// Packages är resultatet för varje paket.
 	Packages []PackageResult `json:"packages,omitempty"`
 	// Socd säger om socd-agenten är installerad.
@@ -54,6 +60,65 @@ type Instructions struct {
 	Packages []Package       `json:"packages,omitempty"`
 	// Socd talar om var socd-agenten ska skicka loggarna, om socd finns.
 	Socd *Socd `json:"socd,omitempty"`
+
+	// Fälten nedan gäller Mac och Linux (ADR 0015). Windows får sina
+	// motsvarigheter via setup.ps1, registret och Samba AD.
+
+	// CA är företagets CA (PEM), som datorn och webbläsarna ska lita på.
+	CA string `json:"ca,omitempty"`
+	// Updates är hur systemuppdateringar installeras.
+	Updates *UpdatePolicy `json:"updates,omitempty"`
+	// Wifi är företagets Wi-Fi med inloggning via RADIUS.
+	Wifi *Wifi `json:"wifi,omitempty"`
+	// Shares är utdelningarna på filservern som användarna får som bokmärken.
+	Shares []Share `json:"shares,omitempty"`
+	// Links är företagets tjänster, som bokmärken i webbläsarna.
+	Links []Link `json:"links,omitempty"`
+}
+
+// Plattformar.
+const (
+	Windows = "windows"
+	Darwin  = "darwin"
+	Linux   = "linux"
+)
+
+// PlatformOf ger plattformen i en rapport; tom betyder Windows.
+func PlatformOf(r Report) string {
+	if r.Platform == "" {
+		return Windows
+	}
+	return r.Platform
+}
+
+// Wifi är ett Wi-Fi-nät med WPA2/WPA3-Enterprise, EAP-TTLS och PAP mot
+// företagets RADIUS. Användaren loggar in med sitt namn och lösenord ur
+// katalogen.
+type Wifi struct {
+	SSID string `json:"ssid"`
+	// ServerName är RADIUS-serverns namn i certifikatet, till exempel
+	// radius.exempel.se. Datorn litar bara på det namnet från företagets CA.
+	ServerName string `json:"serverName"`
+}
+
+// Share är en utdelning på filservern.
+type Share struct {
+	Name string `json:"name"` // till exempel Gemensam
+	URL  string `json:"url"`  // smb://filer.exempel.se/gemensam
+}
+
+// Link är en av företagets webbtjänster.
+type Link struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// Environment är det dirigenten berättar om företagets nät för Mac- och
+// Linux-datorerna: Wi-Fi, utdelningar och tjänster.
+type Environment struct {
+	Wifi   *Wifi   `json:"wifi,omitempty"`
+	Shares []Share `json:"shares,omitempty"`
+	Links  []Link  `json:"links,omitempty"`
 }
 
 // Typer av registervärden.
@@ -73,6 +138,9 @@ type RegistryValue struct {
 // Package är ett program som ska finnas på datorn.
 type Package struct {
 	Name string `json:"name"`
+	// Platform är windows (standard), darwin eller linux. På Mac installeras
+	// .pkg med installer, på Linux .deb med apt och .rpm med dnf.
+	Platform string `json:"platform,omitempty"`
 	// URL hämtas med agentens klientcertifikat, och kontrolleras mot SHA256.
 	URL    string `json:"url"`
 	SHA256 string `json:"sha256"`
@@ -89,7 +157,7 @@ type Package struct {
 type Socd struct {
 	Server     string `json:"server"` // host:port, till exempel soc.exempel.se:6514
 	ServerName string `json:"serverName,omitempty"`
-	// AgentURL och AgentSHA256 är socd-agent för Windows.
+	// AgentURL och AgentSHA256 är socd-agent för datorns plattform.
 	AgentURL    string `json:"agentURL"`
 	AgentSHA256 string `json:"agentSHA256"`
 }
@@ -119,7 +187,7 @@ type Client struct {
 // Policy är det administratören ställer in; klienthanteringen gör om den
 // till Instructions.
 type Policy struct {
-	// Updates styr Windows Update.
+	// Updates styr Windows Update, och systemuppdateringarna på Mac och Linux.
 	Updates UpdatePolicy `json:"updates"`
 	// Registry är egna registervärden.
 	Registry []RegistryValue `json:"registry,omitempty"`
@@ -130,7 +198,8 @@ type Policy struct {
 	CheckinMinutes int `json:"checkinMinutes,omitempty"`
 }
 
-// UpdatePolicy är inställningar för Windows Update.
+// UpdatePolicy är inställningar för Windows Update. Mac och Linux använder
+// Automatic och Hour; uppskjutningen gäller bara Windows.
 type UpdatePolicy struct {
 	// Automatic installerar uppdateringar automatiskt enligt schemat.
 	Automatic bool `json:"automatic"`

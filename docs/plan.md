@@ -24,9 +24,9 @@ Intern PKI (certifikatutfärdare), identitetstjänst med passkeys (OIDC och SAML
 
 ## Fas 4: Klienter och samarbete
 
-Deploy av Windows-maskiner (VM:ar och fysiska via nätverksboot) med Windows-anslutning till Entra ID eller Samba AD, egen klienthantering för uppdateringar och policyer, filserver, och M365 som tillval (tenanten skapas manuellt, resten konfigureras via Graph API).
+Deploy av Windows-maskiner (VM:ar och fysiska via nätverksboot) med Windows-anslutning till Entra ID eller Samba AD, egen klienthantering för uppdateringar och policyer (även för Mac och Linux), filserver, och M365 som tillval (tenanten skapas manuellt, resten konfigureras via Graph API).
 
-Besluten för Windows står i [ADR 0008](adr/0008-windows-klienter.md) och för M365 i [ADR 0010](adr/0010-m365-som-tillval.md) och [ADR 0011](adr/0011-m365-inloggning-med-passkey.md) (inloggning med passkey). Filservern beskrivs i [ADR 0013](adr/0013-filserver.md).
+Besluten för Windows står i [ADR 0008](adr/0008-windows-klienter.md) och för M365 i [ADR 0010](adr/0010-m365-som-tillval.md) och [ADR 0011](adr/0011-m365-inloggning-med-passkey.md) (inloggning med passkey). Filservern beskrivs i [ADR 0013](adr/0013-filserver.md), och Mac- och Linux-datorerna i [ADR 0015](adr/0015-mac-och-linux-klienter.md).
 
 **Demo:** en Windows-maskin installeras automatiskt, ansluts enligt valet, får sina uppdateringar och når filservern med användarens inloggning.
 
