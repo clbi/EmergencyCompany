@@ -2,6 +2,8 @@
 
 Sidan **Plan** visar alla steg med tillstånd (väntar, kör, klart, misslyckat, väntar på svar) och en ruta för varje öppen fråga. Steg utan beroenden till varandra körs samtidigt, så frågorna kommer inte alltid i samma ordning. Allt du svarar sparas på dirigenten; om dirigenten startas om fortsätter planen där den var. Under stegen finns **Besvarade frågor**. Där kan ett svar ändras med **Ändra svar** så länge inget annat steg har kört klart med det; steget som ställde frågan ställer den då igen med det gamla svaret som förslag, och stegen som använt svaret körs om. Domännamn, nät och nätverkskort används av nästan alla steg från **Brandvägg och router** och framåt, så de går att rätta tills routern har kört klart, och LAN/WAN så länge routersteget väntar på svar eller har misslyckats. Därefter visar listan varför svaret inte kan ändras, och då återstår ominstallation. Läs därför igenom svaret innan du skickar.
 
+Hela flödet med alla steg, frågor och beroenden finns i [flödesschemat](installationsflode.svg).
+
 Ett steg som misslyckas får knappen **Försök igen**. Se [Felsökning](08-felsokning.md).
 
 ## Börja med exportpaketet
