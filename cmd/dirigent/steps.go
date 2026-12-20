@@ -14,6 +14,7 @@ import (
 type Env struct {
 	Hosts     *hosts.Registry
 	Discovery *pairing.Discovery
+	Katalog   *katalog
 }
 
 // Steps returnerar dirigentens plan. Tjänsterna läggs till i kommande faser.

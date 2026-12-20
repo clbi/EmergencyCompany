@@ -26,3 +26,30 @@ main { padding:1.5rem 2rem; max-width:60rem; }
 button { font:inherit; padding:.4rem .9rem; border-radius:.35rem; border:1px solid currentColor; background:transparent; color:inherit; cursor:pointer; }
 button.primary { background:var(--run); border-color:var(--run); color:white; }
 .question .err { color:var(--fail); width:100%; font-size:.9rem; }
+nav { font-size:.9rem; margin-bottom:.5rem; display:flex; gap:1rem; }
+nav a { color:var(--run); text-decoration:none; }
+nav a[aria-current] { font-weight:600; color:CanvasText; }
+h2 { font-size:1.1rem; margin:0 0 .75rem; }
+.card { background:var(--card); border-radius:.5rem; padding:1rem 1.25rem; margin-bottom:1rem; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(14rem, 1fr)); gap:.75rem; }
+.grid label { display:flex; flex-direction:column; font-size:.9rem; gap:.2rem; }
+.grid .check, .check { flex-direction:row; align-items:center; gap:.4rem; display:inline-flex; margin-right:1rem; }
+input, select { font:inherit; padding:.35rem .5rem; }
+input[readonly] { opacity:.6; }
+fieldset { border:1px solid color-mix(in srgb, CanvasText 20%, Canvas); border-radius:.35rem; grid-column:1 / -1; }
+.actions { display:flex; gap:.5rem; flex-wrap:wrap; grid-column:1 / -1; }
+.inline { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:.75rem; }
+.err { color:var(--fail); font-size:.9rem; grid-column:1 / -1; }
+.help { font-size:.9rem; color:var(--muted); }
+table { width:100%; border-collapse:collapse; font-size:.95rem; margin-bottom:.75rem; }
+th, td { text-align:left; padding:.35rem .5rem; border-bottom:1px solid color-mix(in srgb, CanvasText 12%, Canvas); vertical-align:top; }
+td.actions { display:table-cell; white-space:nowrap; text-align:right; }
+td.actions button { margin-left:.25rem; font-size:.85rem; padding:.2rem .6rem; }
+tr.disabled td { color:var(--muted); }
+tr.bad td { color:var(--fail); }
+button.danger { color:var(--fail); }
+button:disabled { opacity:.5; cursor:default; }
+ul.plain { list-style:none; padding:0; margin:0; display:grid; gap:.35rem; }
+.secret { background:color-mix(in srgb, var(--ok) 12%, Canvas); border:1px solid var(--ok); border-radius:.5rem; padding:1rem 1.25rem; margin-bottom:1rem; }
+.secret .pw { font:1.1rem ui-monospace, monospace; letter-spacing:.05em; }
+@media print { header, .card { display:none; } .secret { border:none; } .secret .actions, .secret p { display:none; } }
