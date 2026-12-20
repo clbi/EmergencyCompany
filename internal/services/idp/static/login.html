@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logga in – {{.Company}}</title>
+<link rel="stylesheet" href="{{.Base}}/static/style.css">
+</head>
+<body>
+<main class="box">
+  <h1>{{.Company}}</h1>
+  {{if .App}}<p class="app">Logga in för att fortsätta till <strong>{{.App}}</strong></p>{{end}}
+  {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+  <form method="post" action="{{.Base}}/login">
+    <input type="hidden" name="req" value="{{.Request}}">
+    <label>Användarnamn <input name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" required autofocus></label>
+    <label>Lösenord <input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">Logga in</button>
+  </form>
+</main>
+</body>
+</html>

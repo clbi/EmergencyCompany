@@ -184,6 +184,11 @@ func (s *LDAPServer) search(w *gldap.ResponseWriter, r *gldap.Request) {
 		if !InScope(e.DN, base, int(m.Scope)) || !f.Match(e.Attrs) {
 			continue
 		}
+		// Gränsen är överskriden först när det finns fler träffar än den.
+		if m.SizeLimit > 0 && n >= m.SizeLimit {
+			resp.SetResultCode(gldap.ResultSizeLimitExceeded)
+			return
+		}
 		attrs := map[string][]string{}
 		for k, v := range e.Attrs {
 			if all || want[k] {
@@ -195,10 +200,6 @@ func (s *LDAPServer) search(w *gldap.ResponseWriter, r *gldap.Request) {
 		}
 		_ = w.Write(r.NewSearchResponseEntry(e.DN, gldap.WithAttributes(attrs)))
 		n++
-		if m.SizeLimit > 0 && n >= m.SizeLimit {
-			resp.SetResultCode(gldap.ResultSizeLimitExceeded)
-			return
-		}
 	}
 	if base != "" && !found {
 		resp.SetResultCode(gldap.ResultNoSuchObject)
