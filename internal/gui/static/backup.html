@@ -22,6 +22,12 @@
   </section>
 
   <section class="card">
+    <h2>Klockslag</h2>
+    <p class="help">När den dagliga backupen startar. Välj en tid när få arbetar; tjänsterna pausas några sekunder var. Mellan 02.00 och 03.59 rensar och provar backupvärden förrådet, så de tiderna går inte att välja.</p>
+    <p><label>Backup varje dag kl. <input type="time" id="sched" required></label> <button type="button" id="sched-save">Spara</button> <span id="sched-msg" class="help" aria-live="polite"></span></p>
+  </section>
+
+  <section class="card">
     <h2>Förbered en ny backupdisk</h2>
     <p class="help">Sätt i en USB-disk i backupvärden. Allt på disken raderas, och den får nästa etikett (EC-BACKUP-1, EC-BACKUP-2 …) och ett krypterat förråd med återställningsnyckeln. Förbered minst två diskar.</p>
     <div id="newdisk"></div>

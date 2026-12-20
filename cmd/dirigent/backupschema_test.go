@@ -149,3 +149,30 @@ func TestNextBackup(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestScheduleAPI(t *testing.T) {
+	bs, err := backupstatus.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newBackupRunner(&Env{Backup: bs}, nil)
+	if r.schedule() != defaultBackupTime {
+		t.Fatal(r.schedule())
+	}
+	post := func(body string) int {
+		w := httptest.NewRecorder()
+		r.scheduleAPI().ServeHTTP(w, httptest.NewRequest("POST", "/api/backup/klockslag", strings.NewReader(body)))
+		return w.Code
+	}
+	if c := post(`{"time":"02:30"}`); c != 400 {
+		t.Fatalf("02:30 godtogs: %d", c)
+	}
+	if c := post(`{"time":"22:15"}`); c != 200 || r.schedule() != "22:15" {
+		t.Fatalf("%d %s", c, r.schedule())
+	}
+	select {
+	case <-r.rescheduled:
+	default:
+		t.Fatal("Run väcktes inte")
+	}
+}

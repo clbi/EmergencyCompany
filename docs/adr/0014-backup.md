@@ -50,7 +50,7 @@ DHCP-leases och Windows-media (`windeploy`, `/var/lib/emergencycompany/media`) t
 
 ### Hur en backup tas
 
-- Dirigenten schemalägger, klockan 01.00 varje natt (går att ändra i GUI:t), och tar dessutom backup av sitt eget tillstånd efter varje planändring. Den ber varje värd (`POST /v1/backup` i värdagentens API) ta backup av sina arbetslaster enligt tabellen. Värdagenten kör restic mot backuplagret med värdens eget klientcertifikat. Man kan också starta en backup direkt från GUI:t.
+- Dirigenten schemalägger, klockan 01.00 varje natt (går att ändra på sidan Backup, men inte till 02.00–03.59 då backupvärden rensar och provar förrådet), och tar dessutom backup av sitt eget tillstånd efter varje planändring. Den ber varje värd (`POST /v1/backup` i värdagentens API) ta backup av sina arbetslaster enligt tabellen. Värdagenten kör restic mot backuplagret med värdens eget klientcertifikat. Man kan också starta en backup direkt från GUI:t.
 - För att datan ska vara hel pausas containern (`podman pause`) medan katalogen läses, några sekunder för de små tjänsterna. Postgres och Samba AD använder sina egna verktyg i stället och pausas inte. Filservern pausas inte; den läses som den är.
 - Varje backup märks med värd, arbetslast och dirigentens planversion, så att en återställning vet vilken konfiguration datan hör till.
 
