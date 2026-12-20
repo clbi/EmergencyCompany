@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valvet – delade lösenord</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/vault.js" defer></script>
+</head>
+<body class="page">
+<header>
+  <h1>Delade lösenord</h1>
+  <span id="me"></span>
+  <button id="logout" class="ghost" type="button">Logga ut</button>
+</header>
+<main>
+  <div class="bar">
+    <input id="search" type="search" placeholder="Sök" aria-label="Sök">
+    <button id="new" type="button">Nytt lösenord</button>
+  </div>
+  <p id="msg" class="err" role="alert"></p>
+  <ul id="list" class="entries"></ul>
+  <p id="empty" hidden>Inga delade lösenord än. Lägg till det första med <b>Nytt lösenord</b>.</p>
+
+  <dialog id="edit">
+    <form id="form" method="dialog">
+      <h2 id="edit-title">Nytt lösenord</h2>
+      <label>Namn <input name="title" required maxlength="80" placeholder="t.ex. Wi-Fi för gäster"></label>
+      <label>Användarnamn <input name="username" autocomplete="off"></label>
+      <label>Lösenord
+        <span class="row"><input name="value" autocomplete="new-password" type="text">
+        <button id="gen" type="button" class="ghost">Slumpa</button></span>
+        <small id="keep" hidden>Lämna tomt för att behålla det nuvarande.</small>
+      </label>
+      <label>Webbadress <input name="url" type="url" placeholder="https://"></label>
+      <label>Anteckning <textarea name="note" rows="2"></textarea></label>
+      <p id="form-msg" class="err"></p>
+      <div class="row end">
+        <button type="button" id="cancel" class="ghost">Avbryt</button>
+        <button type="submit">Spara</button>
+      </div>
+    </form>
+  </dialog>
+</main>
+</body>
+</html>

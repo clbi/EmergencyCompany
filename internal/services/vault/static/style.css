@@ -1,0 +1,47 @@
+:root { color-scheme: light dark; --accent:#0969da; --fail:#cf222e; --muted:#6e7781; }
+* { box-sizing: border-box; }
+body { margin:0; min-height:100vh; display:grid; place-items:center; font:16px/1.5 system-ui, sans-serif; background:color-mix(in srgb, CanvasText 4%, Canvas); color:CanvasText; }
+.box { width:min(24rem, 92vw); background:Canvas; border-radius:.75rem; padding:2rem; box-shadow:0 1px 3px color-mix(in srgb, CanvasText 20%, transparent); }
+h1 { margin:0 0 1rem; font-size:1.4rem; }
+.app { color:var(--muted); margin-top:-.5rem; }
+form { display:grid; gap:1rem; }
+label { display:grid; gap:.25rem; font-size:.9rem; }
+input { font:inherit; padding:.55rem .7rem; border-radius:.4rem; border:1px solid color-mix(in srgb, CanvasText 25%, Canvas); }
+button { font:inherit; padding:.6rem; border-radius:.4rem; border:0; background:var(--accent); color:white; cursor:pointer; }
+.err { color:var(--fail); }
+.box.wide { width:min(32rem, 94vw); }
+h2 { font-size:1.05rem; margin:1.5rem 0 .5rem; }
+button.primary { width:100%; }
+button.link { background:none; color:var(--fail); padding:.2rem .4rem; width:auto; }
+.or { text-align:center; color:var(--muted); font-size:.9rem; margin:1rem 0 .5rem; }
+.center { text-align:center; }
+a { color:var(--accent); }
+.keys { list-style:none; padding:0; margin:0 0 1rem; display:grid; gap:.5rem; }
+.keys li { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.5rem .75rem; border-radius:.4rem; background:color-mix(in srgb, CanvasText 5%, Canvas); }
+small { color:var(--muted); }
+#passkey-name { width:100%; margin-bottom:.75rem; }
+label:has(#passkey-name) { margin-bottom:.25rem; }
+
+/* Valvets sida */
+body.page { display:block; place-items:initial; }
+body.page header { display:flex; align-items:center; gap:1rem; padding:1rem max(1rem, calc((100vw - 52rem)/2)); background:Canvas; box-shadow:0 1px 3px color-mix(in srgb, CanvasText 15%, transparent); }
+body.page header h1 { margin:0; flex:1; }
+body.page main { max-width:52rem; margin:1.5rem auto; padding:0 1rem; }
+.bar { display:flex; gap:.75rem; margin-bottom:1rem; }
+.bar input { flex:1; }
+button.ghost { background:none; color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 40%, Canvas); }
+.entries { list-style:none; padding:0; margin:0; display:grid; gap:.6rem; }
+.entries li { background:Canvas; border-radius:.6rem; padding:.9rem 1rem; box-shadow:0 1px 2px color-mix(in srgb, CanvasText 15%, transparent); display:grid; gap:.35rem; }
+.entries .top { display:flex; gap:.75rem; align-items:baseline; }
+.entries .top b { flex:1; }
+.secret { font-family:ui-monospace, monospace; background:color-mix(in srgb, CanvasText 6%, Canvas); padding:.1rem .4rem; border-radius:.3rem; word-break:break-all; }
+.row { display:flex; gap:.5rem; align-items:center; }
+.row input { flex:1; }
+.row.end { justify-content:flex-end; }
+.actions { display:flex; gap:.4rem; flex-wrap:wrap; }
+.actions button { padding:.3rem .6rem; font-size:.9rem; }
+dialog { border:0; border-radius:.75rem; padding:1.5rem; width:min(30rem, 94vw); }
+dialog::backdrop { background:color-mix(in srgb, CanvasText 40%, transparent); }
+textarea { font:inherit; padding:.55rem .7rem; border-radius:.4rem; border:1px solid color-mix(in srgb, CanvasText 25%, Canvas); }
+button.danger { background:none; color:var(--fail); border:1px solid color-mix(in srgb, var(--fail) 40%, Canvas); }
+dialog form { gap:.7rem; }
