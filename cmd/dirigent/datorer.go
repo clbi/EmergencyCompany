@@ -170,7 +170,7 @@ func (env *Env) klientGet(ctx context.Context, path string, out any) error {
 var validClientID = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 // klientAdminPort är klienthanteringens API för dirigenten (klient.Config.AdminPort).
-const klientAdminPort = "7443"
+const klientAdminPort = "7444"
 
 // afterPair gör en värd som parats från sidan Datorer klar: den väntar på
 // värdagenten och kopplar in loggningen till socd om socd är igång (ADR 0009).
