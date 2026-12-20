@@ -15,11 +15,17 @@ type Env struct {
 	Hosts     *hosts.Registry
 	Discovery *pairing.Discovery
 	Katalog   *katalog
+	Secrets   *secretStore
+	StateDir  string
+	// GUIURLs ger de adresser dirigentens GUI nås på, för OIDC-återhopp.
+	GUIURLs func() []string
+	// Images skriver över standardavbilder, till exempel "mattermost".
+	Images map[string]string
 }
 
 // Steps returnerar dirigentens plan.
 func Steps(env *Env) []plan.Step {
-	return []plan.Step{
+	return append([]plan.Step{
 		{
 			ID:    "foretag",
 			Title: "Företagets uppgifter",
@@ -109,7 +115,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}
+	}, phase3Steps(env)...)
 }
 
 func validDomain(s string) error {

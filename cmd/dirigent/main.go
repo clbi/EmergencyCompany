@@ -71,7 +71,12 @@ func run(listen, stateDir, socd string, ttys []string) error {
 	if err != nil {
 		return err
 	}
-	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat}
+	sec, err := openSecrets(stateDir)
+	if err != nil {
+		return err
+	}
+	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir,
+		GUIURLs: func() []string { return guiURLs(listen) }}
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
@@ -85,10 +90,23 @@ func run(listen, stateDir, socd string, ttys []string) error {
 	}
 	go showAddress(ctx, listen, ttys, auth.Code())
 
-	handler := auth.Wrap(gui.Handler(eng, useradmin.Handler(useradmin.Config{
+	mux := http.NewServeMux()
+	// Företagets rot-CA är publik och behövs innan man kan logga in.
+	mux.HandleFunc("GET /foretags-ca.crt", func(w http.ResponseWriter, r *http.Request) {
+		b, err := os.ReadFile(filepath.Join(stateDir, companyCAFile))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+		w.Header().Set("Content-Disposition", `attachment; filename="foretags-ca.crt"`)
+		_, _ = w.Write(b)
+	})
+	mux.Handle("/", auth.Wrap(gui.Handler(eng, useradmin.Handler(useradmin.Config{
 		Directory: kat.Directory,
 		Domain:    func() string { return eng.Answers()["foretag.doman"] },
-	})))
+	}))))
+	handler := mux
 	srv := &http.Server{Addr: listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
@@ -110,6 +128,24 @@ func run(listen, stateDir, socd string, ttys []string) error {
 	_ = exp.Flush(shutdown)
 	log.Info("dirigent stängs")
 	return srv.Shutdown(shutdown)
+}
+
+// guiURLs ger GUI:ts adresser: den angivna lyssnaradressen om den är
+// specifik, annars maskinens adresser.
+func guiURLs(listen string) []string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return nil
+	}
+	addrs := []string{host}
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		addrs = banner.Addresses()
+	}
+	out := make([]string, 0, len(addrs))
+	for _, a := range addrs {
+		out = append(out, "http://"+net.JoinHostPort(a, port))
+	}
+	return out
 }
 
 // showAddress visar GUI:ts adress på skärmen, och igen om adresserna ändras

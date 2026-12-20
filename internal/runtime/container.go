@@ -85,6 +85,16 @@ func validate(w agentapi.Workload) error {
 	if w.Network != "" && (w.HostNetwork || !validService.MatchString(w.Network)) {
 		return fmt.Errorf("ogiltigt nät %q (kan inte kombineras med hostNetwork)", w.Network)
 	}
+	for name, ip := range w.Hosts {
+		if _, err := netip.ParseAddr(ip); err != nil || name == "" || strings.ContainsAny(name, ": \t\n") {
+			return fmt.Errorf("ogiltig värdpost %q -> %q", name, ip)
+		}
+	}
+	for _, d := range w.Devices {
+		if !strings.HasPrefix(d, "/dev/") || strings.Contains(d, "..") || strings.ContainsAny(d, ": ") {
+			return fmt.Errorf("ogiltig enhet %q", d)
+		}
+	}
 	if w.Owner < 0 {
 		return fmt.Errorf("ogiltig ägare %d", w.Owner)
 	}
@@ -253,6 +263,17 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 	}
 	if w.Data {
 		args = append(args, "-v", filepath.Join(base, "data")+":/data")
+	}
+	hostNames := make([]string, 0, len(w.Hosts))
+	for n := range w.Hosts {
+		hostNames = append(hostNames, n)
+	}
+	sort.Strings(hostNames)
+	for _, n := range hostNames {
+		args = append(args, "--add-host", n+":"+w.Hosts[n])
+	}
+	for _, d := range w.Devices {
+		args = append(args, "--device", d)
 	}
 	for _, cap := range w.Capabilities {
 		args = append(args, "--cap-add", cap)

@@ -60,6 +60,11 @@ type Workload struct {
 	// Owner är UID som äger /etc/ec och /data, för images som inte kör
 	// som root (till exempel Mattermost).
 	Owner int `json:"owner,omitempty"`
+	// Hosts läggs till i containerns /etc/hosts (namn -> adress), för namn
+	// i företagets domän som värdens egen DNS inte känner till.
+	Hosts map[string]string `json:"hosts,omitempty"`
+	// Devices är enheter från värden, till exempel /dev/net/tun.
+	Devices []string `json:"devices,omitempty"`
 
 	// VM
 	MemoryMB int    `json:"memoryMB,omitempty"`

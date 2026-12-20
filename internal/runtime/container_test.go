@@ -147,8 +147,12 @@ func TestNetworkPortIPAndOwner(t *testing.T) {
 	c := &Containers{Run: f.run, DataRoot: t.TempDir()}
 	w := agentapi.Workload{Name: "chatt", Image: "mm", Network: "ec", Data: true,
 		Ports: []agentapi.Port{{HostIP: "10.20.0.5", Host: 443, Container: 8065}}}
+	w.Hosts = map[string]string{"id.exempel.se": "10.20.0.10"}
+	w.Devices = []string{"/dev/net/tun"}
 	args := strings.Join(c.runArgs(w, "h"), " ")
-	if !strings.Contains(args, "--network ec") || !strings.Contains(args, "-p 10.20.0.5:443:8065/tcp") {
+	w.Hosts, w.Devices = nil, nil
+	if !strings.Contains(args, "--network ec") || !strings.Contains(args, "-p 10.20.0.5:443:8065/tcp") ||
+		!strings.Contains(args, "--add-host id.exempel.se:10.20.0.10") || !strings.Contains(args, "--device /dev/net/tun") {
 		t.Fatalf("argument: %s", args)
 	}
 	if _, err := c.Apply(context.Background(), w); err != nil {
@@ -162,6 +166,8 @@ func TestNetworkPortIPAndOwner(t *testing.T) {
 		{Name: "a", Image: "x", Network: "Ogiltigt Nät"},
 		{Name: "a", Image: "x", Ports: []agentapi.Port{{HostIP: "inte-ip", Host: 1, Container: 1}}},
 		{Name: "a", Image: "x", Owner: -1},
+		{Name: "a", Image: "x", Hosts: map[string]string{"id.exempel.se": "inte-ip"}},
+		{Name: "a", Image: "x", Devices: []string{"/etc/passwd"}},
 	} {
 		if validate(bad) == nil {
 			t.Errorf("%+v godtogs", bad)

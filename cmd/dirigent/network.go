@@ -32,7 +32,13 @@ type addressPlan struct {
 	Router     netip.Addr // första adressen, gateway, DNS och NTP
 	RangeStart netip.Addr
 	RangeEnd   netip.Addr
+	// Services är egna adresser för webbtjänsterna (id, chatt, valv, vpn,
+	// pki), under DHCP-intervallet. Routern sätter dem på LAN-kortet.
+	Services map[string]netip.Addr
 }
+
+// serviceNames är tjänsterna med egen adress, i ordning från .10.
+var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki"}
 
 // planAddresses räknar fram adresserna i subnet. Routern får första adressen.
 // DHCP delar ut .100–.249 i ett /24 och motsvarande i större nät; i mindre
@@ -60,7 +66,11 @@ func planAddresses(s string) (addressPlan, error) {
 		v := n + off
 		return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
 	}
-	return addressPlan{Subnet: p, Router: at(1), RangeStart: at(start), RangeEnd: at(end)}, nil
+	ap := addressPlan{Subnet: p, Router: at(1), RangeStart: at(start), RangeEnd: at(end), Services: map[string]netip.Addr{}}
+	for i, n := range serviceNames {
+		ap.Services[n] = at(uint32(10 + i))
+	}
+	return ap, nil
 }
 
 // site är det stegen för nätverkstjänsterna behöver veta.
@@ -224,7 +234,12 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	cfg := firewall.Config{WAN: nameOf(wan), LAN: lanName,
-		LANAddress: netip.PrefixFrom(s.Addr.Router, s.Addr.Subnet.Bits()).String()}
+		LANAddress: netip.PrefixFrom(s.Addr.Router, s.Addr.Subnet.Bits()).String(),
+		// VPN:et (WireGuard) är det enda som nås från internet.
+		OpenPorts: []firewall.Port{{Proto: "udp", Port: vpnPort}}}
+	for _, n := range serviceNames {
+		cfg.ServiceAddresses = append(cfg.ServiceAddresses, s.Addr.Services[n].String())
+	}
 	sc.Progress(0.3, fmt.Sprintf("startar brandväggen: %s mot internet, %s (%s) mot företagets nät", cfg.WAN, cfg.LAN, cfg.LANAddress))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "brandvagg", Service: "firewall",
@@ -254,12 +269,16 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 			{Name: "dns", Type: "A", Value: r},
 			{Name: "ntp", Type: "A", Value: r},
 			{Name: "ldap", Type: "A", Value: r},
+			{Name: "radius", Type: "A", Value: r},
 			{Name: s.Host, Type: "A", Value: r},
 			{Name: "_ldap._tcp", Type: "SRV", Value: "0 5 389 ldap." + s.Domain + "."},
 			{Name: "_ldaps._tcp", Type: "SRV", Value: "0 5 636 ldap." + s.Domain + "."},
 			{Name: "_ntp._udp", Type: "SRV", Value: "0 5 123 ntp." + s.Domain + "."},
 		}}},
 		Forwarders: fwd,
+	}
+	for _, n := range serviceNames {
+		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: n, Type: "A", Value: s.Addr.Services[n].String()})
 	}
 	sc.Progress(0.3, fmt.Sprintf("startar DNS för %s på %s, frågor om internet skickas till %s", s.Domain, r, strings.Join(upstream, ", ")))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
@@ -313,27 +332,35 @@ func (env *Env) ldap(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	// Certifikatet utfärdas av dirigentens CA, som också är den enda CA som
-	// admin-API:t litar på för klientcertifikat.
-	ca := env.Hosts.CA()
-	cert, err := ca.IssueKeyPair("ldap."+s.Domain, pki.Server,
-		[]string{"ldap." + s.Domain, s.Host, s.Host + "." + s.Domain, s.Addr.Router.String(), s.HostIP}, 2*365*24*time.Hour)
-	if err != nil {
+	if err := env.deployLDAP(ctx, sc, s); err != nil {
 		return err
 	}
-	key, err := pki.EncodeKey(cert.PrivateKey.(*ecdsa.PrivateKey))
+	sc.Progress(1, "katalogen är igång, lägg till användare under Användare")
+	return nil
+}
+
+// deployLDAP startar (eller startar om) katalogen med de tjänstekonton
+// som finns och väntar på admin-API:t.
+func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) error {
+	// Certifikatet utfärdas av dirigentens CA, som också är den enda CA som
+	// admin-API:t litar på för klientcertifikat. Det sparas så att katalogen
+	// inte startas om i onödan när steget körs igen.
+	crt, key, err := env.internalCert("ldap", []string{"ldap." + s.Domain, s.Host, s.Host + "." + s.Domain, s.Addr.Router.String(), s.HostIP})
 	if err != nil {
 		return err
 	}
 	cfg := ldap.Config{Domain: s.Domain}
+	if h := env.Secrets.value("ldap.idp.hash"); h != "" {
+		cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: "idp", PasswordHash: h})
+	}
 	sc.Progress(0.2, "startar katalogen för "+ldap.BaseDN(s.Domain))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "ldap", Service: "ldap", HostNetwork: true, Data: true,
 		Files: map[string]string{
 			"config.json": mustJSON(cfg),
-			"tls.crt":     string(pki.EncodeCert(cert.Leaf)),
-			"tls.key":     string(key),
-			"ca.crt":      string(pki.EncodeCert(ca.Cert)),
+			"tls.crt":     crt,
+			"tls.key":     key,
+			"ca.crt":      string(pki.EncodeCert(env.Hosts.CA().Cert)),
 		},
 	}); err != nil {
 		return err
@@ -341,14 +368,50 @@ func (env *Env) ldap(ctx context.Context, sc *plan.StepContext) error {
 	url := "https://" + net.JoinHostPort(s.HostIP, ldapAdminPort)
 	sc.Progress(0.6, "väntar på katalogens admin-API på "+url)
 	client := dirclient.New(url, env.Hosts.ClientTLS())
-	deadline := time.Now().Add(time.Minute)
+	if err := waitFor(ctx, time.Minute, func() error { _, err := client.Users(ctx); return err }); err != nil {
+		return fmt.Errorf("katalogen svarar inte: %w", err)
+	}
+	return env.Katalog.SetAdminURL(url)
+}
+
+// internalCert ger ett certifikat från dirigentens CA, sparat bland
+// hemligheterna.
+func (env *Env) internalCert(name string, names []string) (string, string, error) {
+	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
+		return c, k, nil
+	}
+	c, err := env.Hosts.CA().IssueKeyPair(names[0], pki.Server, names, 2*365*24*time.Hour)
+	if err != nil {
+		return "", "", err
+	}
+	k, err := pki.EncodeKey(c.PrivateKey.(*ecdsa.PrivateKey))
+	if err != nil {
+		return "", "", err
+	}
+	return env.storePair(name, string(pki.EncodeCert(c.Leaf)), string(k))
+}
+
+// storePair sparar ett certifikat och dess nyckel.
+func (env *Env) storePair(name, crt, key string) (string, string, error) {
+	if _, err := env.Secrets.set(name+".key", key); err != nil {
+		return "", "", err
+	}
+	if _, err := env.Secrets.set(name+".crt", crt); err != nil {
+		return "", "", err
+	}
+	return crt, key, nil
+}
+
+// waitFor anropar f tills den lyckas eller tiden gått ut.
+func waitFor(ctx context.Context, d time.Duration, f func() error) error {
+	deadline := time.Now().Add(d)
 	for {
-		_, err := client.Users(ctx)
+		err := f()
 		if err == nil {
-			break
+			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("katalogen svarar inte: %w", err)
+			return err
 		}
 		select {
 		case <-ctx.Done():
@@ -356,11 +419,6 @@ func (env *Env) ldap(ctx context.Context, sc *plan.StepContext) error {
 		case <-time.After(2 * time.Second):
 		}
 	}
-	if err := env.Katalog.SetAdminURL(url); err != nil {
-		return err
-	}
-	sc.Progress(1, "katalogen är igång, lägg till användare under Användare")
-	return nil
 }
 
 // summary är sista steget: det sammanfattar vad som byggts.

@@ -1,0 +1,616 @@
+package main
+
+// Fas 3: företagets PKI, identitetstjänst, valv, Wi-Fi (RADIUS), VPN och chatt.
+// Alla webbtjänster får en egen adress i LAN (se addressPlan.Services) så att
+// de kan svara på port 443 med sitt eget namn.
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/apps/mattermost"
+	"github.com/clbi/emergencycompany/internal/dirclient"
+	"github.com/clbi/emergencycompany/internal/guiauth"
+	"github.com/clbi/emergencycompany/internal/oidcclient"
+	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/idp"
+	"github.com/clbi/emergencycompany/internal/services/ldap"
+	pkisvc "github.com/clbi/emergencycompany/internal/services/pki"
+	"github.com/clbi/emergencycompany/internal/services/radius"
+	"github.com/clbi/emergencycompany/internal/services/vault"
+	"github.com/clbi/emergencycompany/internal/services/vpn"
+)
+
+const (
+	// vpnPort är WireGuards port, den enda som är öppen från internet.
+	vpnPort = 51820
+	// adminGroup får logga in i dirigenten via identitetstjänsten.
+	adminGroup = "admins"
+	// companyCAFile är företagets CA-certifikat i dirigentens tillstånd.
+	companyCAFile = "foretags-ca.crt"
+)
+
+func phase3Steps(env *Env) []plan.Step {
+	return []plan.Step{
+		{ID: "pki", Title: "Företagets certifikat (PKI)", DependsOn: []string{"dns"}, Run: env.pkiStep},
+		{ID: "idp", Title: "Inloggningstjänst med passkeys", DependsOn: []string{"pki", "ldap"}, Run: env.idpStep},
+		{ID: "valv", Title: "Hemlighetsvalv", DependsOn: []string{"idp"}, Run: env.vaultStep},
+		{ID: "radius", Title: "Wi-Fi-inloggning (RADIUS)", DependsOn: []string{"valv"}, Run: env.radiusStep},
+		{ID: "vpn", Title: "VPN (WireGuard)", DependsOn: []string{"idp"}, Run: env.vpnStep},
+		{ID: "chatt", Title: "Chatt (Mattermost)", DependsOn: []string{"valv"}, Run: env.chatStep},
+		{ID: "fas3klar", Title: "Inloggning och tjänster är klara", DependsOn: []string{"klart", "radius", "vpn", "chatt"}, Run: env.phase3Summary},
+	}
+}
+
+func (s *site) name(n string) string { return n + "." + s.Domain }
+
+func (s *site) svc(n string) string { return s.Addr.Services[n].String() }
+
+func (s *site) issuer() string { return "https://" + s.name("id") }
+
+// hosts är namnen på tjänsterna som containrarna behöver nå, eftersom
+// värdens egen DNS inte känner till företagets domän.
+func (s *site) hosts(names ...string) map[string]string {
+	m := map[string]string{}
+	for _, n := range names {
+		m[s.name(n)] = s.svc(n)
+	}
+	return m
+}
+
+func randomSecret() (string, error) { return vault.RandomSecret(), nil }
+
+// companyCA är företagets CA, som PKI-steget hämtat.
+func (env *Env) companyCA() ([]byte, *x509.CertPool, error) {
+	b, err := os.ReadFile(filepath.Join(env.StateDir, companyCAFile))
+	if err != nil {
+		return nil, nil, fmt.Errorf("företagets CA saknas, kör PKI-steget: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(b) {
+		return nil, nil, errors.New("företagets CA-fil är skadad")
+	}
+	return b, pool, nil
+}
+
+// companyClient är en HTTP-klient med dirigentens klientcertifikat som
+// litar på företagets CA och når tjänsterna på deras adresser.
+func (env *Env) companyClient(s *site) (*http.Client, error) {
+	_, pool, err := env.companyCA()
+	if err != nil {
+		return nil, err
+	}
+	tc := env.Hosts.ClientTLS().Clone()
+	tc.RootCAs = pool
+	tc.MinVersion = tls.VersionTLS12
+	hosts := s.hosts(serviceNames...)
+	d := &net.Dialer{Timeout: 10 * time.Second}
+	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tc,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if h, p, err := net.SplitHostPort(addr); err == nil && hosts[h] != "" {
+				addr = net.JoinHostPort(hosts[h], p)
+			}
+			return d.DialContext(ctx, network, addr)
+		}}}, nil
+}
+
+// companyCert ger ett certifikat från företagets PKI, sparat bland
+// hemligheterna. Namnen är DNS-namn och adresser.
+func (env *Env) companyCert(ctx context.Context, s *site, name string, names ...string) (string, string, error) {
+	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
+		return c, k, nil
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return "", "", err
+	}
+	tmpl := &x509.CertificateRequest{}
+	for _, n := range names {
+		if ip := net.ParseIP(n); ip != nil {
+			tmpl.IPAddresses = append(tmpl.IPAddresses, ip)
+		} else {
+			tmpl.DNSNames = append(tmpl.DNSNames, n)
+		}
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, tmpl, key)
+	if err != nil {
+		return "", "", err
+	}
+	body, _ := json.Marshal(pkisvc.SignRequest{CSR: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})), ValidityDays: 365})
+	hc, err := env.companyClient(s)
+	if err != nil {
+		return "", "", err
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+s.name("pki")+"/v1/sign", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", "", fmt.Errorf("PKI:n svarar inte: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return "", "", fmt.Errorf("PKI:n utfärdade inget certifikat för %v: %s %s", names, resp.Status, strings.TrimSpace(string(b)))
+	}
+	var sr pkisvc.SignResponse
+	if err := json.NewDecoder(resp.Body).Decode(&sr); err != nil {
+		return "", "", err
+	}
+	k, err := pki.EncodeKey(key)
+	if err != nil {
+		return "", "", err
+	}
+	// Kedjan med CA:n, så att klienter som bara har rotcertifikatet klarar sig.
+	return env.storePair(name, sr.Certificate+sr.CA, string(k))
+}
+
+func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	ip := s.svc("pki")
+	cfg := pkisvc.Config{Name: s.Company + " CA", Domain: s.Domain, Networks: []string{s.Addr.Subnet.String()},
+		BaseURL: "https://" + s.name("pki"), Listen: net.JoinHostPort(ip, "443"), ServerNames: []string{s.name("pki"), ip}}
+	sc.Progress(0.2, "startar företagets certifikatutfärdare på "+s.name("pki"))
+	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+		Name: "pki", Service: "pki", HostNetwork: true, Data: true,
+		Files: map[string]string{"config.json": mustJSON(cfg), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
+	}); err != nil {
+		return err
+	}
+	// CA:n skapas av tjänsten själv. Dirigenten hämtar den direkt efter
+	// start över det egna nätet och kontrollerar att den hör ihop med
+	// serverns certifikat och företagets domän.
+	sc.Progress(0.6, "hämtar företagets CA-certifikat")
+	var caPEM []byte
+	err = waitFor(ctx, time.Minute, func() error {
+		var peer []*x509.Certificate
+		hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
+			InsecureSkipVerify: true, //nolint:gosec // förtroende vid första kontakt, kontrolleras nedan
+			VerifyConnection:   func(cs tls.ConnectionState) error { peer = cs.PeerCertificates; return nil },
+		}}}
+		resp, err := hc.Get("https://" + net.JoinHostPort(ip, "443") + "/ca.crt")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		if err != nil || resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("ca.crt: %s", resp.Status)
+		}
+		blk, _ := pem.Decode(b)
+		if blk == nil {
+			return errors.New("ca.crt är inte PEM")
+		}
+		ca, err := x509.ParseCertificate(blk.Bytes)
+		if err != nil {
+			return err
+		}
+		if !ca.IsCA || len(ca.PermittedDNSDomains) != 1 || ca.PermittedDNSDomains[0] != s.Domain {
+			return fmt.Errorf("CA:n är inte begränsad till %s", s.Domain)
+		}
+		pool := x509.NewCertPool()
+		pool.AddCert(ca)
+		if len(peer) == 0 {
+			return errors.New("inget servercertifikat")
+		}
+		if _, err := peer[0].Verify(x509.VerifyOptions{Roots: pool, DNSName: s.name("pki")}); err != nil {
+			return fmt.Errorf("serverns certifikat är inte utfärdat av CA:n: %w", err)
+		}
+		caPEM = b
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("PKI:n svarar inte: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(env.StateDir, companyCAFile), caPEM, 0o644); err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("företagets CA är klar. Datorerna ska lita på den: https://%s/ca.crt (finns också i dirigenten under /foretags-ca.crt)", s.name("pki")))
+	return nil
+}
+
+// clientSecret ger klienthemligheten för en app i identitetstjänsten.
+func (env *Env) clientSecret(app string) (string, error) {
+	return env.Secrets.get("oidc."+app, randomSecret)
+}
+
+func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	// Tjänstekonto i katalogen för uppslag när någon loggar in med passkey.
+	pw, err := env.Secrets.get("ldap.idp", randomSecret)
+	if err != nil {
+		return err
+	}
+	if _, err := env.Secrets.get("ldap.idp.hash", func() (string, error) { return ldap.HashPassword(pw) }); err != nil {
+		return err
+	}
+	sc.Progress(0.1, "lägger till identitetstjänstens konto i katalogen")
+	if err := env.deployLDAP(ctx, sc, s); err != nil {
+		return err
+	}
+	if err := env.ensureAdminGroup(ctx); err != nil {
+		return err
+	}
+
+	crt, key, err := env.companyCert(ctx, s, "idp", s.name("id"), s.svc("id"))
+	if err != nil {
+		return err
+	}
+	cfg := idp.Config{
+		Issuer: s.issuer(), Listen: net.JoinHostPort(s.svc("id"), "443"), Company: s.Company, MailDomain: s.Domain,
+		LDAP: "ldaps://" + net.JoinHostPort(s.Addr.Router.String(), "636"), BaseDN: ldap.BaseDN(s.Domain),
+		LDAPBindDN: ldap.ServiceDN(ldap.BaseDN(s.Domain), "idp"), LDAPBindPassword: pw,
+	}
+	var dirigentRedirects []string
+	for _, u := range env.GUIURLs() {
+		dirigentRedirects = append(dirigentRedirects, u+"/oidc/callback")
+	}
+	apps := []struct {
+		id, name  string
+		redirects []string
+		gitlab    bool
+		groups    []string
+	}{
+		{"dirigent", "Dirigenten", dirigentRedirects, false, []string{adminGroup}},
+		{"valv", "Valvet", []string{"https://" + s.name("valv") + "/oidc/callback"}, false, nil},
+		{"vpn", "VPN", []string{"https://" + s.name("vpn") + "/oidc/callback"}, false, nil},
+		{"mattermost", "Chatten", []string{mattermost.RedirectURI("https://" + s.name("chatt"))}, true, nil},
+	}
+	for _, a := range apps {
+		if len(a.redirects) == 0 {
+			continue
+		}
+		sec, err := env.clientSecret(a.id)
+		if err != nil {
+			return err
+		}
+		cfg.Clients = append(cfg.Clients, idp.Client{ID: a.id, Name: a.name, SecretSHA256: idp.HashSecret(sec),
+			RedirectURIs: a.redirects, GitLab: a.gitlab, Groups: a.groups})
+	}
+	sc.Progress(0.4, "startar inloggningstjänsten på "+s.issuer())
+	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+		Name: "idp", Service: "idp", HostNetwork: true, Data: true,
+		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
+			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
+	}); err != nil {
+		return err
+	}
+	hc, err := env.companyClient(s)
+	if err != nil {
+		return err
+	}
+	if err := waitFor(ctx, time.Minute, func() error {
+		resp, err := hc.Get(s.issuer() + "/.well-known/openid-configuration")
+		if err != nil {
+			return err
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return errors.New(resp.Status)
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("inloggningstjänsten svarar inte: %w", err)
+	}
+	// Dirigenten själv loggar nu också in via identitetstjänsten.
+	caPEM, _, _ := env.companyCA()
+	if len(dirigentRedirects) > 0 {
+		sec, _ := env.clientSecret("dirigent")
+		if err := guiauth.SaveOIDC(env.StateDir, guiauth.OIDCSettings{
+			Config:     oidcclient.Config{Issuer: s.issuer(), ClientID: "dirigent", ClientSecret: sec, RedirectURL: dirigentRedirects[0], Scopes: []string{"profile", "groups"}},
+			AdminGroup: adminGroup, CAPEM: string(caPEM), Hosts: s.hosts("id"),
+		}); err != nil {
+			return err
+		}
+	}
+	sc.Progress(1, fmt.Sprintf("inloggningstjänsten är igång på %s. Lägg till dig själv i gruppen %s under Användare för att kunna logga in i dirigenten med ditt konto och din passkey.", s.issuer(), adminGroup))
+	return nil
+}
+
+// ensureAdminGroup skapar gruppen som får använda dirigenten.
+func (env *Env) ensureAdminGroup(ctx context.Context) error {
+	u := env.Katalog.adminURL()
+	if u == "" {
+		return errors.New("katalogen är inte installerad")
+	}
+	c := dirclient.New(u, env.Hosts.ClientTLS())
+	gs, err := c.Groups(ctx)
+	if err != nil {
+		return err
+	}
+	for _, g := range gs {
+		if g.CN == adminGroup {
+			return nil
+		}
+	}
+	_, err = c.PutGroup(ctx, ldap.Group{CN: adminGroup, Description: "Får använda dirigenten", Members: []string{}})
+	return err
+}
+
+// vaultClient anropar valvets API med dirigentens klientcertifikat.
+func (env *Env) vaultPut(ctx context.Context, s *site, path string, e vault.Entry) error {
+	hc, err := env.companyClient(s)
+	if err != nil {
+		return err
+	}
+	b, _ := json.Marshal(e)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPut, "https://"+s.name("valv")+"/v1/secrets/"+path, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("valvet: %s %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	return nil
+}
+
+func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	vkey, err := env.Secrets.get("valv.nyckel", func() (string, error) { return vault.NewKey(), nil })
+	if err != nil {
+		return err
+	}
+	sec, err := env.clientSecret("valv")
+	if err != nil {
+		return err
+	}
+	crt, key, err := env.companyCert(ctx, s, "valv", s.name("valv"), s.svc("valv"))
+	if err != nil {
+		return err
+	}
+	caPEM, _, err := env.companyCA()
+	if err != nil {
+		return err
+	}
+	cn := env.Hosts.ClientTLS().Certificates[0].Leaf
+	cfg := vault.Config{
+		Listen: net.JoinHostPort(s.svc("valv"), "443"),
+		Access: []vault.Access{{CN: clientCN(cn), Prefixes: []string{""}, Write: true}},
+		OIDC: &oidcclient.Config{Issuer: s.issuer(), ClientID: "valv", ClientSecret: sec,
+			RedirectURL: "https://" + s.name("valv") + "/oidc/callback", Scopes: []string{"profile", "groups"}},
+	}
+	sc.Progress(0.3, "startar valvet på https://"+s.name("valv"))
+	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+		Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.hosts("id"),
+		Files: map[string]string{"config.json": mustJSON(cfg), "vault.key": vkey, "tls.crt": crt, "tls.key": key,
+			"admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert)), "ca.crt": string(caPEM)},
+	}); err != nil {
+		return err
+	}
+	// Planens egna hemligheter läggs i valvet, utom valvets nyckel och
+	// privata nycklar.
+	sc.Progress(0.7, "lägger planens hemligheter i valvet")
+	if err := waitFor(ctx, time.Minute, func() error {
+		return env.vaultPut(ctx, s, "tjanster/dirigent/kontroll", vault.Entry{Value: "ok"})
+	}); err != nil {
+		return fmt.Errorf("valvet svarar inte: %w", err)
+	}
+	for _, n := range env.Secrets.names() {
+		if n == "valv.nyckel" || strings.HasSuffix(n, ".key") || strings.HasSuffix(n, ".crt") || strings.HasSuffix(n, ".hash") {
+			continue
+		}
+		if err := env.vaultPut(ctx, s, "tjanster/"+strings.ReplaceAll(n, ".", "/"), vault.Entry{Value: env.Secrets.value(n), Note: "skapad av dirigenten"}); err != nil {
+			return err
+		}
+	}
+	sc.Progress(1, fmt.Sprintf("valvet är igång. Personalen delar lösenord på https://%s och loggar in med sitt konto.", s.name("valv")))
+	return nil
+}
+
+func clientCN(c *x509.Certificate) string {
+	if c == nil {
+		return "dirigent"
+	}
+	return c.Subject.CommonName
+}
+
+func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	sec, err := env.Secrets.get("radius.accesspunkter", randomSecret)
+	if err != nil {
+		return err
+	}
+	crt, key, err := env.companyCert(ctx, s, "radius", s.name("radius"))
+	if err != nil {
+		return err
+	}
+	r := s.Addr.Router.String()
+	cfg := radius.Config{
+		Listen: net.JoinHostPort(r, "1812"),
+		LDAP:   "ldaps://" + net.JoinHostPort(r, "636"), BaseDN: ldap.BaseDN(s.Domain),
+		Clients: []radius.Client{{Name: "accesspunkter", Address: s.Addr.Subnet.String(), Secret: sec}},
+	}
+	sc.Progress(0.3, "startar RADIUS på "+r)
+	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+		Name: "radius", Service: "radius", HostNetwork: true,
+		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
+			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
+	}); err != nil {
+		return err
+	}
+	if err := env.vaultPut(ctx, s, "delat/wifi-radius", vault.Entry{Title: "RADIUS för Wi-Fi-accesspunkterna", Value: sec,
+		Username: r + ":1812", Note: "Ställ in accesspunkterna på WPA2/WPA3-Enterprise med den här servern och hemligheten.",
+		Updated: time.Now().UTC(), UpdatedBy: "dirigenten"}); err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("Wi-Fi-inloggningen är igång. Ställ in accesspunkterna på WPA2/WPA3-Enterprise med RADIUS-server %s port 1812; hemligheten finns i valvet under \"RADIUS för Wi-Fi-accesspunkterna\". Användarna väljer EAP-TTLS med PAP, servernamnet %s och företagets CA.", r, s.name("radius")))
+	return nil
+}
+
+// tunnelNet är VPN:ets nät, som inte får krocka med LAN.
+func tunnelNet(lan netip.Prefix) string {
+	for _, c := range []string{"10.99.0.1/24", "10.98.0.1/24", "172.31.255.1/24"} {
+		p := netip.MustParsePrefix(c)
+		if !p.Overlaps(lan) {
+			return c
+		}
+	}
+	return "192.168.255.1/24"
+}
+
+// wanAddress är värdens adress på WAN-kortet, som förslag på VPN:ets adress.
+func wanAddress(s *site) string {
+	for _, i := range s.Info.Interfaces {
+		if i.Name == s.WAN {
+			for _, a := range i.Addresses {
+				if p, err := netip.ParsePrefix(a); err == nil && p.Addr().Is4() {
+					return p.Addr().String()
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	endpoint, err := sc.Ask(ctx, plan.Question{
+		ID:      "vpn.adress",
+		Prompt:  "Vilken adress når VPN:et från internet?",
+		Help:    fmt.Sprintf("Företagets publika IP-adress eller ett namn som pekar på den. Brandväggen släpper in UDP %d till routern.", vpnPort),
+		Default: wanAddress(s),
+		Validate: func(v string) error {
+			v = strings.TrimSpace(v)
+			if v == "" || strings.ContainsAny(v, " /") {
+				return errors.New("ange en adress eller ett namn, till exempel 203.0.113.7 eller vpn.foretaget.se")
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		return err
+	}
+	endpoint = strings.TrimSpace(endpoint)
+	if _, _, err := net.SplitHostPort(endpoint); err != nil {
+		endpoint = net.JoinHostPort(endpoint, fmt.Sprint(vpnPort))
+	}
+	sec, err := env.clientSecret("vpn")
+	if err != nil {
+		return err
+	}
+	crt, key, err := env.companyCert(ctx, s, "vpn", s.name("vpn"), s.svc("vpn"))
+	if err != nil {
+		return err
+	}
+	caPEM, _, err := env.companyCA()
+	if err != nil {
+		return err
+	}
+	cfg := vpn.Config{Interface: "wg0", ListenPort: vpnPort, Address: tunnelNet(s.Addr.Subnet), Endpoint: endpoint,
+		DNS: []string{s.Addr.Router.String()}, Routes: []string{s.Addr.Subnet.String()}, Web: net.JoinHostPort(s.svc("vpn"), "443"),
+		OIDC: &oidcclient.Config{Issuer: s.issuer(), ClientID: "vpn", ClientSecret: sec,
+			RedirectURL: "https://" + s.name("vpn") + "/oidc/callback", Scopes: []string{"profile", "groups"}}}
+	sc.Progress(0.3, "startar VPN:et, klienterna ansluter till "+endpoint)
+	if err := env.deploy(ctx, sc, s, agentapi.Workload{
+		Name: "vpn", Service: "vpn", HostNetwork: true, Data: true, Capabilities: []string{"NET_ADMIN"},
+		Devices: []string{"/dev/net/tun"}, Hosts: s.hosts("id"),
+		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM)},
+	}); err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("VPN:et är igång. Användarna lägger till sina enheter på https://%s och skannar QR-koden i WireGuard-appen.", s.name("vpn")))
+	return nil
+}
+
+func (env *Env) chatStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	sec, err := env.clientSecret("mattermost")
+	if err != nil {
+		return err
+	}
+	dbpw, err := env.Secrets.get("mattermost.databas", randomSecret)
+	if err != nil {
+		return err
+	}
+	crt, key, err := env.companyCert(ctx, s, "chatt", s.name("chatt"), s.svc("chatt"))
+	if err != nil {
+		return err
+	}
+	caPEM, _, err := env.companyCA()
+	if err != nil {
+		return err
+	}
+	ws, err := mattermost.Workloads(mattermost.Settings{SiteURL: "https://" + s.name("chatt"), BindIP: s.svc("chatt"),
+		Issuer: s.issuer(), ClientID: "mattermost", ClientSecret: sec, DBPassword: dbpw,
+		CAPEM: string(caPEM), CertPEM: crt, KeyPEM: key, Image: env.Images["mattermost"], DBImage: env.Images["postgres"]})
+	if err != nil {
+		return err
+	}
+	for i, w := range ws {
+		w.Hosts = s.hosts("id")
+		sc.Progress(0.2+0.3*float64(i), "startar "+w.Name+" (images hämtas första gången, det kan ta några minuter)")
+		if err := env.deployOnly(ctx, sc, s, w); err != nil {
+			return err
+		}
+	}
+	hc, err := env.companyClient(s)
+	if err != nil {
+		return err
+	}
+	sc.Progress(0.8, "väntar på att chatten startar")
+	if err := waitFor(ctx, 5*time.Minute, func() error {
+		resp, err := hc.Get("https://" + s.name("chatt") + "/api/v4/system/ping")
+		if err != nil {
+			return err
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return errors.New(resp.Status)
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("chatten svarar inte: %w", err)
+	}
+	sc.Progress(1, fmt.Sprintf("chatten är igång på https://%s. Den som loggar in först blir administratör där.", s.name("chatt")))
+	return nil
+}
+
+func (env *Env) phase3Summary(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("Klart. Inloggning: %s. Chatt: https://%s. Valv: https://%s. VPN: https://%s. Wi-Fi: RADIUS %s:1812. Datorerna ska lita på företagets CA: https://%s/ca.crt.",
+		s.issuer(), s.name("chatt"), s.name("valv"), s.name("vpn"), s.Addr.Router, s.name("pki")))
+	return nil
+}

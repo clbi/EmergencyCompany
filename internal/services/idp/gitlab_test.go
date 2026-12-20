@@ -63,3 +63,20 @@ func TestGitLabCompatibleLogin(t *testing.T) {
 		t.Fatalf("ogiltig token: %d", status)
 	}
 }
+
+func TestGitLabEmailFallback(t *testing.T) {
+	for _, c := range []struct {
+		claims map[string]any
+		domain string
+		want   string
+	}{
+		{map[string]any{"sub": "anna", "email": "anna@annat.se"}, "exempel.se", "anna@annat.se"},
+		{map[string]any{"sub": "anna"}, "exempel.se", "anna@exempel.se"},
+		{map[string]any{"sub": "anna", "email": ""}, "exempel.se", "anna@exempel.se"},
+		{map[string]any{"sub": "anna"}, "", ""},
+	} {
+		if got := gitlabEmail(c.claims, c.domain); got != c.want {
+			t.Errorf("%v %q: %q, vill ha %q", c.claims, c.domain, got, c.want)
+		}
+	}
+}

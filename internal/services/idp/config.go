@@ -24,6 +24,9 @@ type Config struct {
 	Listen string `json:"listen,omitempty"`
 	// Company visas på inloggningssidan.
 	Company string `json:"company,omitempty"`
+	// MailDomain ger användare utan e-postadress i katalogen adressen
+	// användarnamn@MailDomain i appar som kräver en (GitLab-gränssnittet).
+	MailDomain string `json:"mailDomain,omitempty"`
 	// LDAP är katalogen, till exempel ldaps://ldap.exempel.se:636. CA:n för
 	// LDAPS läses från ca.crt.
 	LDAP string `json:"ldap"`
