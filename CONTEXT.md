@@ -58,6 +58,10 @@ _Undvik_: MDM, Intune, SCCM.
 **Klientagent**
 Programmet `ec-klient` som körs som tjänst på varje klient (Windows-tjänst, launchd på Mac, systemd på Linux) och checkar in hos klienthanteringen.
 
+**Datorns tunnel**
+Den VPN-tunnel (WireGuard) som klientagenten håller uppe på varje dator, från start och utanför kontoret, utan att användaren gör något (ADR 0018). Användarnas egna enheter läggs till på VPN-sidan i stället.
+_Undvik_: always-on VPN, device tunnel.
+
 **Installationsskript**
 `install.sh` från klienthanteringen, som ansluter en Mac eller Linux-dator: det installerar företagets CA och klientagenten. Dirigenten visar kommandot med skriptets kontrollsumma. Windows motsvarighet är `setup.ps1`.
 

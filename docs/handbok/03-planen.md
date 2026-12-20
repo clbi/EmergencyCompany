@@ -57,7 +57,7 @@ Startar utan frågor:
 
 - **Vilken adress når VPN:et från internet?** Företagets publika IP-adress eller ett namn som pekar på den. Förslaget är WAN-kortets adress. Sitter värden bakom internetleverantörens router (WAN-adressen är privat, till exempel 192.168.x.x) måste UDP 51820 vidarebefordras dit, och du svarar med den publika adressen.
 
-Användarna lägger sedan till sina enheter på `https://vpn.<domän>` och skannar QR-koden i WireGuard-appen.
+Företagets datorer (Windows, Mac och Linux med klientagenten) får sedan en egen tunnel automatiskt. Den är uppe från att datorn startar så fort datorn är utanför kontoret, och tas ner på kontorets nät, med kabel eller Wi-Fi ([ADR 0018](../adr/0018-vpn-alltid-uppe.md)). Användarna gör ingenting. Telefoner och egna enheter läggs till på `https://vpn.<domän>`, där användaren skannar QR-koden i WireGuard-appen.
 
 ### Microsoft 365, Windows och filserver
 

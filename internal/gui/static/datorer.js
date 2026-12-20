@@ -119,6 +119,14 @@ function renderCandidates(cands) {
   }
 }
 
+// vpnText är datorns VPN-tunnel (ADR 0018): uppe utanför kontoret, nere på kontoret.
+function vpnText(v) {
+  if (!v || v.state === "av") return "–";
+  if (v.state === "kontoret") return "på kontoret";
+  if (v.state === "fel") return "fel";
+  return `uppe (${v.address})`;
+}
+
 function renderClients(clients, note) {
   $("clients-note").textContent = note || (clients.length ? "" : "Inga datorer har checkat in än. De syns här några minuter efter att installationen är klar.");
   $("clients").hidden = !clients.length;
@@ -128,8 +136,9 @@ function renderClients(clients, note) {
     const r = c.report || {};
     const pk = r.packages || [];
     const h = r.hardening;
+    const v = r.vpn;
     const errors = [...(r.errors || []), ...pk.filter((p) => p.error).map((p) => `${p.name}: ${p.error}`),
-      ...(h && h.error ? [`härdning: ${h.error}`] : [])];
+      ...(h && h.error ? [`härdning: ${h.error}`] : []), ...(v && v.error ? [`VPN: ${v.error}`] : [])];
     const stale = c.lastSeen && Date.now() - new Date(c.lastSeen) > 30 * 60000;
     body.append(el("tr", { class: c.revoked ? "disabled" : (errors.length ? "bad" : "") },
       el("td", { class: "nowrap" }, c.hostname + (c.revoked ? " (spärrad)" : "")),
@@ -137,6 +146,7 @@ function renderClients(clients, note) {
       el("td", { class: stale ? "err" : "" }, when(c.lastSeen)),
       el("td", { class: "mono nowrap" }, (r.addresses || []).join(", ") || "–"),
       el("td", {}, r.socd ? "ja" : "nej"),
+      el("td", { class: v && v.state === "fel" ? "err nowrap" : "nowrap" }, vpnText(v)),
       el("td", { class: h && h.error ? "err" : "" }, h ? (h.error ? "misslyckades " : "") + when(h.applied) : "–"),
       el("td", {}, pk.length ? `${pk.filter((p) => p.installed).length} av ${pk.length} installerade` : "–"),
       el("td", {}, errors.join("; ") || "–")));

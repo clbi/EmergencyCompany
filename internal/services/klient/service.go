@@ -43,6 +43,9 @@ type Config struct {
 	BuiltinDir string `json:"builtinDir,omitempty"`
 	// UnixDir har agenterna för Mac och Linux, standard /klienter.
 	UnixDir string `json:"unixDir,omitempty"`
+	// VPN ger alla datorer en VPN-tunnel som alltid är uppe utanför
+	// kontoret (ADR 0018). Den kräver admin.crt och admin.key.
+	VPN *VPNConfig `json:"vpn,omitempty"`
 }
 
 // Service är klienthanteringen.
@@ -90,15 +93,29 @@ func run(ctx context.Context, env *svc.Env) error {
 	if err != nil {
 		return err
 	}
-	srv := &Server{Store: store, CA: ca, BaseURL: cfg.URL, Token: cfg.Token, CompanyCA: companyCA,
+	srv := &Server{Store: store, CA: ca, BaseURL: cfg.URL, Token: cfg.Token, CompanyCA: companyCA, IP: cfg.IP,
 		BuiltinDir: cfg.BuiltinDir, UnixDir: cfg.UnixDir, PackageDir: filepath.Join(env.DataDir, "paket"), Socd: cfg.Socd, Log: env.Log}
-	if cfg.PKI != "" && cfg.Socd != nil {
+	adminClient := func() (*http.Client, error) {
 		adminCert, err := tls.X509KeyPair(read("admin.crt"), read("admin.key"))
 		if err != nil {
-			return fmt.Errorf("admin.crt/admin.key: %w", err)
+			return nil, fmt.Errorf("admin.crt/admin.key: %w", err)
 		}
-		srv.SignSocd = PKISigner(&http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
-			Certificates: []tls.Certificate{adminCert}, RootCAs: companyPool, MinVersion: tls.VersionTLS12}}}, cfg.PKI)
+		return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
+			Certificates: []tls.Certificate{adminCert}, RootCAs: companyPool, MinVersion: tls.VersionTLS12}}}, nil
+	}
+	if cfg.PKI != "" && cfg.Socd != nil {
+		hc, err := adminClient()
+		if err != nil {
+			return err
+		}
+		srv.SignSocd = PKISigner(hc, cfg.PKI)
+	}
+	if cfg.VPN != nil {
+		hc, err := adminClient()
+		if err != nil {
+			return err
+		}
+		srv.VPN, srv.VPNDomain = &VPNClient{API: cfg.VPN.API, Client: hc}, cfg.VPN.Domain
 	}
 
 	servers := []*http.Server{
@@ -118,7 +135,7 @@ func run(ctx context.Context, env *svc.Env) error {
 			}
 		}()
 	}
-	env.Log.Info("lyssnar", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil)
+	env.Log.Info("lyssnar", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil, "vpn", cfg.VPN != nil)
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()

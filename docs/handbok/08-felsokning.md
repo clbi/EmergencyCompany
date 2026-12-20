@@ -57,3 +57,5 @@
 | "domänkontrollanten svarar inte" | Samba AD:s första start tar någon minut. **Försök igen**. |
 | Användaren kan inte logga in på en Samba AD-dator | Lösenordet byts i katalogen och synkas varje minut. Vänta en minut efter ett nytt lösenord. |
 | Inga Windows-VM:ar installeras | Värden saknar virtualisering (VT-x/AMD-V i firmware). |
+| En dator har *fel* i kolumnen VPN | Felet står i kolumnen Fel. *WireGuard för Windows är inte installerat ännu* går över efter nästa incheckning på kontoret. Kommer tunneln inte upp hemifrån: kontrollera att UDP 51820 når routern och att adressen i VPN-steget är den publika. |
+| En dator säger *uppe* fast den sitter på kontoret | Datorn hittar inte klienthanteringen på dess LAN-adress. Kontrollera att klienthanteringen är igång; agenten frågar igen inom tio minuter. Tunneln fungerar även på kontoret, men trafiken tar en omväg genom routern. |
