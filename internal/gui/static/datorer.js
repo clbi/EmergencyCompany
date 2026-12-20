@@ -24,6 +24,36 @@ function when(t) {
 const openLogs = new Set();
 let candidateKey = "";
 let timer = null;
+// Visade hemligheter (administratörslösenord, BitLocker-nycklar) per dator.
+const shownSecrets = new Map();
+
+// secretsButton visar eller döljer datorns hemligheter på en egen rad.
+function secretsButton(c) {
+  if (!c.report || (!c.report.localAdmin && !c.report.bitlocker)) return "–";
+  const shown = shownSecrets.has(c.id);
+  return el("button", { type: "button", onclick: async () => {
+    if (shown) { shownSecrets.delete(c.id); load(); return; }
+    try {
+      const r = await fetch(`api/datorer/klienter/${encodeURIComponent(c.id)}/hemligheter`);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.statusText);
+      shownSecrets.set(c.id, j);
+    } catch (e) {
+      shownSecrets.set(c.id, [{ kind: "", name: "Kunde inte hämta", secret: e.message }]);
+    }
+    load();
+  } }, shown ? "Dölj" : "Visa");
+}
+
+function secretsRow(c, cols) {
+  const list = shownSecrets.get(c.id);
+  if (!list) return null;
+  const label = (x) => x.kind === "bitlocker" ? `BitLocker-nyckel (${x.name})` : x.kind === "admin" ? `Lösenord för ${x.name}` : x.name;
+  return el("tr", {}, el("td", { colspan: cols },
+    ...(list.length ? list : [{ name: "Inga sparade hemligheter än", secret: "" }]).map((x) =>
+      el("div", {}, label(x) + (x.secret ? ": " : ""), el("span", { class: "mono" }, x.secret),
+        x.updated ? el("span", { class: "help" }, " (" + when(x.updated) + ")") : null))));
+}
 
 async function showLog(host, name, box) {
   box.textContent = "hämtar loggen…";
@@ -138,8 +168,12 @@ function renderClients(clients, note) {
       el("td", { class: "mono nowrap" }, (r.addresses || []).join(", ") || "–"),
       el("td", {}, r.socd ? "ja" : "nej"),
       el("td", { class: h && h.error ? "err" : "" }, h ? (h.error ? "misslyckades " : "") + when(h.applied) : "–"),
+      el("td", {}, r.bitlocker || "–"),
+      el("td", {}, secretsButton(c)),
       el("td", {}, pk.length ? `${pk.filter((p) => p.installed).length} av ${pk.length} installerade` : "–"),
       el("td", {}, errors.join("; ") || "–")));
+    const extra = secretsRow(c, 11);
+    if (extra) body.append(extra);
   }
 }
 

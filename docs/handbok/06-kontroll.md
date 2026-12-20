@@ -30,6 +30,7 @@ Gå igenom listan från en vanlig dator som är kopplad till den nya switchen, i
 - [ ] En installerad dator har namnet `PC-000n` och går att logga in på med ett konto från katalogen (Samba AD) eller jobbkontot (Entra ID).
 - [ ] Datorn syns med loggar i socd.
 - [ ] Datorn har en tid i kolumnen *Härdad* på sidan Datorer och inget härdningsfel. Härdningen körs en gång per dygn och efter varje ny version ([ADR 0016](../adr/0016-hardning.md)). Mac- och Linux-datorer kontrolleras på samma sätt.
+- [ ] Windows-datorn visar *krypterad* (eller *krypteras*) under BitLocker. Lösenordet till det lokala administratörskontot `ec-admin` och BitLocker-nyckeln visas med *Visa* på samma rad; den inbyggda administratören är avstängd.
 
 ## Microsoft 365 (om valt)
 

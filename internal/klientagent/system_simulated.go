@@ -29,6 +29,9 @@ type simState struct {
 	Configured *klientapi.Instructions `json:"configured,omitempty"`
 	// Hardened är det härdningsskript som senast skulle ha körts.
 	Hardened string `json:"hardened,omitempty"`
+	// LocalAdmin är namn:lösenord för administratörskontot.
+	LocalAdmin      string `json:"localAdmin,omitempty"`
+	BuiltinDisabled bool   `json:"builtinDisabled,omitempty"`
 }
 
 func (s *Simulated) state() simState {

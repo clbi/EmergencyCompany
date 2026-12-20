@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"sync"
@@ -133,33 +134,40 @@ func (env *Env) computers(ctx context.Context) computersView {
 
 // clients hämtar datorerna från klienthanteringens API för dirigenten.
 func (env *Env) clients(ctx context.Context) ([]klientapi.Client, error) {
-	s, err := env.savedSite(ctx, false)
-	if err != nil {
-		return nil, err
-	}
-	hc, err := env.companyClient(s)
-	if err != nil {
-		return nil, err
-	}
-	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(cctx, http.MethodGet, "https://"+net.JoinHostPort(s.name("klient"), klientAdminPort)+"/v1/klienter", nil)
-	resp, err := hc.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("klienthanteringen svarar inte: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, fmt.Errorf("klienthanteringen: %s %s", resp.Status, msg)
-	}
 	var out []klientapi.Client
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&out); err != nil {
+	if err := env.klientGet(ctx, "/v1/klienter", &out); err != nil {
 		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Hostname < out[j].Hostname })
 	return out, nil
 }
+
+// klientGet läser från klienthanteringens API för dirigenten.
+func (env *Env) klientGet(ctx context.Context, path string, out any) error {
+	s, err := env.savedSite(ctx, false)
+	if err != nil {
+		return err
+	}
+	hc, err := env.companyClient(s)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(cctx, http.MethodGet, "https://"+net.JoinHostPort(s.name("klient"), klientAdminPort)+path, nil)
+	resp, err := hc.Do(req)
+	if err != nil {
+		return fmt.Errorf("klienthanteringen svarar inte: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("klienthanteringen: %s %s", resp.Status, msg)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out)
+}
+
+var validClientID = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 // klientAdminPort är klienthanteringens API för dirigenten (klient.Config.AdminPort).
 const klientAdminPort = "7443"
@@ -253,6 +261,20 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 		env.hostNotes.set(name, "parad, väntar på att värdagenten startar")
 		go env.afterPair(ctx, name)
 		writeJSONResponse(w, http.StatusCreated, map[string]string{"name": name})
+	})
+	// Administratörslösenordet och BitLocker-nyckeln för en dator (ADR 0016).
+	mux.HandleFunc("GET /api/datorer/klienter/{id}/hemligheter", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if !validClientID.MatchString(id) {
+			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ogiltig dator"})
+			return
+		}
+		var sec []klientapi.Escrow
+		if err := env.klientGet(r.Context(), "/v1/klienter/"+id+"/hemligheter", &sec); err != nil {
+			writeJSONResponse(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSONResponse(w, http.StatusOK, sec)
 	})
 	mux.HandleFunc("GET /api/datorer/vardar/{host}/tjanster/{name}/logg", func(w http.ResponseWriter, r *http.Request) {
 		c, err := env.Hosts.Client(r.PathValue("host"))
