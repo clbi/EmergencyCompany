@@ -37,6 +37,7 @@ func main() {
 		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/vardagent", "katalog för certifikat, tillstånd och loggbuffert")
 		ctrBinary   = flag.String("container-binary", "podman", "podman eller docker")
 		socd        = flag.String("socd", "", "adress till socd för loggexport")
+		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "rotkatalog med ec-svc för inbyggda tjänster")
 		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där parningskoden visas, till exempel /dev/tty1,/dev/ttyS0")
 	)
 	flag.Parse()
@@ -44,13 +45,13 @@ func main() {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *ctrBinary, *socd, strings.Split(*ttys, ",")); err != nil {
+	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *socd, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "vardagent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, ctrBinary, socd string, ttys []string) error {
+func run(listen, stateDir, ctrBinary, serviceRootfs, socd string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -64,7 +65,11 @@ func run(listen, stateDir, ctrBinary, socd string, ttys []string) error {
 	rt := runtime.Multi{}
 	kinds := []agentapi.Kind{}
 	if _, err := exec.LookPath(ctrBinary); err == nil {
-		rt[agentapi.Container] = &runtime.Containers{Binary: ctrBinary}
+		rt[agentapi.Container] = &runtime.Containers{
+			Binary:        ctrBinary,
+			ServiceRootfs: serviceRootfs,
+			DataRoot:      filepath.Join(stateDir, "workloads"),
+		}
 		kinds = append(kinds, agentapi.Container)
 	}
 	if _, err := exec.LookPath("virsh"); err == nil {
