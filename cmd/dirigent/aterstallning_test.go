@@ -38,6 +38,13 @@ func TestPickSnapshots(t *testing.T) {
 }
 
 func TestRestoreWholeCompany(t *testing.T) {
+	t.Run("backupdisk", func(t *testing.T) { testRestoreWholeCompany(t, false) })
+	t.Run("molnkopia", func(t *testing.T) { testRestoreWholeCompany(t, true) })
+}
+
+// testRestoreWholeCompany återställer från backupdisken eller, med cloud,
+// från molnkopian (här en katalog i stället för en S3-hink).
+func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	restic := os.Getenv("EC_RESTIC_BIN")
 	if restic == "" {
 		var err error
@@ -81,6 +88,13 @@ func TestRestoreWholeCompany(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if cloud {
+		// Ingen disk i dirigenten; förrådet nås som molnkopian.
+		restoreDiskDir = filepath.Join(tmp, "ingen-disk")
+		cloudRepo = func(string) string { return filepath.Join(disk, backuplager.RepoName) }
+		defer func() { cloudRepo = func(h string) string { return "s3:https://" + h + "/" + backuplager.RepoName } }()
+	}
+
 	// En ny dirigent: första frågan, disken, nyckeln och tidpunkten.
 	reg, err := hosts.Open(t.TempDir())
 	if err != nil {
@@ -103,7 +117,20 @@ func TestRestoreWholeCompany(t *testing.T) {
 			switch q.ID {
 			case "start.val":
 				_ = e.Answer(q.ID, startRestore)
-			case "start.disk":
+			case "start.kalla":
+				if cloud {
+					_ = e.Answer(q.ID, startFromCloud)
+				} else {
+					_ = e.Answer(q.ID, startFromDisk)
+				}
+			case "start.moln.hink":
+				if err := e.Answer(q.ID, "bara-ett-namn"); err == nil {
+					t.Error("hink utan adress godtogs")
+				}
+				_ = e.Answer(q.ID, "https://s3.exempel.se/foretaget-backup/")
+			case "start.moln.nyckel", "start.moln.hemlighet":
+				_ = e.Answer(q.ID, "nyckel")
+			case "start.disk", "start.natet":
 				_ = e.Answer(q.ID, q.Choices[0])
 			case "start.nyckel":
 				if err := e.Answer(q.ID, "fel nyckel"); err == nil {
@@ -144,6 +171,9 @@ func TestRestoreWholeCompany(t *testing.T) {
 	st, err := env.loadRestoreState()
 	if err != nil || st == nil || st.Snapshots["ldap"] == "" {
 		t.Fatalf("återställning: %+v %v", st, err)
+	}
+	if cloud != (st.Dir == filepath.Join(env.StateDir, cloudCopyDir)) {
+		t.Fatalf("förrådet som delas ut: %q", st.Dir)
 	}
 
 	// Efter omstarten: katalogen läses tillbaka på värden innan den startar.
