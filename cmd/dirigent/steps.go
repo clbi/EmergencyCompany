@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/pairing"
@@ -70,20 +69,10 @@ func Steps(env *Env) []plan.Step {
 			Run:       env.pairHost,
 		},
 		{
-			ID:        "kontroll",
-			Title:     "Kontrollera förutsättningar",
+			ID:        "testtjanst",
+			Title:     "Starta testtjänst på värden",
 			DependsOn: []string{"vard"},
-			Run: func(ctx context.Context, sc *plan.StepContext) error {
-				for i, what := range []string{"disk", "minne", "nätverkskort"} {
-					sc.Progress(float64(i)/3, "kontrollerar "+what)
-					select {
-					case <-ctx.Done():
-						return ctx.Err()
-					case <-time.After(300 * time.Millisecond):
-					}
-				}
-				return nil
-			},
+			Run:       env.deployDemo,
 		},
 	}
 }
