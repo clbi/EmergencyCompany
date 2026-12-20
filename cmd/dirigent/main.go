@@ -83,8 +83,12 @@ func run(listen, stateDir string, ttys []string) error {
 	if err != nil {
 		return err
 	}
+	xs, err := openExport(stateDir)
+	if err != nil {
+		return err
+	}
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
-		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}}
+		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs}
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
@@ -112,6 +116,9 @@ func run(listen, stateDir string, ttys []string) error {
 	})
 	mux.Handle("/api/m365", auth.Wrap(env.m365API()))
 	mux.Handle("/api/m365/", auth.Wrap(env.m365API()))
+	exportAPI := auth.Wrap(env.exportAPI(func() string { return eng.Answers()["foretag.doman"] }))
+	mux.Handle("/api/export", exportAPI)
+	mux.Handle("/api/export/", exportAPI)
 	mux.Handle("/", auth.Wrap(gui.Handler(eng, useradmin.Handler(useradmin.Config{
 		Directory: kat.Directory,
 		Domain:    func() string { return eng.Answers()["foretag.doman"] },

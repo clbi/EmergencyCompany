@@ -26,6 +26,8 @@ type Env struct {
 	Logs *logging.Exporter
 	// M365 är tillvalet Microsoft 365.
 	M365 *m365Env
+	// Export är det inlästa exportpaketet från ec-export, om något.
+	Export *exportStore
 }
 
 // Steps returnerar dirigentens plan.

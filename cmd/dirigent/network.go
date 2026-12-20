@@ -285,6 +285,12 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	for _, r := range env.m365Records() {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: r.Name + ".", Type: r.Type, Value: r.Value, TTL: uint32(max(r.TTL, 0))})
 	}
+	// Exportpaketet (tillval): företagets egna poster från den gamla DNS:en,
+	// utom de som pekade in i det gamla nätet.
+	carry, _ := exportDNS(env.Export.get(), s.Domain)
+	if n := addExportRecords(&cfg.Zones[0], carry); n > 0 {
+		sc.Log.Info("DNS-poster från exportpaketet", "antal", n)
+	}
 	sc.Progress(0.3, fmt.Sprintf("startar DNS för %s på %s, frågor om internet skickas till %s", s.Domain, r, strings.Join(upstream, ", ")))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dns", Service: "dns", HostNetwork: true,

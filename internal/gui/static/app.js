@@ -2,6 +2,8 @@
 const steps = new Map();
 const order = [];
 const $ = (id) => document.getElementById(id);
+// Förslag till svar från ett inläst exportpaket, efter fråge-ID.
+let suggestions = {};
 
 function el(tag, props = {}, ...children) {
   const e = document.createElement(tag);
@@ -59,6 +61,8 @@ function question(s) {
     ? el("select", { id }, ...q.choices.map((c) => el("option", { value: c }, c)))
     : el("input", { id, type: "text", autocomplete: "off" });
   if (q.default) input.value = q.default;
+  input.addEventListener("input", () => { input.dataset.touched = "1"; });
+  if (suggestions[q.id] && !q.choices) { input.value = suggestions[q.id]; input.dataset.suggested = "1"; }
   const err = el("div", { class: "err", role: "alert" });
   const form = el("form", { onsubmit: async (ev) => {
     ev.preventDefault();
@@ -66,10 +70,12 @@ function question(s) {
     const r = await fetch("api/answers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ questionId: q.id, value: input.value }) });
     if (!r.ok) err.textContent = (await r.json().catch(() => ({}))).error || "Kunde inte skicka svaret";
   } }, input, el("button", { class: "primary", type: "submit" }, "Svara"), err);
+  const hint = el("p", { class: "help suggested" }, "Förslag från exportpaketet. Ändra om det inte stämmer.");
+  hint.hidden = !input.dataset.suggested;
   const box = el("div", { class: "question" },
     el("label", { for: id }, q.prompt),
     q.help ? el("p", { class: "help" }, ...linkify(q.help)) : null,
-    form);
+    hint, form);
   box.dataset.q = q.id;
   setTimeout(() => input.focus(), 0);
   return box;
@@ -86,4 +92,16 @@ function connect() {
   es.addEventListener("snapshot", (e) => { for (const s of JSON.parse(e.data)) update(s); render(); });
   es.addEventListener("step", (e) => { update(JSON.parse(e.data)); render(); });
 }
+// Hämta förslagen och fyll i frågor som redan visas, om teknikern inte har
+// börjat skriva.
+fetch("api/export/forslag").then((r) => (r.ok ? r.json() : {})).then((s) => {
+  suggestions = s || {};
+  for (const box of $("questions").children) {
+    const v = suggestions[box.dataset.q];
+    const input = box.querySelector("input");
+    if (!v || !input || input.dataset.touched) continue;
+    input.value = v;
+    box.querySelector(".suggested").hidden = false;
+  }
+}).catch(() => {});
 connect();
