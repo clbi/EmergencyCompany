@@ -32,6 +32,14 @@ sudo dd if=out/emergencycompany.raw of=/dev/sdX bs=4M conv=fsync status=progress
 sudo make image-test     # startar imagen och installerar på en tom disk, se image/test.py
 ```
 
+## Testa hela återställningen
+
+```sh
+sudo -E make image-e2e   # efter sudo make image
+```
+
+[e2e/e2e.py](e2e/e2e.py) installerar imagen som dirigent och värd i QEMU, kopplar ihop dem med bryggor för företagets nät och internet, kör hela planen via dirigentens API och kontrollerar sedan från en klient: DHCP, DNS, internet, LDAP, chatten med passkey, VPN, valvet, socd, Wi-Fi via RADIUS och att brandväggen stoppar trafik utifrån. Kräver KVM; verktygen som behövs står i skriptet. Körs varje natt i GitHub Actions (arbetsflödet Hela återställningen), som sparar konsolloggar och skärmbilder.
+
 ## Kända begränsningar
 
 - Datorn måste starta med UEFI och Secure Boot avstängt (imagen är inte signerad).

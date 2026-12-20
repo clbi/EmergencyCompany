@@ -9,7 +9,7 @@ export GOTOOLCHAIN := local
 SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
 SOCD_GO ?= go1.26.0
 
-.PHONY: all build socd test lint fmt clean image image-test
+.PHONY: all build socd test lint fmt clean image image-test image-e2e
 
 all: lint test build
 
@@ -41,3 +41,8 @@ image: build socd
 # Startar imagen i QEMU och installerar den på en tom disk.
 image-test:
 	python3 image/test.py
+
+# Hela återställningen: dirigent och värd i QEMU, hela planen och kontroller
+# från en klient (kräver root och KVM). Se image/e2e/e2e.py.
+image-e2e:
+	python3 image/e2e/e2e.py
