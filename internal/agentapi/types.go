@@ -30,7 +30,17 @@ type Volume struct {
 type Workload struct {
 	Name  string `json:"name"`
 	Kind  Kind   `json:"kind"`
-	Image string `json:"image"` // containerimage, eller sökväg till qcow2-disk för VM
+	Image string `json:"image,omitempty"` // containerimage, eller sökväg till qcow2-disk för VM
+
+	// Service kör en av de inbyggda tjänsterna (ec-svc <Service>) från värdens
+	// rotkatalog för tjänster, i stället för en containerimage. Det kräver
+	// varken registry eller internet (se ADR 0005).
+	Service string `json:"service,omitempty"`
+	// Files skrivs av värdagenten och monteras skrivskyddat på /etc/ec i
+	// containern. Nycklarna är filnamn utan kataloger.
+	Files map[string]string `json:"files,omitempty"`
+	// Data ger containern en beständig katalog på /data.
+	Data bool `json:"data,omitempty"`
 
 	// Container
 	Env          map[string]string `json:"env,omitempty"`

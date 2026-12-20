@@ -1,0 +1,12 @@
+// Command ec-svc innehåller alla EmergencyCompanys egna tjänster. Kör
+// `ec-svc <tjänst>`; värdagenten startar den i en container (se ADR 0005).
+package main
+
+import "github.com/clbi/emergencycompany/internal/svc"
+
+// services är alla inbyggda tjänster. Nya tjänster läggs till här.
+var services = []svc.Service{}
+
+func main() {
+	svc.Main(services)
+}

@@ -3,6 +3,9 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -14,11 +17,80 @@ const (
 	labelSpec    = "se.emergencycompany.spec"
 )
 
+// Standardsökvägar på en värd.
+const (
+	DefaultServiceRootfs = "/usr/lib/emergencycompany/rootfs"
+	DefaultDataRoot      = "/var/lib/emergencycompany/vardagent/workloads"
+)
+
 // Containers kör containrar med podman- eller docker-kommandoraden.
 type Containers struct {
-	// Binary är "podman" (standard) eller "docker".
+	// Binary är "podman" (standard) eller "docker". Inbyggda tjänster
+	// (Workload.Service) kräver podman.
 	Binary string
 	Run    Runner
+	// ServiceRootfs är rotkatalogen med ec-svc som inbyggda tjänster körs från.
+	ServiceRootfs string
+	// DataRoot är katalogen där arbetslasternas filer och data sparas.
+	DataRoot string
+}
+
+func (c *Containers) rootfs() string {
+	if c.ServiceRootfs == "" {
+		return DefaultServiceRootfs
+	}
+	return c.ServiceRootfs
+}
+
+func (c *Containers) dataRoot() string {
+	if c.DataRoot == "" {
+		return DefaultDataRoot
+	}
+	return c.DataRoot
+}
+
+var validService = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
+
+func validate(w agentapi.Workload) error {
+	switch {
+	case w.Service != "" && w.Image != "":
+		return fmt.Errorf("ange antingen image eller service, inte båda")
+	case w.Service == "" && w.Image == "":
+		return fmt.Errorf("image eller service saknas")
+	case w.Service != "" && !validService.MatchString(w.Service):
+		return fmt.Errorf("ogiltig tjänst %q", w.Service)
+	}
+	for name := range w.Files {
+		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
+			return fmt.Errorf("ogiltigt filnamn %q", name)
+		}
+	}
+	return nil
+}
+
+// prepare skriver arbetslastens filer och skapar datakatalogen.
+func (c *Containers) prepare(w agentapi.Workload) error {
+	base := filepath.Join(c.dataRoot(), w.Name)
+	etc := filepath.Join(base, "etc")
+	if err := os.RemoveAll(etc); err != nil {
+		return err
+	}
+	if len(w.Files) > 0 {
+		if err := os.MkdirAll(etc, 0o700); err != nil {
+			return err
+		}
+		for name, content := range w.Files {
+			if err := os.WriteFile(filepath.Join(etc, name), []byte(content), 0o600); err != nil {
+				return err
+			}
+		}
+	}
+	if w.Data {
+		if err := os.MkdirAll(filepath.Join(base, "data"), 0o700); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *Containers) bin() string {
@@ -38,8 +110,11 @@ func (c *Containers) run(ctx context.Context, args ...string) ([]byte, error) {
 
 // Apply skapar containern, eller skapar om den om specifikationen ändrats.
 func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.WorkloadStatus, error) {
-	if w.Image == "" {
-		return agentapi.WorkloadStatus{}, fmt.Errorf("image saknas")
+	if err := validate(w); err != nil {
+		return agentapi.WorkloadStatus{}, err
+	}
+	if w.Service != "" && c.bin() != "podman" {
+		return agentapi.WorkloadStatus{}, fmt.Errorf("inbyggda tjänster kräver podman")
 	}
 	hash := specHash(w)
 	out, err := c.run(ctx, "inspect", "--type", "container", "--format",
@@ -58,13 +133,16 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 			return agentapi.WorkloadStatus{}, err
 		}
 	}
-	if _, err := c.run(ctx, runArgs(w, hash)...); err != nil {
+	if err := c.prepare(w); err != nil {
+		return agentapi.WorkloadStatus{}, fmt.Errorf("förbereda filer: %w", err)
+	}
+	if _, err := c.run(ctx, c.runArgs(w, hash)...); err != nil {
 		return agentapi.WorkloadStatus{}, err
 	}
 	return c.Get(ctx, w.Name)
 }
 
-func runArgs(w agentapi.Workload, hash string) []string {
+func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 	args := []string{"run", "-d", "--name", Prefix + w.Name,
 		"--restart", "always",
 		"--label", labelManaged + "=true",
@@ -96,8 +174,19 @@ func runArgs(w agentapi.Workload, hash string) []string {
 		}
 		args = append(args, "-v", m)
 	}
+	base := filepath.Join(c.dataRoot(), w.Name)
+	if len(w.Files) > 0 {
+		args = append(args, "-v", filepath.Join(base, "etc")+":/etc/ec:ro")
+	}
+	if w.Data {
+		args = append(args, "-v", filepath.Join(base, "data")+":/data")
+	}
 	for _, cap := range w.Capabilities {
 		args = append(args, "--cap-add", cap)
+	}
+	if w.Service != "" {
+		args = append(args, "--read-only", "--rootfs", c.rootfs(), "/ec-svc", w.Service)
+		return append(args, w.Args...)
 	}
 	args = append(args, w.Image)
 	return append(args, w.Args...)
@@ -150,6 +239,9 @@ func (c *Containers) Remove(ctx context.Context, name string) error {
 	if _, err := c.Get(ctx, name); err != nil {
 		return err
 	}
-	_, err := c.run(ctx, "rm", "-f", Prefix+name)
-	return err
+	if _, err := c.run(ctx, "rm", "-f", Prefix+name); err != nil {
+		return err
+	}
+	// Konfigurationen tas bort, men data ligger kvar om tjänsten startas igen.
+	return os.RemoveAll(filepath.Join(c.dataRoot(), name, "etc"))
 }

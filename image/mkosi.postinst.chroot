@@ -8,3 +8,12 @@ systemctl enable systemd-networkd.service systemd-resolved.service systemd-times
 systemctl enable ec-install@tty1.service ec-install@ttyS0.service
 systemctl disable ec-dirigent.service ec-vardagent.service libvirtd-tls.socket libvirtd-tcp.socket
 ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+
+# Rotkatalog för de inbyggda tjänsterna (ADR 0005): ec-svc och CA-certifikat,
+# som värdagenten kör med `podman run --rootfs`.
+r=/usr/lib/emergencycompany/rootfs
+install -d -m 0755 "$r" "$r/etc/ec" "$r/etc/ssl/certs" "$r/data" "$r/proc" "$r/sys" "$r/dev" "$r/tmp" "$r/run"
+install -m 0755 /usr/local/bin/ec-svc "$r/ec-svc"
+cp /etc/ssl/certs/ca-certificates.crt "$r/etc/ssl/certs/"
+echo "root:x:0:0::/:/ec-svc" > "$r/etc/passwd"
+echo "root:x:0:" > "$r/etc/group"

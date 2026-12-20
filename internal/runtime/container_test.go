@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
@@ -71,7 +72,7 @@ func (f *fakePodman) count(cmd string) int {
 
 func TestContainersApplyIsIdempotent(t *testing.T) {
 	f := &fakePodman{ctr: map[string]map[string]string{}}
-	c := &Containers{Run: f.run}
+	c := &Containers{Run: f.run, DataRoot: t.TempDir()}
 	ctx := context.Background()
 	w := agentapi.Workload{Name: "dns", Kind: agentapi.Container, Image: "ec/dns:1", Ports: []agentapi.Port{{Host: 53, Container: 53, Protocol: "udp"}}}
 
@@ -116,7 +117,8 @@ func TestContainersApplyIsIdempotent(t *testing.T) {
 }
 
 func TestRunArgs(t *testing.T) {
-	got := strings.Join(runArgs(agentapi.Workload{
+	c := &Containers{DataRoot: "/d", ServiceRootfs: "/r"}
+	got := strings.Join(c.runArgs(agentapi.Workload{
 		Name: "dhcp", Image: "ec/dhcp:1", HostNetwork: true,
 		Env:          map[string]string{"B": "2", "A": "1"},
 		Volumes:      []agentapi.Volume{{Host: "/var/lib/ec/dhcp", Container: "/data", ReadOnly: true}},
@@ -126,6 +128,56 @@ func TestRunArgs(t *testing.T) {
 	want := "run -d --name ec-dhcp --restart always --label se.emergencycompany.managed=true --label se.emergencycompany.spec=abc --hostname dhcp --network host -e A=1 -e B=2 -v /var/lib/ec/dhcp:/data:ro --cap-add NET_ADMIN ec/dhcp:1 -v"
 	if got != want {
 		t.Fatalf("\nfick  %s\nville %s", got, want)
+	}
+
+	got = strings.Join(c.runArgs(agentapi.Workload{
+		Name: "dns", Service: "dns", Files: map[string]string{"config.json": "{}"}, Data: true, Args: []string{"-v"},
+	}, "h"), " ")
+	for _, want := range []string{"-v /d/dns/etc:/etc/ec:ro", "-v /d/dns/data:/data", "--read-only --rootfs /r /ec-svc dns -v"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("saknar %q i %s", want, got)
+		}
+	}
+}
+
+func TestValidateWorkload(t *testing.T) {
+	bad := []agentapi.Workload{
+		{Name: "a"},
+		{Name: "a", Image: "x", Service: "dns"},
+		{Name: "a", Service: "DNS"},
+		{Name: "a", Service: "dns", Files: map[string]string{"../x": ""}},
+		{Name: "a", Service: "dns", Files: map[string]string{"a/b": ""}},
+	}
+	for _, w := range bad {
+		if validate(w) == nil {
+			t.Errorf("godtogs: %+v", w)
+		}
+	}
+	if err := validate(agentapi.Workload{Name: "a", Service: "dns", Files: map[string]string{"config.json": "{}"}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPrepareWritesFiles(t *testing.T) {
+	c := &Containers{DataRoot: t.TempDir()}
+	w := agentapi.Workload{Name: "ldap", Service: "ldap", Files: map[string]string{"config.json": "{\"a\":1}"}, Data: true}
+	if err := c.prepare(w); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(c.DataRoot + "/ldap/etc/config.json")
+	if err != nil || string(b) != "{\"a\":1}" {
+		t.Fatalf("%q %v", b, err)
+	}
+	if st, err := os.Stat(c.DataRoot + "/ldap/data"); err != nil || !st.IsDir() {
+		t.Fatal("datakatalog saknas")
+	}
+	// En ny version utan filer tar bort de gamla.
+	w.Files = nil
+	if err := c.prepare(w); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(c.DataRoot + "/ldap/etc/config.json"); !os.IsNotExist(err) {
+		t.Fatal("gamla filer låg kvar")
 	}
 }
 
@@ -161,5 +213,31 @@ func TestContainersIntegration(t *testing.T) {
 	}
 	if err := c.Remove(ctx, w.Name); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestServiceIntegration kör en inbyggd tjänst med podman --rootfs om
+// EC_TEST_SERVICE_ROOTFS pekar på en rotkatalog med ec-svc.
+func TestServiceIntegration(t *testing.T) {
+	rootfs := os.Getenv("EC_TEST_SERVICE_ROOTFS")
+	if rootfs == "" {
+		t.Skip("EC_TEST_SERVICE_ROOTFS är inte satt")
+	}
+	c := &Containers{Binary: "podman", ServiceRootfs: rootfs, DataRoot: t.TempDir()}
+	ctx := context.Background()
+	w := agentapi.Workload{Name: "svc-integrationstest", Kind: agentapi.Container, Service: "version",
+		Files: map[string]string{"config.json": "{}"}, Data: true}
+	t.Cleanup(func() { _ = c.Remove(ctx, w.Name) })
+	if _, err := c.Apply(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	// `ec-svc version` skriver versionen på stderr och avslutar.
+	var out []byte
+	for i := 0; i < 50 && len(strings.TrimSpace(string(out))) == 0; i++ {
+		out, _ = exec.Command("podman", "logs", Prefix+w.Name).CombinedOutput()
+		time.Sleep(100 * time.Millisecond)
+	}
+	if len(strings.TrimSpace(string(out))) == 0 {
+		t.Fatal("tjänsten skrev ingenting")
 	}
 }
