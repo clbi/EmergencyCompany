@@ -27,12 +27,17 @@ export:
 # De läggs i tjänsternas rotkatalog under /windows, där klienthanteringen
 # delar ut dem. go install lägger korskompilerade program i GOPATH/bin/windows_amd64.
 WINDOWS_GOBIN = $(shell GOTOOLCHAIN=$(SOCD_GO) go env GOPATH)/bin/windows_amd64
+# wimboot startar Windows PE vid nätverksinstallation (windeploy).
+WIMBOOT_VERSION ?= v2.8.0
+WIMBOOT_SHA256 ?= 74d4bf3d09386ccbbe907d9db59030f8cd8c88f7b4ccb799d386f31def11b3fe
 
 windows:
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/windows/ec-klient.exe ./cmd/ec-klient
 	GOTOOLCHAIN=$(SOCD_GO) GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOFLAGS=-trimpath \
 		go install -ldflags "-s -w" github.com/clbi/proxmoxsoc/cmd/socd-agent@$(SOCD_VERSION)
 	install -D -m 0644 $(WINDOWS_GOBIN)/socd-agent.exe $(BIN)/windows/socd-agent.exe
+	curl -sSfL -o $(BIN)/windows/wimboot https://github.com/ipxe/wimboot/releases/download/$(WIMBOOT_VERSION)/wimboot
+	echo "$(WIMBOOT_SHA256)  $(BIN)/windows/wimboot" | sha256sum -c -
 
 socd:
 	GOTOOLCHAIN=$(SOCD_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \

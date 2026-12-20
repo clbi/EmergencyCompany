@@ -16,6 +16,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/socd"
 	"github.com/clbi/emergencycompany/internal/services/vault"
 	"github.com/clbi/emergencycompany/internal/services/vpn"
+	"github.com/clbi/emergencycompany/internal/services/windeploy"
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
@@ -34,6 +35,7 @@ var services = []svc.Service{
 	socd.Service,
 	vault.Service,
 	vpn.Service,
+	windeploy.Service,
 }
 
 func main() {

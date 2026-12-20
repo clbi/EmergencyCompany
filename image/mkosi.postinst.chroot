@@ -19,6 +19,8 @@ install -m 0755 /usr/local/bin/socd "$r/socd"
 # Klientagenten och socd-agent för Windows, som klienthanteringen delar ut.
 install -d -m 0755 "$r/windows"
 install -m 0644 /usr/local/bin/windows/ec-klient.exe /usr/local/bin/windows/socd-agent.exe "$r/windows/"
+# wimboot för nätverksinstallationen; windeploy får den inmonterad.
+install -m 0644 /usr/local/bin/windows/wimboot /usr/lib/emergencycompany/wimboot
 cp /etc/ssl/certs/ca-certificates.crt "$r/etc/ssl/certs/"
 echo "root:x:0:0::/:/ec-svc" > "$r/etc/passwd"
 echo "root:x:0:" > "$r/etc/group"
