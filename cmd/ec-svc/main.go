@@ -5,6 +5,7 @@ package main
 import (
 	"github.com/clbi/emergencycompany/internal/services/dhcp"
 	"github.com/clbi/emergencycompany/internal/services/dns"
+	"github.com/clbi/emergencycompany/internal/services/firewall"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/services/ntp"
 	"github.com/clbi/emergencycompany/internal/svc"
@@ -14,6 +15,7 @@ import (
 var services = []svc.Service{
 	dhcp.Service,
 	dns.Service,
+	firewall.Service,
 	ldap.Service,
 	ntp.Service,
 }

@@ -147,6 +147,7 @@ func TestValidateWorkload(t *testing.T) {
 		{Name: "a", Service: "DNS"},
 		{Name: "a", Service: "dns", Files: map[string]string{"../x": ""}},
 		{Name: "a", Service: "dns", Files: map[string]string{"a/b": ""}},
+		{Name: "a", Service: "firewall", IPForward: true},
 	}
 	for _, w := range bad {
 		if validate(w) == nil {
@@ -239,5 +240,29 @@ func TestServiceIntegration(t *testing.T) {
 	}
 	if len(strings.TrimSpace(string(out))) == 0 {
 		t.Fatal("tjänsten skrev ingenting")
+	}
+}
+
+func TestIPForwardEnabledBeforeStart(t *testing.T) {
+	f := &fakePodman{ctr: map[string]map[string]string{}}
+	enabled := 0
+	c := &Containers{Run: f.run, DataRoot: t.TempDir(), EnableForwarding: func() error {
+		if f.count("run") != 0 {
+			t.Error("forwarding slogs på efter att containern startat")
+		}
+		enabled++
+		return nil
+	}}
+	w := agentapi.Workload{Name: "fw", Kind: agentapi.Container, Image: "x", HostNetwork: true, IPForward: true}
+	if _, err := c.Apply(context.Background(), w); err != nil {
+		t.Fatal(err)
+	}
+	if enabled != 1 {
+		t.Fatalf("forwarding slogs på %d gånger", enabled)
+	}
+	w.IPForward = false
+	w.Name = "annan"
+	if _, err := c.Apply(context.Background(), w); err != nil || enabled != 1 {
+		t.Fatalf("%v, %d", err, enabled)
 	}
 }
