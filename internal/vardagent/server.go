@@ -1,0 +1,95 @@
+// Package vardagent är värdagentens API-server. Den tar emot uppdrag från
+// dirigenten över ömsesidig TLS och kör dem med en runtime.
+package vardagent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/runtime"
+)
+
+// Handler returnerar API:t. info anropas för varje /v1/info.
+func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger) http.Handler {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/info", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, info())
+	})
+	mux.HandleFunc("GET /v1/workloads", func(w http.ResponseWriter, r *http.Request) {
+		list, err := rt.List(r.Context())
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		if list == nil {
+			list = []agentapi.WorkloadStatus{}
+		}
+		writeJSON(w, http.StatusOK, list)
+	})
+	mux.HandleFunc("GET /v1/workloads/{name}", func(w http.ResponseWriter, r *http.Request) {
+		s, err := rt.Get(r.Context(), r.PathValue("name"))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, s)
+	})
+	mux.HandleFunc("PUT /v1/workloads/{name}", func(w http.ResponseWriter, r *http.Request) {
+		var wl agentapi.Workload
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&wl); err != nil {
+			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig arbetslast: " + err.Error()})
+			return
+		}
+		if wl.Name != r.PathValue("name") {
+			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "namnet i sökvägen och i arbetslasten skiljer sig"})
+			return
+		}
+		if err := runtime.ValidateName(wl.Name); err != nil {
+			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
+			return
+		}
+		// Slutför även om dirigenten tappar anslutningen, så att värden inte
+		// lämnas halvvägs.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
+		defer cancel()
+		log.Info("tillämpar arbetslast", "namn", wl.Name, "typ", wl.Kind, "image", wl.Image)
+		s, err := rt.Apply(ctx, wl)
+		if err != nil {
+			log.Error("arbetslast misslyckades", "namn", wl.Name, "fel", err)
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, s)
+	})
+	mux.HandleFunc("DELETE /v1/workloads/{name}", func(w http.ResponseWriter, r *http.Request) {
+		log.Info("tar bort arbetslast", "namn", r.PathValue("name"))
+		if err := rt.Remove(r.Context(), r.PathValue("name")); err != nil {
+			writeErr(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return mux
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	code := http.StatusInternalServerError
+	if errors.Is(err, runtime.ErrNotFound) {
+		code = http.StatusNotFound
+	}
+	writeJSON(w, code, agentapi.Error{Message: err.Error()})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
