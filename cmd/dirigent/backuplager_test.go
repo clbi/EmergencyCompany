@@ -1,6 +1,13 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/hosts"
 	"strings"
 	"testing"
 	"time"
@@ -58,5 +65,51 @@ func TestBackupKey(t *testing.T) {
 	}
 	if !strings.Contains(formatBackupKey(k), "24. ") {
 		t.Fatal(formatBackupKey(k))
+	}
+}
+
+type applyRuntime struct {
+	logRuntime
+	applied []agentapi.Workload
+}
+
+func (a *applyRuntime) Apply(ctx context.Context, w agentapi.Workload) (agentapi.WorkloadStatus, error) {
+	a.applied = append(a.applied, w)
+	return a.logRuntime.Apply(ctx, w)
+}
+
+func TestAdmitBackupHost(t *testing.T) {
+	reg, err := hosts.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &applyRuntime{logRuntime: logRuntime{w: map[string]agentapi.WorkloadStatus{}}}
+	fakeHost(t, reg, "vard1", rt)
+	env := &Env{Hosts: reg, StateDir: t.TempDir()}
+	cfg := backuplager.Config{Listen: "10.0.0.20:443", Clients: env.backupClients()}
+	w := agentapi.Workload{Name: "backuplager", Service: "backuplager", Files: map[string]string{"config.json": mustJSON(cfg), "tls.key": "K"}}
+	if err := writeSecretJSON(filepath.Join(env.StateDir, backuplagerWorkloadFile), w); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := reg.Client("vard1")
+	s := &site{Host: "vard1", Client: c}
+	if err := env.admitBackupHost(context.Background(), s); err != nil || len(rt.applied) != 0 {
+		t.Fatalf("oförändrad klientlista startade om backuplagret: %v %d", err, len(rt.applied))
+	}
+	time.Sleep(10 * time.Millisecond)
+	_ = reg.Add("vard2", "127.0.0.1", 1, "fp2")
+	if err := env.admitBackupHost(context.Background(), s); err != nil {
+		t.Fatal(err)
+	}
+	if len(rt.applied) != 1 {
+		t.Fatalf("%d", len(rt.applied))
+	}
+	var got backuplager.Config
+	_ = json.Unmarshal([]byte(rt.applied[0].Files["config.json"]), &got)
+	if strings.Join(got.Clients, ",") != "dirigent,vard1,vard2" || rt.applied[0].Files["tls.key"] != "K" {
+		t.Fatalf("%+v", got)
+	}
+	if fi, _ := os.Stat(filepath.Join(env.StateDir, backuplagerWorkloadFile)); fi.Mode().Perm() != 0o600 {
+		t.Fatal(fi.Mode())
 	}
 }

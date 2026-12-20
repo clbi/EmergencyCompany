@@ -4,6 +4,12 @@ Den här handboken är för dig som kommer till ett företag som drabbats av ran
 
 Begreppen (dirigent, värd, plan, steg, fråga, katalog …) förklaras i [CONTEXT.md](../../CONTEXT.md). Besluten bakom står i [docs/adr/](../adr/).
 
+## Översikt
+
+[![Så går installationen till, från förberedelser till överlämning](installationsflode.svg)](installationsflode.svg)
+
+Adresserna i nätet står i [nätverkskartan](natverkskarta.svg).
+
 ## Kapitel
 
 1. [Förberedelser](01-forberedelser.md): hårdvara, USB-minnet och exportpaketet som tas ut i förväg

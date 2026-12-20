@@ -35,6 +35,10 @@ const (
 	restoreStateFile = "aterstallning.json"
 	startBlank       = "Börja från blankt papper"
 	startRestore     = "Återställ från backup"
+	startFromDisk    = "Backupdisken"
+	startFromCloud   = "Molnkopian i S3-hinken"
+	// cloudCopyDir är där molnkopian hämtas i dirigentens tillstånd.
+	cloudCopyDir = "molnkopia"
 	// restorePort är där dirigenten delar ut backupdisken till värdarna
 	// medan företaget återställs.
 	restorePort = "7445"
@@ -60,6 +64,9 @@ type restoreState struct {
 	Snapshots map[string]string `json:"snapshots"`
 	// Done är arbetslaster som redan återställts.
 	Done map[string]bool `json:"done,omitempty"`
+	// Dir är katalogen med förrådet som delas ut till värdarna: tom för
+	// backupdisken, annars kopian av molnkopian i dirigenten.
+	Dir string `json:"dir,omitempty"`
 }
 
 type restorer struct {
@@ -86,8 +93,25 @@ func (env *Env) loadRestoreState() (*restoreState, error) {
 	return &st, nil
 }
 
+// resticSource är ett förråd att återställa från: backupdisken, molnkopian
+// eller kopian av den i dirigenten.
+type resticSource struct {
+	Repo string
+	// Env är S3-nycklarna för molnkopian.
+	Env []string
+}
+
+func diskSource() resticSource {
+	return resticSource{Repo: filepath.Join(restoreDiskDir, backuplager.RepoName)}
+}
+
 // localRepo kör restic mot förrådet på backupdisken i dirigenten.
 func localRepo(ctx context.Context, password string, args ...string) ([]byte, error) {
+	return diskSource().run(ctx, password, args...)
+}
+
+// run kör restic mot förrådet. Lösenordet gäller också --from-repo.
+func (src resticSource) run(ctx context.Context, password string, args ...string) ([]byte, error) {
 	f, err := os.CreateTemp("", "ec-nyckel-")
 	if err != nil {
 		return nil, err
@@ -97,8 +121,8 @@ func localRepo(ctx context.Context, password string, args ...string) ([]byte, er
 		return nil, err
 	}
 	_ = f.Close()
-	cmd := exec.CommandContext(ctx, "restic", append([]string{"-r", filepath.Join(restoreDiskDir, backuplager.RepoName), "--no-cache"}, args...)...)
-	cmd.Env = append(os.Environ(), "RESTIC_PASSWORD_FILE="+f.Name())
+	cmd := exec.CommandContext(ctx, "restic", append([]string{"-r", src.Repo, "--no-cache"}, args...)...)
+	cmd.Env = append(append(os.Environ(), "RESTIC_PASSWORD_FILE="+f.Name(), "RESTIC_FROM_PASSWORD_FILE="+f.Name()), src.Env...)
 	out, err := cmd.Output()
 	if err != nil {
 		var ee *exec.ExitError
@@ -106,6 +130,9 @@ func localRepo(ctx context.Context, password string, args ...string) ([]byte, er
 			msg := strings.TrimSpace(string(ee.Stderr))
 			if strings.Contains(msg, "wrong password") || strings.Contains(msg, "no key found") {
 				return nil, errors.New("fel återställningsnyckel")
+			}
+			if strings.Contains(msg, "Access Denied") || strings.Contains(msg, "InvalidAccessKeyId") || strings.Contains(msg, "SignatureDoesNotMatch") {
+				return nil, errors.New("hinken nekade nycklarna; kontrollera åtkomstnyckeln och den hemliga nyckeln")
 			}
 			return nil, fmt.Errorf("restic %s: %s", args[0], lastLine(msg))
 		}
@@ -144,7 +171,7 @@ func pickSnapshots(all []resticSnapshot, at time.Time) map[string]string {
 	best := map[string]resticSnapshot{}
 	for _, s := range all {
 		w := s.workload()
-		if w == "" || w == dirigentWorkload || w == "sambaad" || s.Time.After(at.Add(restoreWindow)) {
+		if w == "" || w == dirigentWorkload || s.Time.After(at.Add(restoreWindow)) {
 			continue
 		}
 		if b, ok := best[w]; !ok || s.Time.After(b.Time) {
@@ -177,7 +204,22 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 		return err
 	}
-	if _, err := sc.Ask(ctx, plan.Question{
+	kalla, err := sc.Ask(ctx, plan.Question{
+		ID:      "start.kalla",
+		Prompt:  "Var finns backupen?",
+		Help:    "Backupdisken är snabbast. Välj molnkopian om ingen backupdisk klarade sig; dirigenten hämtar då en natts backup från S3-hinken.",
+		Choices: []string{startFromDisk, startFromCloud},
+		Default: startFromDisk,
+	})
+	if err != nil {
+		return err
+	}
+	src := diskSource()
+	if kalla == startFromCloud {
+		if src, err = env.askCloudSource(ctx, sc); err != nil {
+			return err
+		}
+	} else if _, err := sc.Ask(ctx, plan.Question{
 		ID:      "start.disk",
 		Prompt:  "Sätt i den senaste backupdisken i dirigenten",
 		Help:    "Disken märktes EC-BACKUP-1, EC-BACKUP-2 och så vidare när den förbereddes. Ta den som förvarats utanför huset om du är osäker på om angriparen kommit åt den andra.",
@@ -205,7 +247,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 			if err != nil {
 				return err
 			}
-			if _, err := localRepo(ctx, k, "cat", "config"); err != nil {
+			if _, err := src.run(ctx, k, "cat", "config"); err != nil {
 				return err
 			}
 			key = k
@@ -217,12 +259,8 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	if key == "" {
 		return errors.New("återställningsnyckeln saknas; svara på frågan igen")
 	}
-	out, err := localRepo(ctx, key, "snapshots", "--json")
+	all, err := src.snapshots(ctx, key)
 	if err != nil {
-		return err
-	}
-	var all []resticSnapshot
-	if err := json.Unmarshal(out, &all); err != nil {
 		return err
 	}
 	var own []resticSnapshot
@@ -232,7 +270,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 	}
 	if len(own) == 0 {
-		return errors.New("backupdisken har ingen backup av dirigenten")
+		return errors.New("förrådet har ingen backup av dirigenten")
 	}
 	sort.Slice(own, func(i, j int) bool { return own[i].Time.After(own[j].Time) })
 	choices := make([]string, 0, len(own))
@@ -256,19 +294,40 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	if !ok {
 		return errors.New("okänd tidpunkt")
 	}
-	sc.Progress(0.3, "läser tillbaka dirigentens tillstånd från "+when)
+	picked := pickSnapshots(all, snap.Time)
+	dir := ""
+	if kalla == startFromCloud {
+		// Värdarna når inte hinken förrän brandväggen är uppe, så natten
+		// kopieras till dirigenten och delas ut därifrån som en backupdisk.
+		sc.Progress(0.2, "hämtar backupen från "+when+" ur molnkopian; det kan ta en stund")
+		dir = filepath.Join(env.StateDir, cloudCopyDir)
+		if snap, picked, err = copyFromCloud(ctx, src, key, dir, snap, picked); err != nil {
+			return fmt.Errorf("hämta molnkopian: %w", err)
+		}
+		src = resticSource{Repo: filepath.Join(dir, backuplager.RepoName)}
+		// Före applyRestoredState: planen sparas när frågan besvaras.
+		if _, err := sc.Ask(ctx, plan.Question{
+			ID:      "start.natet",
+			Prompt:  "Koppla dirigenten till det nya nätets switch",
+			Help:    "Backupen är hämtad. Dirigenten ska nu sitta i samma nät som värdarna, inte i nätet med internet.",
+			Choices: []string{"Dirigenten sitter i det nya nätet"},
+		}); err != nil {
+			return err
+		}
+	}
+	sc.Progress(0.6, "läser tillbaka dirigentens tillstånd från "+when)
 	tmp, err := os.MkdirTemp("", "ec-aterstall-")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	if _, err := localRepo(ctx, key, "restore", snap.ID, "--target", tmp); err != nil {
+	if _, err := src.run(ctx, key, "restore", snap.ID, "--target", tmp); err != nil {
 		return err
 	}
 	if len(snap.Paths) != 1 {
 		return errors.New("dirigentens backup har fel form")
 	}
-	if err := env.applyRestoredState(filepath.Join(tmp, snap.Paths[0]), snap.Time, pickSnapshots(all, snap.Time)); err != nil {
+	if err := env.applyRestoredState(filepath.Join(tmp, snap.Paths[0]), snap.Time, picked, dir); err != nil {
 		return err
 	}
 	sc.Progress(1, "Dirigentens tillstånd är tillbakaläst. Dirigenten startar om och fortsätter med planen.")
@@ -280,7 +339,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 
 // applyRestoredState kopierar in det tillbakalästa tillståndet från old,
 // skriver återställningen och bygger en ny plan med de gamla svaren.
-func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]string) error {
+func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]string, dir string) error {
 	for _, n := range restoreFiles {
 		src := filepath.Join(old, n)
 		if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
@@ -294,7 +353,7 @@ func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]st
 			return err
 		}
 	}
-	if err := writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), restoreState{Time: at, Snapshots: snaps}); err != nil {
+	if err := writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), restoreState{Time: at, Snapshots: snaps, Dir: dir}); err != nil {
 		return err
 	}
 	var saved plan.Saved
@@ -374,7 +433,8 @@ func (env *Env) restoreWorkload(ctx context.Context, sc *plan.StepContext, s *si
 	return writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), st)
 }
 
-// restoreServer delar ut backupdisken i dirigenten till värdarna, med
+// restoreServer delar ut backupdisken (eller kopian av molnkopian) i
+// dirigenten till värdarna, med
 // dirigentens CA, så länge återställningen pågår.
 func (env *Env) restoreServer(s *site) (string, error) {
 	env.restoring.mu.Lock()
@@ -397,7 +457,11 @@ func (env *Env) restoreServer(s *site) (string, error) {
 	for _, h := range env.Hosts.List() {
 		names = append(names, h.Name)
 	}
-	l, err := backuplager.New(restoreDiskDir, names, nil)
+	dir := restoreDiskDir
+	if st, err := env.loadRestoreState(); err == nil && st != nil && st.Dir != "" {
+		dir = st.Dir
+	}
+	l, err := backuplager.New(dir, names, nil)
 	if err != nil {
 		return "", err
 	}
@@ -412,4 +476,82 @@ func (env *Env) restoreServer(s *site) (string, error) {
 	env.restoring.server = srv
 	env.restoring.url = "https://" + net.JoinHostPort(ip, restorePort)
 	return env.restoring.url, nil
+}
+
+func (src resticSource) snapshots(ctx context.Context, password string) ([]resticSnapshot, error) {
+	out, err := src.run(ctx, password, "snapshots", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var all []resticSnapshot
+	if err := json.Unmarshal(out, &all); err != nil {
+		return nil, err
+	}
+	return all, nil
+}
+
+// askCloudSource frågar efter hinken och nycklarna. Dirigenten behöver
+// internet för att nå den.
+func (env *Env) askCloudSource(ctx context.Context, sc *plan.StepContext) (resticSource, error) {
+	hink, err := sc.Ask(ctx, plan.Question{
+		ID:     "start.moln.hink",
+		Prompt: "Molnkopians hink",
+		Help: "Samma adress som angavs när molnkopian ställdes in, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup. " +
+			"Dirigenten måste nå internet: koppla den tills vidare till ett nät med internet och DHCP, till exempel en mobil router, men inte till det smittade nätet.",
+		Validate: func(v string) error { _, err := normalizeHink(v); return err },
+	})
+	if err != nil {
+		return resticSource{}, err
+	}
+	hink, _ = normalizeHink(hink)
+	vals := map[string]string{}
+	for _, q := range []struct{ id, env, prompt string }{
+		{"start.moln.nyckel", "AWS_ACCESS_KEY_ID", "Åtkomstnyckelns id (access key id)"},
+		{"start.moln.hemlighet", "AWS_SECRET_ACCESS_KEY", "Den hemliga nyckeln (secret access key)"},
+	} {
+		v, err := sc.Ask(ctx, plan.Question{ID: q.id, Prompt: q.prompt, Secret: true,
+			Help: "Nyckeln som får läsa hinken. Den gamla finns i hemlighetsvalvet, som inte är tillbakaläst än; skapa en ny hos leverantören om ingen har den."})
+		if err != nil {
+			return resticSource{}, err
+		}
+		vals[q.env] = strings.TrimSpace(v)
+	}
+	return resticSource{Repo: cloudRepo(hink),
+		Env: []string{"AWS_ACCESS_KEY_ID=" + vals["AWS_ACCESS_KEY_ID"], "AWS_SECRET_ACCESS_KEY=" + vals["AWS_SECRET_ACCESS_KEY"]}}, nil
+}
+
+// copyFromCloud kopierar dirigentens backup och tjänsternas från samma natt
+// till ett förråd i dir. Kopiorna får nya id:n; de nya ges tillbaka.
+func copyFromCloud(ctx context.Context, cloud resticSource, key, dir string, own resticSnapshot, picked map[string]string) (resticSnapshot, map[string]string, error) {
+	if err := os.RemoveAll(dir); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	// Markeringen gör att backuplagret delar ut katalogen som en disk.
+	if err := writeJSONFile(filepath.Join(dir, backuplager.MarkerFile), backuplager.Marker{Label: "molnkopian", Prepared: time.Now()}); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	local := resticSource{Repo: filepath.Join(dir, backuplager.RepoName), Env: cloud.Env}
+	if _, err := local.run(ctx, key, "init", "--from-repo", cloud.Repo, "--copy-chunker-params"); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	ids := []string{own.ID}
+	for _, id := range picked {
+		ids = append(ids, id)
+	}
+	if _, err := local.run(ctx, key, append([]string{"copy", "--from-repo", cloud.Repo}, ids...)...); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	all, err := local.snapshots(ctx, key)
+	if err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	for _, s := range all {
+		if s.workload() == dirigentWorkload && s.Time.Equal(own.Time) {
+			return s, pickSnapshots(all, s.Time), nil
+		}
+	}
+	return resticSnapshot{}, nil, errors.New("dirigentens backup kom inte med i kopian")
 }

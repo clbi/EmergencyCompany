@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,11 +74,17 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	}
 	files["config.json"] = mustJSON(cfg)
 	sc.Progress(0.2, "startar backuplagret på "+ip)
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+	w := agentapi.Workload{
 		Name: "backuplager", Service: "backuplager", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files:   files,
 		Volumes: []agentapi.Volume{{Host: backupDiskHostDir, Container: backuplager.DiskDir, Propagation: "rslave"}},
-	}); err != nil {
+	}
+	if err := env.deployOnly(ctx, sc, s, w); err != nil {
+		return err
+	}
+	// Sparas (0600, som hemligheterna) så att backuplagret kan släppa in
+	// värdar som paras senare utan att steget körs om.
+	if err := writeSecretJSON(filepath.Join(env.StateDir, backuplagerWorkloadFile), w); err != nil {
 		return err
 	}
 	cc, ck, err := env.companyClientCert(ctx, s, "socd.klient.dirigent", "dirigent")
@@ -166,18 +174,12 @@ func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*back
 		ID:     "backup.moln.hink",
 		Prompt: "Hinkens adress",
 		Help:   "Leverantörens S3-adress och hinkens namn, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.",
-		Validate: func(v string) error {
-			v = strings.TrimPrefix(strings.TrimSpace(v), "https://")
-			if i := strings.Index(v, "/"); i <= 0 || i == len(v)-1 {
-				return fmt.Errorf("ange adress och hink, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup")
-			}
-			return nil
-		},
+		Validate: func(v string) error { _, err := normalizeHink(v); return err },
 	})
 	if err != nil {
 		return nil, err
 	}
-	hink = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(hink), "https://"), "/")
+	hink, _ = normalizeHink(hink)
 	keys := map[string]string{"backup.s3.nyckel": "Åtkomstnyckelns id (access key id)", "backup.s3.hemlighet": "Den hemliga nyckeln (secret access key)"}
 	for _, id := range []string{"backup.s3.nyckel", "backup.s3.hemlighet"} {
 		if env.Secrets.value(id) != "" {
@@ -194,10 +196,23 @@ func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*back
 	}
 	bucket := hink[strings.LastIndex(hink, "/")+1:]
 	return &backupCloud{
-		Cloud:     backuplager.Cloud{Repo: "s3:https://" + hink + "/" + backuplager.RepoName, Bucket: bucket},
+		Cloud:     backuplager.Cloud{Repo: cloudRepo(hink), Bucket: bucket},
 		AccessKey: env.Secrets.value("backup.s3.nyckel"), SecretKey: env.Secrets.value("backup.s3.hemlighet"),
 	}, nil
 }
+
+// normalizeHink ger hinkens adress utan https:// och snedstreck sist,
+// till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.
+func normalizeHink(v string) (string, error) {
+	v = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(v), "https://"), "/")
+	if i := strings.Index(v, "/"); i <= 0 || i == len(v)-1 {
+		return "", errors.New("ange adress och hink, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup")
+	}
+	return v, nil
+}
+
+// cloudRepo är molnkopians restic-förråd i hinken. Byts ut i testerna.
+var cloudRepo = func(hink string) string { return "s3:https://" + hink + "/" + backuplager.RepoName }
 
 // applyLagerStatus för över backuplagrets läge till sidan Backup.
 func applyLagerStatus(bs *backupstatus.Store, st backuplager.Status) {
@@ -263,6 +278,45 @@ func (env *Env) lagerStatus(conn backuplagerConn) (backuplager.Status, error) {
 	}
 	err = json.NewDecoder(res.Body).Decode(&st)
 	return st, err
+}
+
+// backuplagerWorkloadFile är backuplagrets senaste arbetslast.
+const backuplagerWorkloadFile = "backuplager-arbetslast.json"
+
+func writeSecretJSON(path string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
+}
+
+// admitBackupHost släpper in en nyparad värd i backuplagret: klientlistan
+// byggs om och backuplagret startas om med den.
+func (env *Env) admitBackupHost(ctx context.Context, s *site) error {
+	raw, err := os.ReadFile(filepath.Join(env.StateDir, backuplagerWorkloadFile))
+	if err != nil {
+		return err
+	}
+	var w agentapi.Workload
+	if err := json.Unmarshal(raw, &w); err != nil {
+		return err
+	}
+	var cfg backuplager.Config
+	if err := json.Unmarshal([]byte(w.Files["config.json"]), &cfg); err != nil {
+		return err
+	}
+	clients := env.backupClients()
+	if slices.Equal(cfg.Clients, clients) {
+		return nil
+	}
+	cfg.Clients = clients
+	w.Files["config.json"] = mustJSON(cfg)
+	w.Kind = agentapi.Container
+	if _, err := s.Client.Apply(ctx, w); err != nil {
+		return err
+	}
+	return writeSecretJSON(filepath.Join(env.StateDir, backuplagerWorkloadFile), w)
 }
 
 // writeJSONFile skriver v som JSON till path.

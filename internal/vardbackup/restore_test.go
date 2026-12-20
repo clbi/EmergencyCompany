@@ -43,6 +43,8 @@ func TestRestore(t *testing.T) {
 	write("ldap", "katalog.db", "anna,bertil")
 	write("filserver", "utdelningar/ekonomi/Avtal/hyra.pdf", "hyra")
 	write("filserver", "utdelningar/ekonomi/budget.xlsx", "budget")
+	write("sambaad", "samba/private/sam.ldb", "domänen")
+	write("sambaad", "utdelningar/gemensam/lista.txt", "lista")
 	bin := filepath.Join(tmp, "bin")
 	_ = os.MkdirAll(bin, 0o755)
 	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte(fakePodman), 0o755); err != nil {
@@ -52,8 +54,8 @@ func TestRestore(t *testing.T) {
 	t.Setenv("FAKE_LOG", podLog)
 	t.Setenv("FAKE_DATA", b.DataRoot)
 	b.Container = filepath.Join(bin, "podman")
-	b.Runtime = fakeRuntime{"ldap": agentapi.Running, "filserver": agentapi.Running}
-	req.Workloads = []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "filserver"}}
+	b.Runtime = fakeRuntime{"ldap": agentapi.Running, "filserver": agentapi.Running, "sambaad": agentapi.Running}
+	req.Workloads = []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "filserver"}, {Name: "sambaad"}}
 	st, err := b.Run(context.Background(), req)
 	if err != nil || st.State != agentapi.BackupDone {
 		t.Fatalf("backup: %+v %v", st, err)
@@ -126,11 +128,37 @@ func TestRestore(t *testing.T) {
 		{BackupRequest: req, Workload: "filserver", Snapshot: snap["filserver"], Path: "utdelningar/finns-inte"},
 		{BackupRequest: req, Workload: "filserver", Snapshot: snap["filserver"], Path: "../../etc"},
 		{BackupRequest: req, Workload: "sambaad", Snapshot: snap["filserver"]},
+		{BackupRequest: req, Workload: "sambaad", Snapshot: snap["sambaad"], Path: "samba"},
 		{BackupRequest: req, Workload: "ldap", Snapshot: "latest; rm -rf /"},
 	} {
 		if _, err := b.Restore(ctx, r); err == nil {
 			b, _ := json.Marshal(r)
 			t.Errorf("godtogs: %s", b)
 		}
+	}
+
+	// Samba AD: domänen sparas undan och backupen läggs där tjänsten läser
+	// tillbaka den. Utdelningarna rörs inte.
+	b.Runtime = fakeRuntime{"sambaad": agentapi.Running}
+	_ = os.Truncate(podLog, 0)
+	res, err = b.Restore(ctx, agentapi.RestoreRequest{BackupRequest: req, Workload: "sambaad", Snapshot: snap["sambaad"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd := filepath.Join(b.DataRoot, "sambaad", "data")
+	if c, _ := os.ReadFile(filepath.Join(sd, "aterstall", "samba-backup.tar.bz2")); string(c) != "arkiv\n" {
+		t.Fatalf("backupen: %q", c)
+	}
+	if c, _ := os.ReadFile(filepath.Join(res.Previous, "private", "sam.ldb")); string(c) != "domänen" {
+		t.Fatalf("domänen sparades inte undan: %q (%s)", c, res.Previous)
+	}
+	if _, err := os.Stat(filepath.Join(sd, "samba")); !os.IsNotExist(err) {
+		t.Fatal("domänen finns kvar och skulle inte läsas tillbaka")
+	}
+	if c, _ := os.ReadFile(filepath.Join(sd, "utdelningar", "gemensam", "lista.txt")); string(c) != "lista" {
+		t.Fatal("utdelningarna rördes")
+	}
+	if pl, _ := os.ReadFile(podLog); !strings.Contains(string(pl), "stop ec-sambaad") || !strings.Contains(string(pl), "start ec-sambaad") {
+		t.Fatalf("podman:\n%s", pl)
 	}
 }

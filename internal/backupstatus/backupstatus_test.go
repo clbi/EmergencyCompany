@@ -144,3 +144,26 @@ func TestPersist(t *testing.T) {
 		t.Fatalf("läget sparades inte: %+v", s)
 	}
 }
+
+func TestSchedule(t *testing.T) {
+	for in, want := range map[string]string{"1:30": "01:30", "23.15": "23:15", " 00:00 ": "00:00", "04:00": "04:00",
+		"02:00": "", "03:59": "", "25:00": "", "ett": ""} {
+		got, err := ParseSchedule(in)
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("%q: %q %v", in, got, err)
+		}
+	}
+	st, err := Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Enable("01:00", nil)
+	if err := st.SetSchedule("22:30"); err != nil {
+		t.Fatal(err)
+	}
+	// Planen kör Enable igen; det valda klockslaget ligger kvar.
+	_ = st.Enable("01:00", nil)
+	if s := st.Get().Schedule; s != "22:30" {
+		t.Fatal(s)
+	}
+}

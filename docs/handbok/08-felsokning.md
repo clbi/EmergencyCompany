@@ -34,9 +34,9 @@
 | "routern behöver två" | Värden har bara ett kort. Sätt i ett USB-nätverkskort, starta om värden, **Försök igen**. |
 | LAN och WAN förväxlade | Datorerna får ingen adress och internet når inte ut. Svaren går att ändra under **Besvarade frågor** så länge routersteget väntar eller har misslyckats. När routern väl kört klart startar DNS, NTP och LDAP direkt med samma svar, och då måste dirigenten och värden installeras om. Planen nekar WAN på kortet som dirigenten når värden på, vilket fångar den vanligaste förväxlingen. |
 | "dirigenten installerades med adressen …, som inte ligger i …" | Svaret på nätfrågan innehåller inte maskinerna. Ta förslaget, som är nätet från installationen. |
-| "… har adressen …, som routern ska ha" (eller en tjänst eller DHCP) | Dirigent eller värd installerades med .1, .10–.19 eller en adress i DHCP-intervallet. Installera om den maskinen med .2 respektive .3. |
+| "… har adressen …, som routern ska ha" (eller en tjänst eller DHCP) | Dirigent eller värd installerades med .1, .10–.20 eller en adress i DHCP-intervallet. Installera om den maskinen med .2 respektive .3. |
 | Datorer får ingen adress | Sitter de på den nya switchen? Finns ett annat DHCP (en 4G-router, det gamla nätet) på samma switch? |
-| "{tjänst} startar inte. Sista raderna i loggen …" | Läs loggraderna i felet, eller hela loggen på sidan Datorer. Vanligaste orsaken är att en adress i .10–.19 redan används av något annat på switchen. |
+| "{tjänst} startar inte. Sista raderna i loggen …" | Läs loggraderna i felet, eller hela loggen på sidan Datorer. Vanligaste orsaken är att en adress i .10–.20 redan används av något annat på switchen. |
 | Internet fungerar inte för datorerna | WAN-kortet har ingen adress från internetleverantören. Testa kabeln i en vanlig dator. Statisk WAN-adress stöds inte än. |
 
 ## Microsoft 365
