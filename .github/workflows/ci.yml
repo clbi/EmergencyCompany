@@ -19,8 +19,8 @@ jobs:
         run: go test -race ./...
       - name: Build
         run: make build
-      - name: Loggexport mot riktig socd
-        run: make socd && EC_SOCD_BIN=$PWD/bin/socd go test -run TestRealSocd -v ./internal/logging/
+      - name: Loggexport och grundregler mot riktig socd
+        run: make socd && EC_SOCD_BIN=$PWD/bin/socd go test -run 'TestRealSocd|TestRulesWithRealSocd' -v ./internal/logging/ ./internal/services/socd/
       - name: Lint
         uses: golangci/golangci-lint-action@v8
         with:

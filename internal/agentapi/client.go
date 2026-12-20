@@ -58,6 +58,21 @@ func (c *Client) SetLogging(ctx context.Context, l Logging) error {
 	return c.do(ctx, http.MethodPut, "/v1/logging", l, nil)
 }
 
+// PrepareMedia ber värden hämta och packa upp ett installationsmedium. Det
+// sker i bakgrunden; följ det med Media.
+func (c *Client) PrepareMedia(ctx context.Context, name string, req MediaRequest) (MediaStatus, error) {
+	var s MediaStatus
+	err := c.do(ctx, http.MethodPut, "/v1/media/"+url.PathEscape(name), req, &s)
+	return s, err
+}
+
+// Media hämtar ett mediums tillstånd.
+func (c *Client) Media(ctx context.Context, name string) (MediaStatus, error) {
+	var s MediaStatus
+	err := c.do(ctx, http.MethodGet, "/v1/media/"+url.PathEscape(name), nil, &s)
+	return s, err
+}
+
 // Remove tar bort en arbetslast.
 func (c *Client) Remove(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/workloads/"+url.PathEscape(name), nil, nil)

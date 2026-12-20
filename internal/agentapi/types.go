@@ -70,6 +70,18 @@ type Workload struct {
 	MemoryMB int    `json:"memoryMB,omitempty"`
 	CPUs     int    `json:"cpus,omitempty"`
 	Bridge   string `json:"bridge,omitempty"`
+	// DiskGB skapar en ny tom disk när Image är tom.
+	DiskGB int `json:"diskGB,omitempty"`
+	// InstallISO installerar VM:en från en ISO på värden (till exempel
+	// Windows-mediet) i stället för att starta en färdig disk.
+	InstallISO string `json:"installISO,omitempty"`
+	// InstallFiles läggs på en extra cd-skiva, till exempel autounattend.xml.
+	InstallFiles map[string]string `json:"installFiles,omitempty"`
+	// Windows ger UEFI med Secure Boot, TPM 2.0 och enheter som Windows har
+	// drivrutiner för (SATA och e1000e).
+	Windows bool `json:"windows,omitempty"`
+	// MAC är nätverkskortets adress, till exempel för en fast DHCP-adress.
+	MAC string `json:"mac,omitempty"`
 }
 
 // State är en arbetslasts tillstånd.
@@ -134,3 +146,34 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return e.Message }
+
+// MediaRequest ber värden hämta och packa upp ett installationsmedium,
+// till exempel en Windows-ISO (se ADR 0008).
+type MediaRequest struct {
+	// Source är en https-länk eller en sökväg på värden.
+	Source string `json:"source"`
+	// SHA256 kontrolleras om den anges.
+	SHA256 string `json:"sha256,omitempty"`
+}
+
+// Tillstånd för media.
+const (
+	MediaPreparing = "förbereds"
+	MediaReady     = "klart"
+	MediaFailed    = "misslyckades"
+)
+
+// MediaStatus är ett mediums tillstånd på värden.
+type MediaStatus struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
+	State  string `json:"state"`
+	Detail string `json:"detail,omitempty"`
+	// Progress är 0–1 under hämtningen.
+	Progress float64 `json:"progress,omitempty"`
+	// ISO är sökvägen till ISO-filen och Dir den uppackade katalogen.
+	ISO string `json:"iso,omitempty"`
+	Dir string `json:"dir,omitempty"`
+	// Language är Windows-mediets språk enligt sources/lang.ini, till exempel sv-SE.
+	Language string `json:"language,omitempty"`
+}

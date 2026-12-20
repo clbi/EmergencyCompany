@@ -59,3 +59,9 @@ a.button { display:block; text-align:center; text-decoration:none; padding:.5rem
 a.button.primary { background:var(--run); color:white; }
 #me { margin-left:auto; color:var(--muted); }
 #me a { margin-left:.5rem; }
+dl.facts { display:grid; grid-template-columns:max-content 1fr; gap:.25rem 1rem; margin:0; }
+dl.facts dt { color:var(--muted); }
+dl.facts dd { margin:0; }
+.mono, .pw { font-family:ui-monospace, monospace; word-break:break-all; }
+.question .help, .step .msg { white-space:pre-line; }
+@media print { body.m365 #users-card { display:block; } body.m365 #users-card .inline, body.m365 #users-card p { display:none; } }

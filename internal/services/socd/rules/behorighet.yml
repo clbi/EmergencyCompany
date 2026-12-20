@@ -1,0 +1,53 @@
+# Grundregler för EmergencyCompany: behörigheter och hemligheter.
+id: ec-ny-administrator
+title: "{{user}} har blivit administratör"
+description: >-
+  En användare har lagts till i gruppen admins, som får logga in i
+  dirigenten och valvets administration. Kontrollera att det var avsiktligt.
+severity: high
+tags: [behörighet, ldap]
+where:
+  app: ec-ldap
+regex:
+  message: '^lagd till i grupp(?: .*)? grupp=admins(?: .*)? uid=(?P<user>\S+)'
+---
+id: ec-grupp-borttagen
+title: "Gruppen {{group}} togs bort"
+severity: medium
+tags: [behörighet, ldap]
+where:
+  app: ec-ldap
+regex:
+  message: '^grupp borttagen(?: .*)? grupp=(?P<group>\S+)'
+---
+id: ec-anvandare-borttagen
+title: "Användaren {{user}} togs bort"
+severity: low
+tags: [behörighet, ldap]
+where:
+  app: ec-ldap
+regex:
+  message: '^användare borttagen(?: .*)? uid=(?P<user>\S+)'
+---
+id: ec-valv-nekad
+title: "Valvet nekade {{client}} åtkomst till {{path}}"
+description: >-
+  En tjänst eller ett program försökte läsa eller skriva en hemlighet den
+  inte har rätt till. Det kan vara en felkonfiguration eller en angripare med
+  ett stulet certifikat.
+severity: high
+tags: [behörighet, valv]
+where:
+  app: ec-valv
+regex:
+  message: '^valvet nekade åtkomst(?: .*)? klient=(?P<client>\S+).*(?:^| )sökväg=(?P<path>\S+)'
+suppress: 10m
+---
+id: ec-vpn-ny-enhet
+title: "{{user}} lade till VPN-enheten {{device}}"
+severity: low
+tags: [vpn]
+where:
+  app: ec-vpn
+regex:
+  message: '^VPN-enhet skapad(?: .*)? användare=(?P<user>\S+)(?:.*(?:^| )enhet=(?P<device>"[^"]*"|\S+))?'

@@ -211,3 +211,39 @@ func TestQuestionsAndResume(t *testing.T) {
 		t.Fatalf("domän kördes %d gånger", asked)
 	}
 }
+
+func TestStepCanWithdrawQuestion(t *testing.T) {
+	asked := make(chan struct{})
+	e, err := New([]Step{{ID: "a", Run: func(ctx context.Context, sc *StepContext) error {
+		qctx, cancel := context.WithCancel(ctx)
+		go func() { <-asked; cancel() }()
+		if _, err := sc.Ask(qctx, Question{ID: "a.kod", Prompt: "Logga in"}); !errors.Is(err, context.Canceled) {
+			return err
+		}
+		for _, s := range sc.e.Snapshot() {
+			if s.Question != nil || s.State != Running {
+				return errors.New("frågan ligger kvar efter att steget dragit tillbaka den")
+			}
+		}
+		return nil
+	}}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, cancel := e.Subscribe()
+	defer cancel()
+	go func() {
+		for ev := range events {
+			if ev.Step.Question != nil {
+				close(asked)
+				return
+			}
+		}
+	}()
+	if err := e.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Answer("a.kod", "x"); err == nil {
+		t.Fatal("en indragen fråga gick att besvara")
+	}
+}

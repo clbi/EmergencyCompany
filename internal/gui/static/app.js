@@ -12,6 +12,12 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 
+// linkify gör https-adresser i en text klickbara.
+function linkify(text) {
+  return text.split(/(https:\/\/[^\s,;)]+[^\s,;.)])/).map((part, i) =>
+    i % 2 ? el("a", { href: part, target: "_blank", rel: "noopener" }, part) : part);
+}
+
 function update(s) {
   if (!steps.has(s.id)) order.push(s.id);
   steps.set(s.id, s);
@@ -25,7 +31,7 @@ function render() {
     bar.firstChild.style.width = Math.round(s.progress * 100) + "%";
     return el("li", { class: "step " + s.state.replaceAll(" ", "-") },
       el("div", { class: "row" }, el("span", { class: "title" }, s.title || s.id), el("span", { class: "state" }, s.state)),
-      s.message ? el("div", { class: "msg" }, s.message) : null,
+      s.message ? el("div", { class: "msg" }, ...linkify(s.message)) : null,
       s.state === "kör" ? bar : null,
       s.error ? el("div", { class: "err" }, s.error) : null,
       s.state === "misslyckat" ? el("button", { onclick: () => retry(s.id) }, "Försök igen") : null);
@@ -62,7 +68,7 @@ function question(s) {
   } }, input, el("button", { class: "primary", type: "submit" }, "Svara"), err);
   const box = el("div", { class: "question" },
     el("label", { for: id }, q.prompt),
-    q.help ? el("p", { class: "help" }, q.help) : null,
+    q.help ? el("p", { class: "help" }, ...linkify(q.help)) : null,
     form);
   box.dataset.q = q.id;
   setTimeout(() => input.focus(), 0);
