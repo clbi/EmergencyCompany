@@ -50,7 +50,7 @@ func do(t *testing.T, c *http.Client, method, url, body string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	return res.StatusCode
 }
 
@@ -105,7 +105,7 @@ func TestNoDisk(t *testing.T) {
 	if !strings.Contains(lb.String(), "backupdisk isatt") {
 		t.Fatalf("isatt disk loggades inte:\n%s", lb.String())
 	}
-	os.Remove(filepath.Join(dir, MarkerFile))
+	_ = os.Remove(filepath.Join(dir, MarkerFile))
 	if code := do(t, c, http.MethodGet, srv.URL+"/foretag/config", ""); code != http.StatusServiceUnavailable {
 		t.Fatalf("urtagen disk: %d", code)
 	}
@@ -125,7 +125,7 @@ func TestUnknownClient(t *testing.T) {
 	c.Transport.(*http.Transport).TLSClientConfig.RootCAs = ca.Pool()
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/v1/status", nil)
 	if res, err := c.Do(req); err == nil {
-		res.Body.Close()
+		_ = res.Body.Close()
 		t.Fatal("certifikat från fel CA godtogs")
 	}
 }
@@ -137,7 +137,7 @@ func TestStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	var st Status
 	if err := json.NewDecoder(res.Body).Decode(&st); err != nil {
 		t.Fatal(err)
