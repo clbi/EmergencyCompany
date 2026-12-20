@@ -144,7 +144,7 @@ func pickSnapshots(all []resticSnapshot, at time.Time) map[string]string {
 	best := map[string]resticSnapshot{}
 	for _, s := range all {
 		w := s.workload()
-		if w == "" || w == dirigentWorkload || w == "sambaad" || s.Time.After(at.Add(restoreWindow)) {
+		if w == "" || w == dirigentWorkload || s.Time.After(at.Add(restoreWindow)) {
 			continue
 		}
 		if b, ok := best[w]; !ok || s.Time.After(b.Time) {

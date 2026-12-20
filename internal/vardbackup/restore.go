@@ -17,6 +17,10 @@ import (
 	"github.com/clbi/emergencycompany/internal/runtime"
 )
 
+// sambaRestoreDir är sambaad.RestoreDir: där tjänsten letar efter en backup
+// att läsa tillbaka.
+const sambaRestoreDir = "aterstall"
+
 var snapshotRE = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 
 // cleanSubPath kontrollerar en mapp under /data.
@@ -60,7 +64,8 @@ func (b *Backup) snapshotPath(ctx context.Context, env []string, id, workload st
 }
 
 // Restore återställer en arbetslasts data (se agentapi.RestoreRequest).
-// Postgres läses tillbaka med psql; Samba AD återställs inte här.
+// Postgres läses tillbaka med psql och Samba AD med samba-tool när
+// containern startar.
 func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agentapi.RestoreResult, error) {
 	if err := validate(req.BackupRequest); err != nil {
 		return agentapi.RestoreResult{}, err
@@ -84,8 +89,8 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 		b.mu.Unlock()
 	}()
 	method := MethodFor(req.Workload)
-	if method == agentapi.BackupSamba {
-		return agentapi.RestoreResult{}, errors.New("samba AD återställs inte härifrån; datorkontona skapas om när datorerna ansluts igen")
+	if method == agentapi.BackupSamba && req.Path != "" {
+		return agentapi.RestoreResult{}, errors.New("domänen återställs bara hel")
 	}
 	env, cleanup, err := b.environment(req.BackupRequest)
 	if err != nil {
@@ -148,6 +153,17 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 	// Hela /data: stoppa, spara undan, återställ, starta. När hela företaget
 	// återställs finns varken containern eller datan än.
 	ctr := runtime.Prefix + req.Workload
+	// Samba AD: domänen sparas undan och backupen läggs i /data/aterstall,
+	// där tjänsten läser tillbaka den med samba-tool när den startar.
+	// Utdelningarna i /data rörs inte.
+	live := dir
+	if method == agentapi.BackupSamba {
+		live = filepath.Join(dir, "samba")
+		dir = filepath.Join(dir, sambaRestoreDir)
+		if err := os.RemoveAll(dir); err != nil {
+			return agentapi.RestoreResult{}, err
+		}
+	}
 	exists := true
 	if b.Runtime != nil {
 		if _, err := b.Runtime.Get(ctx, req.Workload); errors.Is(err, runtime.ErrNotFound) {
@@ -169,8 +185,8 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 			log.Error("kunde inte starta arbetslasten efter återställning", "fel", msg)
 		}
 	}
-	prev := dir + ".fore-aterstallning-" + stamp
-	if err := os.Rename(dir, prev); errors.Is(err, os.ErrNotExist) {
+	prev := live + ".fore-aterstallning-" + stamp
+	if err := os.Rename(live, prev); errors.Is(err, os.ErrNotExist) {
 		prev = ""
 	} else if err != nil {
 		start()
@@ -178,7 +194,7 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 	}
 	undo := func() {
 		if prev != "" {
-			_ = os.Rename(prev, dir)
+			_ = os.Rename(prev, live)
 		}
 		start()
 	}
