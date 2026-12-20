@@ -1,0 +1,201 @@
+package pairing
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/pki"
+)
+
+// MaxAttempts är antalet felaktiga koder innan värden byter kod.
+const MaxAttempts = 5
+
+// Host är värdens sida av parningen.
+type Host struct {
+	// Dir är katalogen där ca.crt, vard.crt och vard.key sparas.
+	Dir      string
+	Hostname string
+	Log      *slog.Logger
+	// OnCode anropas med koden som ska visas för teknikern, även när den byts.
+	OnCode func(code string)
+
+	mu       sync.Mutex
+	code     string
+	nonce    string
+	key      *ecdsa.PrivateKey
+	csrPEM   string
+	attempts int
+	done     chan struct{}
+}
+
+// Paired säger om värden redan har certifikat från en dirigent.
+func Paired(dir string) bool {
+	for _, f := range []string{"ca.crt", "vard.crt", "vard.key"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func (h *Host) newCode() {
+	h.code = NewCode()
+	h.attempts = 0
+	if h.OnCode != nil {
+		h.OnCode(h.code)
+	}
+}
+
+// Run lyssnar på addr tills värden är parad eller ctx avbryts.
+func (h *Host) Run(ctx context.Context, addr string) error {
+	if h.Log == nil {
+		h.Log = slog.New(slog.DiscardHandler)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
+		Subject: pkix.Name{CommonName: h.Hostname},
+	}, key)
+	if err != nil {
+		return err
+	}
+	h.mu.Lock()
+	h.key = key
+	h.csrPEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csr}))
+	h.done = make(chan struct{})
+	h.newCode()
+	h.mu.Unlock()
+
+	tmp, err := selfSigned(h.Hostname)
+	if err != nil {
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /pair/hello", h.hello)
+	mux.HandleFunc("POST /pair/complete", h.complete)
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{tmp}, MinVersion: tls.VersionTLS13},
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ServeTLS(ln, "", "") }()
+	h.Log.Info("väntar på parning", "adress", ln.Addr().String())
+
+	var runErr error
+	select {
+	case <-ctx.Done():
+		runErr = ctx.Err()
+	case <-h.done:
+		h.Log.Info("värden är parad")
+	case err := <-errc:
+		runErr = err
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(shutdown)
+	return runErr
+}
+
+func (h *Host) hello(w http.ResponseWriter, _ *http.Request) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	h.nonce = hex.EncodeToString(b)
+	writeJSON(w, http.StatusOK, Hello{Hostname: h.Hostname, Nonce: h.nonce, CSR: h.csrPEM})
+}
+
+func (h *Host) complete(w http.ResponseWriter, r *http.Request) {
+	var c Complete
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&c); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltig begäran"})
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	select {
+	case <-h.done:
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "värden är redan parad"})
+		return
+	default:
+	}
+	if h.nonce == "" || c.Nonce != h.nonce || !macEqual(c.MAC, mac(h.code, "dirigent", h.nonce, h.csrPEM, c.CA, c.Cert)) {
+		h.nonce = "" // varje nonce får bara användas en gång
+		h.attempts++
+		h.Log.Warn("felaktig parningskod", "från", r.RemoteAddr, "försök", h.attempts)
+		if h.attempts >= MaxAttempts {
+			h.newCode()
+			h.Log.Warn("för många felaktiga försök, ny kod visas")
+		}
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "fel kod"})
+		return
+	}
+	if err := h.save(c); err != nil {
+		h.Log.Error("kunde inte spara certifikat", "fel", err)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, Completed{MAC: mac(h.code, "vard", h.nonce, c.Cert)})
+	close(h.done)
+}
+
+func (h *Host) save(c Complete) error {
+	ca, err := pki.DecodeCert([]byte(c.CA))
+	if err != nil {
+		return err
+	}
+	cert, err := pki.DecodeCert([]byte(c.Cert))
+	if err != nil {
+		return err
+	}
+	// Certifikatet måste vara utfärdat av CA:n och höra till vår nyckel.
+	if _, err := cert.Verify(x509.VerifyOptions{Roots: (&pki.CA{Cert: ca}).Pool(), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); err != nil {
+		return errors.New("certifikatet är inte utfärdat av CA:n")
+	}
+	pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
+	if !ok || !pub.Equal(&h.key.PublicKey) {
+		return errors.New("certifikatet hör inte till värdens nyckel")
+	}
+	if err := pki.SaveKeyPair(h.Dir, "vard", cert, h.key); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(h.Dir, "ca.crt"), pki.EncodeCert(ca), 0o644)
+}
+
+func selfSigned(name string) (tls.Certificate, error) {
+	ca, err := pki.NewCA(name + "-parning")
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	return ca.IssueKeyPair(name, pki.Server, []string{name}, 24*time.Hour)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}

@@ -6,12 +6,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/hosts"
+	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
 )
 
-// Steps returnerar dirigentens plan. I fas 1 är det en grundplan som samlar in
-// företagets uppgifter; tjänsterna läggs till i kommande faser.
-func Steps() []plan.Step {
+// Env är det stegen behöver från dirigenten.
+type Env struct {
+	Hosts     *hosts.Registry
+	Discovery *pairing.Discovery
+}
+
+// Steps returnerar dirigentens plan. Tjänsterna läggs till i kommande faser.
+func Steps(env *Env) []plan.Step {
 	return []plan.Step{
 		{
 			ID:    "foretag",
@@ -57,9 +64,15 @@ func Steps() []plan.Step {
 			},
 		},
 		{
+			ID:        "vard",
+			Title:     "Para ihop värd",
+			DependsOn: []string{"natverk"},
+			Run:       env.pairHost,
+		},
+		{
 			ID:        "kontroll",
 			Title:     "Kontrollera förutsättningar",
-			DependsOn: []string{"natverk"},
+			DependsOn: []string{"vard"},
 			Run: func(ctx context.Context, sc *plan.StepContext) error {
 				for i, what := range []string{"disk", "minne", "nätverkskort"} {
 					sc.Progress(float64(i)/3, "kontrollerar "+what)

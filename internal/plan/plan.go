@@ -43,7 +43,10 @@ type Question struct {
 	Help    string   `json:"help,omitempty"`
 	Default string   `json:"default,omitempty"`
 	Choices []string `json:"choices,omitempty"`
-	// Validate kontrollerar ett svar innan det godtas.
+	// Secret gör att svaret inte sparas, till exempel för engångskoder.
+	Secret bool `json:"secret,omitempty"`
+	// Validate kontrollerar ett svar innan det godtas. Den körs utan lås och
+	// får ta tid.
 	Validate func(string) error `json:"-"`
 }
 
@@ -310,24 +313,38 @@ func (e *Engine) Retry(id string) error {
 // Answer besvarar en öppen fråga.
 func (e *Engine) Answer(questionID, value string) error {
 	e.mu.Lock()
+	if _, ok := e.waiting[questionID]; !ok {
+		e.mu.Unlock()
+		return fmt.Errorf("ingen öppen fråga %q", questionID)
+	}
+	var q Question
+	for _, st := range e.status {
+		if st.Question != nil && st.Question.ID == questionID {
+			q = *st.Question
+		}
+	}
+	e.mu.Unlock()
+
+	// Valideringen kan ta tid (till exempel en parning över nätet) och körs
+	// därför utan lås.
+	if len(q.Choices) > 0 && !contains(q.Choices, value) {
+		return fmt.Errorf("svaret måste vara ett av %v", q.Choices)
+	}
+	if q.Validate != nil {
+		if err := q.Validate(value); err != nil {
+			return err
+		}
+	}
+
+	e.mu.Lock()
 	defer e.mu.Unlock()
 	ch, ok := e.waiting[questionID]
 	if !ok {
-		return fmt.Errorf("ingen öppen fråga %q", questionID)
+		return fmt.Errorf("frågan %q har redan besvarats", questionID)
 	}
-	for _, st := range e.status {
-		if q := st.Question; q != nil && q.ID == questionID {
-			if len(q.Choices) > 0 && !contains(q.Choices, value) {
-				return fmt.Errorf("svaret måste vara ett av %v", q.Choices)
-			}
-			if q.Validate != nil {
-				if err := q.Validate(value); err != nil {
-					return err
-				}
-			}
-		}
+	if !q.Secret {
+		e.answers[questionID] = value
 	}
-	e.answers[questionID] = value
 	delete(e.waiting, questionID)
 	e.saveLocked()
 	ch <- value // buffrad, blockerar inte
