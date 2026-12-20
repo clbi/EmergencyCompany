@@ -96,6 +96,11 @@ func run(listen, stateDir string, ttys []string) error {
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
 		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
 
+	env.Restart = func() {
+		// systemd startar dirigenten igen (Restart=always).
+		log.Info("dirigenten startar om efter återställning från backup")
+		os.Exit(0)
+	}
 	go env.watchBackuplager(ctx)
 	backups := newBackupRunner(env, log)
 	go backups.Run(ctx)

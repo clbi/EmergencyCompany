@@ -105,6 +105,21 @@ func TestRestore(t *testing.T) {
 		t.Fatalf("podman:\n%s", pl)
 	}
 
+	// En arbetslast som inte finns än (hela företaget återställs).
+	b.Runtime = fakeRuntime{"filserver": agentapi.Running}
+	_ = os.RemoveAll(filepath.Join(b.DataRoot, "ldap"))
+	_ = os.Truncate(podLog, 0)
+	res, err = b.Restore(ctx, agentapi.RestoreRequest{BackupRequest: req, Workload: "ldap", Snapshot: snap["ldap"]})
+	if err != nil || res.Previous != "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if c, _ := os.ReadFile(filepath.Join(b.DataRoot, "ldap/data/katalog.db")); string(c) != "anna,bertil" {
+		t.Fatalf("katalogen: %q", c)
+	}
+	if pl, _ := os.ReadFile(podLog); strings.Contains(string(pl), "ec-ldap") {
+		t.Fatalf("podman anropades för en arbetslast som inte finns:\n%s", pl)
+	}
+
 	// Fel arbetslast, okänd mapp och ".." nekas.
 	for _, r := range []agentapi.RestoreRequest{
 		{BackupRequest: req, Workload: "ldap", Snapshot: snap["filserver"]},
