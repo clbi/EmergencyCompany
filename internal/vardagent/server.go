@@ -13,6 +13,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/media"
 	"github.com/clbi/emergencycompany/internal/runtime"
+	"github.com/clbi/emergencycompany/internal/vardbackup"
 )
 
 // Option ändrar API:t.
@@ -62,6 +63,41 @@ func WithMedia(m *media.Store) Option {
 				return
 			}
 			writeJSON(w, http.StatusOK, st)
+		})
+	}
+}
+
+// Backuper tar backup av värdens arbetslaster (se vardbackup).
+type Backuper interface {
+	Start(ctx context.Context, req agentapi.BackupRequest) (agentapi.BackupStatus, error)
+	Status() agentapi.BackupStatus
+}
+
+// WithBackup tar emot POST /v1/backup, som startar en backup av värdens
+// arbetslaster till backuplagret, och GET /v1/backup med den senaste
+// backupens tillstånd (se ADR 0014).
+func WithBackup(b Backuper) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		mux.HandleFunc("POST /v1/backup", func(w http.ResponseWriter, r *http.Request) {
+			var req agentapi.BackupRequest
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig begäran: " + err.Error()})
+				return
+			}
+			st, err := b.Start(r.Context(), req)
+			if err != nil {
+				code := http.StatusBadRequest
+				if errors.Is(err, vardbackup.ErrBusy) {
+					code = http.StatusConflict
+				}
+				writeJSON(w, code, agentapi.Error{Message: err.Error()})
+				return
+			}
+			log.Info("backup startar", "förråd", req.Repository, "planversion", req.PlanVersion, "arbetslaster", len(req.Workloads))
+			writeJSON(w, http.StatusAccepted, st)
+		})
+		mux.HandleFunc("GET /v1/backup", func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, b.Status())
 		})
 	}
 }

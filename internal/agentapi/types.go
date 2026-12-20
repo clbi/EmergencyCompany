@@ -2,6 +2,8 @@
 // JSON över ömsesidig TLS (se ADR 0002), och en klient för dirigenten.
 package agentapi
 
+import "time"
+
 // Kind är typen av arbetslast.
 type Kind string
 
@@ -178,4 +180,79 @@ type MediaStatus struct {
 	Dir string `json:"dir,omitempty"`
 	// Language är Windows-mediets språk enligt sources/lang.ini, till exempel sv-SE.
 	Language string `json:"language,omitempty"`
+}
+
+// BackupMethod är hur en arbetslasts data läses så att backupen blir hel
+// (se ADR 0014).
+type BackupMethod string
+
+// Sätt att ta backup.
+const (
+	// BackupPause pausar containern (podman pause) medan /data läses.
+	BackupPause BackupMethod = "paus"
+	// BackupLive läser /data medan containern kör, till exempel filservern.
+	BackupLive BackupMethod = "utan-paus"
+	// BackupPgDump tar en pg_dump i containern i stället för databasfilerna.
+	BackupPgDump BackupMethod = "pg_dump"
+	// BackupSamba tar `samba-tool domain backup offline` i containern.
+	BackupSamba BackupMethod = "samba"
+)
+
+// BackupRequest ber värden ta backup av sina arbetslaster med restic till
+// backuplagret.
+type BackupRequest struct {
+	// Repository är restic-förrådet, till exempel
+	// rest:https://backup.exempel.se/foretag/.
+	Repository string `json:"repository"`
+	// Password är förrådets lösenord (återställningsnyckeln).
+	Password string `json:"password"`
+	// CA är företagets CA som backuplagrets certifikat kontrolleras mot, och
+	// Cert och Key värdens klientcertifikat för backuplagret. Alla är PEM.
+	CA   string `json:"ca,omitempty"`
+	Cert string `json:"cert,omitempty"`
+	Key  string `json:"key,omitempty"`
+	// PlanVersion är dirigentens planversion, som backupen märks med.
+	PlanVersion string `json:"planVersion,omitempty"`
+	// Workloads är arbetslasterna som ska med. Tom betyder alla containrar
+	// på värden som har /data, med det sätt som passar arbetslasten.
+	Workloads []BackupWorkload `json:"workloads,omitempty"`
+}
+
+// BackupWorkload är en arbetslast som ska med i backupen. Utan Method väljs
+// sättet efter namnet (se vardbackup.MethodFor).
+type BackupWorkload struct {
+	Name   string       `json:"name"`
+	Method BackupMethod `json:"method,omitempty"`
+}
+
+// Tillstånd för backuper.
+const (
+	BackupRunning = "kör"
+	BackupDone    = "klar"
+	BackupFailed  = "misslyckades"
+)
+
+// BackupStatus är tillståndet för värdens senaste backup.
+type BackupStatus struct {
+	// State är tom om värden inte tagit någon backup sedan den startade.
+	State    string           `json:"state,omitempty"`
+	Started  time.Time        `json:"started,omitzero"`
+	Finished time.Time        `json:"finished,omitzero"`
+	Results  []WorkloadBackup `json:"results,omitempty"`
+}
+
+// WorkloadBackup är resultatet för en arbetslast.
+type WorkloadBackup struct {
+	Name   string       `json:"name"`
+	Method BackupMethod `json:"method"`
+	State  string       `json:"state"`
+	Detail string       `json:"detail,omitempty"`
+	// Snapshot är restic-ögonblicksbildens id.
+	Snapshot string `json:"snapshot,omitempty"`
+	// FilesChanged är nya och ändrade filer sedan förra backupen, och Bytes
+	// hur mycket som lades till i förrådet.
+	FilesChanged int64     `json:"filesChanged"`
+	Bytes        int64     `json:"bytes"`
+	Seconds      float64   `json:"seconds"`
+	Finished     time.Time `json:"finished"`
 }

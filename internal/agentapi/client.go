@@ -73,6 +73,21 @@ func (c *Client) Media(ctx context.Context, name string) (MediaStatus, error) {
 	return s, err
 }
 
+// StartBackup ber värden ta backup av sina arbetslaster. Den tas i
+// bakgrunden; följ den med Backup. Pågår redan en backup blir det ett fel.
+func (c *Client) StartBackup(ctx context.Context, req BackupRequest) (BackupStatus, error) {
+	var s BackupStatus
+	err := c.do(ctx, http.MethodPost, "/v1/backup", req, &s)
+	return s, err
+}
+
+// Backup hämtar tillståndet för värdens senaste backup.
+func (c *Client) Backup(ctx context.Context) (BackupStatus, error) {
+	var s BackupStatus
+	err := c.do(ctx, http.MethodGet, "/v1/backup", nil, &s)
+	return s, err
+}
+
 // Remove tar bort en arbetslast.
 func (c *Client) Remove(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/workloads/"+url.PathEscape(name), nil, nil)
