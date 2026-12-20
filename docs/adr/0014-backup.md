@@ -39,7 +39,7 @@ DHCP-leases och Windows-media (`windeploy`, `/var/lib/emergencycompany/media`) t
 
 ### Vem som kan radera
 
-- Bara backuplagret självt rensar gamla backuper (`restic forget --prune`), en gång i veckan, på den disk som sitter i. Ingen annan maskin kan be om en rensning.
+- Bara backuplagret självt rensar gamla backuper (`restic forget --prune`, en grupp per värd och arbetslast), söndagar klockan 03.00, på den disk som sitter i. Lösenordet får det som `restic-password` från dirigenten. Ingen annan maskin kan be om en rensning.
 - Behåll: 14 dagliga, 8 veckovisa och 12 månadsvisa. Molnkopian behålls i 90 dagar.
 - En angripare som tar över backupvärden kan förstöra disken som sitter i, men inte den som ligger hemma eller molnkopian.
 

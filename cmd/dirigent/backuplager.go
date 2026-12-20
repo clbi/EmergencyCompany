@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/backuplager"
 )
@@ -51,11 +55,25 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	if err != nil {
 		return err
 	}
+	pw, err := env.backupPassword()
+	if err != nil {
+		return err
+	}
 	cfg := backuplager.Config{Listen: net.JoinHostPort(ip, "443"), Clients: env.backupClients()}
+	files := map[string]string{"tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM), "restic-password": pw + "\n"}
+	cloud, err := env.askBackupCloud(ctx, sc)
+	if err != nil {
+		return err
+	}
+	if cloud != nil {
+		cfg.Cloud = &cloud.Cloud
+		files["s3-access-key"], files["s3-secret-key"] = cloud.AccessKey+"\n", cloud.SecretKey+"\n"
+	}
+	files["config.json"] = mustJSON(cfg)
 	sc.Progress(0.2, "startar backuplagret på "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "backuplager", Service: "backuplager", HostNetwork: true,
-		Files:   map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM)},
+		Files:   files,
 		Volumes: []agentapi.Volume{{Host: backupDiskHostDir, Container: backuplager.DiskDir, Propagation: "rslave"}},
 	}); err != nil {
 		return err
@@ -85,11 +103,173 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	}); err != nil {
 		return fmt.Errorf("backuplagret svarar inte på %s: %w", ip, err)
 	}
+	if err := writeJSONFile(filepath.Join(env.StateDir, backuplagerFile), backuplagerConn{
+		URL: "https://" + net.JoinHostPort(ip, "443"), ServerName: s.name("backup")}); err != nil {
+		return err
+	}
+	if cloud != nil && env.Backup != nil {
+		if err := env.Backup.SetCloud(cloud.Bucket); err != nil {
+			return err
+		}
+	}
+	if env.Backup != nil {
+		applyLagerStatus(env.Backup, st)
+	}
 	disk := "Ingen backupdisk sitter i ännu; förbered en under Backup."
 	if st.Disk != "" {
 		disk = "Backupdisken " + st.Disk + " sitter i."
 	}
-	sc.Progress(1, fmt.Sprintf("Backuplagret är igång på %s (%s), på %s. Det tar bara emot nya backuper och kan inte radera dem. %s",
-		s.name("backup"), ip, s.Host, disk))
+	moln := ""
+	if cloud != nil {
+		moln = " Backuperna kopieras varje natt klockan 05.00 till hinken " + cloud.Bucket + "."
+	}
+	sc.Progress(1, fmt.Sprintf("Backuplagret är igång på %s (%s), på %s. Det tar bara emot nya backuper och kan inte radera dem; det rensar själv gamla backuper och provar en återställning varje söndag.%s %s",
+		s.name("backup"), ip, s.Host, moln, disk))
 	return nil
+}
+
+// backupPassword är förrådens lösenord, återställningsnyckeln (ADR 0014).
+func (env *Env) backupPassword() (string, error) {
+	return env.Secrets.get("backup.losenord", randomSecret)
+}
+
+const (
+	backupCloudYes = "Ja, en S3-hink med Object Lock"
+	// backuplagerFile är hur dirigenten når backuplagret efter en omstart.
+	backuplagerFile = "backuplager.json"
+)
+
+type backuplagerConn struct {
+	URL        string `json:"url"`
+	ServerName string `json:"serverName"`
+}
+
+// backupCloud är molnkopian med nycklarna.
+type backupCloud struct {
+	backuplager.Cloud
+	AccessKey, SecretKey string
+}
+
+// askBackupCloud frågar om molnkopian (tillval). Nycklarna sparas bland
+// hemligheterna, inte bland svaren.
+func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*backupCloud, error) {
+	val, err := sc.Ask(ctx, plan.Question{
+		ID:      "backup.moln",
+		Prompt:  "Ska backuperna även kopieras till molnet?",
+		Help:    "Backupdiskarna räcker om de byts varje vecka. En kopia i en S3-hink med Object Lock (compliance-läge, minst 30 dagar) kan inte raderas ens av den som har nycklarna. Hinken skapar ni själva hos valfri leverantör, med Object Lock påslaget när den skapas.",
+		Choices: []string{"Nej", backupCloudYes},
+	})
+	if err != nil || val != backupCloudYes {
+		return nil, err
+	}
+	hink, err := sc.Ask(ctx, plan.Question{
+		ID:     "backup.moln.hink",
+		Prompt: "Hinkens adress",
+		Help:   "Leverantörens S3-adress och hinkens namn, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.",
+		Validate: func(v string) error {
+			v = strings.TrimPrefix(strings.TrimSpace(v), "https://")
+			if i := strings.Index(v, "/"); i <= 0 || i == len(v)-1 {
+				return fmt.Errorf("ange adress och hink, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup")
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	hink = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(hink), "https://"), "/")
+	keys := map[string]string{"backup.s3.nyckel": "Åtkomstnyckelns id (access key id)", "backup.s3.hemlighet": "Den hemliga nyckeln (secret access key)"}
+	for _, id := range []string{"backup.s3.nyckel", "backup.s3.hemlighet"} {
+		if env.Secrets.value(id) != "" {
+			continue
+		}
+		v, err := sc.Ask(ctx, plan.Question{ID: id, Prompt: keys[id], Secret: true,
+			Help: "Nyckeln behöver bara få läsa och skriva i hinken."})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := env.Secrets.get(id, func() (string, error) { return strings.TrimSpace(v), nil }); err != nil {
+			return nil, err
+		}
+	}
+	bucket := hink[strings.LastIndex(hink, "/")+1:]
+	return &backupCloud{
+		Cloud:     backuplager.Cloud{Repo: "s3:https://" + hink + "/" + backuplager.RepoName, Bucket: bucket},
+		AccessKey: env.Secrets.value("backup.s3.nyckel"), SecretKey: env.Secrets.value("backup.s3.hemlighet"),
+	}, nil
+}
+
+// applyLagerStatus för över backuplagrets läge till sidan Backup.
+func applyLagerStatus(bs *backupstatus.Store, st backuplager.Status) {
+	if st.Disk != "" {
+		_ = bs.DiskInserted(st.Disk, st.Since)
+		_ = bs.DiskUsage(st.Size, st.Free)
+	} else {
+		_ = bs.DiskRemoved(time.Time{})
+	}
+	cur := bs.Get()
+	if r := st.RestoreTest; r != nil && (cur.RestoreTest == nil || r.Time.After(cur.RestoreTest.Time)) {
+		_ = bs.RecordRestoreTest(backupstatus.Result{Time: r.Time, OK: r.OK, Error: r.Error})
+	}
+	if r := st.Cloud; r != nil && (cur.Cloud == nil || r.Time.After(cur.Cloud.Last.Time)) {
+		_ = bs.RecordCloud(backupstatus.Result{Time: r.Time, OK: r.OK, Error: r.Error})
+	}
+}
+
+// watchBackuplager hämtar backuplagrets läge var femte minut, så att sidan
+// Backup visar disken, molnkopian och återställningsprovet.
+func (env *Env) watchBackuplager(ctx context.Context) {
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		var conn backuplagerConn
+		b, err := os.ReadFile(filepath.Join(env.StateDir, backuplagerFile))
+		if err != nil || json.Unmarshal(b, &conn) != nil || env.Backup == nil {
+			continue
+		}
+		st, err := env.lagerStatus(conn)
+		if err != nil {
+			continue
+		}
+		applyLagerStatus(env.Backup, st)
+	}
+}
+
+func (env *Env) lagerStatus(conn backuplagerConn) (backuplager.Status, error) {
+	var st backuplager.Status
+	_, pool, err := env.companyCA()
+	if err != nil {
+		return st, err
+	}
+	cc, ck := env.Secrets.value("socd.klient.dirigent.crt"), env.Secrets.value("socd.klient.dirigent.key")
+	cert, err := tls.X509KeyPair([]byte(cc), []byte(ck))
+	if err != nil {
+		return st, err
+	}
+	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
+		RootCAs: pool, Certificates: []tls.Certificate{cert}, ServerName: conn.ServerName, MinVersion: tls.VersionTLS12}}}
+	res, err := hc.Get(conn.URL + "/v1/status")
+	if err != nil {
+		return st, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return st, fmt.Errorf("backuplagret svarade %s", res.Status)
+	}
+	err = json.NewDecoder(res.Body).Decode(&st)
+	return st, err
+}
+
+// writeJSONFile skriver v som JSON till path.
+func writeJSONFile(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o644)
 }
