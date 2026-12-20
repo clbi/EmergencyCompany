@@ -1,0 +1,28 @@
+:root { color-scheme: light dark; --ok:#1a7f37; --run:#0969da; --ask:#bf8700; --fail:#cf222e; --muted:#6e7781; --bg:Canvas; --card:color-mix(in srgb, CanvasText 5%, Canvas); }
+* { box-sizing: border-box; }
+body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:CanvasText; }
+header { padding:1.5rem 2rem 1rem; border-bottom:1px solid color-mix(in srgb, CanvasText 15%, Canvas); }
+h1 { margin:0 0 .25rem; font-size:1.4rem; }
+main { padding:1.5rem 2rem; max-width:60rem; }
+.bar { height:.5rem; background:color-mix(in srgb, CanvasText 12%, Canvas); border-radius:.25rem; overflow:hidden; }
+.bar > div { height:100%; background:var(--run); width:0; transition:width .3s; }
+.conn { font-size:.85rem; color:var(--muted); margin-top:.25rem; }
+.conn.down { color:var(--fail); }
+#steps { list-style:none; padding:0; margin:0; display:grid; gap:.5rem; }
+.step { background:var(--card); border-radius:.5rem; padding:.75rem 1rem; border-left:.3rem solid var(--muted); }
+.step.kör { border-color:var(--run); } .step.klart { border-color:var(--ok); }
+.step.misslyckat { border-color:var(--fail); } .step.väntar-på-svar { border-color:var(--ask); }
+.step .row { display:flex; justify-content:space-between; gap:1rem; align-items:baseline; }
+.step .title { font-weight:600; }
+.step .state { font-size:.85rem; color:var(--muted); }
+.step .msg { font-size:.9rem; color:var(--muted); }
+.step .err { color:var(--fail); font-size:.9rem; white-space:pre-wrap; }
+.step .bar { margin-top:.4rem; height:.3rem; }
+.question { background:color-mix(in srgb, var(--ask) 12%, Canvas); border:1px solid var(--ask); border-radius:.5rem; padding:1rem; margin-bottom:1rem; }
+.question label { display:block; font-weight:600; margin-bottom:.25rem; }
+.question .help { font-size:.9rem; color:var(--muted); margin:0 0 .5rem; }
+.question form { display:flex; gap:.5rem; flex-wrap:wrap; }
+.question input, .question select { flex:1; min-width:12rem; font:inherit; padding:.4rem .6rem; }
+button { font:inherit; padding:.4rem .9rem; border-radius:.35rem; border:1px solid currentColor; background:transparent; color:inherit; cursor:pointer; }
+button.primary { background:var(--run); border-color:var(--run); color:white; }
+.question .err { color:var(--fail); width:100%; font-size:.9rem; }
