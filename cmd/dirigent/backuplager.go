@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -173,18 +174,12 @@ func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*back
 		ID:     "backup.moln.hink",
 		Prompt: "Hinkens adress",
 		Help:   "Leverantörens S3-adress och hinkens namn, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.",
-		Validate: func(v string) error {
-			v = strings.TrimPrefix(strings.TrimSpace(v), "https://")
-			if i := strings.Index(v, "/"); i <= 0 || i == len(v)-1 {
-				return fmt.Errorf("ange adress och hink, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup")
-			}
-			return nil
-		},
+		Validate: func(v string) error { _, err := normalizeHink(v); return err },
 	})
 	if err != nil {
 		return nil, err
 	}
-	hink = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(hink), "https://"), "/")
+	hink, _ = normalizeHink(hink)
 	keys := map[string]string{"backup.s3.nyckel": "Åtkomstnyckelns id (access key id)", "backup.s3.hemlighet": "Den hemliga nyckeln (secret access key)"}
 	for _, id := range []string{"backup.s3.nyckel", "backup.s3.hemlighet"} {
 		if env.Secrets.value(id) != "" {
@@ -201,10 +196,23 @@ func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*back
 	}
 	bucket := hink[strings.LastIndex(hink, "/")+1:]
 	return &backupCloud{
-		Cloud:     backuplager.Cloud{Repo: "s3:https://" + hink + "/" + backuplager.RepoName, Bucket: bucket},
+		Cloud:     backuplager.Cloud{Repo: cloudRepo(hink), Bucket: bucket},
 		AccessKey: env.Secrets.value("backup.s3.nyckel"), SecretKey: env.Secrets.value("backup.s3.hemlighet"),
 	}, nil
 }
+
+// normalizeHink ger hinkens adress utan https:// och snedstreck sist,
+// till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.
+func normalizeHink(v string) (string, error) {
+	v = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(v), "https://"), "/")
+	if i := strings.Index(v, "/"); i <= 0 || i == len(v)-1 {
+		return "", errors.New("ange adress och hink, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup")
+	}
+	return v, nil
+}
+
+// cloudRepo är molnkopians restic-förråd i hinken. Byts ut i testerna.
+var cloudRepo = func(hink string) string { return "s3:https://" + hink + "/" + backuplager.RepoName }
 
 // applyLagerStatus för över backuplagrets läge till sidan Backup.
 func applyLagerStatus(bs *backupstatus.Store, st backuplager.Status) {
