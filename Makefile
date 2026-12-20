@@ -9,6 +9,10 @@ export GOTOOLCHAIN := local
 SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
 SOCD_GO ?= go1.26.0
 
+# restic tar backup av värdarnas arbetslaster (ADR 0014). Den läggs i
+# tjänsternas rotkatalog och i /usr/local/bin.
+RESTIC_VERSION ?= v0.18.1
+
 # CCCP (ADR 0017): CCCP-servern byggs från en låst version med den Go den
 # kräver, och granskningsverktyget (skript) hämtas som zip från samma låsta
 # version av klientrepot.
@@ -16,7 +20,7 @@ CCCP_SERVER_VERSION ?= 596c97aae2cfcfc50ae052638df3f4939ecb5a73
 CCCP_SERVER_GO ?= go1.27.0
 CCCP_TOOL_VERSION ?= c4381904ad733780c2a2b4708cc92b591625e723
 
-.PHONY: all build export windows socd cccp test lint fmt clean image image-test avbilder
+.PHONY: all build export windows socd restic cccp test lint fmt clean image image-test avbilder
 
 all: lint test build
 
@@ -58,6 +62,10 @@ cccp:
 	git -C $(BIN)/cccp/src archive --format=zip --prefix=wincompliance/ -o ../wincompliance-tool.zip FETCH_HEAD -- . ':!tests'
 	rm -rf $(BIN)/cccp/src
 
+restic:
+	GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
+		go install -ldflags "-s -w" github.com/restic/restic/cmd/restic@$(RESTIC_VERSION)
+
 test:
 	go test -race ./...
 
@@ -72,7 +80,7 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build socd cccp windows avbilder
+image: build socd restic cccp windows avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 

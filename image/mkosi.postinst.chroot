@@ -24,6 +24,8 @@ install -d -m 0755 /usr/lib/emergencycompany/cccp "$r/cccp"
 install -m 0644 /usr/local/bin/cccp/wincompliance-tool.zip /usr/lib/emergencycompany/cccp/
 install -m 0644 /usr/local/bin/cccp/wincompliance-tool.zip "$r/cccp/"
 rm -rf /usr/local/bin/cccp
+# restic för backupen (ADR 0014): värdagenten kör den och backuplagret rensar med den.
+install -m 0755 /usr/local/bin/restic "$r/restic"
 # Klientagenten och socd-agent för Windows, som klienthanteringen delar ut.
 install -d -m 0755 "$r/windows"
 install -m 0644 /usr/local/bin/windows/ec-klient.exe /usr/local/bin/windows/socd-agent.exe "$r/windows/"

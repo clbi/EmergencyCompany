@@ -99,6 +99,8 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs,
 		CCCP: cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)}
 
+	go env.watchBackuplager(ctx)
+
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
 		return err

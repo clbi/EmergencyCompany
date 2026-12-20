@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/runtime"
+	"github.com/clbi/emergencycompany/internal/vardbackup"
 )
 
 type fakeRuntime struct {
@@ -170,5 +172,58 @@ func TestSetCCCP(t *testing.T) {
 	var apiErr *agentapi.Error
 	if err := c.SetCCCP(context.Background(), agentapi.CCCP{}); !errors.As(err, &apiErr) {
 		t.Fatalf("väntade API-fel, fick %v", err)
+	}
+}
+
+type fakeBackup struct {
+	mu   sync.Mutex
+	last agentapi.BackupRequest
+	st   agentapi.BackupStatus
+}
+
+func (f *fakeBackup) Start(_ context.Context, req agentapi.BackupRequest) (agentapi.BackupStatus, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.st.State == agentapi.BackupRunning {
+		return agentapi.BackupStatus{}, vardbackup.ErrBusy
+	}
+	if req.Repository == "" {
+		return agentapi.BackupStatus{}, errors.New("förråd saknas")
+	}
+	f.last = req
+	f.st = agentapi.BackupStatus{State: agentapi.BackupRunning}
+	return f.st, nil
+}
+
+func (f *fakeBackup) Status() agentapi.BackupStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.st
+}
+
+func TestBackupAPI(t *testing.T) {
+	fb := &fakeBackup{}
+	srv := httptest.NewServer(Handler(&fakeRuntime{w: map[string]agentapi.Workload{}}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil, WithBackup(fb)))
+	defer srv.Close()
+	c := agentapi.NewClient(srv.URL, nil)
+	ctx := context.Background()
+	if st, err := c.Backup(ctx); err != nil || st.State != "" {
+		t.Fatalf("före första backupen: %+v %v", st, err)
+	}
+	var apiErr *agentapi.Error
+	if _, err := c.StartBackup(ctx, agentapi.BackupRequest{}); !errors.As(err, &apiErr) {
+		t.Fatalf("väntade API-fel, fick %v", err)
+	}
+	req := agentapi.BackupRequest{Repository: "rest:https://backup.exempel.se/foretag/", Password: "x", PlanVersion: "3",
+		Workloads: []agentapi.BackupWorkload{{Name: "ldap", Method: agentapi.BackupPause}}}
+	st, err := c.StartBackup(ctx, req)
+	if err != nil || st.State != agentapi.BackupRunning || fb.last.Workloads[0].Name != "ldap" {
+		t.Fatalf("start: %+v %v", st, err)
+	}
+	if _, err := c.StartBackup(ctx, req); err == nil || !strings.Contains(err.Error(), "pågår") {
+		t.Fatalf("en andra backup samtidigt: %v", err)
+	}
+	if st, _ := c.Backup(ctx); st.State != agentapi.BackupRunning {
+		t.Fatalf("status: %+v", st)
 	}
 }

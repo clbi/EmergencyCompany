@@ -31,6 +31,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/vardagent"
+	"github.com/clbi/emergencycompany/internal/vardbackup"
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
@@ -109,13 +110,25 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 	// CCCP-servern finns (ADR 0017).
 	cccp := cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)
 
+	backup := &vardbackup.Backup{
+		Restic:    filepath.Join(serviceRootfs, "restic"),
+		Container: ctrBinary,
+		Runtime:   rt,
+		DataRoot:  filepath.Join(stateDir, "workloads"),
+		StateDir:  stateDir,
+		Log:       log,
+	}
+	if _, err := os.Stat(backup.Restic); err != nil {
+		backup.Restic = "" // restic i PATH
+	}
+
 	tlsConf, err := serverTLS(tlsDir)
 	if err != nil {
 		return fmt.Errorf("värden är inte parad med en dirigent (%w)", err)
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: vardagent.Handler(rt, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithLogging(func(l agentapi.Logging) error {
+		Handler: vardagent.Handler(rt, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
 			err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 			if err == nil {
 				go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()
