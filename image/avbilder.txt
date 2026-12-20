@@ -1,0 +1,6 @@
+# Containeravbilder som följer med på USB-minnet så att tjänsterna kan starta
+# utan internet (#18). En referens per rad, med tagg. `make image` hämtar dem
+# med skopeo och lägger dem som zstd-komprimerade arkiv i
+# /usr/lib/emergencycompany/images, där värdagenten läser in dem i Podman.
+docker.io/mattermost/mattermost-team-edition:10.11
+docker.io/library/postgres:16-alpine

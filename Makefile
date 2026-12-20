@@ -4,7 +4,7 @@ BIN := bin
 # Använd den installerade Go-versionen; beroendena är valda för go.mod:s version.
 export GOTOOLCHAIN := local
 
-.PHONY: all build test lint fmt clean image image-test
+.PHONY: all build test lint fmt clean image image-test avbilder
 
 all: lint test build
 
@@ -25,9 +25,13 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build
+image: build avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
+
+# Hämtar containeravbilderna som följer med på USB-minnet (kräver skopeo och zstd).
+avbilder:
+	scripts/hamta-avbilder.sh image/avbilder.txt out/avbilder
 
 # Startar imagen i QEMU och installerar den på en tom disk.
 image-test:

@@ -25,7 +25,16 @@ const (
 const (
 	DefaultServiceRootfs = "/usr/lib/emergencycompany/rootfs"
 	DefaultDataRoot      = "/var/lib/emergencycompany/vardagent/workloads"
+	// DefaultImageDir är katalogen på USB-minnet med containeravbilder som
+	// zstd-komprimerade docker-arkiv (se image/avbilder.txt).
+	DefaultImageDir = "/usr/lib/emergencycompany/images"
 )
+
+// ArchiveName är filnamnet för avbilden ref i avbildskatalogen. Samma regel
+// används av scripts/hamta-avbilder.sh.
+func ArchiveName(ref string) string {
+	return strings.NewReplacer("/", "_", ":", "_", "@", "_").Replace(ref) + ".tar.zst"
+}
 
 // Containers kör containrar med podman- eller docker-kommandoraden.
 type Containers struct {
@@ -37,6 +46,9 @@ type Containers struct {
 	ServiceRootfs string
 	// DataRoot är katalogen där arbetslasternas filer och data sparas.
 	DataRoot string
+	// ImageDir är katalogen med medföljande containeravbilder. En avbild som
+	// saknas lokalt läses in därifrån innan den hämtas från internet.
+	ImageDir string
 	// EnableForwarding slår på IPv4-forwarding för Workload.IPForward.
 	// Standard är EnableIPv4Forwarding.
 	EnableForwarding func() error
@@ -59,6 +71,29 @@ func (c *Containers) rootfs() string {
 		return DefaultServiceRootfs
 	}
 	return c.ServiceRootfs
+}
+
+func (c *Containers) imageDir() string {
+	if c.ImageDir == "" {
+		return DefaultImageDir
+	}
+	return c.ImageDir
+}
+
+// ensureImage läser in avbilden från avbildskatalogen om den saknas lokalt.
+// Finns inget arkiv hämtar `run` avbilden från internet som vanligt.
+func (c *Containers) ensureImage(ctx context.Context, ref string) error {
+	if _, err := c.run(ctx, "image", "exists", ref); err == nil {
+		return nil
+	}
+	p := filepath.Join(c.imageDir(), ArchiveName(ref))
+	if _, err := os.Stat(p); err != nil {
+		return nil
+	}
+	if _, err := c.run(ctx, "load", "-i", p); err != nil {
+		return fmt.Errorf("läsa in %s från %s: %w", ref, p, err)
+	}
+	return nil
 }
 
 func (c *Containers) dataRoot() string {
@@ -210,6 +245,11 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 			if _, err := c.run(ctx, "network", "create", w.Network); err != nil {
 				return agentapi.WorkloadStatus{}, fmt.Errorf("skapa nätet %s: %w", w.Network, err)
 			}
+		}
+	}
+	if w.Image != "" {
+		if err := c.ensureImage(ctx, w.Image); err != nil {
+			return agentapi.WorkloadStatus{}, err
 		}
 	}
 	if _, err := c.run(ctx, c.runArgs(w, hash)...); err != nil {
