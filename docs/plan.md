@@ -32,14 +32,14 @@ Besluten för Windows står i [ADR 0008](adr/0008-windows-klienter.md) och för 
 
 ## Fas 5: Backup
 
-Backup som en angripare inte kan radera ([ADR 0014](adr/0014-backup.md)): ett backuplager som bara tar emot nya backuper, en låst kopia i molnet, timvisa backuper av allt som inte går att bygga om, larm i socd, och återställning av en fil, en tjänst eller hela företaget från USB-minnet.
+Backup som en angripare inte kan radera ([ADR 0014](adr/0014-backup.md)): USB-diskar som turas om och ett backuplager som bara tar emot nya backuper, en valbar låst kopia i S3, dagliga backuper av allt som inte går att bygga om, larm i socd, och återställning av en fil, en tjänst eller hela företaget från USB-minnet.
 
-1. Backuplager: `ec-svc backuplager` (rest-server, bara tillägg) på en egen värd, med certifikat, brandvägg och DNS.
+1. Backuplager: `ec-svc backuplager` (rest-server, bara tillägg) på backupvärden med förrådet på USB-disken som sitter i, med certifikat, brandvägg och DNS.
 2. Värdagenten tar backup av sina arbetslaster med restic på uppdrag av dirigenten, med paus, `pg_dump` och `samba-tool`.
 3. Dirigenten schemalägger, skapar återställningsnyckeln och tar backup av sitt eget tillstånd.
 4. Rensning och veckovist återställningsprov på backuplagret.
-5. Molnkopia till S3 med Object Lock.
-6. Larm i socd och sidan Backup i GUI:t.
+5. Molnkopia till S3 med Object Lock (tillval).
+6. Larm i socd och sidan Backup i GUI:t, med diskbyte och nya diskar.
 7. Återställning av filer och enstaka tjänster från GUI:t.
 8. Återställ hela företaget från backup vid installation av dirigenten.
 
