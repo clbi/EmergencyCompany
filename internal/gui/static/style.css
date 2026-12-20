@@ -53,3 +53,9 @@ ul.plain { list-style:none; padding:0; margin:0; display:grid; gap:.35rem; }
 .secret { background:color-mix(in srgb, var(--ok) 12%, Canvas); border:1px solid var(--ok); border-radius:.5rem; padding:1rem 1.25rem; margin-bottom:1rem; }
 .secret .pw { font:1.1rem ui-monospace, monospace; letter-spacing:.05em; }
 @media print { header, .card { display:none; } .secret { border:none; } .secret .actions, .secret p { display:none; } }
+body.login { display:grid; place-items:center; min-height:100vh; }
+.loginbox { width:min(26rem, 92vw); }
+a.button { display:block; text-align:center; text-decoration:none; padding:.5rem .9rem; border-radius:.35rem; margin-bottom:.5rem; }
+a.button.primary { background:var(--run); color:white; }
+#me { margin-left:auto; color:var(--muted); }
+#me a { margin-left:.5rem; }

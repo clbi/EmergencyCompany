@@ -1,0 +1,383 @@
+// Package guiauth skyddar dirigentens GUI. Innan identitetstjänsten finns
+// loggar teknikern in med en kod som visas på dirigentens skärm. När
+// identitetstjänsten är igång kan teknikern i stället logga in med sitt
+// företagskonto, om kontot är med i administratörsgruppen. Koden fungerar
+// alltid som reservväg för den som står vid maskinen.
+package guiauth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
+	"embed"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"math/big"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/oidcclient"
+)
+
+//go:embed login.html
+var files embed.FS
+
+var loginTmpl = template.Must(template.ParseFS(files, "login.html"))
+
+const (
+	cookieName = "ec_dirigent"
+	flowCookie = "ec_dirigent_oidc"
+	sessionTTL = 12 * time.Hour
+	// Spärr mot gissning av koden.
+	maxFailures   = 10
+	failureWindow = 5 * time.Minute
+)
+
+// OIDCSettings är inställningarna för inloggning via identitetstjänsten.
+// Planen skriver dem när identitetstjänsten är driftsatt.
+type OIDCSettings struct {
+	oidcclient.Config
+	// AdminGroup är gruppen som får använda dirigenten.
+	AdminGroup string `json:"adminGroup"`
+	// CAPEM är CA:n som identitetstjänstens certifikat är utfärdat av.
+	CAPEM string `json:"caPEM,omitempty"`
+}
+
+// Auth är inloggningen.
+type Auth struct {
+	code     string
+	oidcPath string
+	log      *slog.Logger
+	now      func() time.Time
+
+	mu       sync.Mutex
+	sessions map[string]session
+	flows    map[string]flow
+	failures []time.Time
+	client   *oidcclient.Client
+	clientOf string // oidc.json-innehållet som client skapades från
+}
+
+type session struct {
+	user    string
+	expires time.Time
+}
+
+type flow struct {
+	oidcclient.Flow
+	next    string
+	expires time.Time
+}
+
+// New läser eller skapar inloggningskoden i stateDir.
+func New(stateDir string, log *slog.Logger) (*Auth, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	code, err := loadOrCreateCode(filepath.Join(stateDir, "gui-kod"))
+	if err != nil {
+		return nil, err
+	}
+	return &Auth{code: code, oidcPath: filepath.Join(stateDir, "oidc.json"), log: log, now: time.Now,
+		sessions: map[string]session{}, flows: map[string]flow{}}, nil
+}
+
+func loadOrCreateCode(path string) (string, error) {
+	if b, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(b))) == 8 {
+		return strings.TrimSpace(string(b)), nil
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(100_000_000))
+	if err != nil {
+		return "", err
+	}
+	code := fmt.Sprintf("%08d", n.Int64())
+	return code, os.WriteFile(path, []byte(code+"\n"), 0o600)
+}
+
+// Code är koden som visas på skärmen, grupperad för att vara lätt att läsa.
+func (a *Auth) Code() string { return a.code[:4] + " " + a.code[4:] }
+
+// SaveOIDC sparar inställningarna för inloggning via identitetstjänsten.
+func SaveOIDC(stateDir string, s OIDCSettings) error {
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(stateDir, "oidc.json")
+	if err := os.WriteFile(p+".tmp", b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(p+".tmp", p)
+}
+
+// oidc returnerar klienten och adminGroup om identitetstjänsten är inställd.
+func (a *Auth) oidc() (*oidcclient.Client, string, error) {
+	b, err := os.ReadFile(a.oidcPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	var s OIDCSettings
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, "", err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.client == nil || a.clientOf != string(b) {
+		tc := &tls.Config{MinVersion: tls.VersionTLS12}
+		if s.CAPEM != "" {
+			pool := x509.NewCertPool()
+			pool.AppendCertsFromPEM([]byte(s.CAPEM))
+			tc.RootCAs = pool
+		}
+		a.client = oidcclient.New(s.Config, &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{TLSClientConfig: tc}})
+		a.clientOf = string(b)
+	}
+	return a.client, s.AdminGroup, nil
+}
+
+func randomID() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// User returnerar inloggad användare, eller "" om ingen.
+func (a *Auth) User(r *http.Request) string {
+	ck, err := r.Cookie(cookieName)
+	if err != nil {
+		return ""
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s, ok := a.sessions[ck.Value]
+	if !ok || a.now().After(s.expires) {
+		delete(a.sessions, ck.Value)
+		return ""
+	}
+	return s.user
+}
+
+func (a *Auth) startSession(w http.ResponseWriter, user string) {
+	id := randomID()
+	a.mu.Lock()
+	now := a.now()
+	for k, s := range a.sessions {
+		if now.After(s.expires) {
+			delete(a.sessions, k)
+		}
+	}
+	a.sessions[id] = session{user: user, expires: now.Add(sessionTTL)}
+	a.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: id, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
+}
+
+// Wrap skyddar h. Inloggningssidorna och stilmallen är öppna.
+func (a *Auth) Wrap(h http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /login", a.loginPage)
+	mux.HandleFunc("POST /login", a.loginCode)
+	mux.HandleFunc("GET /logout", a.logout)
+	mux.HandleFunc("GET /oidc/start", a.oidcStart)
+	mux.HandleFunc("GET /oidc/callback", a.oidcCallback)
+	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
+		u := a.User(r)
+		if u == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "inte inloggad"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"user": u})
+	})
+	mux.Handle("GET /style.css", h)
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if a.User(r) != "" {
+			h.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "inte inloggad, ladda om sidan"})
+			return
+		}
+		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+	}))
+	return mux
+}
+
+// safeNext tillåter bara lokala sökvägar som mål efter inloggning.
+func safeNext(next string) string {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, "\\") {
+		return "/"
+	}
+	return next
+}
+
+func (a *Auth) loginPage(w http.ResponseWriter, r *http.Request) {
+	a.render(w, http.StatusOK, safeNext(r.URL.Query().Get("next")), r.URL.Query().Get("fel"))
+}
+
+func (a *Auth) render(w http.ResponseWriter, code int, next, errMsg string) {
+	client, _, err := a.oidc()
+	if err != nil {
+		a.log.Warn("kan inte läsa inställningar för identitetstjänsten", "fel", err)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.WriteHeader(code)
+	_ = loginTmpl.Execute(w, map[string]any{"Next": next, "Error": errMsg, "OIDC": client != nil})
+}
+
+func (a *Auth) locked() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	var recent []time.Time
+	for _, t := range a.failures {
+		if now.Sub(t) < failureWindow {
+			recent = append(recent, t)
+		}
+	}
+	a.failures = recent
+	return len(recent) >= maxFailures
+}
+
+func (a *Auth) loginCode(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	_ = r.ParseForm()
+	next := safeNext(r.PostFormValue("next"))
+	if a.locked() {
+		a.render(w, http.StatusTooManyRequests, next, "För många felaktiga försök. Vänta några minuter.")
+		return
+	}
+	code := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, r.PostFormValue("code"))
+	if subtle.ConstantTimeCompare([]byte(code), []byte(a.code)) != 1 {
+		a.mu.Lock()
+		a.failures = append(a.failures, a.now())
+		a.mu.Unlock()
+		a.log.Warn("fel inloggningskod till GUI:t", "från", r.RemoteAddr)
+		a.render(w, http.StatusUnauthorized, next, "Fel kod. Koden visas på dirigentens skärm.")
+		return
+	}
+	a.startSession(w, "tekniker vid dirigenten")
+	a.log.Info("inloggad i GUI:t med kod", "från", r.RemoteAddr)
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
+	if ck, err := r.Cookie(cookieName); err == nil {
+		a.mu.Lock()
+		delete(a.sessions, ck.Value)
+		a.mu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1})
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func (a *Auth) oidcStart(w http.ResponseWriter, r *http.Request) {
+	client, _, err := a.oidc()
+	if client == nil || err != nil {
+		http.Redirect(w, r, "/login?fel="+url.QueryEscape("Identitetstjänsten är inte installerad än."), http.StatusSeeOther)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	target, f, err := client.Start(ctx)
+	if err != nil {
+		a.log.Warn("identitetstjänsten svarar inte", "fel", err)
+		http.Redirect(w, r, "/login?fel="+url.QueryEscape("Identitetstjänsten svarar inte. Logga in med koden."), http.StatusSeeOther)
+		return
+	}
+	id := randomID()
+	a.mu.Lock()
+	now := a.now()
+	for k, v := range a.flows {
+		if now.After(v.expires) {
+			delete(a.flows, k)
+		}
+	}
+	a.flows[id] = flow{Flow: f, next: safeNext(r.URL.Query().Get("next")), expires: now.Add(10 * time.Minute)}
+	a.mu.Unlock()
+	// Lax, eftersom återkomsten från identitetstjänsten är en navigering från en annan sajt.
+	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: id, Path: "/oidc/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 600})
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+func (a *Auth) oidcCallback(w http.ResponseWriter, r *http.Request) {
+	fail := func(msg string) {
+		http.Redirect(w, r, "/login?fel="+url.QueryEscape(msg), http.StatusSeeOther)
+	}
+	ck, err := r.Cookie(flowCookie)
+	if err != nil {
+		fail("Inloggningen har gått ut, försök igen.")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: "", Path: "/oidc/", MaxAge: -1})
+	a.mu.Lock()
+	f, ok := a.flows[ck.Value]
+	delete(a.flows, ck.Value)
+	a.mu.Unlock()
+	if !ok || a.now().After(f.expires) {
+		fail("Inloggningen har gått ut, försök igen.")
+		return
+	}
+	client, group, err := a.oidc()
+	if client == nil || err != nil {
+		fail("Identitetstjänsten är inte installerad.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	claims, err := client.Finish(ctx, f.Flow, r.URL.Query())
+	if err != nil {
+		a.log.Warn("inloggning via identitetstjänsten misslyckades", "fel", err)
+		fail("Inloggningen misslyckades: " + err.Error())
+		return
+	}
+	user := claims.String("preferred_username")
+	if user == "" {
+		user = claims.String("sub")
+	}
+	member := false
+	for _, g := range claims.Strings("groups") {
+		if g == group {
+			member = true
+		}
+	}
+	if !member {
+		a.log.Warn("inloggning nekad, inte administratör", "användare", user)
+		fail(fmt.Sprintf("Kontot %s är inte med i gruppen %s och får inte använda dirigenten.", user, group))
+		return
+	}
+	a.startSession(w, user)
+	a.log.Info("inloggad i GUI:t via identitetstjänsten", "användare", user)
+	http.Redirect(w, r, f.next, http.StatusSeeOther)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}

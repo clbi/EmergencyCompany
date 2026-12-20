@@ -80,7 +80,7 @@ def step(msg):
 
 def api(method, path, body=None):
     data = f"-d '{json.dumps(body)}' -H 'Content-Type: application/json'" if body is not None else ""
-    out = ns("ec-dir", f"curl -s -X {method} {data} http://10.20.0.3:8080{path}")
+    out = ns("ec-dir", f"curl -s -b {W}/cookies.txt -X {method} {data} http://10.20.0.3:8080{path}")
     return json.loads(out) if out else None
 
 
@@ -99,7 +99,7 @@ def wait_question(qid, timeout=180):
 
 def answer(qid, value):
     wait_question(qid)
-    r = subprocess.run(["ip", "netns", "exec", "ec-dir", "curl", "-s", "-w", "%{http_code}", "-X", "POST",
+    r = subprocess.run(["ip", "netns", "exec", "ec-dir", "curl", "-s", "-b", f"{W}/cookies.txt", "-w", "%{http_code}", "-X", "POST",
                         "-H", "Content-Type: application/json", "-d", json.dumps({"questionId": qid, "value": value}),
                         "http://10.20.0.3:8080/api/answers"], text=True, capture_output=True)
     if not r.stdout.endswith("204"):
@@ -171,6 +171,19 @@ def main():
     if not code:
         sys.exit("värden visade ingen parningskod")
     print(f"   värdens parningskod: {code}")
+
+    step("loggar in i dirigentens GUI med koden från skärmen")
+    gui_code = None
+    for _ in range(30):
+        m = re.search(r"Kod för att logga in:\s+(\d{4}) (\d{4})", open(f"{W}/dirigent.log").read())
+        if m:
+            gui_code = m.group(1) + m.group(2)
+            break
+        time.sleep(1)
+    if not gui_code:
+        sys.exit("dirigenten visade ingen inloggningskod")
+    ns("ec-dir", f"curl -s -c {W}/cookies.txt -d code={gui_code} http://10.20.0.3:8080/login")
+    print(f"   kod {gui_code[:4]} {gui_code[4:]}, inloggad")
 
     step("kör planen via dirigentens API")
     answer("foretag.namn", "Exempel AB")
