@@ -96,6 +96,8 @@ func run(listen, stateDir string, ttys []string) error {
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
 		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
 
+	go env.watchBackuplager(ctx)
+
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
 		return err

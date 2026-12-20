@@ -59,7 +59,8 @@ const (
 func windowsSteps(env *Env, fileServer bool) []plan.Step {
 	return []plan.Step{
 		{ID: "windows", Title: "Windows: anslutning", DependsOn: []string{"m365", "ldap"}, Run: env.windowsJoin},
-		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
+		// Samba AD lägger sina lösenord i valvet.
+		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns", "valv"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
 		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd"}, Run: env.klientStep},

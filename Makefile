@@ -9,7 +9,11 @@ export GOTOOLCHAIN := local
 SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
 SOCD_GO ?= go1.26.0
 
-.PHONY: all build export windows klienter socd test lint fmt clean image image-test avbilder
+# restic tar backup av värdarnas arbetslaster (ADR 0014). Den läggs i
+# tjänsternas rotkatalog och i /usr/local/bin.
+RESTIC_VERSION ?= v0.18.1
+
+.PHONY: all build export windows klienter socd restic test lint fmt clean image image-test avbilder
 
 all: lint test build
 
@@ -60,6 +64,10 @@ socd:
 	GOTOOLCHAIN=$(SOCD_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
 		go install -ldflags "-s -w" github.com/clbi/proxmoxsoc/cmd/socd@$(SOCD_VERSION)
 
+restic:
+	GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
+		go install -ldflags "-s -w" github.com/restic/restic/cmd/restic@$(RESTIC_VERSION)
+
 test:
 	go test -race ./...
 
@@ -74,7 +82,7 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build socd windows klienter avbilder
+image: build socd restic windows klienter avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 

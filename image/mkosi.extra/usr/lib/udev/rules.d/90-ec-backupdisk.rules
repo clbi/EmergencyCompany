@@ -1,0 +1,3 @@
+# Backupdiskar (ADR 0014): ett filsystem med etiketten EC-BACKUP-<n> monteras
+# på /run/emergencycompany/backupdisk, där backuplagret ser det.
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="EC-BACKUP-*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ec-backupdisk@%k.service"

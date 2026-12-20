@@ -122,7 +122,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, append(append(phase3Steps(env), m365Steps(env)...), filserverSteps(env)...)...)
+	}, append(append(append(phase3Steps(env), m365Steps(env)...), filserverSteps(env)...), backupSteps(env)...)...)
 	return withWindows(env, steps)
 }
 
