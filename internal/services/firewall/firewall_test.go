@@ -34,6 +34,8 @@ func TestValidate(t *testing.T) {
 		{WAN: "eth0; drop", LAN: "eth1", LANAddress: "10.20.0.1/24"},
 		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.1/24", OpenPorts: []Port{{Proto: "sctp", Port: 1}}},
 		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.1/24", Forwards: []Forward{{Proto: "tcp", Port: 80, To: "192.168.1.5:80"}}},
+		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.1/24", ServiceAddresses: []string{"10.21.0.10"}},
+		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.1/24", ServiceAddresses: []string{"10.20.0.1"}},
 	}
 	for _, c := range bad {
 		if _, err := c.validate(); err == nil {

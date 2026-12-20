@@ -73,3 +73,9 @@ func (k *katalog) Directory() (useradmin.Directory, error) {
 	}
 	return k.client, nil
 }
+
+func (k *katalog) adminURL() string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.url
+}

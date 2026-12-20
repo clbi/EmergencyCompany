@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"math/big"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -53,6 +54,9 @@ type OIDCSettings struct {
 	AdminGroup string `json:"adminGroup"`
 	// CAPEM är CA:n som identitetstjänstens certifikat är utfärdat av.
 	CAPEM string `json:"caPEM,omitempty"`
+	// Hosts är adresser för namn som dirigentens egen DNS inte känner till,
+	// till exempel identitetstjänsten i det nya nätet.
+	Hosts map[string]string `json:"hosts,omitempty"`
 }
 
 // Auth är inloggningen.
@@ -144,7 +148,15 @@ func (a *Auth) oidc() (*oidcclient.Client, string, error) {
 			pool.AppendCertsFromPEM([]byte(s.CAPEM))
 			tc.RootCAs = pool
 		}
-		a.client = oidcclient.New(s.Config, &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{TLSClientConfig: tc}})
+		d := &net.Dialer{Timeout: 10 * time.Second}
+		hosts := s.Hosts
+		tr := &http.Transport{TLSClientConfig: tc, DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if h, p, err := net.SplitHostPort(addr); err == nil && hosts[h] != "" {
+				addr = net.JoinHostPort(hosts[h], p)
+			}
+			return d.DialContext(ctx, network, addr)
+		}}
+		a.client = oidcclient.New(s.Config, &http.Client{Timeout: 15 * time.Second, Transport: tr})
 		a.clientOf = string(b)
 	}
 	return a.client, s.AdminGroup, nil

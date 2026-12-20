@@ -494,8 +494,22 @@ func (s *Server) gitlabUser(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256([]byte("gitlab-id:" + uid))
 	id := int64(binary.BigEndian.Uint64(sum[:8]) >> 16) // 48 bitar, alltid positivt
 	writeJSON(w, http.StatusOK, map[string]any{
-		"id": id, "username": uid, "login": uid, "email": claims["email"], "name": claims["name"], "state": "active",
+		"id": id, "username": uid, "login": uid, "email": gitlabEmail(claims, s.cfg.MailDomain), "name": claims["name"], "state": "active",
 	})
+}
+
+// gitlabEmail ger användarens e-postadress. Appar som loggar in som mot
+// GitLab (Mattermost) vägrar användare utan adress, så den som saknar en i
+// katalogen får användarnamn@domän.
+func gitlabEmail(claims map[string]any, domain string) string {
+	if e, _ := claims["email"].(string); e != "" {
+		return e
+	}
+	uid, _ := claims["sub"].(string)
+	if uid == "" || domain == "" {
+		return ""
+	}
+	return uid + "@" + domain
 }
 
 func (s *Server) userinfo(w http.ResponseWriter, r *http.Request) {

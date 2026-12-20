@@ -38,6 +38,9 @@ type Config struct {
 	// "10.20.0.1/24". Den sätts på LAN-kortet om den saknas. Nätet som NAT:as
 	// räknas fram ur den.
 	LANAddress string `json:"lanAddress"`
+	// ServiceAddresses är fler adresser i LAN som sätts på LAN-kortet, för
+	// tjänster med egen adress (till exempel id och chatt), utan prefix.
+	ServiceAddresses []string `json:"serviceAddresses,omitempty"`
 	// OpenPorts är tjänster på värden som ska nås från internet.
 	OpenPorts []Port `json:"openPorts,omitempty"`
 	// Forwards skickar vidare trafik från internet till en dator i LAN.
@@ -64,6 +67,7 @@ var ifnameRE = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,15}$`)
 type rules struct {
 	wan, lan string
 	lanAddr  netip.Prefix
+	extra    []netip.Prefix
 	open     []Port
 	forwards []forward
 }
@@ -101,6 +105,14 @@ func (c Config) validate() (rules, error) {
 		errs = append(errs, fmt.Errorf("ogiltig LAN-adress %q, ange till exempel 10.20.0.1/24", c.LANAddress))
 	}
 	r.wan, r.lan, r.lanAddr = c.WAN, c.LAN, p
+	for _, a := range c.ServiceAddresses {
+		ad, err := netip.ParseAddr(a)
+		if err != nil || !p.Masked().Contains(ad) || ad == p.Addr() || ad == p.Masked().Addr() {
+			errs = append(errs, fmt.Errorf("tjänsteadressen %q ligger inte i LAN %s", a, p.Masked()))
+			continue
+		}
+		r.extra = append(r.extra, netip.PrefixFrom(ad, p.Bits()))
+	}
 	for _, o := range c.OpenPorts {
 		if _, err := protoNum(o.Proto); err != nil || o.Port == 0 {
 			errs = append(errs, fmt.Errorf("ogiltig öppning %s/%d", o.Proto, o.Port))
@@ -151,13 +163,13 @@ var Service = svc.Service{
 				return fmt.Errorf("nätverkskortet %s finns inte: %w", name, err)
 			}
 		}
-		if err := ensureLANAddress(r.lan, r.lanAddr); err != nil {
+		if err := ensureLANAddresses(r); err != nil {
 			return fmt.Errorf("kunde inte sätta LAN-adress: %w", err)
 		}
 		if err := apply(r); err != nil {
 			return fmt.Errorf("kunde inte lägga brandväggsregler: %w", err)
 		}
-		env.Log.Info("brandväggen är aktiv", "wan", r.wan, "lan", r.lan, "lanAdress", r.lanAddr.String(),
+		env.Log.Info("brandväggen är aktiv", "wan", r.wan, "lan", r.lan, "lanAdress", r.lanAddr.String(), "tjänsteadresser", len(r.extra),
 			"öppningar", len(r.open), "vidarebefordringar", len(r.forwards))
 		// systemd-networkd kan ta bort adresser den inte själv satt när den
 		// konfigurerar om kortet, så LAN-adressen kontrolleras regelbundet.
@@ -169,7 +181,7 @@ var Service = svc.Service{
 				env.Log.Info("tjänsten stannar, reglerna ligger kvar")
 				return nil
 			case <-tick.C:
-				if err := ensureLANAddress(r.lan, r.lanAddr); err != nil {
+				if err := ensureLANAddresses(r); err != nil {
 					env.Log.Warn("kunde inte sätta LAN-adress", "fel", err)
 				}
 			}

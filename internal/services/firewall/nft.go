@@ -163,6 +163,19 @@ func saddrIn(p netip.Prefix) []expr.Any {
 
 func verdict(k expr.VerdictKind) []expr.Any { return []expr.Any{&expr.Verdict{Kind: k}} }
 
+// ensureLANAddresses sätter routerns adress och tjänsteadresserna.
+func ensureLANAddresses(r rules) error {
+	if err := ensureLANAddress(r.lan, r.lanAddr); err != nil {
+		return err
+	}
+	for _, p := range r.extra {
+		if err := ensureLANAddress(r.lan, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ensureLANAddress sätter routerns adress på LAN-kortet och tar upp länken.
 func ensureLANAddress(name string, p netip.Prefix) error {
 	link, err := netlink.LinkByName(name)

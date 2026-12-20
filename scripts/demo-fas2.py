@@ -27,6 +27,7 @@ import time
 
 W = "/tmp/ec-demo-fas2"
 NS = ["ec-inet", "ec-rtr", "ec-dir", "ec-cli"]
+CONTAINERS = ["brandvagg", "dns", "ntp", "ldap", "dhcp"]
 procs = []
 
 
@@ -66,7 +67,7 @@ def cgroup_mounts():
 def cleanup():
     for p in procs:
         p.terminate()
-    for c in ["brandvagg", "dns", "ntp", "ldap", "dhcp"]:
+    for c in CONTAINERS:
         sh(f"podman rm -f ec-{c}", check=False)
     for n in NS:
         sh(f"ip netns del {n}", check=False)
@@ -107,9 +108,14 @@ def answer(qid, value):
     print(f"   {qid} = {value}")
 
 
-def main():
+def setup():
+    """Bygger, startar nätet, värden och dirigenten och loggar in. Ger värdens parningskod."""
     if os.geteuid() != 0:
         sys.exit("kör som root")
+    # Demonätet är slutet: en proxy från omgivningen skulle bara skicka
+    # curl och Podman fel väg.
+    for v in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]:
+        os.environ.pop(v, None)
     cleanup()
     os.makedirs(W, exist_ok=True)
     for d in ["dir", "vard"]:
@@ -159,7 +165,7 @@ def main():
     step("startar värdagent och dirigent")
     # `ip netns exec` monterar om /sys, så cgroup-hierarkierna som Podman
     # behöver monteras igen inne i namnrymden.
-    bg("ec-rtr", f"sh -c '{cgroup_mounts()} exec {W}/bin/vardagent -state-dir {W}/vard -service-rootfs {rootfs}'", "vardagent.log")
+    bg("ec-rtr", f"sh -c '{cgroup_mounts()} exec env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy {W}/bin/vardagent -state-dir {W}/vard -service-rootfs {rootfs}'", "vardagent.log")
     bg("ec-dir", f"{W}/bin/dirigent -listen 10.20.0.3:8080 -state-dir {W}/dir", "dirigent.log")
     code = None
     for _ in range(30):
@@ -184,7 +190,10 @@ def main():
         sys.exit("dirigenten visade ingen inloggningskod")
     ns("ec-dir", f"curl -s -c {W}/cookies.txt -d code={gui_code} http://10.20.0.3:8080/login")
     print(f"   kod {gui_code[:4]} {gui_code[4:]}, inloggad")
+    return code
 
+
+def answer_network(code):
     step("kör planen via dirigentens API")
     answer("foretag.namn", "Exempel AB")
     answer("foretag.doman", "exempel.se")
@@ -196,7 +205,9 @@ def main():
     q = wait_question("natverk.wan")
     answer("natverk.wan", q["default"])
 
-    end = time.time() + 300
+
+def wait_plan(timeout=300):
+    end = time.time() + timeout
     while time.time() < end:
         steps = api("GET", "/api/steps")
         failed = [s for s in steps if s["state"] == "misslyckat"]
@@ -210,10 +221,15 @@ def main():
     for s in steps:
         print(f"   {s['state']:6}  {s['title']}: {s.get('message', '')}")
 
+
+def add_user():
     step("lägger till en användare via GUI:ts API")
     u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "newPassword": True})
     print(f"   anna.svensson fick lösenordet {u['password']}")
+    return u
 
+
+def client_dhcp():
     step("klienten: DHCP")
     script = f"{W}/udhcpc.sh"
     open(script, "w").write("""#!/bin/sh
@@ -230,6 +246,14 @@ esac
     open("/etc/netns/ec-cli/resolv.conf", "w").write("")
     out = ns("ec-cli", f"busybox udhcpc -i eth0 -n -q -t 5 -O ntpsrv -s {script}")
     print("   " + [line for line in out.splitlines() if line.startswith("fick")][0])
+
+
+def main():
+    code = setup()
+    answer_network(code)
+    wait_plan()
+    u = add_user()
+    client_dhcp()
 
     step("klienten: DNS")
     for name in ["ldap.exempel.se", "www.internet.test"]:
