@@ -29,14 +29,20 @@ type Report struct {
 	// (agenter från innan Mac och Linux fanns).
 	Platform string `json:"platform,omitempty"`
 	// Arch är GOARCH, till exempel amd64 eller arm64.
-	Arch      string    `json:"arch,omitempty"`
-	OS        string    `json:"os"`        // till exempel Windows 11 Pro
-	OSVersion string    `json:"osVersion"` // till exempel 24H2 (26100.2605)
-	Domain    string    `json:"domain,omitempty"`
-	Addresses []string  `json:"addresses,omitempty"`
-	Booted    time.Time `json:"booted,omitempty"`
+	Arch string `json:"arch,omitempty"`
+	// PackageFormat är deb eller rpm på Linux: vilka paket datorn kan
+	// installera. Tom betyder deb.
+	PackageFormat string    `json:"packageFormat,omitempty"`
+	OS            string    `json:"os"`        // till exempel Windows 11 Pro
+	OSVersion     string    `json:"osVersion"` // till exempel 24H2 (26100.2605)
+	Domain        string    `json:"domain,omitempty"`
+	Addresses     []string  `json:"addresses,omitempty"`
+	Booted        time.Time `json:"booted,omitempty"`
 	// Packages är resultatet för varje paket.
 	Packages []PackageResult `json:"packages,omitempty"`
+	// PackageUpgrade säger att agenten kan uppdatera paket (Package.Upgrade)
+	// och installera .dmg på Mac. Äldre agenter får inte sådana paket.
+	PackageUpgrade bool `json:"packageUpgrade,omitempty"`
 	// Socd säger om socd-agenten är installerad.
 	Socd bool `json:"socd"`
 	// CCCP är senaste CCCP-granskningen, om datorn granskar sig själv.
@@ -113,6 +119,17 @@ type Instructions struct {
 	Shares []Share `json:"shares,omitempty"`
 	// Links är företagets tjänster, som bokmärken i webbläsarna.
 	Links []Link `json:"links,omitempty"`
+	// Chat är företagets chatt, som chattprogrammet (Mattermost) ställs in
+	// med. Windows får samma inställning som registervärden.
+	Chat *Chat `json:"chat,omitempty"`
+}
+
+// Chat är företagets Mattermost-server, som chattprogrammet på datorerna
+// ansluter till. Inloggningen sker på servern, med passkey via
+// identitetstjänsten.
+type Chat struct {
+	Name string `json:"name"`
+	URL  string `json:"url"` // till exempel https://chatt.exempel.se
 }
 
 // VPN är datorns WireGuard-tunnel till routern (ADR 0018).
@@ -215,7 +232,8 @@ type RegistryValue struct {
 type Package struct {
 	Name string `json:"name"`
 	// Platform är windows (standard), darwin eller linux. På Mac installeras
-	// .pkg med installer, på Linux .deb med apt och .rpm med dnf.
+	// .pkg med installer och .dmg genom att kopiera programmet till
+	// /Applications, på Linux .deb med apt och .rpm med dnf.
 	Platform string `json:"platform,omitempty"`
 	// URL hämtas med agentens klientcertifikat, och kontrolleras mot SHA256.
 	URL    string `json:"url"`
@@ -227,6 +245,10 @@ type Package struct {
 	DetectKey string `json:"detectKey,omitempty"`
 	// DetectFile är en fil som finns när paketet är installerat.
 	DetectFile string `json:"detectFile,omitempty"`
+	// Upgrade installerar paketet igen när SHA256 ändras, även om det redan
+	// finns: så hålls inbyggda program som chattprogrammet uppdaterade.
+	// Agenten minns vilken fil den installerade senast.
+	Upgrade bool `json:"upgrade,omitempty"`
 }
 
 // Socd är var datorns loggar ska skickas med socd-agenten.

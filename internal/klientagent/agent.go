@@ -258,6 +258,7 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 		rep.CCCP = &klientapi.CCCPStatus{LastScan: st.LastScan, OK: st.OK, Error: st.Error}
 	}
 	rep.Packages = a.packageResults
+	rep.PackageUpgrade = true
 	rep.Errors = a.errors
 	rep.Hardening = a.lastHardening()
 	rep.VPN = a.vpnReport()
@@ -281,9 +282,23 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 		}
 	}
 	var results []klientapi.PackageResult
+	installed := a.installedPackages()
+	changed := false
 	for _, p := range in.Packages {
 		res := klientapi.PackageResult{Name: p.Name, Installed: a.detect(p)}
-		if !res.Installed {
+		// Ett paket som ska hållas uppdaterat installeras om när filen
+		// byts ut. Fanns det redan när agenten först såg det antas det
+		// vara den versionen.
+		upgrade := false
+		if res.Installed && p.Upgrade {
+			switch prev := installed[p.Name]; {
+			case prev == "":
+				installed[p.Name], changed = strings.ToLower(p.SHA256), true
+			case !strings.EqualFold(prev, p.SHA256):
+				upgrade = true
+			}
+		}
+		if !res.Installed || upgrade {
 			if err := a.installPackage(ctx, p); err != nil {
 				res.Error = err.Error()
 				a.fail("paket %s: %v", p.Name, err)
@@ -291,13 +306,24 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 				res.Installed = a.detect(p)
 				if !res.Installed {
 					res.Error = "installerat, men syns inte"
+				} else if p.Upgrade {
+					installed[p.Name], changed = strings.ToLower(p.SHA256), true
 				}
-				a.log().Info("paket installerat", "paket", p.Name)
+				if upgrade {
+					a.log().Info("paket uppdaterat", "paket", p.Name)
+				} else {
+					a.log().Info("paket installerat", "paket", p.Name)
+				}
 			}
 		}
 		results = append(results, res)
 	}
 	a.packageResults = results
+	if changed {
+		if err := a.saveInstalledPackages(installed); err != nil {
+			a.fail("spara installerade paket: %v", err)
+		}
+	}
 	if c, ok := a.Sys.(Configurer); ok {
 		for _, err := range c.Configure(ctx, in) {
 			a.fail("%v", err)
@@ -317,6 +343,23 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 			a.log().Info("socd-agent installerad", "server", in.Socd.Server)
 		}
 	}
+}
+
+// packagesFile minns SHA-256 för filen som varje uppdaterat paket senast
+// installerades från.
+const packagesFile = "paket.json"
+
+func (a *Agent) installedPackages() map[string]string {
+	m := map[string]string{}
+	if b, err := os.ReadFile(filepath.Join(a.Dir, packagesFile)); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+func (a *Agent) saveInstalledPackages(m map[string]string) error {
+	b, _ := json.MarshalIndent(m, "", "  ")
+	return os.WriteFile(filepath.Join(a.Dir, packagesFile), b, 0o600)
 }
 
 func (a *Agent) detect(p klientapi.Package) bool {

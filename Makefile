@@ -20,7 +20,7 @@ CCCP_SERVER_VERSION ?= 596c97aae2cfcfc50ae052638df3f4939ecb5a73
 CCCP_SERVER_GO ?= go1.27.0
 CCCP_TOOL_VERSION ?= c4381904ad733780c2a2b4708cc92b591625e723
 
-.PHONY: all build export windows klienter socd restic cccp test lint fmt clean image image-test avbilder
+.PHONY: all build export windows klienter chattprogram socd restic cccp test lint fmt clean image image-test avbilder
 
 all: lint test build
 
@@ -46,6 +46,31 @@ WIMBOOT_SHA256 ?= 74d4bf3d09386ccbbe907d9db59030f8cd8c88f7b4ccb799d386f31def11b3
 # Klienthanteringen delar ut den som paket.
 WIREGUARD_VERSION ?= 1.1.1
 WIREGUARD_SHA256 ?= 7bfed60ad61b785c914b38b61555a975488e1d3ec472dbfb2fcdf498fca75242
+
+# Chattprogrammet (Mattermost Desktop) för alla datorer. Klienthanteringen
+# delar ut det och agenten installerar om det när versionen byts. Version och
+# kontrollsummor ändras tillsammans; se docs/adr/0020-chattprogrammet.md.
+MATTERMOST_DESKTOP_VERSION ?= 6.4.3
+MATTERMOST_DESKTOP_URL = https://github.com/mattermost/desktop/releases/download/v$(MATTERMOST_DESKTOP_VERSION)
+# <fil uppströms> <namn på USB-minnet> <katalog> <sha256>
+MATTERMOST_DESKTOP_FILES = \
+	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-win-x64.msi mattermost-windows-amd64.msi windows 58071accbfcd0a504f269b34e9adfc05243122570b4d9b44b03308010a53af1a \
+	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-mac-universal.dmg mattermost-darwin-universal.dmg klienter 4d6d7d8651072c70277b9efd7424fd03805cd003094893edef04dbe7d3193598 \
+	mattermost-desktop_$(MATTERMOST_DESKTOP_VERSION)-1_amd64.deb mattermost-linux-amd64.deb klienter 99d29665837a879df8de26017dabf5e0c35e9087bf559fb6a234272945614bc5 \
+	mattermost-desktop_$(MATTERMOST_DESKTOP_VERSION)-1_arm64.deb mattermost-linux-arm64.deb klienter 50f395dab25542b11f7ddbe95d475dc859bf725ba071de068cacf3bd4323a099 \
+	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-linux-x86_64.rpm mattermost-linux-amd64.rpm klienter 79580c064de7d1588612a66636e10cd0374d10fd9a8dc102bb0f55ffca6e3e22 \
+	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-linux-aarch64.rpm mattermost-linux-arm64.rpm klienter 696b7aa8df2990ebd4bebf9cce604768f34642a7cb9d89645bedb6fa9270051a
+
+chattprogram:
+	set -- $(MATTERMOST_DESKTOP_FILES); \
+	while [ $$# -gt 0 ]; do \
+		mkdir -p $(BIN)/$$3; \
+		if ! echo "$$4  $(BIN)/$$3/$$2" | sha256sum -c --status - 2>/dev/null; then \
+			curl -sSfL -o $(BIN)/$$3/$$2 $(MATTERMOST_DESKTOP_URL)/$$1 || exit 1; \
+			echo "$$4  $(BIN)/$$3/$$2" | sha256sum -c - || { rm -f $(BIN)/$$3/$$2; exit 1; }; \
+		fi; \
+		shift 4; \
+	done
 
 windows:
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/windows/ec-klient.exe ./cmd/ec-klient
@@ -104,7 +129,7 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build socd restic cccp windows klienter avbilder
+image: build socd restic cccp windows klienter chattprogram avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 
