@@ -1,14 +1,14 @@
 # 3. Planen i GUI:t
 
-Sidan **Plan** visar alla steg med tillstånd (väntar, kör, klart, misslyckat, väntar på svar) och en ruta för varje öppen fråga. Steg utan beroenden till varandra körs samtidigt, så frågorna kommer inte alltid i samma ordning. Allt du svarar sparas på dirigenten; om dirigenten startas om fortsätter planen där den var. Ett svar kan inte ändras efteråt ([#103](https://github.com/clbi/EmergencyCompany/issues/103)), så läs igenom det innan du skickar.
+Sidan **Plan** visar alla steg med tillstånd (väntar, kör, klart, misslyckat, väntar på svar) och en ruta för varje öppen fråga. Steg utan beroenden till varandra körs samtidigt, så frågorna kommer inte alltid i samma ordning. Allt du svarar sparas på dirigenten; om dirigenten startas om fortsätter planen där den var. Under stegen finns **Besvarade frågor**. Där kan ett svar ändras med **Ändra svar** så länge inget annat steg har kört klart med det; steget som ställde frågan ställer den då igen med det gamla svaret som förslag, och stegen som använt svaret körs om. Domännamn, nät och nätverkskort används av nästan alla steg från **Brandvägg och router** och framåt, så de går att rätta tills routern har kört klart, och LAN/WAN så länge routersteget väntar på svar eller har misslyckats. Därefter visar listan varför svaret inte kan ändras, och då återstår ominstallation. Läs därför igenom svaret innan du skickar.
 
 Ett steg som misslyckas får knappen **Försök igen**. Se [Felsökning](08-felsokning.md).
 
 ## Börja med exportpaketet
 
-Har du ett exportpaket: öppna sidan **Exportpaket** innan du svarar på något. Välj filen och skriv lösenfrasen om den är krypterad (`.ecx`). Företagets namn, domän och ett nytt nät fylls då i som förslag på frågorna.
+Har du ett exportpaket: öppna sidan **Exportpaket** innan du svarar på något. Välj filen och skriv lösenfrasen om den är krypterad (`.ecx`). Företagets namn och domän fylls då i som förslag på frågorna.
 
-Förslaget på nät väljs så att det inte krockar med det gamla nätet. **Ta det bara om det är samma nät som du installerade dirigent och värd i.** Annars svarar du med nätet från installationen ([#97](https://github.com/clbi/EmergencyCompany/issues/97)).
+Nätet föreslås inte från paketet utan från installationens adresser. Ligger dirigent eller värd i det gamla nätet visar sidan en varning och föreslår ett annat nät; installera då om dem i det nätet om det gamla nätet fortfarande sitter på samma kabel.
 
 Sidan visar också interna DNS-namn som pekade på det gamla nätet, DHCP-reservationer (ofta skrivare), datorer per operativsystem och checklistan över det som samlas in för hand.
 
@@ -19,10 +19,6 @@ Sidan visar också interna DNS-namn som pekade på det gamla nätet, DHCP-reserv
 - **Vad heter företaget?** Visas i gränssnitt och M365.
 - **Vilket domännamn ska den nya miljön använda?** Till exempel `foretaget.se`. Alla interna namn blir `<tjänst>.foretaget.se` (`id`, `chatt`, `valv`, `vpn`, `pki`, `soc`, `deploy`, `ad`, `klient`, `filer`), och e-post och M365 använder samma domän. Ta företagets riktiga domän, inte en påhittad.
 
-### Nätverksplan
-
-- **Vilket IP-nät ska den nya miljön använda?** Samma nät som du installerade maskinerna i, till exempel `10.20.0.0/24`. Mellan /16 och /27, privat. Routern får första adressen, tjänsterna .10–.19 och DHCP .100–.249.
-
 ### Para ihop värd
 
 Dirigenten letar efter värdar på nätet. Steget står på "letar efter värdar…" tills värden har startat.
@@ -30,10 +26,14 @@ Dirigenten letar efter värdar på nätet. Steget står på "letar efter värdar
 - **Flera värdar hittades. Vilken ska paras ihop först?** Bara om flera värdar svarar. Välj den med två nätverkskort; den blir router och kör planens tjänster. Fler värdar (till exempel en kraftigare maskin för VM:ar eller backupvärden) parar du på sidan **Datorer** under *Lägg till värd*, med koden från deras skärm. Är socd igång börjar de skicka sina loggar dit direkt; annars kopplas de in när steget Loggning och larm körs.
 - **Ange koden som visas på skärmen på värden.** Sex siffror från värdens konsol. Koden bevisar att det är rätt maskin.
 
+### Nätverksplan
+
+- **Vilket IP-nät ska den nya miljön använda?** Frågan kommer när värden är parad. Förslaget är nätet som dirigent och värd installerades i, till exempel `10.20.0.0/24`; ta det. Ett nät som inte innehåller båda maskinerna nekas med ett fel som säger vilken adress som inte passar. Mellan /16 och /27, privat. Routern får första adressen, tjänsterna .10–.19 och DHCP .100–.249.
+
 ### Brandvägg och router
 
 - **Vilket nätverkskort går till företagets nya nät (LAN)?** Förslaget är kortet dirigenten når värden på. Datorerna ansluts hit och får adress via DHCP.
-- **Vilket nätverkskort går mot internet (WAN)?** Förslaget är kortet som har väg mot internet. Allt som kommer in här stoppas av brandväggen, utom VPN (UDP 51820).
+- **Vilket nätverkskort går mot internet (WAN)?** Förslaget är kortet som har väg mot internet. Allt som kommer in här stoppas av brandväggen, utom VPN (UDP 51820). Kortet som dirigenten når värden på nekas, eftersom det sitter på företagets nät.
 
 Har värden bara ett kort misslyckas steget med "routern behöver två". Sätt i ett USB-nätverkskort, starta om värden och tryck **Försök igen**.
 
@@ -61,7 +61,7 @@ Användarna lägger sedan till sina enheter på `https://vpn.<domän>` och skann
 
 ### Microsoft 365, Windows och filserver
 
-Frågorna om **Microsoft 365** kommer tidigt, direkt efter företagets uppgifter, och **Windows**-frågorna när katalogen är igång. De beskrivs i [kapitel 5](05-windows-och-m365.md).
+Frågan om **Microsoft 365** kommer tidigt, direkt efter företagets uppgifter. Resten av M365-frågorna kommer när routern ger dirigenten internet. **Windows**-frågorna kommer när katalogen är igång. De beskrivs i [kapitel 5](05-windows-och-m365.md).
 
 **Filserver** startar utan frågor på `\\filer.<domän>`, med en utdelning per grupp i katalogen, `\\filer.<domän>\gemensam` och var och ens `\\filer.<domän>\hem`.
 

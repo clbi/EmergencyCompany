@@ -94,7 +94,7 @@ func run(listen, stateDir string, ttys []string) error {
 	}
 	go bs.Watch(ctx)
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
-		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs}
+		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
@@ -147,10 +147,18 @@ func run(listen, stateDir string, ttys []string) error {
 	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
 	go func() {
-		if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			log.Error("planen stannade", "fel", err)
-		} else if err == nil {
-			log.Info("planen är klar")
+		for {
+			if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				log.Error("planen stannade", "fel", err)
+			} else if err == nil {
+				log.Info("planen är klar")
+			}
+			// Ett ändrat svar kan göra om klara steg till väntande.
+			select {
+			case <-ctx.Done():
+				return
+			case <-eng.Reopened():
+			}
 		}
 	}()
 

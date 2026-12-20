@@ -177,7 +177,10 @@ func (m *m365Store) dnsRecords() []m365.DNSRecord {
 
 func m365Steps(env *Env) []plan.Step {
 	return []plan.Step{
-		{ID: "m365", Title: "Microsoft 365 (tillval)", DependsOn: []string{"foretag"}, Run: env.m365Setup},
+		// Valet görs tidigt, men inloggningen hos Microsoft väntar tills
+		// routern ger dirigenten internet (#98).
+		{ID: "m365val", Title: "Microsoft 365: val", DependsOn: []string{"foretag"}, Run: env.m365Choose},
+		{ID: "m365", Title: "Microsoft 365: anslut tenanten", DependsOn: []string{"m365val", "router"}, Run: env.m365Setup},
 		{ID: "m365doman", Title: "Microsoft 365: domän och e-post", DependsOn: []string{"m365", "dns"}, Run: env.m365Domain},
 		{ID: "m365anvandare", Title: "Microsoft 365: användare och licenser", DependsOn: []string{"m365doman", "ldap", "valv"}, Run: env.m365Users},
 		{ID: "m365team", Title: "Microsoft 365: Teams och SharePoint", DependsOn: []string{"m365anvandare"}, Run: env.m365Teams},
@@ -216,11 +219,12 @@ func m365Enabled(ctx context.Context, sc *plan.StepContext) (bool, error) {
 	return v == m365Yes, err
 }
 
-func (env *Env) m365Setup(ctx context.Context, sc *plan.StepContext) error {
+// m365Choose frågar om företaget ska använda Microsoft 365.
+func (env *Env) m365Choose(ctx context.Context, sc *plan.StepContext) error {
 	val, err := sc.Ask(ctx, plan.Question{
 		ID:      "m365.val",
 		Prompt:  "Ska företaget använda Microsoft 365 (e-post, Teams och SharePoint)?",
-		Help:    "Tenanten och licenserna skaffar ni själva hos Microsoft; resten sköter dirigenten. Med M365 kan Windows-datorerna anslutas till Entra ID. Utan M365 används bara de egna tjänsterna.",
+		Help:    "Tenanten och licenserna skaffar ni själva hos Microsoft; resten sköter dirigenten. Med M365 kan Windows-datorerna anslutas till Entra ID. Utan M365 används bara de egna tjänsterna. Inloggningen hos Microsoft görs när routern ger dirigenten internet.",
 		Choices: []string{"Nej", m365Yes},
 	})
 	if err != nil {
@@ -231,7 +235,59 @@ func (env *Env) m365Setup(ctx context.Context, sc *plan.StepContext) error {
 	}
 	if val != m365Yes {
 		sc.Progress(1, "Microsoft 365 används inte.")
+	} else {
+		sc.Progress(1, "Microsoft 365 ansluts när routern ger dirigenten internet.")
+	}
+	return nil
+}
+
+// m365Wait är hur länge m365-steget väntar på internet innan det ger upp.
+var m365Wait = 10 * time.Minute
+
+// waitInternet väntar tills dirigenten når Microsofts inloggning. Dirigenten
+// går ut på internet genom routern (gateway .1), så det kan dröja en stund
+// efter att routersteget är klart.
+func (env *Env) waitInternet(ctx context.Context, sc *plan.StepContext) error {
+	deadline := time.Now().Add(m365Wait)
+	for first := true; ; first = false {
+		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		req, err := http.NewRequestWithContext(rctx, http.MethodHead, env.m365Login(), nil)
+		if err != nil {
+			cancel()
+			return err
+		}
+		resp, err := env.m365HTTP().Do(req)
+		cancel()
+		if err == nil {
+			_ = resp.Body.Close()
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("dirigenten når inte Microsoft (%v). Kontrollera att dirigenten har routerns adress (.1) som gateway och DNS och att routern har kontakt med internet via WAN-kortet, och försök sedan igen", err)
+		}
+		if first {
+			sc.Log.Info("väntar på internet för Microsoft 365", "fel", err)
+		}
+		sc.Progress(0.05, "Microsoft 365 väntar tills dirigenten når internet genom routern")
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+func (env *Env) m365Setup(ctx context.Context, sc *plan.StepContext) error {
+	on, err := m365Enabled(ctx, sc)
+	if err != nil {
+		return err
+	}
+	if !on {
+		sc.Progress(1, "Microsoft 365 används inte.")
 		return nil
+	}
+	if err := env.waitInternet(ctx, sc); err != nil {
+		return err
 	}
 	var tenantID string
 	tenant, err := sc.Ask(ctx, plan.Question{

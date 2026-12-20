@@ -145,3 +145,22 @@ func TestListNICs(t *testing.T) {
 		t.Fatalf("%+v", nics)
 	}
 }
+
+func TestSuggestedNetwork(t *testing.T) {
+	if a := SuggestedAddress(Vard); a.String() != "10.20.0.2/24" {
+		t.Errorf("värd: %s", a)
+	}
+	d := SuggestedAddress(Dirigent)
+	if d.String() != "10.20.0.3/24" {
+		t.Errorf("dirigent: %s", d)
+	}
+	if gw := SuggestedGateway(Dirigent, d); gw.String() != "10.20.0.1" {
+		t.Errorf("gateway: %s", gw)
+	}
+	if gw := SuggestedGateway(Dirigent, netip.MustParsePrefix("192.168.5.7/24")); gw.String() != "192.168.5.1" {
+		t.Errorf("gateway i annat nät: %s", gw)
+	}
+	if gw := SuggestedGateway(Vard, SuggestedAddress(Vard)); gw.IsValid() {
+		t.Errorf("värden ska inte ha gateway: %s", gw)
+	}
+}

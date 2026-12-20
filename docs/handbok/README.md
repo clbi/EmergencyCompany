@@ -31,4 +31,3 @@ Begreppen (dirigent, värd, plan, steg, fråga, katalog …) förklaras i [CONTE
 
 - **Backup** (fas 5, [ADR 0014](../adr/0014-backup.md)) är planerad men inte byggd. Det finns ingen nattlig backup av den nya miljön ännu. Säg det till kunden.
 - Skrivare ingår inte.
-- Kända luckor i gränssnittet står som issues: [#97](https://github.com/clbi/EmergencyCompany/issues/97) (installationens adresser och planens nät), [#98](https://github.com/clbi/EmergencyCompany/issues/98) (M365 före routern) och [#103](https://github.com/clbi/EmergencyCompany/issues/103) (svar kan inte ändras). Handboken beskriver hur du kommer runt dem.

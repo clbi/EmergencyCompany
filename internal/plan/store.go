@@ -12,6 +12,18 @@ import (
 type Saved struct {
 	Steps   map[string]Status `json:"steps"`
 	Answers map[string]string `json:"answers"`
+	// Asked säger vilket steg som ställde varje besvarad fråga och vilka steg
+	// som läst svaret, så att ett svar kan ändras.
+	Asked map[string]Asked `json:"asked,omitempty"`
+}
+
+// Asked är en besvarad frågas ursprung.
+type Asked struct {
+	Step    string   `json:"step"`
+	Prompt  string   `json:"prompt"`
+	Choices []string `json:"choices,omitempty"`
+	// Readers är andra steg som läst svaret.
+	Readers []string `json:"readers,omitempty"`
 }
 
 // Store sparar planens tillstånd.
