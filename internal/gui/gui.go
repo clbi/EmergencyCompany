@@ -22,6 +22,8 @@ type Engine interface {
 	Subscribe() (<-chan plan.Event, func())
 	Answer(questionID, value string) error
 	Retry(stepID string) error
+	AnsweredQuestions() []plan.Answered
+	ChangeAnswer(questionID string) error
 }
 
 // Handler returnerar GUI:ts HTTP-handler. directory, om den inte är nil,
@@ -52,6 +54,16 @@ func Handler(e Engine, directory http.Handler) http.Handler {
 		}
 		if err := e.Answer(body.QuestionID, body.Value); err != nil {
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /api/answers", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, e.AnsweredQuestions())
+	})
+	mux.HandleFunc("POST /api/answers/{id}/change", func(w http.ResponseWriter, r *http.Request) {
+		if err := e.ChangeAnswer(r.PathValue("id")); err != nil {
+			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

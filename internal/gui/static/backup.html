@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html" aria-current="page">Backup</a> <span id="me"></span></nav>
+  <h1>Backup</h1>
+  <div id="status" class="conn" aria-live="polite"></div>
+</header>
+<main id="main" hidden>
+  <section id="notice" class="question" hidden aria-live="polite"></section>
+
+  <section class="card">
+    <h2>Backupdisk</h2>
+    <p class="help">Backupen tas en gång per dygn till den backupdisk som sitter i backupvärden. Byt disk en gång i veckan och förvara den andra utanför huset; en disk som inte sitter i någon maskin kan ingen angripare nå.</p>
+    <dl id="disk" class="facts"></dl>
+  </section>
+
+  <section class="card">
+    <h2>Senaste backup per arbetslast</h2>
+    <p class="help">Larm skickas till socd om en arbetslast saknar lyckad backup i mer än 26 timmar, och om en backup har ovanligt många ändrade filer jämfört med den senaste veckan.</p>
+    <table id="workloads"><thead><tr><th>Värd</th><th>Arbetslast</th><th>Senaste lyckade</th><th>Ändrade filer</th><th>Tillagt</th><th>Läge</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Molnkopia</h2>
+    <dl id="cloud" class="facts"></dl>
+  </section>
+
+  <section class="card">
+    <h2>Återställningsprov</h2>
+    <p class="help">Varje vecka kontrolleras en del av backupen på disken och katalogens senaste backup återställs på prov.</p>
+    <dl id="restore" class="facts"></dl>
+  </section>
+</main>
+<script src="backup.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>

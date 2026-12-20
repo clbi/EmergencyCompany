@@ -75,15 +75,18 @@ Det som `ec-export` tar ut ur företagets befintliga, friska miljö i förväg: 
 _Undvik_: backup, säkerhetskopia (paketet innehåller inga data eller hemligheter).
 
 **Backup**
-Krypterade, timvisa kopior av allt i företagets miljö som inte går att bygga om från USB-minnet: dirigentens tillstånd och tjänsternas `/data`. Tas med restic.
+Krypterade, dagliga kopior av allt i företagets miljö som inte går att bygga om från USB-minnet: dirigentens tillstånd och tjänsternas `/data`. Tas med restic.
 _Undvik_: säkerhetskopia (om exportpaketet), snapshot.
 
+**Backupdisk**
+En USB-disk med etiketten `EC-BACKUP-<n>` och ett krypterat förråd. Minst två turas om: en sitter i backupvärden, den andra förvaras utanför huset.
+
 **Backuplager**
-Värden som tar emot backuperna, `backup.<domän>`. Den tar bara emot nya backuper och kan inte ombes radera något; bara den själv rensar gamla.
+Tjänsten på backupvärden som tar emot backuperna till disken som sitter i, `backup.<domän>`. Den tar bara emot nya backuper och kan inte ombes radera något; bara den själv rensar gamla.
 _Undvik_: backupserver, NAS.
 
 **Molnkopia**
-En kopia av backuplagret i en S3-hink med Object Lock, som ingen kan radera förrän låstiden gått ut. Tillval.
+En kopia av backuperna i en S3-hink med Object Lock, som ingen kan radera förrän låstiden gått ut. Tillval.
 
 **Återställningsnyckel**
 Det lösenord på 24 ord som krypterar backuperna. Visas en gång vid uppbyggnaden och skrivs ut. Utan den går ingen backup att läsa.

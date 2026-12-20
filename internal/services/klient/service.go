@@ -28,7 +28,7 @@ type Config struct {
 	URL string `json:"url"`
 	// IP är adressen tjänsten lyssnar på (80, 443 och AdminPort).
 	IP string `json:"ip"`
-	// AdminPort är dirigentens API, standard 7443.
+	// AdminPort är dirigentens API, standard 7444 (värdagenten har 7443 på alla adresser).
 	AdminPort int `json:"adminPort,omitempty"`
 	// Token är installationstoken i setup.ps1.
 	Token string `json:"token"`
@@ -58,7 +58,7 @@ func run(ctx context.Context, env *svc.Env) error {
 		return errors.New("url, ip och token krävs")
 	}
 	if cfg.AdminPort == 0 {
-		cfg.AdminPort = 7443
+		cfg.AdminPort = 7444
 	}
 	if cfg.BuiltinDir == "" {
 		cfg.BuiltinDir = "/windows"

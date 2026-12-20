@@ -88,15 +88,7 @@ var subnetCandidates = []string{"10.20.0.0/24", "10.30.0.0/24", "10.40.0.0/24", 
 
 // newSubnet föreslår ett nät som inte krockar med något av de gamla.
 func newSubnet(b *export.Bundle) string {
-	var old []netip.Prefix
-	for _, sc := range b.DHCP {
-		if p, err := netip.ParsePrefix(sc.Subnet); err == nil {
-			old = append(old, p)
-		}
-	}
-	if p, err := netip.ParsePrefix(b.Manifest.Suggestions.Subnet); err == nil {
-		old = append(old, p)
-	}
+	old := oldSubnets(b)
 next:
 	for _, c := range subnetCandidates {
 		p := netip.MustParsePrefix(c)
@@ -108,6 +100,20 @@ next:
 		return c
 	}
 	return ""
+}
+
+// oldSubnets är det gamla nätets IP-nät enligt paketet.
+func oldSubnets(b *export.Bundle) []netip.Prefix {
+	var old []netip.Prefix
+	for _, sc := range b.DHCP {
+		if p, err := netip.ParsePrefix(sc.Subnet); err == nil {
+			old = append(old, p.Masked())
+		}
+	}
+	if p, err := netip.ParsePrefix(b.Manifest.Suggestions.Subnet); err == nil {
+		old = append(old, p.Masked())
+	}
+	return old
 }
 
 // exportAnswers är förslag till planens frågor, efter fråge-ID.
@@ -123,9 +129,9 @@ func exportAnswers(b *export.Bundle) map[string]string {
 	if s.Domain != "" && validDomain(s.Domain) == nil {
 		out["foretag.doman"] = s.Domain
 	}
-	if n := newSubnet(b); n != "" {
-		out["natverk.subnat"] = n
-	}
+	// Nätet föreslås inte härifrån: planens nät måste vara det som dirigent
+	// och värd installerades i (#97). Sidan Exportpaket varnar i stället om
+	// de ligger i det gamla nätet.
 	return out
 }
 
@@ -245,6 +251,10 @@ type exportSummary struct {
 	Licenses    []export.License         `json:"licenses,omitempty"`
 	Checklist   []string                 `json:"checklist"`
 	Extra       map[string]exportZoneSum `json:"zones,omitempty"`
+	// Subnet är nätet som planen föreslår, från installationens adresser.
+	Subnet string `json:"subnet,omitempty"`
+	// NetWarnings varnar om dirigent eller värd installerats i det gamla nätet.
+	NetWarnings []string `json:"netWarnings,omitempty"`
 }
 
 type exportZoneSum struct {
@@ -260,6 +270,15 @@ func (env *Env) exportSummary(domain string) exportSummary {
 	}
 	s.Loaded = true
 	s.Manifest = &b.Manifest
+	dirigent, hostsAt := env.installedAddrs()
+	s.Subnet = suggestSubnet(dirigent, hostsAt)
+	var installed []machineAddr
+	for _, d := range dirigent {
+		if ap, err := planAddresses(s.Subnet); err == nil && ap.Subnet.Contains(d.Addr) {
+			installed = append(installed, d)
+		}
+	}
+	s.NetWarnings = oldNetWarnings(oldSubnets(b), append(installed, hostsAt...), newSubnet(b))
 	s.Users = len(b.Users)
 	s.Importable = len(export.ImportableUsers(b))
 	for _, u := range b.Users {
