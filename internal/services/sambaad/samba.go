@@ -76,7 +76,9 @@ func (s *Samba) Provision(ctx context.Context, o ProvisionOptions) error {
 		"--host-name=" + o.HostName, "--host-ip=" + o.IP,
 		"--targetdir=" + s.Dir,
 		"--adminpass=" + o.AdminPassword,
-		"--option=interfaces = 127.0.0.1 " + o.IP,
+		// Bara domänens adress: med värdens nätverk lyssnar katalogen
+		// redan på 389 och DNS på 53 på alla andra adresser.
+		"--option=interfaces = " + o.IP,
 		"--option=bind interfaces only = yes",
 	}
 	if o.DNSForwarder != "" {

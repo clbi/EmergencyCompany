@@ -52,6 +52,11 @@ func (f *fakePodman) run(_ context.Context, _ string, args ...string) ([]byte, e
 		delete(f.ctr, args[len(args)-1])
 	case "start":
 		f.ctr[args[1]]["status"] = "running"
+	case "logs":
+		if _, ok := f.ctr[args[len(args)-1]]; !ok {
+			return nil, errors.New("no such container")
+		}
+		return []byte(strings.Join(args, " ")), nil
 	case "ps":
 		var lines []string
 		for n, c := range f.ctr {
@@ -426,5 +431,20 @@ func TestImageLoadedFromImageDir(t *testing.T) {
 		if strings.HasPrefix(call, "load") {
 			t.Fatalf("onödig inläsning: %q", calls)
 		}
+	}
+}
+
+func TestContainerLogs(t *testing.T) {
+	f := &fakePodman{ctr: map[string]map[string]string{}}
+	c := &Containers{Run: f.run, DataRoot: t.TempDir()}
+	if _, err := c.Apply(context.Background(), agentapi.Workload{Name: "dns", Kind: agentapi.Container, Image: "img"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Multi{agentapi.Container: c}.Logs(context.Background(), "dns", 10000)
+	if err != nil || out != "logs --tail 500 ec-dns" {
+		t.Fatalf("logs: %q %v", out, err)
+	}
+	if _, err := c.Logs(context.Background(), "saknas", 10); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("saknad container: %v", err)
 	}
 }

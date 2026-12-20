@@ -20,9 +20,11 @@ import (
 // tls.crt, tls.key (serverns) och ca.crt (dirigentens CA).
 type Config struct {
 	Domain string `json:"domain"`
-	// Listen är LDAP utan TLS, standard ":389". Tom sträng "-" stänger av.
+	// Listen är LDAP utan TLS, standard ":389". "-" stänger av. Flera
+	// adresser skiljs med komma, till exempel när Samba AD har 389 på en
+	// egen adress på samma värd.
 	Listen string `json:"listen,omitempty"`
-	// ListenTLS är LDAPS, standard ":636".
+	// ListenTLS är LDAPS, standard ":636", och kan också ha flera adresser.
 	ListenTLS string `json:"listenTLS,omitempty"`
 	// AdminListen är admin-API:t, standard ":7389".
 	AdminListen    string `json:"adminListen,omitempty"`
@@ -85,24 +87,27 @@ func run(ctx context.Context, env *svc.Env) error {
 	for _, a := range cfg.ServiceAccounts {
 		ls.Services[strings.ToLower(a.Name)] = a.PasswordHash
 	}
-	errc := make(chan error, 3)
 	var stops []func()
 
+	var listeners []string
 	if cfg.Listen != "-" {
-		plain, err := ls.Server()
+		listeners = strings.Split(cfg.Listen, ",")
+	}
+	ldapsTLS := &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	tlsListeners := strings.Split(cfg.ListenTLS, ",")
+	errc := make(chan error, len(listeners)+len(tlsListeners)+1)
+	for i, addr := range append(listeners, tlsListeners...) {
+		srv, err := ls.Server()
 		if err != nil {
 			return err
 		}
-		go func() { errc <- plain.Run(cfg.Listen) }()
-		stops = append(stops, func() { _ = plain.Stop() })
+		var opts []gldap.Option
+		if i >= len(listeners) {
+			opts = append(opts, gldap.WithTLSConfig(ldapsTLS))
+		}
+		go func() { errc <- srv.Run(strings.TrimSpace(addr), opts...) }()
+		stops = append(stops, func() { _ = srv.Stop() })
 	}
-	ldaps, err := ls.Server()
-	if err != nil {
-		return err
-	}
-	ldapsTLS := &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	go func() { errc <- ldaps.Run(cfg.ListenTLS, gldap.WithTLSConfig(ldapsTLS)) }()
-	stops = append(stops, func() { _ = ldaps.Stop() })
 
 	admin := &http.Server{
 		Addr:              cfg.AdminListen,

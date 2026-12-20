@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -39,9 +40,13 @@ func testBundle() *export.Bundle {
 
 func TestExportAnswers(t *testing.T) {
 	a := exportAnswers(testBundle())
-	// 10.20.0.0/16 och 10.30.0.0/24 är upptagna i det gamla nätet.
-	if a["foretag.namn"] != "Contoso AB" || a["foretag.doman"] != "contoso.se" || a["natverk.subnat"] != "10.40.0.0/24" {
+	// Nätet föreslås från installationens adresser, inte från paketet (#97).
+	if a["foretag.namn"] != "Contoso AB" || a["foretag.doman"] != "contoso.se" || a["natverk.subnat"] != "" {
 		t.Fatalf("förslag: %v", a)
+	}
+	// 10.20.0.0/16 och 10.30.0.0/24 är upptagna i det gamla nätet.
+	if n := newSubnet(testBundle()); n != "10.40.0.0/24" {
+		t.Fatalf("nytt nät: %s", n)
 	}
 	if len(exportAnswers(nil)) != 0 {
 		t.Fatal("förslag utan paket")
@@ -115,6 +120,15 @@ func TestExportAPI(t *testing.T) {
 	}
 	if !sum.Loaded || sum.Importable != 1 || sum.System != 1 || sum.DNSDomain != "contoso.se" || len(sum.DNSInternal) != 2 {
 		t.Fatalf("sammanfattning: %+v", sum)
+	}
+	if sum.Subnet != "10.20.0.0/24" || len(sum.NetWarnings) != 0 {
+		t.Fatalf("utan kända adresser: %q %v", sum.Subnet, sum.NetWarnings)
+	}
+	// Dirigenten installerad i 10.20.0.0/24, som ingår i det gamla 10.20.0.0/16.
+	env.LocalAddrs = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.3/24")} }
+	sum = env.exportSummary("")
+	if len(sum.NetWarnings) != 1 || !strings.Contains(sum.NetWarnings[0], "Dirigenten") || !strings.Contains(sum.NetWarnings[0], "10.40.0.0/24") {
+		t.Fatalf("varning: %v", sum.NetWarnings)
 	}
 	if w := do("GET", "/api/export/anvandare.csv", nil, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Anna;Svensson;anna;anna@contoso.se;ekonomi") {
 		t.Fatalf("csv: %s", w.Body)

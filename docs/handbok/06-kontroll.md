@@ -18,7 +18,8 @@ Gå igenom listan från en vanlig dator som är kopplad till den nya switchen, i
 
 - [ ] Du kan logga in på `https://id.<domän>` med ett startlösenord och skapa en passkey.
 - [ ] `https://chatt.<domän>`: inloggning med passkey fungerar. Du är administratör där (först inloggad).
-- [ ] `https://valv.<domän>`: posterna för RADIUS och socd finns.
+- [ ] `https://valv.<domän>`: posterna för RADIUS och socd finns, och en medlem i `admins` ser *Tjänsternas lösenord*.
+- [ ] Sidan **Datorer** i dirigenten: alla värdar svarar och inga tjänster är röda.
 - [ ] Wi-Fi: en telefon ansluter med användarnamn och lösenord (EAP-TTLS, PAP).
 - [ ] `https://vpn.<domän>`: en telefon lägger till en enhet, skannar QR-koden och når `https://chatt.<domän>` över 4G.
 - [ ] `\\filer.<domän>\gemensam` och `\\filer.<domän>\hem` öppnas med användarnamn och lösenord från katalogen.

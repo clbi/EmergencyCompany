@@ -171,7 +171,7 @@ func TestNetBoot(t *testing.T) {
 		want string
 	}{
 		{"vanlig klient", func(*dhcpv4.DHCPv4) {}, ""},
-		{"UEFI", pxe(iana.EFI_X86_64), "ipxe.efi"},
+		{"UEFI", pxe(iana.EFI_X86_64), "snponly.efi"},
 		{"BIOS", pxe(iana.INTEL_X86PC), "undionly.kpxe"},
 		{"iPXE", func(d *dhcpv4.DHCPv4) { d.UpdateOption(dhcpv4.OptUserClass("iPXE")) }, "http://10.20.0.15/boot.ipxe"},
 	}

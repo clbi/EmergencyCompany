@@ -43,6 +43,19 @@ regex:
   message: '^valvet nekade åtkomst(?: .*)? klient=(?P<client>\S+).*(?:^| )sökväg=(?P<path>\S+)'
 suppress: 10m
 ---
+id: ec-valv-tjanstelosenord-visat
+title: "{{user}} visade tjänstelösenordet {{path}}"
+description: >-
+  En administratör har läst ett lösenord som installationen skapade (till
+  exempel Windows lokala administratör eller Samba AD:s Administrator) på
+  valvets sida. Kontrollera att det var avsiktligt.
+severity: medium
+tags: [behörighet, valv]
+where:
+  app: ec-valv
+regex:
+  message: '^tjänstelösenord visat(?: .*)? användare=(?P<user>\S+).*(?:^| )post=(?P<path>\S+)'
+---
 id: ec-vpn-ny-enhet
 title: "{{user}} lade till VPN-enheten {{device}}"
 severity: low

@@ -4,9 +4,9 @@
 
 - Ett misslyckat steg visar felet i GUI:t. Rätta orsaken och tryck **Försök igen**. Steg som beror på det startar när det blir klart.
 - Dirigenten sparar svar och tillstånd. En omstart av dirigenten eller värden gör inget; planen fortsätter.
-- Ett svar kan inte ändras efteråt ([#103](https://github.com/clbi/EmergencyCompany/issues/103)). Ett fel i domännamn, nät eller nätverkskort kräver att dirigent och värd installeras om. Läs igenom svaret innan du skickar det.
+- Ett felaktigt svar ändras under **Besvarade frågor** på sidan Plan, så länge inget annat steg har kört klart med det (se [kapitel 3](03-planen.md)). Har svaret redan använts säger listan av vilka steg, och då måste dirigent och värd installeras om.
 - När socd är igång finns alla loggar där, sökbara, även från uppbyggnaden (de buffras tills socd svarar).
-- Före socd finns i dag inget enkelt sätt att läsa en tjänsts logg. Felen hänvisar till `podman logs ec-<namn>` på värden, men imagen har ingen dokumenterad inloggning på värdens konsol ([#100](https://github.com/clbi/EmergencyCompany/issues/100)).
+- När en tjänst inte startar visar stegets fel de sista raderna i tjänstens logg. Hela loggen för varje tjänst finns på sidan **Datorer** (*Visa logg*), även innan socd är igång. Du behöver aldrig ett skal på värden.
 
 ## Installationen
 
@@ -23,23 +23,26 @@
 |---|---|
 | Steget står länge på "letar efter värdar…" | Värden har inte startat än, sitter inte på samma switch som dirigenten, eller dirigenten och värden är i olika nät. Kontrollera kablar och adresserna från installationen. |
 | "fel kod" | Läs koden från värdens skärm igen. Efter fem fel visar värden en ny kod. |
+| En extra värd syns inte under *Lägg till värd* | Samma orsaker som ovan. Värden annonserar sig var femte sekund; sidan uppdateras var tionde. |
+| Värden står som "svarar inte" på sidan Datorer | Den är avstängd eller har tappat nätet. Tjänsterna på routervärden påverkas inte av en extra värd. |
 
 ## Nätet
 
 | Symptom | Orsak och åtgärd |
 |---|---|
 | "routern behöver två" | Värden har bara ett kort. Sätt i ett USB-nätverkskort, starta om värden, **Försök igen**. |
-| LAN och WAN förväxlade | Datorerna får ingen adress och internet når inte ut. Svar kan inte ändras i GUI:t, så dirigenten och värden måste installeras om ([#103](https://github.com/clbi/EmergencyCompany/issues/103)). Kontrollera korten noga innan du svarar. |
-| Tjänsterna (id, chatt, …) svarar inte från dirigenten fast routern är klar | Planens nät och adresserna från installationen är olika ([#97](https://github.com/clbi/EmergencyCompany/issues/97)). Installera om dirigent och värd med adresser i samma nät och börja om. |
+| LAN och WAN förväxlade | Datorerna får ingen adress och internet når inte ut. Svaren går att ändra under **Besvarade frågor** så länge routersteget väntar eller har misslyckats. När routern väl kört klart startar DNS, NTP och LDAP direkt med samma svar, och då måste dirigenten och värden installeras om. Planen nekar WAN på kortet som dirigenten når värden på, vilket fångar den vanligaste förväxlingen. |
+| "dirigenten installerades med adressen …, som inte ligger i …" | Svaret på nätfrågan innehåller inte maskinerna. Ta förslaget, som är nätet från installationen. |
+| "… har adressen …, som routern ska ha" (eller en tjänst eller DHCP) | Dirigent eller värd installerades med .1, .10–.19 eller en adress i DHCP-intervallet. Installera om den maskinen med .2 respektive .3. |
 | Datorer får ingen adress | Sitter de på den nya switchen? Finns ett annat DHCP (en 4G-router, det gamla nätet) på samma switch? |
-| "{tjänst} startar inte, se loggen på värden" | Se socd om den är igång, annars [#100](https://github.com/clbi/EmergencyCompany/issues/100). Vanligaste orsaken är att en adress i .10–.19 redan används av något annat på switchen. |
+| "{tjänst} startar inte. Sista raderna i loggen …" | Läs loggraderna i felet, eller hela loggen på sidan Datorer. Vanligaste orsaken är att en adress i .10–.19 redan används av något annat på switchen. |
 | Internet fungerar inte för datorerna | WAN-kortet har ingen adress från internetleverantören. Testa kabeln i en vanlig dator. Statisk WAN-adress stöds inte än. |
 
 ## Microsoft 365
 
 | Symptom | Orsak och åtgärd |
 |---|---|
-| M365-steget misslyckas med nätverksfel tidigt | Dirigenten har inget internet förrän routern är klar. **Försök igen** när steget Brandvägg och router är klart ([#98](https://github.com/clbi/EmergencyCompany/issues/98)). |
+| "dirigenten når inte Microsoft" | Dirigenten saknar routerns adress (.1) som gateway och DNS, eller routern har inget internet via WAN-kortet. Rätta och tryck **Försök igen**. |
 | "inloggningen är inte bekräftad av Microsoft än" | Koden är inte inskriven eller behörigheterna inte godkända för hela organisationen. |
 | "posten syns inte hos Microsoft än" | DNS-ändringen har inte slagit igenom. Vänta några minuter och svara igen. |
 | Användarna kommer inte in i M365 med passkey hemifrån | Inloggningstjänsten nås bara internt; de måste ha VPN uppe. Den globala administratören på onmicrosoft.com kan stänga av federationen. |

@@ -26,7 +26,7 @@ libvirt med UEFI, Secure Boot och emulerad TPM (`swtpm`) så att Windows 11 acce
 
 En egen tjänst, `windeploy`, på routervärden med en egen adress (`deploy`, .16) enligt mönstret i [ADR 0007](0007-fas3-tjanster-pa-routern.md):
 
-- DHCP pekar PXE-klienter dit. UEFI får `ipxe.efi`, BIOS `undionly.kpxe` (från Ubuntus ipxe-paket) via TFTP, och iPXE hämtar sedan ett skript över HTTP.
+- DHCP pekar PXE-klienter dit. UEFI får `snponly.efi`, BIOS `undionly.kpxe` (från Ubuntus ipxe-paket) via TFTP, och iPXE hämtar sedan ett skript över HTTP.
 - iPXE startar Windows PE ur installationsmediets `boot.wim` med `wimboot` och lägger in en `winpeshl.ini` och ett startskript. Skriptet ansluter till en skrivskyddad SMB-utdelning med installationsfilerna och kör `setup.exe` med svarsfilen.
 - SMB-utdelningen körs av `smbd` i samma container som tjänsten, med ett eget konto vars lösenord står i startskriptet. Utdelningen innehåller bara Microsofts installationsfiler.
 - iPXE är inte signerat av Microsoft, så Secure Boot måste vara avstängt på fysiska datorer under installationen. GUI:t säger det.

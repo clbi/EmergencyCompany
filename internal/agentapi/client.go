@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -86,6 +87,13 @@ func (c *Client) Backup(ctx context.Context) (BackupStatus, error) {
 	var s BackupStatus
 	err := c.do(ctx, http.MethodGet, "/v1/backup", nil, &s)
 	return s, err
+}
+
+// Logs hämtar en arbetslasts senaste lines loggrader.
+func (c *Client) Logs(ctx context.Context, name string, lines int) (string, error) {
+	var l Logs
+	err := c.do(ctx, http.MethodGet, "/v1/workloads/"+url.PathEscape(name)+"/logs?lines="+strconv.Itoa(lines), nil, &l)
+	return l.Text, err
 }
 
 // Remove tar bort en arbetslast.
