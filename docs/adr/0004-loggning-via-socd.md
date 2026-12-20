@@ -13,3 +13,7 @@ Alla komponenter (dirigent, värdagent och tjänster) loggar strukturerat från 
 ## Konsekvenser
 
 Loggformat och överföring behöver stämmas av mot socd. Det är en öppen fråga tills socd:s gränssnitt är känt.
+
+## Antagande (2026-12-20)
+
+Tills socd:s gränssnitt är känt antar vi att socd tar emot OTLP-loggar över HTTP med JSON-kodning (`POST /v1/logs`). Det är en öppen standard som de flesta loggsystem stöder, och exporten ligger isolerad i `internal/logging` så att den går att byta.
