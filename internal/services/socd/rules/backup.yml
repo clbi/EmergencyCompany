@@ -1,0 +1,126 @@
+# Grundregler för EmergencyCompany: backupen (ADR 0014). Värdagenten loggar
+# varje backup ("backup klar" / "backup misslyckades"), backuplagret loggar
+# diskar och nekade begäranden, och dirigenten loggar det som kräver historik
+# (internal/backupstatus): att en backup saknas, att samma disk suttit i för
+# länge och att en backup har ovanligt många ändrade filer.
+#
+# En enkel regel undertrycker per värd, vilket skulle dölja en andra
+# arbetslast på samma värd. Reglerna per arbetslast har därför ingen
+# undertryckning: backupen körs en gång per dygn och dirigenten loggar samma
+# sak högst en gång per dygn.
+id: ec-backup-misslyckades
+title: "Backupen av {{workload}} på {{host}} misslyckades"
+description: >-
+  En nattlig backup gick inte igenom. Felet står i loggraden. Backupen körs
+  igen nästa natt; den kan också startas direkt från dirigentens sida Backup.
+severity: high
+tags: [backup]
+where:
+  app: vardagent
+regex:
+  message: '^backup misslyckades(?: .*)? arbetslast=(?P<workload>\S+)'
+---
+id: ec-backup-saknas
+title: "Ingen lyckad backup av {{workload}} på {{server}} det senaste dygnet"
+description: >-
+  Arbetslasten har inte haft någon lyckad backup på 26 timmar. Kontrollera på
+  dirigentens sida Backup att en backupdisk sitter i och att värden svarar.
+severity: high
+tags: [backup]
+where:
+  app: dirigent
+regex:
+  message: '^ingen lyckad backup(?: .*)? arbetslast=(?P<workload>\S+).*(?:^| )värd=(?P<server>\S+)'
+---
+id: ec-backup-ovanligt-manga-filer
+title: "Backupen av {{workload}} har ovanligt många ändrade filer"
+description: >-
+  Nattens backup ändrade många fler filer än vanligt jämfört med den senaste
+  veckan. Det är så det ser ut när ransomware har krypterat filer. Kontrollera
+  filserverns larm och loggar. Återställ inte från den här backupen; välj en
+  tidpunkt före.
+severity: critical
+tags: [backup, ransomware]
+where:
+  app: dirigent
+regex:
+  message: '^ovanligt många ändrade filer i backup(?: .*)? arbetslast=(?P<workload>\S+)'
+---
+id: ec-backupdisk-for-lange
+title: "Backupdisken {{disk}} har inte bytts på över två veckor"
+description: >-
+  Samma backupdisk har suttit i backupvärden i mer än 14 dagar, alltså ligger
+  ingen aktuell disk utanför huset. En angripare som tar över backupvärden kan
+  då förstöra all backup som inte finns i molnet. Byt till den andra disken.
+severity: medium
+tags: [backup]
+where:
+  app: dirigent
+regex:
+  message: '^samma backupdisk har suttit i länge(?: .*)? disk=(?P<disk>\S+)'
+suppress: 24h
+---
+id: ec-backup-radering-nekad
+title: "Någon försökte radera eller skriva över backup"
+description: >-
+  Backuplagret tar bara emot nya backuper och nekar alltid att radera eller
+  skriva över gamla. En sådan begäran betyder att någon försöker förstöra
+  backupen, vilket angripare gör innan de krypterar. Utred vilken maskin som
+  skickade begäran (se loggraden) och koppla bort den från nätet.
+severity: critical
+tags: [backup, ransomware]
+where:
+  app: [ec-backuplager, backuplager]
+regex:
+  message: '^nekad radering av backup'
+suppress: 30m
+---
+id: ec-backup-nekad-klient
+title: "Backuplagret nekade en okänd klient"
+description: >-
+  Något utan giltigt certifikat från företagets CA försökte ansluta till
+  backuplagret. Det kan vara en felkonfigurerad maskin eller någon som letar
+  efter backupen.
+severity: high
+tags: [backup]
+where:
+  app: [ec-backuplager, backuplager]
+regex:
+  message: '^nekad klient'
+threshold:
+  count: 3
+  window: 10m
+  group_by: [host]
+suppress: 1h
+---
+id: ec-backup-ingen-disk
+title: "Ingen backupdisk sitter i backupvärden"
+description: >-
+  Backuplagret har ingen disk att skriva till, så nattens backup misslyckas.
+  Sätt i en backupdisk (EC-BACKUP-1, EC-BACKUP-2 ...).
+severity: high
+tags: [backup]
+where:
+  app: [ec-backuplager, backuplager]
+regex:
+  message: '^ingen backupdisk'
+suppress: 12h
+---
+id: ec-backupdisk-isatt
+title: "Backupdisken {{disk}} sattes i"
+severity: info
+tags: [backup]
+where:
+  app: [ec-backuplager, backuplager]
+regex:
+  message: '^backupdisk isatt(?: .*)? disk=(?P<disk>\S+)'
+---
+id: ec-backupdisk-urtagen
+title: "Backupdisken togs ur"
+description: Väntat när disken byts. Sätt i den andra disken samma dag.
+severity: low
+tags: [backup]
+where:
+  app: [ec-backuplager, backuplager]
+regex:
+  message: '^backupdisk urtagen'

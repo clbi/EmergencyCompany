@@ -61,6 +61,7 @@ DHCP-leases och Windows-media (`windeploy`, `/var/lib/emergencycompany/media`) t
   - samma backupdisk suttit i mer än 14 dagar (ingen disk ligger utanför huset),
   - en backup av filservern har ovanligt många ändrade filer jämfört med de senaste veckan (kryptering i full gång),
   - backuplagret får en begäran om att radera eller skriva över (det nekas alltid, men det betyder att någon försöker).
+- socd kan bara larma på enstaka loggrader, inte på att något *saknas* eller jämföra med förra veckan. Därför håller dirigenten läget (`internal/backupstatus`), räknar ut sena backuper, en disk som suttit i för länge och ovanligt många ändrade filer, och loggar det (`ingen lyckad backup`, `samma backupdisk har suttit i länge`, `ovanligt många ändrade filer i backup`). Grundreglerna i `rules/backup.yml` gör larm av de raderna och av värdagentens och backuplagrets egna.
 - GUI:t får en sida **Backup** med senaste lyckade backup per arbetslast, vilken disk som sitter i och när den byttes, storleken och molnkopians status. Där förbereds också nya diskar.
 
 ### Återställning
