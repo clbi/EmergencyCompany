@@ -168,11 +168,13 @@ function renderClients(clients, note) {
       el("td", { class: "mono nowrap" }, (r.addresses || []).join(", ") || "–"),
       el("td", {}, r.socd ? "ja" : "nej"),
       el("td", { class: h && h.error ? "err" : "" }, h ? (h.error ? "misslyckades " : "") + when(h.applied) : "–"),
+      el("td", { class: r.cccp && !r.cccp.ok ? "err" : "", title: (r.cccp && r.cccp.error) || "" },
+        !r.cccp ? "–" : (r.cccp.ok ? "rapport " : "misslyckades ") + when(r.cccp.lastScan)),
       el("td", {}, r.bitlocker || "–"),
       el("td", {}, secretsButton(c)),
       el("td", {}, pk.length ? `${pk.filter((p) => p.installed).length} av ${pk.length} installerade` : "–"),
       el("td", {}, errors.join("; ") || "–")));
-    const extra = secretsRow(c, 11);
+    const extra = secretsRow(c, 12);
     if (extra) body.append(extra);
   }
 }

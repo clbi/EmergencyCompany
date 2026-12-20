@@ -59,6 +59,11 @@ func (c *Client) SetLogging(ctx context.Context, l Logging) error {
 	return c.do(ctx, http.MethodPut, "/v1/logging", l, nil)
 }
 
+// SetCCCP talar om för värden var den ska skicka sina CCCP-rapporter.
+func (c *Client) SetCCCP(ctx context.Context, cc CCCP) error {
+	return c.do(ctx, http.MethodPut, "/v1/cccp", cc, nil)
+}
+
 // PrepareMedia ber värden hämta och packa upp ett installationsmedium. Det
 // sker i bakgrunden; följ det med Media.
 func (c *Client) PrepareMedia(ctx context.Context, name string, req MediaRequest) (MediaStatus, error) {

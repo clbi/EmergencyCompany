@@ -3,6 +3,7 @@
 package klient
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -175,5 +176,67 @@ func TestValidatePolicy(t *testing.T) {
 		if Validate(p) == nil {
 			t.Errorf("%s godtogs", name)
 		}
+	}
+}
+
+func TestCCCPAgainstServer(t *testing.T) {
+	dir := t.TempDir()
+	// Granskningsverktyget som zip, som i GitHubs arkiv.
+	tool := filepath.Join(dir, CCCPToolFile)
+	f, _ := os.Create(tool)
+	zw := zip.NewWriter(f)
+	w, _ := zw.Create("wincompliance/unix/wincompliance.sh")
+	_, _ = w.Write([]byte("exit 0\n"))
+	_ = zw.Close()
+	_ = f.Close()
+
+	company, _ := pki.NewCA("Företagets CA")
+	agentCA, _ := pki.NewCA("Klientagenter")
+	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
+	store, err := OpenStore(filepath.Join(dir, "klienter.json"), klientapi.Policy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Store: store, CA: agentCA, Token: "hemlig-token", CompanyCA: pki.EncodeCert(company.Cert),
+		BuiltinDir: dir, UnixDir: dir, PackageDir: filepath.Join(dir, "paket"),
+		CCCP: &klientapi.CCCP{Server: "https://cccp.exempel.se", Token: "0123456789abcdefghijklmnopqrstuv"}, CCCPTool: tool}
+	ts := httptest.NewUnstartedServer(s.Handler())
+	ts.TLS = &tls.Config{Certificates: []tls.Certificate{srvCert}, ClientCAs: agentCA.Pool(), ClientAuth: tls.VerifyClientCertIfGiven}
+	ts.StartTLS()
+	defer ts.Close()
+	s.BaseURL = ts.URL
+
+	// Verktyget kan inte skrivas över med ett uppladdat paket.
+	admin := httptest.NewServer(s.AdminHandler())
+	defer admin.Close()
+	req, _ := http.NewRequest(http.MethodPut, admin.URL+"/v1/paket/"+CCCPToolFile, strings.NewReader("ont"))
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("uppladdning av verktyget: %v %v", err, resp)
+	}
+
+	adir := filepath.Join(dir, "agent")
+	_ = klientagent.SaveConfig(adir, klientagent.Config{Server: ts.URL, Token: "hemlig-token"})
+	a := &klientagent.Agent{Dir: adir, Sys: &klientagent.Simulated{Dir: adir}, RootCAs: company.Pool(), Version: "test"}
+	if _, err := a.Checkin(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(adir, "cccp", "tool", "unix", "wincompliance.sh")); err != nil {
+		t.Fatalf("verktyget packades inte upp: %v", err)
+	}
+	b, err := os.ReadFile(filepath.Join(adir, "cccp", "settings.json"))
+	if err != nil || !strings.Contains(string(b), "https://cccp.exempel.se") || !strings.Contains(string(b), "0123456789abcdefghijklmnopqrstuv") {
+		t.Fatalf("inställningar: %s %v", b, err)
+	}
+	// Nästa incheckning berättar att datorn granskar sig själv.
+	if _, err := a.Checkin(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if c := store.Clients(); len(c) != 1 || c[0].Report == nil || c[0].Report.CCCP == nil || len(c[0].Report.Errors) != 0 {
+		t.Fatalf("klienter: %+v", c)
+	}
+	// Utan verktyg får datorerna ingen CCCP.
+	s.CCCPTool = filepath.Join(dir, "saknas.zip")
+	if s.cccp() != nil {
+		t.Error("CCCP utan verktyg")
 	}
 }

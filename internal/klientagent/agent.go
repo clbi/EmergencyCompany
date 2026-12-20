@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -28,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/cccpscan"
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/pki"
 )
@@ -72,6 +74,7 @@ type Agent struct {
 
 	cfg            Config
 	client         *http.Client
+	cccp           *cccpscan.Runner
 	errors         []string
 	packageResults []klientapi.PackageResult
 	// bitlockerStatus är systemdiskens kryptering vid senaste incheckningen.
@@ -241,6 +244,10 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 	}
 	rep.AgentVersion = a.Version
 	rep.Socd = a.Sys.SocdInstalled()
+	if r := a.cccpRunner(); r.Configured() {
+		st := r.Status()
+		rep.CCCP = &klientapi.CCCPStatus{LastScan: st.LastScan, OK: st.OK, Error: st.Error}
+	}
 	rep.Packages = a.packageResults
 	rep.Errors = a.errors
 	rep.Hardening = a.lastHardening()
@@ -286,6 +293,11 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 	if c, ok := a.Sys.(Configurer); ok {
 		for _, err := range c.Configure(ctx, in) {
 			a.fail("%v", err)
+		}
+	}
+	if in.CCCP != nil {
+		if err := a.applyCCCP(ctx, *in.CCCP, in.CA); err != nil {
+			a.fail("CCCP: %v", err)
 		}
 	}
 	a.harden(ctx, in.Hardening)
@@ -398,9 +410,44 @@ func (a *Agent) installSocd(ctx context.Context, s klientapi.Socd) error {
 	return a.Sys.InstallSocd(ctx, exe, dir, s)
 }
 
+// cccpRunner är datorns CCCP-granskning (ADR 0017).
+func (a *Agent) cccpRunner() *cccpscan.Runner {
+	if a.cccp == nil {
+		a.cccp = &cccpscan.Runner{StateDir: filepath.Join(a.Dir, "cccp"), Log: a.log()}
+	}
+	return a.cccp
+}
+
+// applyCCCP hämtar granskningsverktyget om det ändrats och talar om var
+// rapporterna ska skickas. Första skanningen startar direkt.
+func (a *Agent) applyCCCP(ctx context.Context, c klientapi.CCCP, caPEM string) error {
+	r := a.cccpRunner()
+	if c.ToolURL == "" || c.ToolSHA256 == "" {
+		return errors.New("granskningsverktyget saknas i instruktionerna")
+	}
+	if !strings.EqualFold(r.ToolSHA256(), c.ToolSHA256) {
+		if err := os.MkdirAll(a.Dir, 0o700); err != nil {
+			return err
+		}
+		zip := filepath.Join(a.Dir, "cccp-verktyg.zip")
+		if err := a.download(ctx, c.ToolURL, c.ToolSHA256, zip); err != nil {
+			return fmt.Errorf("verktyget: %w", err)
+		}
+		err := r.InstallTool(zip)
+		_ = os.Remove(zip)
+		if err != nil {
+			return err
+		}
+	}
+	// På Windows ligger företagets CA i datorns certifikatlager sedan
+	// installationen; på Mac och Linux får curl den direkt.
+	return r.Configure(cccpscan.Settings{Server: c.Server, Token: c.Token, CA: caPEM})
+}
+
 // Run checkar in tills ctx avbryts. Misslyckade incheckningar görs om med
-// allt längre paus, upp till fem minuter.
+// allt längre paus, upp till fem minuter. CCCP-granskningen körs vid sidan om.
 func (a *Agent) Run(ctx context.Context) error {
+	go a.cccpRunner().Run(ctx)
 	wait := 15 * time.Second
 	for {
 		next, err := a.Checkin(ctx)

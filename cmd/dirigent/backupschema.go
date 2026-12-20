@@ -114,6 +114,10 @@ func (r *backupRunner) RunOnce(ctx context.Context) error {
 	if !r.enabled() {
 		return errors.New("backuplagret är inte driftsatt än")
 	}
+	// Företaget kör igen; kopian av molnkopian behövs inte längre.
+	if err := env.finishRestore(r.log); err != nil {
+		r.log.Warn("kunde inte ta bort kopian av molnkopian", "fel", err)
+	}
 	req, err := r.request()
 	if err != nil {
 		return err

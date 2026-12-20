@@ -8,7 +8,7 @@ Begreppen (dirigent, värd, plan, steg, fråga, katalog …) förklaras i [CONTE
 
 [![Så går installationen till, från förberedelser till överlämning](installationsflode.svg)](installationsflode.svg)
 
-Adresserna i nätet står i [nätverkskartan](natverkskarta.svg).
+Adresserna i nätet står i [nätverkskartan](natverkskarta.svg), och hur datorerna installeras och ansluts i [klientflödet](klientflode.svg).
 
 ## Kapitel
 

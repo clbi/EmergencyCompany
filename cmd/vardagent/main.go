@@ -23,6 +23,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/banner"
+	"github.com/clbi/emergencycompany/internal/cccpscan"
 	"github.com/clbi/emergencycompany/internal/hostnet"
 	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
@@ -43,19 +44,20 @@ func main() {
 		ctrBinary   = flag.String("container-binary", "podman", "podman eller docker")
 		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "rotkatalog med ec-svc för inbyggda tjänster")
 		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där parningskoden visas, till exempel /dev/tty1,/dev/ttyS0")
+		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "CCCP-verktyget (zip) för värdens egen granskning")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, strings.Split(*ttys, ",")); err != nil {
+	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *cccpTool, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "vardagent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, ctrBinary, serviceRootfs string, ttys []string) error {
+func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -105,6 +107,9 @@ func run(listen, stateDir, ctrBinary, serviceRootfs string, ttys []string) error
 		fwd.Journal = true
 	}
 	go fwd.Run(ctx)
+	// Värden granskar sig själv med CCCP när dirigenten talat om var
+	// CCCP-servern finns (ADR 0017).
+	cccp := cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)
 
 	backup := &vardbackup.Backup{
 		Restic:    filepath.Join(serviceRootfs, "restic"),
@@ -130,6 +135,8 @@ func run(listen, stateDir, ctrBinary, serviceRootfs string, ttys []string) error
 				go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()
 			}
 			return err
+		}), vardagent.WithCCCP(func(c agentapi.CCCP) error {
+			return cccp.Configure(cccpscan.Settings{Server: c.Server, Token: c.Token, CA: c.CA, Address: c.Address})
 		})),
 		TLSConfig:         tlsConf,
 		ReadHeaderTimeout: 10 * time.Second,
