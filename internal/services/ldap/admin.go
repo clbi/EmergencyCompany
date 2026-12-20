@@ -54,6 +54,14 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 		}
 		reply(w, nil, err)
 	})
+	// Synk för Samba AD: NT-hashar och nya lösenord. Bara för synkklienter.
+	mux.HandleFunc("GET /v1/sync", func(w http.ResponseWriter, r *http.Request) {
+		if !syncClient(d, r) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "bara för synkklienter"})
+			return
+		}
+		writeJSON(w, http.StatusOK, d.Sync())
+	})
 	mux.HandleFunc("GET /v1/groups", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, d.Groups())
 	})
@@ -69,7 +77,29 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 	mux.HandleFunc("DELETE /v1/groups/{cn}", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, d.DeleteGroup(r.PathValue("cn")))
 	})
-	return mux
+	// Synkklienter får bara läsa synken, inte ändra katalogen.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if syncClient(d, r) && r.URL.Path != "/v1/sync" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "synkklienter får bara läsa /v1/sync"})
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+// syncClient säger om anropet kommer från en synkklient (klientcertifikatets
+// namn finns i SyncClients).
+func syncClient(d *Directory, r *http.Request) bool {
+	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
+		return false
+	}
+	cn := r.TLS.PeerCertificates[0].Subject.CommonName
+	for _, c := range d.SyncClients {
+		if c == cn {
+			return true
+		}
+	}
+	return false
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {

@@ -25,6 +25,15 @@ type Config struct {
 	// Forwarders är uppströms DNS-servrar (host:port). Tom lista betyder att
 	// bara de egna zonerna besvaras.
 	Forwarders []string `json:"forwarders,omitempty"`
+	// ForwardZones skickas till egna servrar i stället för att besvaras här,
+	// till exempel AD-zonen till Samba AD (se ADR 0008).
+	ForwardZones []ForwardZone `json:"forwardZones,omitempty"`
+}
+
+// ForwardZone är en zon som vidarebefordras till andra servrar.
+type ForwardZone struct {
+	Name    string   `json:"name"`
+	Servers []string `json:"servers"` // host:port
 }
 
 // Zone är en zon som servern är auktoritativ för.
@@ -69,6 +78,7 @@ type Server struct {
 	zones      map[string]*zone // nyckel: kanoniskt zonnamn med punkt
 	ptr        map[string][]mdns.RR
 	forwarders []string
+	fwdZones   map[string][]string // kanoniskt zonnamn -> servrar
 	client     *mdns.Client
 }
 
@@ -85,7 +95,15 @@ func New(cfg Config) (*Server, error) {
 		zones:      map[string]*zone{},
 		ptr:        map[string][]mdns.RR{},
 		forwarders: cfg.Forwarders,
+		fwdZones:   map[string][]string{},
 		client:     &mdns.Client{Timeout: 3 * time.Second},
+	}
+	for _, fz := range cfg.ForwardZones {
+		name := mdns.CanonicalName(fz.Name)
+		if _, ok := mdns.IsDomainName(name); !ok || len(fz.Servers) == 0 {
+			return nil, fmt.Errorf("ogiltig vidarebefordrad zon %q", fz.Name)
+		}
+		s.fwdZones[name] = fz.Servers
 	}
 	for _, zc := range cfg.Zones {
 		origin := mdns.CanonicalName(zc.Name)
@@ -231,6 +249,15 @@ func (s *Server) Answer(ctx context.Context, req *mdns.Msg) *mdns.Msg {
 		resp.Answer = rrs
 		return resp
 	}
+	if servers := s.findForwardZone(q.Name); servers != nil {
+		out, err := s.forward(ctx, req, servers)
+		if err != nil {
+			resp.Rcode = mdns.RcodeServerFailure
+			return resp
+		}
+		out.Id = req.Id
+		return out
+	}
 	if z := s.findZone(q.Name); z != nil {
 		s.authoritative(z, q, resp)
 		return resp
@@ -239,13 +266,31 @@ func (s *Server) Answer(ctx context.Context, req *mdns.Msg) *mdns.Msg {
 		resp.Rcode = mdns.RcodeRefused
 		return resp
 	}
-	out, err := s.forward(ctx, req)
+	out, err := s.forward(ctx, req, s.forwarders)
 	if err != nil {
 		resp.Rcode = mdns.RcodeServerFailure
 		return resp
 	}
 	out.Id = req.Id
 	return out
+}
+
+// findForwardZone ger servrarna för den vidarebefordrade zon som namnet
+// ligger i, eller nil.
+func (s *Server) findForwardZone(name string) []string {
+	if len(s.fwdZones) == 0 {
+		return nil
+	}
+	for labels := name; ; {
+		if servers, ok := s.fwdZones[labels]; ok {
+			return servers
+		}
+		i, end := mdns.NextLabel(labels, 0)
+		if end {
+			return nil
+		}
+		labels = labels[i:]
+	}
 }
 
 func (s *Server) findZone(name string) *zone {
@@ -306,9 +351,9 @@ func (s *Server) authoritative(z *zone, q mdns.Question, resp *mdns.Msg) {
 	}
 }
 
-func (s *Server) forward(ctx context.Context, req *mdns.Msg) (*mdns.Msg, error) {
+func (s *Server) forward(ctx context.Context, req *mdns.Msg, upstream []string) (*mdns.Msg, error) {
 	var lastErr error
-	for _, up := range s.forwarders {
+	for _, up := range upstream {
 		out, _, err := s.client.ExchangeContext(ctx, req, up)
 		if err == nil && out != nil && out.Truncated {
 			tcp := &mdns.Client{Net: "tcp", Timeout: s.client.Timeout}
