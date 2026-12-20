@@ -1,0 +1,35 @@
+name: Samba-avbild
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**"]
+  pull_request:
+    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**"]
+
+jobs:
+  samba:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Bygg avbilden
+        run: docker build -t samba-test -f images/samba/Containerfile images/samba
+      - name: Samba AD mot katalogen
+        run: |
+          CGO_ENABLED=0 go test -c -tags sambaintegration -o sambaad.test ./internal/services/sambaad
+          docker run --rm --cap-add SYS_ADMIN -v "$PWD/sambaad.test:/sambaad.test:ro" samba-test /sambaad.test -test.v
+      - name: Publicera
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag samba-test ghcr.io/clbi/emergencycompany/samba:latest
+          docker tag samba-test ghcr.io/clbi/emergencycompany/samba:${{ github.sha }}
+          docker push ghcr.io/clbi/emergencycompany/samba:latest
+          docker push ghcr.io/clbi/emergencycompany/samba:${{ github.sha }}
