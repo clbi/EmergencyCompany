@@ -162,3 +162,15 @@ func (s *Store) SetEnvironment(e klientapi.Environment) error {
 	s.env = e
 	return s.saveLocked()
 }
+
+// SetVPN sparar datorns VPN-inställning.
+func (s *Store) SetVPN(id string, v *klientapi.ClientVPN) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.clients[id]
+	if !ok {
+		return errors.New("okänd dator")
+	}
+	c.VPN = v
+	return s.saveLocked()
+}

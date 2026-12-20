@@ -63,7 +63,7 @@ func windowsSteps(env *Env, fileServer bool) []plan.Step {
 		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns", "valv"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
-		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd", "cccp"}, Run: env.klientStep},
+		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd", "cccp", "vpn"}, Run: env.klientStep},
 		{ID: "windowsmedia", Title: "Windows: installationsmedium", DependsOn: []string{"windows"}, Run: env.mediaStep},
 		{ID: "windeploy", Title: "Windows: nätverksinstallation", DependsOn: []string{"windowsmedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
 		{ID: "windowsvm", Title: "Windows: virtuella datorer", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
@@ -302,10 +302,12 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	cfg := klient.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.name("pki"),
 		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.name("soc"), socdPort), ServerName: s.name("soc")},
 		CCCP:   &klientapi.CCCP{Server: "https://" + s.name("cccp"), Token: cccpToken},
-		Policy: klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}}}
+		Policy: klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}},
+		// Alla datorer får en VPN-tunnel som alltid är uppe utanför kontoret (ADR 0018).
+		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.name("vpn"), vpnComputersPort), Domain: s.Domain}}
 	sc.Progress(0.3, "startar klienthanteringen på "+s.name("klient"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts("pki", "soc"),
+		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts("pki", "soc", "vpn"),
 		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
 			"foretags-ca.crt": string(caPEM), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert)),
 			"admin.crt": adminCrt, "admin.key": adminKey},
