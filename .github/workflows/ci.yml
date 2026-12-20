@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Testverktyg
+        run: sudo apt-get update && sudo apt-get install -y eapoltest
       - name: Test
         run: go test -race ./...
       - name: Build
