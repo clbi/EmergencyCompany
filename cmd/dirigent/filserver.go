@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"fmt"
 	"net"
 	"strings"
@@ -13,14 +12,6 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/filserver"
 )
-
-// sambaImage är avbilden med Samba som filservern (och Samba AD) körs i,
-// med ec-svc inmonterad. Den byggs av .github/workflows/samba-image.yml.
-const sambaImage = "ghcr.io/clbi/emergencycompany/samba:latest"
-
-// syncClients är klientcertifikaten (från dirigentens CA) som får hämta
-// katalogens synk med NT-hashar.
-var syncClients = []string{"filserver"}
 
 func filserverSteps(env *Env) []plan.Step {
 	return []plan.Step{
@@ -47,13 +38,9 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 		Workgroup:   workgroup(s.Domain),
 		NetBIOSName: "FILER",
 	}
-	img := env.Images["samba"]
-	if img == "" {
-		img = sambaImage
-	}
 	sc.Progress(0.2, "startar filservern på "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "filserver", Image: img, Service: "filserver", HostNetwork: true, Data: true,
+		Name: "filserver", Image: env.sambaImage(), Service: "filserver", HostNetwork: true, Data: true,
 		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
 			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {
@@ -73,24 +60,6 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(1, fmt.Sprintf(`Filservern är igång på \\%s. Varje grupp i katalogen har en utdelning med samma namn (till exempel \\%s\ekonomi), och alla har \\%s\gemensam och sin egen \\%s\hem. Logga in med användarnamn och lösenord från katalogen. Lägg till personer i en grupp under Användare för att ge dem åtkomst.`,
 		host, host, host, host))
 	return nil
-}
-
-// internalClientCert ger ett klientcertifikat från dirigentens CA med cn
-// som namn, sparat bland hemligheterna.
-func (env *Env) internalClientCert(cn string) (string, string, error) {
-	name := "intern.klient." + cn
-	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
-		return c, k, nil
-	}
-	c, err := env.Hosts.CA().IssueKeyPair(cn, pki.Client, nil, 2*365*24*time.Hour)
-	if err != nil {
-		return "", "", err
-	}
-	k, err := pki.EncodeKey(c.PrivateKey.(*ecdsa.PrivateKey))
-	if err != nil {
-		return "", "", err
-	}
-	return env.storePair(name, string(pki.EncodeCert(c.Leaf)), string(k))
 }
 
 // workgroup är arbetsgruppen som Windows visar, gjord av domänens första

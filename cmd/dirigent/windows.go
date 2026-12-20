@@ -1,0 +1,494 @@
+package main
+
+// Fas 4: Windows-datorer (ADR 0008). Teknikern väljer Samba AD eller
+// Entra ID, anger var Windows-mediet finns, och dirigenten startar Samba AD,
+// klienthanteringen och nätverksinstallationen och installerar Windows-VM:ar.
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/klientapi"
+	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/dhcp"
+	"github.com/clbi/emergencycompany/internal/services/dns"
+	"github.com/clbi/emergencycompany/internal/services/klient"
+	"github.com/clbi/emergencycompany/internal/services/sambaad"
+	"github.com/clbi/emergencycompany/internal/services/vault"
+	"github.com/clbi/emergencycompany/internal/services/windeploy"
+	"github.com/clbi/emergencycompany/internal/winunattend"
+)
+
+// Val för Windows-anslutning.
+const (
+	joinSamba = "Samba AD"
+	joinEntra = "Entra ID"
+	// skipMedia betyder att inga Windows-datorer installeras nu.
+	skipMedia = "hoppa över"
+)
+
+// sambaImageDefault är Samba-avbilden för sambaad och windeploy. Den kan
+// skrivas över med Images["samba"].
+const sambaImageDefault = "ghcr.io/clbi/emergencycompany/samba:latest"
+
+// Hemligheter som styr andra steg (DNS, DHCP och katalogen) när Windows-
+// stegen körts.
+const (
+	secretSambaActive = "windows.sambaad.aktiv"
+	secretNetBoot     = "windows.natverksboot.aktiv"
+)
+
+// Sökvägar på värden som windeploy får inmonterade.
+const (
+	hostIPXEDir = "/usr/lib/ipxe"
+	hostWimboot = "/usr/lib/emergencycompany/wimboot"
+)
+
+func windowsSteps(env *Env, fileServer bool) []plan.Step {
+	return []plan.Step{
+		{ID: "windows", Title: "Windows: anslutning", DependsOn: []string{"m365", "ldap"}, Run: env.windowsJoin},
+		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
+			return env.sambaStep(ctx, sc, !fileServer)
+		}},
+		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd"}, Run: env.klientStep},
+		{ID: "windowsmedia", Title: "Windows: installationsmedium", DependsOn: []string{"windows"}, Run: env.mediaStep},
+		{ID: "windeploy", Title: "Windows: nätverksinstallation", DependsOn: []string{"windowsmedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
+		{ID: "windowsvm", Title: "Windows: virtuella datorer", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
+	}
+}
+
+func (env *Env) sambaImage() string {
+	if i := env.Images["samba"]; i != "" {
+		return i
+	}
+	return sambaImageDefault
+}
+
+// windowsJoin frågar hur Windows-datorerna ska anslutas. Entra ID kräver
+// Microsoft 365.
+func (env *Env) windowsJoin(ctx context.Context, sc *plan.StepContext) error {
+	m365, err := m365Enabled(ctx, sc)
+	if err != nil {
+		return err
+	}
+	if !m365 {
+		if _, err := sc.Ask(ctx, plan.Question{ID: "windows.anslutning", Prompt: "Windows-datorerna ansluts till Samba AD.",
+			Help:    "Utan Microsoft 365 finns ingen Entra ID att ansluta till, så dirigenten startar en egen Windows-domän (Samba AD) med användarna från katalogen.",
+			Choices: []string{joinSamba}}); err != nil {
+			return err
+		}
+	} else if _, err := sc.Ask(ctx, plan.Question{ID: "windows.anslutning", Prompt: "Hur ska Windows-datorerna anslutas?",
+		Help: "Samba AD är en egen Windows-domän med användarna från katalogen; datorerna ansluts automatiskt vid installationen. " +
+			"Entra ID är Microsofts molnkatalog; användaren loggar in med sitt jobbkonto första gången datorn startar.",
+		Choices: []string{joinSamba, joinEntra}}); err != nil {
+		return err
+	}
+	j, err := answer(ctx, sc, "windows.anslutning")
+	if err != nil {
+		return err
+	}
+	sc.Progress(1, "Windows-datorerna ansluts till "+j+".")
+	return nil
+}
+
+func joinChoice(ctx context.Context, sc *plan.StepContext) (string, error) {
+	return answer(ctx, sc, "windows.anslutning")
+}
+
+// realm är AD-domänen, en underdomän till företagets domän.
+func (s *site) realm() string { return "ad." + s.Domain }
+
+// netbiosName gör ett NetBIOS-namn (högst 15 tecken, A–Z och 0–9) av
+// domänens första del.
+func netbiosName(domain string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(strings.SplitN(domain, ".", 2)[0]) {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	n := b.String()
+	if n == "" || (n[0] >= '0' && n[0] <= '9') {
+		n = "AD" + n
+	}
+	if len(n) > 15 {
+		n = n[:15]
+	}
+	return n
+}
+
+// windowsForwardZones är DNS-zonerna som skickas till Samba AD.
+func (env *Env) windowsForwardZones(s *site) []dns.ForwardZone {
+	if env.Secrets.value(secretSambaActive) == "" {
+		return nil
+	}
+	return []dns.ForwardZone{{Name: s.realm(), Servers: []string{net.JoinHostPort(s.svc("ad"), "53")}}}
+}
+
+// windowsNetBoot pekar PXE-klienter till nätverksinstallationen.
+func (env *Env) windowsNetBoot(s *site) *dhcp.NetBoot {
+	if env.Secrets.value(secretNetBoot) == "" {
+		return nil
+	}
+	ip := s.svc("deploy")
+	return &dhcp.NetBoot{Server: ip, IPXEScript: "http://" + ip + "/boot.ipxe"}
+}
+
+// ldapSyncClients är klientcertifikaten som får hämta lösenordssynken.
+// Filservern hämtar bara NT-hashar (ADR 0013).
+func (env *Env) ldapSyncClients() []string {
+	if env.Secrets.value(secretSambaActive) == "" {
+		return []string{"filserver"}
+	}
+	return []string{"filserver", "sambaad"}
+}
+
+// internalClientCert ger ett klientcertifikat från dirigentens CA, sparat
+// bland hemligheterna, för tjänster som ska nå katalogens admin-API.
+func (env *Env) internalClientCert(name string) (string, string, error) {
+	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
+		return c, k, nil
+	}
+	c, err := env.Hosts.CA().IssueKeyPair(name, pki.Client, nil, 10*365*24*time.Hour)
+	if err != nil {
+		return "", "", err
+	}
+	k, err := pki.EncodeKey(c.PrivateKey.(*ecdsa.PrivateKey))
+	if err != nil {
+		return "", "", err
+	}
+	return env.storePair(name, string(pki.EncodeCert(c.Leaf)), string(k))
+}
+
+func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer bool) error {
+	j, err := joinChoice(ctx, sc)
+	if err != nil {
+		return err
+	}
+	if j != joinSamba {
+		sc.Progress(1, "Samba AD behövs inte, datorerna ansluts till Entra ID.")
+		return nil
+	}
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	adminPw, err := env.Secrets.get("sambaad.administrator", randomSecret)
+	if err != nil {
+		return err
+	}
+	joinPw, err := env.Secrets.get("sambaad.ec-join", randomSecret)
+	if err != nil {
+		return err
+	}
+	crt, key, err := env.internalClientCert("sambaad.synk")
+	if err != nil {
+		return err
+	}
+	// Katalogen ska lämna ut NT-hashar till Samba AD, och DNS skicka
+	// AD-zonen dit.
+	if _, err := env.Secrets.set(secretSambaActive, "1"); err != nil {
+		return err
+	}
+	sc.Progress(0.1, "startar om katalogen med lösenordssynk för Samba AD")
+	if err := env.deployLDAP(ctx, sc, s); err != nil {
+		return err
+	}
+	sc.Progress(0.2, "DNS skickar "+s.realm()+" till Samba AD")
+	if err := env.dns(ctx, sc); err != nil {
+		return err
+	}
+	ip := s.svc("ad")
+	cfg := sambaad.Config{Realm: s.realm(), NetBIOS: netbiosName(s.Domain), IP: ip, DNSForwarder: s.Addr.Router.String(),
+		Katalog: "https://" + net.JoinHostPort(s.HostIP, ldapAdminPort), FileServer: fileServer}
+	sc.Progress(0.3, fmt.Sprintf("skapar Windows-domänen %s (%s) på %s", strings.ToUpper(cfg.Realm), cfg.NetBIOS, ip))
+	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+		Name: "sambaad", Image: env.sambaImage(), Service: "sambaad", HostNetwork: true, Data: true,
+		Capabilities: []string{"SYS_ADMIN"},
+		Files: map[string]string{"config.json": mustJSON(cfg), "admin-password": adminPw, "join-password": joinPw,
+			"tls.crt": crt, "tls.key": key, "ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
+	}); err != nil {
+		return err
+	}
+	sc.Progress(0.6, "väntar på domänkontrollanten (första starten tar någon minut)")
+	if err := waitFor(ctx, 5*time.Minute, func() error {
+		c, err := net.DialTimeout("tcp", net.JoinHostPort(ip, "389"), 3*time.Second)
+		if err == nil {
+			_ = c.Close()
+		}
+		return err
+	}); err != nil {
+		return fmt.Errorf("domänkontrollanten svarar inte på %s: %w (se podman logs ec-sambaad på värden)", ip, err)
+	}
+	now := time.Now().UTC()
+	for _, e := range []struct{ path, title, user, pw, note string }{
+		{"tjanster/samba-ad-administrator", "Samba AD: Administrator", "Administrator@" + strings.ToUpper(cfg.Realm), adminPw, "Domänens administratör. Använd helst ett eget konto i gruppen admins."},
+		{"tjanster/samba-ad-ec-join", "Samba AD: anslutningskonto", "ec-join@" + strings.ToUpper(cfg.Realm), joinPw, "Får bara ansluta datorer till domänen."},
+	} {
+		if err := env.vaultPut(ctx, s, e.path, vault.Entry{Title: e.title, Username: e.user, Value: e.pw, Note: e.note, Updated: now, UpdatedBy: "dirigenten"}); err != nil {
+			return err
+		}
+	}
+	msg := fmt.Sprintf("Windows-domänen %s (%s) är igång på %s. Användare och grupper synkas från katalogen varje minut; medlemmar i admins blir domänadministratörer. Lösenord byts i katalogen, inte i Windows.",
+		strings.ToUpper(cfg.Realm), cfg.NetBIOS, ip)
+	if fileServer {
+		msg += fmt.Sprintf(` Filservern har utdelningarna \\%s\gemensam och \\%s\hem.`, cfg.Realm, cfg.Realm)
+	}
+	sc.Progress(1, msg)
+	return nil
+}
+
+func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	caPEM, _, err := env.companyCA()
+	if err != nil {
+		return err
+	}
+	ip := s.svc("klient")
+	crt, key, err := env.companyCert(ctx, s, "klient", s.name("klient"), ip)
+	if err != nil {
+		return err
+	}
+	adminCrt, adminKey, err := env.internalClientCert("klient.pki")
+	if err != nil {
+		return err
+	}
+	token, err := env.Secrets.get("klient.token", randomSecret)
+	if err != nil {
+		return err
+	}
+	url := "https://" + s.name("klient")
+	cfg := klient.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.name("pki"),
+		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.name("soc"), socdPort), ServerName: s.name("soc")},
+		Policy: klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}}}
+	sc.Progress(0.3, "startar klienthanteringen på "+s.name("klient"))
+	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts("pki", "soc"),
+		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
+			"foretags-ca.crt": string(caPEM), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert)),
+			"admin.crt": adminCrt, "admin.key": adminKey},
+	}); err != nil {
+		return err
+	}
+	// Svarsfilerna låser installationsskriptet med dess SHA-256.
+	sc.Progress(0.7, "hämtar installationsskriptet")
+	hc, err := env.companyClient(s)
+	if err != nil {
+		return err
+	}
+	var sum string
+	if err := waitFor(ctx, time.Minute, func() error {
+		resp, err := hc.Get(url + "/setup.ps1")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if err != nil || resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("setup.ps1: %s %v", resp.Status, err)
+		}
+		h := sha256.Sum256(b)
+		sum = hex.EncodeToString(h[:])
+		return nil
+	}); err != nil {
+		return fmt.Errorf("klienthanteringen svarar inte: %w", err)
+	}
+	if _, err := env.Secrets.set("klient.setup.sha256", sum); err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("Klienthanteringen är igång på %s. Windows-datorerna installerar Windows Update automatiskt kl. 03 och skickar sina loggar till socd.", url))
+	return nil
+}
+
+func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	src, err := sc.Ask(ctx, plan.Question{ID: "windows.media", Prompt: "Var finns Windows 11-mediet (ISO)?",
+		Help: "Hämta Windows 11 som ISO från microsoft.com/software-download/windows11 och klistra in nedladdningslänken (den gäller ett dygn), " +
+			"eller sätt in ett USB-minne med ISO:n i värden och ange sökvägen, till exempel /media/usb/Win11_24H2_Swedish_x64.iso. " +
+			"Skriv \"" + skipMedia + "\" om inga Windows-datorer ska installeras nu.",
+		Validate: func(v string) error {
+			v = strings.TrimSpace(v)
+			if v == skipMedia || strings.HasPrefix(v, "https://") || strings.HasPrefix(v, "/") {
+				return nil
+			}
+			return errors.New("ange en https-länk, en sökväg som börjar med / eller \"" + skipMedia + "\"")
+		}})
+	if err != nil {
+		return err
+	}
+	src = strings.TrimSpace(src)
+	if src == skipMedia {
+		sc.Progress(1, "Inga Windows-datorer installeras nu.")
+		return nil
+	}
+	if _, err := s.Client.PrepareMedia(ctx, "windows", agentapi.MediaRequest{Source: src}); err != nil {
+		return err
+	}
+	for {
+		st, err := s.Client.Media(ctx, "windows")
+		if err != nil {
+			return err
+		}
+		switch st.State {
+		case agentapi.MediaReady:
+			sc.Progress(1, fmt.Sprintf("Windows-mediet är klart på %s (språk %s).", s.Host, st.Language))
+			return nil
+		case agentapi.MediaFailed:
+			return fmt.Errorf("mediet kunde inte förberedas: %s", st.Detail)
+		}
+		sc.Progress(0.05+0.9*st.Progress, st.Detail)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+// unattendBase är svarsfilens inställningar utom datornamnet.
+func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site, lang string) (winunattend.Options, error) {
+	j, err := joinChoice(ctx, sc)
+	if err != nil {
+		return winunattend.Options{}, err
+	}
+	adminPw, err := env.Secrets.get("windows.administrator", randomSecret)
+	if err != nil {
+		return winunattend.Options{}, err
+	}
+	o := winunattend.Options{Organization: s.Company, UILanguage: lang, AdminPassword: adminPw,
+		SetupURL: "http://" + s.svc("klient") + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
+	if j == joinSamba {
+		o.Join, o.Domain, o.JoinUser, o.JoinPassword = winunattend.SambaAD, s.realm(), sambaad.JoinAccount, env.Secrets.value("sambaad.ec-join")
+	} else {
+		o.Join = winunattend.Entra
+	}
+	if err := env.vaultPut(ctx, s, "tjanster/windows-administrator", vault.Entry{Title: "Windows: lokal administratör",
+		Username: "Administrator", Value: adminPw, Note: "Den inbyggda administratören på alla Windows-datorer som dirigenten installerat.",
+		Updated: time.Now().UTC(), UpdatedBy: "dirigenten"}); err != nil {
+		return winunattend.Options{}, err
+	}
+	return o, nil
+}
+
+func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	media, err := s.Client.Media(ctx, "windows")
+	if err != nil || media.State != agentapi.MediaReady {
+		sc.Progress(1, "Inget Windows-medium, så nätverksinstallationen startas inte.")
+		return nil
+	}
+	o, err := env.unattendBase(ctx, sc, s, media.Language)
+	if err != nil {
+		return err
+	}
+	sharePw, err := env.Secrets.get("windeploy.installera", randomSecret)
+	if err != nil {
+		return err
+	}
+	ip := s.svc("deploy")
+	cfg := windeploy.Config{IP: ip, Unattend: o}
+	cfg.Unattend.AdminPassword, cfg.Unattend.JoinPassword = "", "" // ligger i egna filer
+	sc.Progress(0.3, "startar nätverksinstallationen på "+ip)
+	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+		Name: "windeploy", Image: env.sambaImage(), Service: "windeploy", HostNetwork: true, Data: true,
+		Volumes: []agentapi.Volume{
+			{Host: media.Dir, Container: "/media", ReadOnly: true},
+			{Host: hostIPXEDir, Container: "/ipxe", ReadOnly: true},
+			{Host: hostWimboot, Container: "/wimboot", ReadOnly: true},
+		},
+		Files: map[string]string{"config.json": mustJSON(cfg), "share-password": sharePw,
+			"admin-password": o.AdminPassword, "join-password": o.JoinPassword},
+	}); err != nil {
+		return err
+	}
+	if _, err := env.Secrets.set(secretNetBoot, "1"); err != nil {
+		return err
+	}
+	sc.Progress(0.7, "DHCP pekar datorer som startar från nätverket hit")
+	if err := env.dhcp(ctx, sc); err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("Starta datorerna som ska få Windows från nätverket (PXE, ofta F12). Stäng av Secure Boot under installationen. "+
+		"Allt på datorns disk raderas. Datorerna får namnen PC-0001, PC-0002 och så vidare, ansluts till %s och registreras i klienthanteringen. "+
+		"Den lokala administratörens lösenord ligger i valvet.", map[bool]string{true: s.realm(), false: "Entra ID när användaren loggar in"}[o.Join == winunattend.SambaAD]))
+	return nil
+}
+
+func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	media, err := s.Client.Media(ctx, "windows")
+	if err != nil || media.State != agentapi.MediaReady {
+		sc.Progress(1, "Inget Windows-medium, så inga Windows-VM:ar installeras.")
+		return nil
+	}
+	canVM := false
+	for _, k := range s.Info.Kinds {
+		canVM = canVM || k == agentapi.VM
+	}
+	if !canVM {
+		sc.Progress(1, s.Host+" kan inte köra VM:ar, så inga Windows-VM:ar installeras.")
+		return nil
+	}
+	v, err := sc.Ask(ctx, plan.Question{ID: "windows.vmantal", Prompt: "Hur många Windows-datorer ska installeras som VM:ar på " + s.Host + "?",
+		Help: "Varje VM får 4 GB minne, 2 processorer och 64 GB disk. Ange 0 om alla datorer installeras via nätverket.", Default: "0",
+		Validate: func(v string) error {
+			n, err := strconv.Atoi(strings.TrimSpace(v))
+			if err != nil || n < 0 || n > 20 {
+				return errors.New("ange ett tal mellan 0 och 20")
+			}
+			return nil
+		}})
+	if err != nil {
+		return err
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(v))
+	if n == 0 {
+		sc.Progress(1, "Inga Windows-VM:ar.")
+		return nil
+	}
+	o, err := env.unattendBase(ctx, sc, s, media.Language)
+	if err != nil {
+		return err
+	}
+	var names []string
+	for i := 1; i <= n; i++ {
+		o.ComputerName = fmt.Sprintf("PC-VM%02d", i)
+		xml, err := winunattend.Generate(o)
+		if err != nil {
+			return err
+		}
+		sc.Progress(float64(i-1)/float64(n), "installerar "+o.ComputerName)
+		if _, err := s.Client.Apply(ctx, agentapi.Workload{Name: strings.ToLower(o.ComputerName), Kind: agentapi.VM,
+			Windows: true, DiskGB: 64, MemoryMB: 4096, CPUs: 2, InstallISO: media.ISO,
+			InstallFiles: map[string]string{"autounattend.xml": string(xml)}}); err != nil {
+			return fmt.Errorf("%s: %w", o.ComputerName, err)
+		}
+		names = append(names, o.ComputerName)
+	}
+	sc.Progress(1, fmt.Sprintf("Windows installeras på %s. Det tar 20–40 minuter; datorerna syns i klienthanteringen när de är klara.", strings.Join(names, ", ")))
+	return nil
+}

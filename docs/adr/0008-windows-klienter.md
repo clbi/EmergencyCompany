@@ -16,7 +16,7 @@ Fas 4 ska installera Windows-maskiner automatiskt, både som VM:ar på en värd 
 
 ### Samma svarsfil överallt
 
-Dirigenten skriver en `autounattend.xml` per installation. Den hoppar över alla frågor i Setup och OOBE, sätter datornamn (`PC-<löpnummer>`), språk och tidszon, skapar ett lokalt administratörskonto med slumpat lösenord (sparas i valvet) och kör i `specialize`-steget ett skript som hämtar företagets CA och klientagenten över HTTP från installationstjänsten och kontrollerar dem mot SHA-256-summor i svarsfilen.
+Dirigenten skriver en `autounattend.xml` per installation. Den hoppar över alla frågor i Setup och OOBE, sätter datornamn (`PC-<löpnummer>`), språk och tidszon, ger den inbyggda administratören ett slumpat lösenord (sparas i valvet) och kör i `specialize`-steget `setup.ps1` från klienthanteringen (över HTTP, kontrollerad mot SHA-256 i svarsfilen). Skriptet innehåller företagets CA och klientagentens SHA-256, installerar CA:n och hämtar agenten över HTTPS.
 
 ### VM:ar
 
@@ -24,7 +24,7 @@ libvirt med UEFI, Secure Boot och emulerad TPM (`swtpm`) så att Windows 11 acce
 
 ### Fysiska datorer via nätverksboot
 
-En egen tjänst, `windeploy`, på routervärden med en egen adress (.15) enligt mönstret i [ADR 0007](0007-fas3-tjanster-pa-routern.md):
+En egen tjänst, `windeploy`, på routervärden med en egen adress (`deploy`, .16) enligt mönstret i [ADR 0007](0007-fas3-tjanster-pa-routern.md):
 
 - DHCP pekar PXE-klienter dit. UEFI får `ipxe.efi`, BIOS `undionly.kpxe` (från Ubuntus ipxe-paket) via TFTP, och iPXE hämtar sedan ett skript över HTTP.
 - iPXE startar Windows PE ur installationsmediets `boot.wim` med `wimboot` och lägger in en `winpeshl.ini` och ett startskript. Skriptet ansluter till en skrivskyddad SMB-utdelning med installationsfilerna och kör `setup.exe` med svarsfilen.
@@ -33,7 +33,7 @@ En egen tjänst, `windeploy`, på routervärden med en egen adress (.15) enligt 
 
 ### Samba AD
 
-- Körs som en container på routervärden med en egen adress (.16). Avbilden `ghcr.io/clbi/emergencycompany/samba` (Ubuntu 24.04 med Samba) byggs i CI. Tjänstekoden är `ec-svc sambaad`, som monteras in från värdens rotkatalog för tjänster, så att avbilden bara behöver bytas när Samba uppdateras.
+- Körs som en container på routervärden med en egen adress (`ad`, .17). Avbilden `ghcr.io/clbi/emergencycompany/samba` (Ubuntu 24.04 med Samba) byggs i CI. Tjänstekoden är `ec-svc sambaad`, som monteras in från värdens rotkatalog för tjänster, så att avbilden bara behöver bytas när Samba uppdateras.
 - Domänen är `ad.<företagets domän>`, eftersom Microsoft avråder från att AD äger samma namn som webben. Företagets DNS vidarebefordrar den zonen till Sambas egen DNS.
 - Katalogen är sanningskällan. `sambaad` synkar användare och grupper därifrån en gång i minuten. Lösenord synkas som NT-hash: katalogen sparar en NT-hash bredvid argon2id-hashen när lösenordet sätts, och lämnar bara ut den till Samba-tjänsten över ömsesidig TLS. Användare kan därför inte byta lösenord i Windows; det görs i katalogen.
 - Ett eget anslutningskonto (`ec-join`) får ansluta datorer. Lösenordet ligger i valvet och i svarsfilen.
@@ -45,7 +45,7 @@ Entra-anslutning kräver ett konto i tenanten och kan inte förberedas offline. 
 
 ### Klienthantering
 
-- En egen tjänst, `klient` (`https://klient.<domän>`, adress .17), och en egen Windows-tjänst, `ec-klient`, skriven i Go.
+- En egen tjänst, `klient` (`https://klient.<domän>`, adress .18), och en egen Windows-tjänst, `ec-klient`, skriven i Go.
 - Agenten registrerar sig med en installationstoken från svarsfilen och får ett klientcertifikat från klienttjänstens egen CA. Därefter checkar den in var femte minut över ömsesidig TLS.
 - Svaret innehåller policyer (registervärden under `HKLM`), Windows Update-inställningar (som policyregistervärden) och programpaket (MSI eller EXE med SHA-256, installationsargument och en registernyckel som visar att paketet finns). Agenten rapporterar maskininfo, installerade paket och resultat.
 - Dirigenten konfigurerar policyer och paket och visar klienterna i GUI:t.
@@ -56,7 +56,7 @@ Windows-klienterna loggar till socd med socd-agenten, som klienthanteringen inst
 
 ## Konsekvenser
 
-- Routervärden behöver adresserna .15–.17 lediga, vilket gäller eftersom DHCP delar ut .100–.249.
+- Routervärden behöver adresserna .16–.18 lediga (socd fick .15, se ADR 0009), vilket gäller eftersom DHCP delar ut .100–.249.
 - USB-imagen får paketen `ovmf`, `swtpm`, `xorriso`, `7zip` och `ipxe`, samt `wimboot` från iPXE-projektet.
 - NT-hashen är lika svag som i Active Directory. Den lämnas aldrig ut av katalogens vanliga API.
 - Kerberos-nycklar för AES skapas inte från en NT-hash, så Samba delar ut RC4-biljetter tills användaren byter lösenord i katalogen efter att Samba AD startat. Då skickar katalogen även lösenordet i klartext till Samba-tjänsten en gång, så att AES-nycklar skapas.

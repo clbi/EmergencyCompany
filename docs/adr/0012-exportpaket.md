@@ -18,6 +18,7 @@ Att bygga upp företaget från ett blankt papper går fort tekniskt, men att sam
 
 ## Konsekvenser
 
-- Dirigenten behöver läsa paketet: förslag till frågorna, användare och grupper till katalogen och DNS-poster till den interna DNS:en. Det görs i ett eget steg efter denna ADR. Fram till dess kan `anvandare.csv` läsas in på sidan Användare.
+- Dirigenten läser paketet på GUI:ts sida Exportpaket och sparar det dekrypterat i tillståndskatalogen. Förslagen fylls i när planens frågor visas (teknikern bekräftar dem). Det nya nätet föreslås så att det **inte** krockar med det gamla, eftersom det gamla nätet kan finnas kvar fysiskt. Användarna importeras med den vanliga CSV-importen på sidan Användare, med nya lösenord.
+- DNS-steget lägger in paketets poster i företagets zon, utom AD:s egna poster, adresser i privata nät (de pekade på servrar i det gamla nätet), CNAME till sådana namn och namn som dirigenten själv använder. Interna namn som inte följer med listas på sidan Exportpaket så att teknikern kan återskapa dem.
 - AD- och Graph-delarna är testade mot falska källor, inte mot en riktig domän eller tenant. Ett första prov behöver en människa med en testdomän.
 - Paketet blir inaktuellt; rutinen är att köra exporten varje månad. Schemaläggning lämnas åt företaget (Schemaläggaren i Windows).

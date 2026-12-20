@@ -62,3 +62,12 @@ Inbyggda konton (krbtgt, Administrator, tjänstekonton med SPN, gäster) och inb
 ## Rutin
 
 Kör exporten en gång i månaden och när många har börjat eller slutat, till exempel som schemalagd aktivitet. Förvara paketet och lösenfrasen åtskilda och offline, gärna tillsammans med USB-minnet. Paketet innehåller personuppgifter om alla anställda.
+
+## Läsa in paketet i dirigenten
+
+På GUI:ts sida **Exportpaket** väljer teknikern filen och skriver lösenfrasen om paketet är krypterat. Gör det innan planens första frågor besvaras:
+
+- Företagets namn och domän fylls i som förslag. Det nya nätet föreslås så att det inte krockar med det gamla.
+- På sidan **Användare** finns knappen *Hämta användare från exportpaketet*, som visar samma förhandsgranskning som en CSV-fil. Alla får nya lösenord.
+- DNS-steget lägger in företagets externa poster (MX, SPF, CNAME till molntjänster, publika adresser). Interna namn som pekade på det gamla nätet visas på sidan Exportpaket och måste återskapas för hand.
+- Sidan visar också DHCP-reservationer (ofta skrivare), datorer per operativsystem, gamla servrar och checklistan över det som samlas in för hand.
