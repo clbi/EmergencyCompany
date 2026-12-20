@@ -111,7 +111,7 @@ func (s *Server) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	loc, err := s.codeLocation(req, id, now)
 	if err != nil {
-		fail(w, http.StatusForbidden, "Ditt konto har inte tillgång till "+s.clients[req.ClientID].Name+".")
+		fail(w, http.StatusForbidden, "Ditt konto har inte tillgång till "+s.appFor(req).Name+".")
 		return
 	}
 	s.startSession(w, id, now)
