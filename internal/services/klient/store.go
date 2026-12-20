@@ -1,0 +1,145 @@
+package klient
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/klientapi"
+)
+
+// Store är klienterna och policyn, sparade som JSON i datakatalogen.
+type Store struct {
+	path string
+
+	mu      sync.Mutex
+	clients map[string]*klientapi.Client
+	policy  klientapi.Policy
+}
+
+type stored struct {
+	Clients []*klientapi.Client `json:"clients"`
+	Policy  *klientapi.Policy   `json:"policy,omitempty"`
+}
+
+// OpenStore läser path, eller börjar med initial som policy.
+func OpenStore(path string, initial klientapi.Policy) (*Store, error) {
+	s := &Store{path: path, clients: map[string]*klientapi.Client{}, policy: initial}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var st stored
+	if err := json.Unmarshal(b, &st); err != nil {
+		return nil, err
+	}
+	for _, c := range st.Clients {
+		s.clients[c.ID] = c
+	}
+	if st.Policy != nil {
+		s.policy = *st.Policy
+	}
+	return s, nil
+}
+
+func (s *Store) saveLocked() error {
+	st := stored{Policy: &s.policy}
+	for _, c := range s.clients {
+		st.Clients = append(st.Clients, c)
+	}
+	sort.Slice(st.Clients, func(i, j int) bool { return st.Clients[i].Hostname < st.Clients[j].Hostname })
+	b, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.path)
+}
+
+// Add registrerar en ny dator och ger dess id.
+func (s *Store) Add(hostname string) (string, error) {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	id := hex.EncodeToString(b)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.clients[id] = &klientapi.Client{ID: id, Hostname: hostname, Enrolled: time.Now().UTC()}
+	return id, s.saveLocked()
+}
+
+// Get ger en dator.
+func (s *Store) Get(id string) (klientapi.Client, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.clients[id]
+	if !ok {
+		return klientapi.Client{}, false
+	}
+	return *c, true
+}
+
+// Checkin sparar en rapport.
+func (s *Store) Checkin(id string, r klientapi.Report) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.clients[id]
+	if !ok {
+		return errors.New("okänd dator")
+	}
+	c.LastSeen = time.Now().UTC()
+	c.Report = &r
+	if r.Hostname != "" {
+		c.Hostname = r.Hostname
+	}
+	return s.saveLocked()
+}
+
+// Revoke spärrar en dator.
+func (s *Store) Revoke(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.clients[id]
+	if !ok {
+		return errors.New("okänd dator")
+	}
+	c.Revoked = true
+	return s.saveLocked()
+}
+
+// Clients ger alla datorer, sorterade på namn.
+func (s *Store) Clients() []klientapi.Client {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]klientapi.Client, 0, len(s.clients))
+	for _, c := range s.clients {
+		out = append(out, *c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Hostname < out[j].Hostname })
+	return out
+}
+
+// Policy ger policyn.
+func (s *Store) Policy() klientapi.Policy {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.policy
+}
+
+// SetPolicy ersätter policyn.
+func (s *Store) SetPolicy(p klientapi.Policy) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.policy = p
+	return s.saveLocked()
+}

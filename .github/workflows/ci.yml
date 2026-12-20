@@ -19,6 +19,8 @@ jobs:
         run: go test -race ./...
       - name: Build
         run: make build
+      - name: Klientagenten för Windows
+        run: GOOS=windows GOARCH=amd64 go vet ./cmd/ec-klient ./internal/klientagent && GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/ec-klient
       - name: Loggexport och grundregler mot riktig socd
         run: make socd && EC_SOCD_BIN=$PWD/bin/socd go test -run 'TestRealSocd|TestRulesWithRealSocd' -v ./internal/logging/ ./internal/services/socd/
       - name: Lint

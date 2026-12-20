@@ -1,0 +1,116 @@
+package klient
+
+import (
+	"fmt"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/clbi/emergencycompany/internal/klientapi"
+)
+
+// Registernycklar för Windows Update-policyer.
+const (
+	wuKey = `SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate`
+	auKey = wuKey + `\AU`
+)
+
+var (
+	validKey  = regexp.MustCompile(`^(SOFTWARE|SYSTEM)\\[^\x00]{1,240}$`)
+	validName = regexp.MustCompile(`^[^\x00\\]{0,200}$`)
+	validPkg  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$`)
+	validHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// Validate kontrollerar en policy innan den sparas.
+func Validate(p klientapi.Policy) error {
+	if p.Updates.Hour < 0 || p.Updates.Hour > 23 {
+		return fmt.Errorf("klockslaget för uppdateringar ska vara 0–23")
+	}
+	if p.Updates.DeferFeatureDays < 0 || p.Updates.DeferFeatureDays > 365 || p.Updates.DeferQualityDays < 0 || p.Updates.DeferQualityDays > 30 {
+		return fmt.Errorf("uppskjutning: funktionsuppdateringar 0–365 dagar, kvalitetsuppdateringar 0–30")
+	}
+	for _, r := range p.Registry {
+		if err := validateValue(r); err != nil {
+			return err
+		}
+	}
+	for _, pk := range p.Packages {
+		if !validPkg.MatchString(pk.Name) {
+			return fmt.Errorf("ogiltigt paketnamn %q", pk.Name)
+		}
+		if pk.DetectKey == "" && pk.DetectFile == "" {
+			return fmt.Errorf("paketet %s behöver detectKey eller detectFile, annars installeras det vid varje incheckning", pk.Name)
+		}
+		if pk.DetectKey != "" && !validKey.MatchString(pk.DetectKey) {
+			return fmt.Errorf("paketet %s: ogiltig detectKey", pk.Name)
+		}
+	}
+	return nil
+}
+
+func validateValue(r klientapi.RegistryValue) error {
+	if !validKey.MatchString(r.Key) || !validName.MatchString(r.Name) {
+		return fmt.Errorf("ogiltigt registervärde %s\\%s (bara under HKLM\\SOFTWARE och HKLM\\SYSTEM)", r.Key, r.Name)
+	}
+	switch r.Type {
+	case klientapi.DWord:
+		if _, err := strconv.ParseUint(r.Value, 10, 32); err != nil {
+			return fmt.Errorf("%s\\%s: dword måste vara ett tal", r.Key, r.Name)
+		}
+	case klientapi.String:
+	default:
+		return fmt.Errorf("%s\\%s: okänd typ %q", r.Key, r.Name, r.Type)
+	}
+	return nil
+}
+
+func dword(key, name string, v int) klientapi.RegistryValue {
+	return klientapi.RegistryValue{Key: key, Name: name, Type: klientapi.DWord, Value: strconv.Itoa(v)}
+}
+
+// UpdateValues gör om inställningarna för Windows Update till de
+// registervärden som grupprincipen skulle ha satt.
+func UpdateValues(u klientapi.UpdatePolicy) []klientapi.RegistryValue {
+	if !u.Automatic {
+		// Användaren får välja själv; Windows standard gäller.
+		return []klientapi.RegistryValue{dword(auKey, "NoAutoUpdate", 0), dword(auKey, "AUOptions", 3)}
+	}
+	vals := []klientapi.RegistryValue{
+		dword(auKey, "NoAutoUpdate", 0),
+		dword(auKey, "AUOptions", 4), // hämta och installera enligt schema
+		dword(auKey, "ScheduledInstallDay", 0),
+		dword(auKey, "ScheduledInstallTime", u.Hour),
+		dword(auKey, "NoAutoRebootWithLoggedOnUsers", 1),
+	}
+	if u.DeferFeatureDays > 0 {
+		vals = append(vals, dword(wuKey, "DeferFeatureUpdates", 1), dword(wuKey, "DeferFeatureUpdatesPeriodInDays", u.DeferFeatureDays))
+	}
+	if u.DeferQualityDays > 0 {
+		vals = append(vals, dword(wuKey, "DeferQualityUpdates", 1), dword(wuKey, "DeferQualityUpdatesPeriodInDays", u.DeferQualityDays))
+	}
+	return vals
+}
+
+// Instructions gör om policyn till svaret på en incheckning. baseURL är
+// klienthanteringens adress och files paketen som laddats upp (namn ->
+// SHA-256).
+func Instructions(p klientapi.Policy, baseURL string, files map[string]string, socd *klientapi.Socd) klientapi.Instructions {
+	in := klientapi.Instructions{CheckinSeconds: 300, Socd: socd}
+	if p.CheckinMinutes > 0 {
+		in.CheckinSeconds = 60 * p.CheckinMinutes
+	}
+	in.Registry = append(UpdateValues(p.Updates), p.Registry...)
+	for _, pk := range p.Packages {
+		if sum, ok := files[pk.Name]; ok && pk.URL == "" {
+			pk.URL = strings.TrimRight(baseURL, "/") + path.Join("/v1/paket", pk.Name)
+			pk.SHA256 = sum
+		}
+		if pk.URL == "" || !validHash.MatchString(pk.SHA256) {
+			continue // paketet är inte uppladdat än
+		}
+		in.Packages = append(in.Packages, pk)
+	}
+	return in
+}

@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +16,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/m365/m365test"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/dns"
+	"github.com/clbi/emergencycompany/internal/services/idp"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/useradmin"
 )
@@ -221,8 +225,108 @@ func TestM365SyncAndAPI(t *testing.T) {
 	if _, err := env.m365SyncUsers(ctx, func(float64, string) {}); err != nil {
 		t.Fatal(err)
 	}
+	// En användare försvinner ur katalogen: kontot spärras och loggas ut,
+	// men tas inte bort förrän någon trycker på knappen.
 	us := env.M365.Store.get().Users
-	if len(us) != 3 || us[2].UID != "admin" || us[2].Action != "finns inte i katalogen" {
+	if len(us) != 3 || us[2].UID != "admin" || us[2].Action != m365.Blocked {
 		t.Fatalf("användare %+v", us)
+	}
+	adminID := us[2].ID
+	if tenant.Users["admin@contoso.se"]["accountEnabled"] != false || !slices.Contains(tenant.Revoked, adminID) {
+		t.Fatalf("admin är inte spärrad: %v %v", tenant.Users["admin@contoso.se"], tenant.Revoked)
+	}
+	del := httptest.NewRecorder()
+	h.ServeHTTP(del, httptest.NewRequest("POST", "/api/m365/anvandare/anna/ta-bort", nil))
+	if del.Code != http.StatusConflict {
+		t.Fatalf("aktiv användare togs bort: %d", del.Code)
+	}
+	del = httptest.NewRecorder()
+	h.ServeHTTP(del, httptest.NewRequest("POST", "/api/m365/anvandare/admin/ta-bort", nil))
+	if del.Code != http.StatusOK || tenant.Users["admin@contoso.se"] != nil || env.M365.Store.get().Users[2].Action != m365.Deleted {
+		t.Fatalf("ta bort: %d %s", del.Code, del.Body)
+	}
+	// Synkas igen: den borttagna förblir borttagen och spärras inte igen.
+	if _, err := env.m365SyncUsers(ctx, func(float64, string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if us := env.M365.Store.get().Users; us[2].Action != m365.Deleted || us[2].Error != "" {
+		t.Fatalf("efter ny synk: %+v", us[2])
+	}
+}
+
+type idpDir struct{}
+
+func (idpDir) Authenticate(string, string) (idp.Identity, error) {
+	return idp.Identity{}, idp.ErrBadCredentials
+}
+func (idpDir) Lookup(string) (idp.Identity, error) { return idp.Identity{}, idp.ErrNoUser }
+
+func TestM365PasskeyFederation(t *testing.T) {
+	tenant := m365test.New(t)
+	tenant.Domains["contoso.se"] = &m365.Domain{ID: "contoso.se", IsVerified: true}
+	env := m365TestEnv(t, tenant, &fakeDir{})
+	ts := httptest.NewUnstartedServer(nil)
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	srv, err := idp.NewServer(idp.Config{Issuer: ts.URL, SAML: []idp.SAMLServiceProvider{idp.EntraServiceProvider("contoso.se")}}, idpDir{}, t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.Config.Handler = srv.Handler()
+	env.M365.IdP = func() (string, *http.Client, error) { return ts.URL, ts.Client(), nil }
+
+	ctx := context.Background()
+	setup, err := m365.CreateApp(ctx, tenant.Client(), m365AppName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.Secrets.set(m365Secret, setup.App.Secret); err != nil {
+		t.Fatal(err)
+	}
+	run := func(passkey bool) {
+		t.Helper()
+		if err := env.M365.Store.update(func(s *m365State) {
+			*s = m365State{Enabled: true, TenantID: setup.App.TenantID, ClientID: setup.App.ClientID, Company: "Contoso",
+				Domain: "contoso.se", Verified: true, Passkey: passkey}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		noop := func(context.Context, *plan.StepContext) error { return nil }
+		var steps []plan.Step
+		for _, s := range Steps(env) {
+			if s.ID == "m365passkey" {
+				steps = append(steps, s)
+			}
+		}
+		steps = append(steps, plan.Step{ID: "m365anvandare", Run: noop}, plan.Step{ID: "idp", Run: noop})
+		e, err := plan.New(steps, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		answerAll(t, e, map[string]string{"m365.val": "Ja"})
+		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := e.Run(rctx); err != nil {
+			t.Fatal(err, e.Snapshot())
+		}
+	}
+
+	run(true)
+	fed := tenant.Federation["contoso.se"]
+	if fed == nil || fed["issuerUri"] != ts.URL+"/saml/metadata" || fed["passiveSignInUri"] != ts.URL+"/saml/sso" || fed["preferredAuthenticationProtocol"] != "saml" {
+		t.Fatalf("federation %v", fed)
+	}
+	der, _ := base64.StdEncoding.DecodeString(fed["signingCertificate"].(string))
+	if _, err := x509.ParseCertificate(der); err != nil {
+		t.Fatalf("certifikat: %v", err)
+	}
+	if st := env.M365.Store.get(); !st.Federated || st.IdP != ts.URL {
+		t.Fatalf("tillstånd %+v", st)
+	}
+
+	// Svarar teknikern nej tas federationen bort.
+	run(false)
+	if tenant.Federation["contoso.se"] != nil || env.M365.Store.get().Federated {
+		t.Fatal("federationen togs inte bort")
 	}
 }

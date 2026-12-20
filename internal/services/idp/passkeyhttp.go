@@ -114,7 +114,7 @@ func (s *Server) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "Ditt konto har inte tillgång till "+s.appFor(req).Name+".")
 		return
 	}
-	s.startSession(w, id, now)
+	s.startSession(w, id, now, true)
 	s.log.Info("inloggad med passkey", "användare", uid, "app", req.ClientID)
 	writeJSON(w, http.StatusOK, map[string]string{"redirect": loc})
 }

@@ -9,7 +9,7 @@ export GOTOOLCHAIN := local
 SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
 SOCD_GO ?= go1.26.0
 
-.PHONY: all build export socd test lint fmt clean image image-test
+.PHONY: all build export windows socd test lint fmt clean image image-test
 
 all: lint test build
 
@@ -22,6 +22,17 @@ export:
 		GOOS=$${p%/*} GOARCH=$${p#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
 			-o $(BIN)/ec-export-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-export; \
 	done
+
+# Klientagenten och socd-agent för företagets Windows-datorer (ADR 0008).
+# De läggs i tjänsternas rotkatalog under /windows, där klienthanteringen
+# delar ut dem. go install lägger korskompilerade program i GOPATH/bin/windows_amd64.
+WINDOWS_GOBIN = $(shell GOTOOLCHAIN=$(SOCD_GO) go env GOPATH)/bin/windows_amd64
+
+windows:
+	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/windows/ec-klient.exe ./cmd/ec-klient
+	GOTOOLCHAIN=$(SOCD_GO) GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOFLAGS=-trimpath \
+		go install -ldflags "-s -w" github.com/clbi/proxmoxsoc/cmd/socd-agent@$(SOCD_VERSION)
+	install -D -m 0644 $(WINDOWS_GOBIN)/socd-agent.exe $(BIN)/windows/socd-agent.exe
 
 socd:
 	GOTOOLCHAIN=$(SOCD_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
@@ -41,7 +52,7 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build socd
+image: build socd windows
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 
