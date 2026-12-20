@@ -3,12 +3,14 @@
 package main
 
 import (
+	"github.com/clbi/emergencycompany/internal/services/dns"
 	"github.com/clbi/emergencycompany/internal/services/ntp"
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
 // services är alla inbyggda tjänster. Nya tjänster läggs till här.
 var services = []svc.Service{
+	dns.Service,
 	ntp.Service,
 }
 

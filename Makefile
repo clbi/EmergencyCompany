@@ -1,6 +1,8 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/clbi/emergencycompany/internal/version.Version=$(VERSION)
 BIN := bin
+# Använd den installerade Go-versionen; beroendena är valda för go.mod:s version.
+export GOTOOLCHAIN := local
 
 .PHONY: all build test lint fmt clean image image-test
 
