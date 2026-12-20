@@ -1,0 +1,127 @@
+package ldap
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Entry är en post i LDAP-trädet. Attributnamnen är små bokstäver.
+type Entry struct {
+	DN    string
+	Attrs map[string][]string
+}
+
+// BaseDN gör en domän till en bas-DN: exempel.se -> dc=exempel,dc=se.
+func BaseDN(domain string) string {
+	parts := strings.Split(strings.Trim(strings.ToLower(domain), "."), ".")
+	for i, p := range parts {
+		parts[i] = "dc=" + p
+	}
+	return strings.Join(parts, ",")
+}
+
+// NormalizeDN gör en DN jämförbar: små bokstäver och inga mellanslag runt
+// komma och likhetstecken.
+func NormalizeDN(dn string) string {
+	parts := strings.Split(dn, ",")
+	for i, p := range parts {
+		k, v, ok := strings.Cut(p, "=")
+		if ok {
+			p = strings.TrimSpace(k) + "=" + strings.TrimSpace(v)
+		}
+		parts[i] = strings.ToLower(strings.TrimSpace(p))
+	}
+	return strings.Join(parts, ",")
+}
+
+func peopleDN(base string) string { return "ou=people," + base }
+func groupsDN(base string) string { return "ou=groups," + base }
+
+// UserDN är en användares DN.
+func UserDN(base, uid string) string { return "uid=" + uid + "," + peopleDN(base) }
+
+// GroupDN är en grupps DN.
+func GroupDN(base, cn string) string { return "cn=" + cn + "," + groupsDN(base) }
+
+// Entries bygger hela trädet under base.
+func (d *Directory) Entries(base, domain string) []Entry {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	dc := strings.SplitN(strings.Trim(domain, "."), ".", 2)[0]
+	out := []Entry{
+		{DN: base, Attrs: map[string][]string{"objectclass": {"top", "domain", "dcObject"}, "dc": {dc}}},
+		{DN: peopleDN(base), Attrs: map[string][]string{"objectclass": {"top", "organizationalUnit"}, "ou": {"people"}}},
+		{DN: groupsDN(base), Attrs: map[string][]string{"objectclass": {"top", "organizationalUnit"}, "ou": {"groups"}}},
+	}
+	uids := make([]string, 0, len(d.users))
+	for uid := range d.users {
+		uids = append(uids, uid)
+	}
+	sort.Strings(uids)
+	for _, uid := range uids {
+		u := d.users[uid]
+		attrs := map[string][]string{
+			"objectclass":   {"top", "person", "organizationalPerson", "inetOrgPerson", "posixAccount"},
+			"uid":           {u.UID},
+			"cn":            {u.DisplayName},
+			"givenname":     {u.GivenName},
+			"sn":            {u.Surname},
+			"displayname":   {u.DisplayName},
+			"uidnumber":     {fmt.Sprint(u.UIDNumber)},
+			"gidnumber":     {fmt.Sprint(usersGIDNumber)},
+			"homedirectory": {"/home/" + u.UID},
+			"loginshell":    {"/bin/bash"},
+		}
+		if u.Mail != "" {
+			attrs["mail"] = []string{u.Mail}
+		}
+		if u.Disabled {
+			attrs["nsaccountlock"] = []string{"TRUE"}
+		}
+		for _, g := range d.groupsOfLocked(uid) {
+			attrs["memberof"] = append(attrs["memberof"], GroupDN(base, g))
+		}
+		out = append(out, Entry{DN: UserDN(base, uid), Attrs: attrs})
+	}
+	cns := make([]string, 0, len(d.groups))
+	for cn := range d.groups {
+		cns = append(cns, cn)
+	}
+	sort.Strings(cns)
+	for _, cn := range cns {
+		g := d.groups[cn]
+		attrs := map[string][]string{
+			"objectclass": {"top", "groupOfNames", "posixGroup"},
+			"cn":          {g.CN},
+			"gidnumber":   {fmt.Sprint(g.GIDNumber)},
+		}
+		if g.Description != "" {
+			attrs["description"] = []string{g.Description}
+		}
+		for _, m := range g.Members {
+			attrs["member"] = append(attrs["member"], UserDN(base, m))
+			attrs["memberuid"] = append(attrs["memberuid"], m)
+		}
+		out = append(out, Entry{DN: GroupDN(base, cn), Attrs: attrs})
+	}
+	return out
+}
+
+// InScope säger om dn ligger inom sökningens bas och omfång.
+// scope: 0 = bara basen, 1 = direkta barn, 2 = hela underträdet.
+func InScope(dn, base string, scope int) bool {
+	dn, base = NormalizeDN(dn), NormalizeDN(base)
+	switch scope {
+	case 0:
+		return dn == base
+	case 1:
+		parent := ""
+		if _, rest, ok := strings.Cut(dn, ","); ok {
+			parent = rest
+		}
+		return parent == base
+	default:
+		return dn == base || base == "" || strings.HasSuffix(dn, ","+base)
+	}
+}
