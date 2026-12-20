@@ -53,6 +53,10 @@ type Client struct {
 	// Groups begränsar vilka användare som får logga in i appen. Tom lista
 	// betyder alla.
 	Groups []string `json:"groups,omitempty"`
+	// GitLab gör att appen kan logga in som mot GitLab (OAuth 2 utan
+	// openid, användaren från /api/v4/user). Mattermost Team Edition kan
+	// bara logga in så.
+	GitLab bool `json:"gitlab,omitempty"`
 }
 
 // HashSecret ger värdet för Client.SecretSHA256.

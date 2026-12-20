@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -136,6 +138,46 @@ func TestRunArgs(t *testing.T) {
 	for _, want := range []string{"-v /d/dns/etc:/etc/ec:ro", "-v /d/dns/data:/data", "--read-only --rootfs /r /ec-svc dns -v"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("saknar %q i %s", want, got)
+		}
+	}
+}
+
+func TestNetworkPortIPAndOwner(t *testing.T) {
+	f := &fakePodman{ctr: map[string]map[string]string{}}
+	c := &Containers{Run: f.run, DataRoot: t.TempDir()}
+	w := agentapi.Workload{Name: "chatt", Image: "mm", Network: "ec", Data: true,
+		Ports: []agentapi.Port{{HostIP: "10.20.0.5", Host: 443, Container: 8065}}}
+	args := strings.Join(c.runArgs(w, "h"), " ")
+	if !strings.Contains(args, "--network ec") || !strings.Contains(args, "-p 10.20.0.5:443:8065/tcp") {
+		t.Fatalf("argument: %s", args)
+	}
+	if _, err := c.Apply(context.Background(), w); err != nil {
+		t.Fatal(err)
+	}
+	if f.count("network") != 1 { // "network exists" lyckas i den falska podman, så inget create
+		t.Fatalf("network-anrop: %d", f.count("network"))
+	}
+	for _, bad := range []agentapi.Workload{
+		{Name: "a", Image: "x", Network: "ec", HostNetwork: true},
+		{Name: "a", Image: "x", Network: "Ogiltigt Nät"},
+		{Name: "a", Image: "x", Ports: []agentapi.Port{{HostIP: "inte-ip", Host: 1, Container: 1}}},
+		{Name: "a", Image: "x", Owner: -1},
+	} {
+		if validate(bad) == nil {
+			t.Errorf("%+v godtogs", bad)
+		}
+	}
+	if os.Geteuid() == 0 {
+		w.Owner = 2000
+		w.Files = map[string]string{"tls.key": "k"}
+		if err := c.prepare(w); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []string{"etc", "etc/tls.key", "data"} {
+			st, _ := os.Stat(filepath.Join(c.DataRoot, "chatt", p))
+			if st.Sys().(*syscall.Stat_t).Uid != 2000 {
+				t.Errorf("%s ägs inte av 2000", p)
+			}
 		}
 	}
 }

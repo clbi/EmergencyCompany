@@ -3,6 +3,9 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -79,6 +82,19 @@ func validate(w agentapi.Workload) error {
 	if w.IPForward && !w.HostNetwork {
 		return fmt.Errorf("ipForward kräver hostNetwork")
 	}
+	if w.Network != "" && (w.HostNetwork || !validService.MatchString(w.Network)) {
+		return fmt.Errorf("ogiltigt nät %q (kan inte kombineras med hostNetwork)", w.Network)
+	}
+	if w.Owner < 0 {
+		return fmt.Errorf("ogiltig ägare %d", w.Owner)
+	}
+	for _, p := range w.Ports {
+		if p.HostIP != "" {
+			if _, err := netip.ParseAddr(p.HostIP); err != nil {
+				return fmt.Errorf("ogiltig adress %q för port %d", p.HostIP, p.Host)
+			}
+		}
+	}
 	for name := range w.Files {
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
 			return fmt.Errorf("ogiltigt filnamn %q", name)
@@ -107,6 +123,21 @@ func (c *Containers) prepare(w agentapi.Workload) error {
 	if w.Data {
 		if err := os.MkdirAll(filepath.Join(base, "data"), 0o700); err != nil {
 			return err
+		}
+	}
+	if w.Owner > 0 {
+		for _, d := range []string{etc, filepath.Join(base, "data")} {
+			if _, err := os.Stat(d); err != nil {
+				continue
+			}
+			if err := filepath.WalkDir(d, func(p string, _ fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				return os.Lchown(p, w.Owner, w.Owner)
+			}); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -164,6 +195,13 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 	if err := c.prepare(w); err != nil {
 		return agentapi.WorkloadStatus{}, fmt.Errorf("förbereda filer: %w", err)
 	}
+	if w.Network != "" {
+		if _, err := c.run(ctx, "network", "exists", w.Network); err != nil {
+			if _, err := c.run(ctx, "network", "create", w.Network); err != nil {
+				return agentapi.WorkloadStatus{}, fmt.Errorf("skapa nätet %s: %w", w.Network, err)
+			}
+		}
+	}
 	if _, err := c.run(ctx, c.runArgs(w, hash)...); err != nil {
 		return agentapi.WorkloadStatus{}, err
 	}
@@ -180,6 +218,9 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 	if w.HostNetwork {
 		args = append(args, "--network", "host")
 	}
+	if w.Network != "" {
+		args = append(args, "--network", w.Network)
+	}
 	keys := make([]string, 0, len(w.Env))
 	for k := range w.Env {
 		keys = append(keys, k)
@@ -193,7 +234,11 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 		if proto == "" {
 			proto = "tcp"
 		}
-		args = append(args, "-p", fmt.Sprintf("%d:%d/%s", p.Host, p.Container, proto))
+		hp := fmt.Sprintf("%d", p.Host)
+		if p.HostIP != "" {
+			hp = net.JoinHostPort(p.HostIP, hp)
+		}
+		args = append(args, "-p", fmt.Sprintf("%s:%d/%s", hp, p.Container, proto))
 	}
 	for _, v := range w.Volumes {
 		m := v.Host + ":" + v.Container
