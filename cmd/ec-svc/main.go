@@ -9,6 +9,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/idp"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/services/ntp"
+	"github.com/clbi/emergencycompany/internal/services/pki"
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
@@ -20,6 +21,7 @@ var services = []svc.Service{
 	idp.Service,
 	ldap.Service,
 	ntp.Service,
+	pki.Service,
 }
 
 func main() {
