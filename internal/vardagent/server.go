@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/backupdisk"
 	"github.com/clbi/emergencycompany/internal/media"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/vardbackup"
@@ -64,6 +65,40 @@ func WithMedia(m *media.Store) Option {
 				return
 			}
 			writeJSON(w, http.StatusOK, st)
+		})
+	}
+}
+
+// WithDisks tar emot GET /v1/disks och POST /v1/disks/prepare: värdens
+// USB-diskar och förberedelse av backupdiskar (ADR 0014).
+func WithDisks(run backupdisk.Runner) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		mux.HandleFunc("GET /v1/disks", func(w http.ResponseWriter, r *http.Request) {
+			d, err := backupdisk.List(r.Context(), run)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, agentapi.Error{Message: err.Error()})
+				return
+			}
+			out := make([]agentapi.Disk, 0, len(d))
+			for _, x := range d {
+				out = append(out, agentapi.Disk(x))
+			}
+			writeJSON(w, http.StatusOK, out)
+		})
+		mux.HandleFunc("POST /v1/disks/prepare", func(w http.ResponseWriter, r *http.Request) {
+			var p agentapi.PrepareDisk
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&p); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig begäran: " + err.Error()})
+				return
+			}
+			log.Warn("förbereder backupdisk, disken raderas", "enhet", p.Device, "etikett", p.Label)
+			if err := backupdisk.Prepare(r.Context(), run, p.Device, p.Label); err != nil {
+				log.Warn("backupdisken kunde inte förberedas", "enhet", p.Device, "fel", err)
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
+				return
+			}
+			log.Info("backupdisk förberedd", "enhet", p.Device, "disk", p.Label)
+			w.WriteHeader(http.StatusNoContent)
 		})
 	}
 }
