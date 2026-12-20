@@ -61,3 +61,7 @@ Programmet `ec-klient` som körs som Windows-tjänst på varje klient och checka
 **M365-tenant**
 Företagets Microsoft 365-miljö (tillval). Skapas och licensieras av en människa; dirigenten konfigurerar domän, användare och Teams via Microsoft Graph med sin egen appregistrering. Användarna kommer från katalogen. Företagets domän kan **federeras** till identitetstjänsten, så att användarna loggar in i M365 med sin passkey.
 _Undvik_: Office-kontot, Azure.
+
+**Exportpaket**
+Det som `ec-export` tar ut ur företagets befintliga, friska miljö i förväg: användare, grupper och datorer ur AD och Entra ID, DNS-zoner, DHCP-intervall och förslag till dirigentens första frågor. En zip-fil, eventuellt krypterad med en lösenfras (`.ecx`), som förvaras offline och läses in av dirigenten.
+_Undvik_: backup, säkerhetskopia (paketet innehåller inga data eller hemligheter).

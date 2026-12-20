@@ -9,12 +9,19 @@ export GOTOOLCHAIN := local
 SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
 SOCD_GO ?= go1.26.0
 
-.PHONY: all build windows socd test lint fmt clean image image-test
+.PHONY: all build export windows socd test lint fmt clean image image-test
 
 all: lint test build
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/ ./cmd/...
+
+# ec-export körs hos företaget i förväg, oftast på en Windows-dator i domänen.
+export:
+	for p in windows/amd64 linux/amd64 darwin/arm64; do \
+		GOOS=$${p%/*} GOARCH=$${p#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
+			-o $(BIN)/ec-export-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-export; \
+	done
 
 # Klientagenten och socd-agent för företagets Windows-datorer (ADR 0008).
 # De läggs i tjänsternas rotkatalog under /windows, där klienthanteringen
