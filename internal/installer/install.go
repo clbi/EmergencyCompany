@@ -34,11 +34,22 @@ func BootDisk(ctx context.Context, sysRoot string) (string, error) {
 	return DiskOf(sysRoot, src)
 }
 
+// ErrSource betyder att installationen avbröts för att källan inte gick att
+// läsa, till exempel att hämtningen av en ny version misslyckades. Måldisken
+// kan då installeras om från USB-minnet.
+var ErrSource = errors.New("kunde inte läsa källan")
+
+// Source är det som skrivs till måldisken: USB-minnet eller en nyare image
+// från internet. Om Source har en metod Finish() error anropas den när alla
+// Size byte är skrivna, och installationen avbryts om den ger ett fel.
+type Source struct {
+	R    io.Reader
+	Size int64
+	Name string // för felmeddelanden
+}
+
 // Install kopierar startdisken till target och skriver in konfigurationen.
 func (in *Installer) Install(ctx context.Context, bootDisk, target string, cfg Config) error {
-	if err := cfg.Validate(); err != nil {
-		return err
-	}
 	if bootDisk == target {
 		return errors.New("kan inte installera på USB-minnet som systemet körs från")
 	}
@@ -49,8 +60,23 @@ func (in *Installer) Install(ctx context.Context, bootDisk, target string, cfg C
 	if len(parts) == 0 {
 		return errors.New("startdisken har inga partitioner")
 	}
-	total := UsedBytes(parts)
-	if err := in.copy(ctx, "/dev/"+bootDisk, "/dev/"+target, total); err != nil {
+	from, err := os.Open("/dev/" + bootDisk)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = from.Close() }()
+	return in.InstallFrom(ctx, Source{R: from, Size: UsedBytes(parts), Name: "/dev/" + bootDisk}, bootDisk, target, cfg)
+}
+
+// InstallFrom skriver src till target och skriver in konfigurationen.
+func (in *Installer) InstallFrom(ctx context.Context, src Source, bootDisk, target string, cfg Config) error {
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	if bootDisk == target {
+		return errors.New("kan inte installera på USB-minnet som systemet körs från")
+	}
+	if err := in.copy(ctx, src, "/dev/"+target); err != nil {
 		return err
 	}
 	// Flytta GPT:ns reservhuvud till slutet av den (större) måldisken och läs
@@ -111,12 +137,8 @@ func (in *Installer) rootPartition(ctx context.Context, target string) (string, 
 	return "", errors.New("hittade ingen rotpartition på måldisken")
 }
 
-func (in *Installer) copy(ctx context.Context, src, dst string, total int64) error {
-	from, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = from.Close() }()
+func (in *Installer) copy(ctx context.Context, src Source, dst string) error {
+	from, total := src.R, src.Size
 	to, err := os.OpenFile(dst, os.O_WRONLY, 0)
 	if err != nil {
 		return err
@@ -143,11 +165,17 @@ func (in *Installer) copy(ctx context.Context, src, dst string, total int64) err
 		}
 		if err != nil {
 			_ = to.Close()
-			return fmt.Errorf("läsa från %s: %w", src, err)
+			return fmt.Errorf("%w %s: %w", ErrSource, src.Name, err)
 		}
 		if in.Progress != nil && (time.Since(last) > 500*time.Millisecond || done == total) {
 			in.Progress(done, total)
 			last = time.Now()
+		}
+	}
+	if f, ok := src.R.(interface{ Finish() error }); ok {
+		if err := f.Finish(); err != nil {
+			_ = to.Close()
+			return fmt.Errorf("%w %s: %w", ErrSource, src.Name, err)
 		}
 	}
 	if err := to.Sync(); err != nil {

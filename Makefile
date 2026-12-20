@@ -1,5 +1,9 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X github.com/clbi/emergencycompany/internal/version.Version=$(VERSION)
+# Releasenyckelns publika del (ADR 0019). Sätts av release.yml; utan den
+# söker installationsprogrammet inte efter nyare versioner.
+RELEASE_PUBKEY ?=
+LDFLAGS := -s -w -X github.com/clbi/emergencycompany/internal/version.Version=$(VERSION) \
+	-X github.com/clbi/emergencycompany/internal/release.PublicKey=$(RELEASE_PUBKEY)
 BIN := bin
 # Använd den installerade Go-versionen; beroendena är valda för go.mod:s version.
 export GOTOOLCHAIN := local
