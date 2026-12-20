@@ -9,12 +9,35 @@ export GOTOOLCHAIN := local
 SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
 SOCD_GO ?= go1.26.0
 
-.PHONY: all build socd test lint fmt clean image image-test
+.PHONY: all build export windows socd test lint fmt clean image image-test
 
 all: lint test build
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/ ./cmd/...
+
+# ec-export körs hos företaget i förväg, oftast på en Windows-dator i domänen.
+export:
+	for p in windows/amd64 linux/amd64 darwin/arm64; do \
+		GOOS=$${p%/*} GOARCH=$${p#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
+			-o $(BIN)/ec-export-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-export; \
+	done
+
+# Klientagenten och socd-agent för företagets Windows-datorer (ADR 0008).
+# De läggs i tjänsternas rotkatalog under /windows, där klienthanteringen
+# delar ut dem. go install lägger korskompilerade program i GOPATH/bin/windows_amd64.
+WINDOWS_GOBIN = $(shell GOTOOLCHAIN=$(SOCD_GO) go env GOPATH)/bin/windows_amd64
+# wimboot startar Windows PE vid nätverksinstallation (windeploy).
+WIMBOOT_VERSION ?= v2.8.0
+WIMBOOT_SHA256 ?= 74d4bf3d09386ccbbe907d9db59030f8cd8c88f7b4ccb799d386f31def11b3fe
+
+windows:
+	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/windows/ec-klient.exe ./cmd/ec-klient
+	GOTOOLCHAIN=$(SOCD_GO) GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOFLAGS=-trimpath \
+		go install -ldflags "-s -w" github.com/clbi/proxmoxsoc/cmd/socd-agent@$(SOCD_VERSION)
+	install -D -m 0644 $(WINDOWS_GOBIN)/socd-agent.exe $(BIN)/windows/socd-agent.exe
+	curl -sSfL -o $(BIN)/windows/wimboot https://github.com/ipxe/wimboot/releases/download/$(WIMBOOT_VERSION)/wimboot
+	echo "$(WIMBOOT_SHA256)  $(BIN)/windows/wimboot" | sha256sum -c -
 
 socd:
 	GOTOOLCHAIN=$(SOCD_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
@@ -34,7 +57,7 @@ clean:
 	rm -rf $(BIN)
 
 # Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
-image: build socd
+image: build socd windows
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 

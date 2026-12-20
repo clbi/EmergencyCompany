@@ -8,6 +8,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/filserver"
 	"github.com/clbi/emergencycompany/internal/services/firewall"
 	"github.com/clbi/emergencycompany/internal/services/idp"
+	"github.com/clbi/emergencycompany/internal/services/klient"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/services/ntp"
 	"github.com/clbi/emergencycompany/internal/services/pki"
@@ -16,6 +17,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/socd"
 	"github.com/clbi/emergencycompany/internal/services/vault"
 	"github.com/clbi/emergencycompany/internal/services/vpn"
+	"github.com/clbi/emergencycompany/internal/services/windeploy"
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
@@ -26,6 +28,7 @@ var services = []svc.Service{
 	filserver.Service,
 	firewall.Service,
 	idp.Service,
+	klient.Service,
 	ldap.Service,
 	ntp.Service,
 	pki.Service,
@@ -34,6 +37,7 @@ var services = []svc.Service{
 	socd.Service,
 	vault.Service,
 	vpn.Service,
+	windeploy.Service,
 }
 
 func main() {
