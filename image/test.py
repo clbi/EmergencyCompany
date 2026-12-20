@@ -3,6 +3,10 @@
 kontrollerar att den installerade maskinen startar värdagenten och visar en
 parningskod. Körs med `make image-test` efter `make image`.
 
+Med EC_TEST_ROLL=dirigent installeras en dirigent i stället. Testet väntar
+då på GUI:ts adress och sparar en skärmbild av kiosken (#17) som
+out/kiosk.ppm.
+
 Fungerar utan KVM men tar då lång tid.
 """
 import os
@@ -18,6 +22,7 @@ IMAGE = os.path.join(ROOT, "out", "emergencycompany.raw")
 OVMF_CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 OVMF_VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 TIMEOUT = int(os.environ.get("EC_TEST_TIMEOUT", "1800"))
+ROLE = os.environ.get("EC_TEST_ROLL", "vard")
 
 
 class Console:
@@ -57,14 +62,14 @@ class Console:
         self.p.wait()
 
 
-def qemu(vars_file, drives):
+def qemu(vars_file, drives, monitor="none"):
     accel = ["-accel", "kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else ["-accel", "tcg"]
     return [
         "qemu-system-x86_64", *accel, "-m", "4096", "-smp", "2", "-machine", "q35",
         "-drive", f"if=pflash,format=raw,readonly=on,file={OVMF_CODE}",
         "-drive", f"if=pflash,format=raw,file={vars_file}",
         "-nic", "user,model=virtio-net-pci",
-        "-display", "none", "-serial", "stdio", "-monitor", "none",
+        "-display", "none", "-serial", "stdio", "-monitor", monitor,
         *drives,
     ]
 
@@ -92,10 +97,10 @@ def main():
     c = Console(qemu(vars_file, usb + disk), log)
     try:
         c.expect(r"Vilken roll ska maskinen ha\?.*?Välj: ", )
-        c.send("2")  # värd
+        c.send("1" if ROLE == "dirigent" else "2")
         c.expect(r"Vilken disk.*?1\) /dev/vda.*?Välj: ")
         c.send("1")
-        c.expect(r"Värdnamn \[vard1\]: ")
+        c.expect(r"Värdnamn \[[a-z0-9-]+\]: ")
         c.send("")
         c.expect(r"IP-adress\?.*?Välj: ")
         c.send("2")  # DHCP
@@ -109,6 +114,26 @@ def main():
     print("3. Startar den installerade maskinen", flush=True)
     # En ny maskin har inga startposter i NVRAM; firmware ska hitta disken själv.
     shutil.copy(OVMF_VARS, vars_file)
+    if ROLE == "dirigent":
+        mon = os.path.join(tmp, "monitor.sock")
+        c = Console(qemu(vars_file, disk, f"unix:{mon},server=on,wait=off"), log)
+        try:
+            c.expect(r"Kod för att logga in:\s+\d{4} \d{4}")
+            print("OK: dirigenten startade och visar adress och kod", flush=True)
+            # Kiosken behöver en stund utan KVM.
+            time.sleep(int(os.environ.get("EC_TEST_KIOSK_WAIT", "240")))
+            shot = os.path.join(ROOT, "out", "kiosk.ppm")
+            import socket
+            s = socket.socket(socket.AF_UNIX)
+            s.connect(mon)
+            s.sendall(f"screendump {shot}\n".encode())
+            time.sleep(3)
+            s.close()
+            print(f"Skärmbild: {shot}", flush=True)
+        finally:
+            c.stop()
+        shutil.rmtree(tmp, ignore_errors=True)
+        return
     c = Console(qemu(vars_file, disk), log)
     try:
         m = c.expect(r"Ange den här koden i dirigentens webbgränssnitt:\s+(\d{3} \d{3})")
