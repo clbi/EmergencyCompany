@@ -1,0 +1,480 @@
+// Package plan är dirigentens planmotor. En plan är en graf av steg som körs i
+// beroendeordning, parallellt där det går. Ett steg kan pausa och ställa en
+// fråga till teknikern. Tillstånd och svar sparas så att en omstartad dirigent
+// kan återuppta planen; steg som var igång körs om och måste därför vara
+// idempotenta.
+package plan
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+	"sync"
+	"time"
+)
+
+// State är ett stegs tillstånd.
+type State string
+
+// Tillstånd för ett steg.
+const (
+	Pending State = "väntar"
+	Running State = "kör"
+	Asking  State = "väntar på svar"
+	Done    State = "klart"
+	Failed  State = "misslyckat"
+)
+
+// Step är en åtgärd i planen.
+type Step struct {
+	ID        string
+	Title     string
+	DependsOn []string
+	Run       func(ctx context.Context, sc *StepContext) error
+}
+
+// Question är en fråga som ett steg ställer till teknikern.
+type Question struct {
+	// ID måste vara unikt i planen. Svaret sparas under detta ID.
+	ID      string   `json:"id"`
+	Prompt  string   `json:"prompt"`
+	Help    string   `json:"help,omitempty"`
+	Default string   `json:"default,omitempty"`
+	Choices []string `json:"choices,omitempty"`
+	// Validate kontrollerar ett svar innan det godtas.
+	Validate func(string) error `json:"-"`
+}
+
+// Status är ett stegs synliga tillstånd.
+type Status struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	DependsOn []string  `json:"dependsOn,omitempty"`
+	State     State     `json:"state"`
+	Progress  float64   `json:"progress"`
+	Message   string    `json:"message,omitempty"`
+	Error     string    `json:"error,omitempty"`
+	Question  *Question `json:"question,omitempty"`
+	Started   time.Time `json:"started,omitzero"`
+	Finished  time.Time `json:"finished,omitzero"`
+}
+
+// Event skickas till prenumeranter när ett steg ändras.
+type Event struct {
+	Step Status `json:"step"`
+}
+
+// Engine kör en plan.
+type Engine struct {
+	steps []Step
+	byID  map[string]*Step
+	store Store
+	log   *slog.Logger
+
+	mu      sync.Mutex
+	status  map[string]*Status
+	answers map[string]string
+	waiting map[string]chan string // fråge-ID -> väntande steg
+	subs    map[chan Event]struct{}
+	retry   chan struct{}
+
+	// WaitForRetry gör att Run väntar på Retry i stället för att returnera
+	// ErrFailed när planen stannat på misslyckade steg.
+	WaitForRetry bool
+}
+
+// New validerar planen och läser in sparat tillstånd från store.
+func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	e := &Engine{
+		steps:   steps,
+		byID:    map[string]*Step{},
+		store:   store,
+		log:     log,
+		status:  map[string]*Status{},
+		answers: map[string]string{},
+		waiting: map[string]chan string{},
+		subs:    map[chan Event]struct{}{},
+		retry:   make(chan struct{}, 1),
+	}
+	for i := range steps {
+		s := &steps[i]
+		if s.ID == "" || s.Run == nil {
+			return nil, fmt.Errorf("steg %d saknar ID eller Run", i)
+		}
+		if _, dup := e.byID[s.ID]; dup {
+			return nil, fmt.Errorf("steg %q finns två gånger", s.ID)
+		}
+		e.byID[s.ID] = s
+		e.status[s.ID] = &Status{ID: s.ID, Title: s.Title, DependsOn: s.DependsOn, State: Pending}
+	}
+	for _, s := range steps {
+		for _, d := range s.DependsOn {
+			if _, ok := e.byID[d]; !ok {
+				return nil, fmt.Errorf("steg %q beror på okänt steg %q", s.ID, d)
+			}
+		}
+	}
+	if err := e.checkCycles(); err != nil {
+		return nil, err
+	}
+	if store != nil {
+		saved, err := store.Load()
+		if err != nil {
+			return nil, fmt.Errorf("läs sparat tillstånd: %w", err)
+		}
+		for id, st := range saved.Steps {
+			if cur, ok := e.status[id]; ok {
+				*cur = st
+				cur.Title, cur.DependsOn = e.byID[id].Title, e.byID[id].DependsOn
+				cur.Question = nil
+				if cur.State == Running || cur.State == Asking {
+					cur.State = Pending // avbrutet; körs om
+				}
+			}
+		}
+		for k, v := range saved.Answers {
+			e.answers[k] = v
+		}
+	}
+	return e, nil
+}
+
+func (e *Engine) checkCycles() error {
+	const (
+		white = iota
+		grey
+		black
+	)
+	color := map[string]int{}
+	var visit func(id string) error
+	visit = func(id string) error {
+		switch color[id] {
+		case grey:
+			return fmt.Errorf("planen har ett cirkulärt beroende via %q", id)
+		case black:
+			return nil
+		}
+		color[id] = grey
+		for _, d := range e.byID[id].DependsOn {
+			if err := visit(d); err != nil {
+				return err
+			}
+		}
+		color[id] = black
+		return nil
+	}
+	for _, s := range e.steps {
+		if err := visit(s.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ErrFailed returneras av Run när minst ett steg misslyckats och inget mer kan köras.
+var ErrFailed = errors.New("planen stannade på misslyckade steg")
+
+// Run kör planen tills alla steg är klara, tills inget mer kan köras på grund
+// av misslyckade steg, eller tills ctx avbryts. Om WaitForRetry är satt väntar
+// Run i stället på att ett misslyckat steg körs om via Retry.
+func (e *Engine) Run(ctx context.Context) error {
+	done := make(chan string)
+	running := 0
+	for {
+		e.mu.Lock()
+		var ready []*Step
+		allDone, anyFailed := true, false
+		for i := range e.steps {
+			s := &e.steps[i]
+			st := e.status[s.ID]
+			if st.State != Done {
+				allDone = false
+			}
+			if st.State == Failed {
+				anyFailed = true
+			}
+			if st.State == Pending && e.depsDone(s) {
+				st.State = Running
+				st.Started = time.Now()
+				st.Error, st.Message, st.Progress = "", "", 0
+				ready = append(ready, s)
+			}
+		}
+		for _, s := range ready {
+			e.changedLocked(s.ID)
+		}
+		e.mu.Unlock()
+
+		for _, s := range ready {
+			running++
+			go e.runStep(ctx, s, done)
+		}
+		if allDone {
+			return nil
+		}
+		if running == 0 {
+			if anyFailed && e.WaitForRetry {
+				// Vänta på Retry eller avbrott.
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-e.retry:
+					continue
+				}
+			}
+			return ErrFailed
+		}
+		select {
+		case <-done:
+			running--
+		case <-e.retry:
+		case <-ctx.Done():
+			for running > 0 {
+				<-done
+				running--
+			}
+			return ctx.Err()
+		}
+	}
+}
+
+func (e *Engine) depsDone(s *Step) bool {
+	for _, d := range s.DependsOn {
+		if e.status[d].State != Done {
+			return false
+		}
+	}
+	return true
+}
+
+func (e *Engine) runStep(ctx context.Context, s *Step, done chan<- string) {
+	sc := &StepContext{e: e, id: s.ID, Log: e.log.With("steg", s.ID)}
+	sc.Log.Info("steg startar")
+	err := func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("panik: %v", r)
+			}
+		}()
+		return s.Run(ctx, sc)
+	}()
+	e.mu.Lock()
+	st := e.status[s.ID]
+	st.Finished = time.Now()
+	st.Question = nil
+	switch {
+	case err != nil && ctx.Err() != nil:
+		// Planen avbröts, till exempel vid avstängning. Steget körs om nästa gång.
+		st.State = Pending
+		st.Message = "avbrutet"
+		sc.Log.Warn("steg avbrutet")
+	case err != nil:
+		st.State = Failed
+		st.Error = err.Error()
+		sc.Log.Error("steg misslyckades", "fel", err)
+	default:
+		st.State = Done
+		st.Progress = 1
+		sc.Log.Info("steg klart")
+	}
+	e.changedLocked(s.ID)
+	e.mu.Unlock()
+	done <- s.ID
+}
+
+// Retry sätter ett misslyckat steg till väntande så att det körs igen.
+func (e *Engine) Retry(id string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st, ok := e.status[id]
+	if !ok {
+		return fmt.Errorf("okänt steg %q", id)
+	}
+	if st.State != Failed {
+		return fmt.Errorf("steg %q har inte misslyckats", id)
+	}
+	st.State = Pending
+	e.changedLocked(id)
+	select {
+	case e.retry <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+// Answer besvarar en öppen fråga.
+func (e *Engine) Answer(questionID, value string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ch, ok := e.waiting[questionID]
+	if !ok {
+		return fmt.Errorf("ingen öppen fråga %q", questionID)
+	}
+	for _, st := range e.status {
+		if q := st.Question; q != nil && q.ID == questionID {
+			if len(q.Choices) > 0 && !contains(q.Choices, value) {
+				return fmt.Errorf("svaret måste vara ett av %v", q.Choices)
+			}
+			if q.Validate != nil {
+				if err := q.Validate(value); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	e.answers[questionID] = value
+	delete(e.waiting, questionID)
+	e.saveLocked()
+	ch <- value // buffrad, blockerar inte
+	return nil
+}
+
+// Snapshot returnerar alla stegs status i planens ordning.
+func (e *Engine) Snapshot() []Status {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]Status, 0, len(e.steps))
+	for _, s := range e.steps {
+		out = append(out, e.copyStatus(s.ID))
+	}
+	return out
+}
+
+// Subscribe ger en kanal med ändringar. Anropa den returnerade funktionen för
+// att sluta prenumerera. Långsamma prenumeranter tappar händelser men kan
+// alltid läsa Snapshot.
+func (e *Engine) Subscribe() (<-chan Event, func()) {
+	ch := make(chan Event, 64)
+	e.mu.Lock()
+	e.subs[ch] = struct{}{}
+	e.mu.Unlock()
+	return ch, func() {
+		e.mu.Lock()
+		if _, ok := e.subs[ch]; ok {
+			delete(e.subs, ch)
+			close(ch)
+		}
+		e.mu.Unlock()
+	}
+}
+
+func (e *Engine) copyStatus(id string) Status {
+	st := *e.status[id]
+	if st.Question != nil {
+		q := *st.Question
+		st.Question = &q
+	}
+	return st
+}
+
+func (e *Engine) changedLocked(id string) {
+	ev := Event{Step: e.copyStatus(id)}
+	for ch := range e.subs {
+		select {
+		case ch <- ev:
+		default:
+		}
+	}
+	e.saveLocked()
+}
+
+func (e *Engine) saveLocked() {
+	if e.store == nil {
+		return
+	}
+	snap := Saved{Steps: map[string]Status{}, Answers: map[string]string{}}
+	for id := range e.status {
+		snap.Steps[id] = e.copyStatus(id)
+	}
+	for k, v := range e.answers {
+		snap.Answers[k] = v
+	}
+	if err := e.store.Save(snap); err != nil {
+		e.log.Error("kunde inte spara planens tillstånd", "fel", err)
+	}
+}
+
+// StepContext ges till ett steg medan det körs.
+type StepContext struct {
+	e   *Engine
+	id  string
+	Log *slog.Logger
+}
+
+// Progress rapporterar hur långt steget kommit (0–1) och vad det gör.
+func (sc *StepContext) Progress(fraction float64, message string) {
+	sc.e.mu.Lock()
+	defer sc.e.mu.Unlock()
+	st := sc.e.status[sc.id]
+	st.Progress = min(max(fraction, 0), 1)
+	st.Message = message
+	sc.e.changedLocked(sc.id)
+}
+
+// Ask ställer en fråga och väntar på svaret. Om frågan redan besvarats, till
+// exempel före en omstart, returneras det sparade svaret direkt.
+func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
+	e := sc.e
+	e.mu.Lock()
+	if v, ok := e.answers[q.ID]; ok {
+		e.mu.Unlock()
+		return v, nil
+	}
+	if _, busy := e.waiting[q.ID]; busy {
+		e.mu.Unlock()
+		return "", fmt.Errorf("frågan %q ställs redan av ett annat steg", q.ID)
+	}
+	ch := make(chan string, 1)
+	e.waiting[q.ID] = ch
+	st := e.status[sc.id]
+	st.State = Asking
+	qc := q
+	st.Question = &qc
+	e.changedLocked(sc.id)
+	e.mu.Unlock()
+
+	select {
+	case v := <-ch:
+		e.mu.Lock()
+		st.State = Running
+		st.Question = nil
+		e.changedLocked(sc.id)
+		e.mu.Unlock()
+		return v, nil
+	case <-ctx.Done():
+		e.mu.Lock()
+		delete(e.waiting, q.ID)
+		e.mu.Unlock()
+		return "", ctx.Err()
+	}
+}
+
+// Answers returnerar alla sparade svar, sorterade efter fråge-ID.
+func (e *Engine) Answers() map[string]string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make(map[string]string, len(e.answers))
+	keys := make([]string, 0, len(e.answers))
+	for k := range e.answers {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		out[k] = e.answers[k]
+	}
+	return out
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if x == y {
+			return true
+		}
+	}
+	return false
+}
