@@ -201,6 +201,14 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 		env.hostNotes.set(host, "parad, men loggarna kunde inte kopplas till socd: "+err.Error()+". Kör om steget Loggning och larm.")
 		return
 	}
+	if env.stepDone("backuplager") {
+		if err := env.admitBackupHost(ctx, s); err != nil {
+			env.hostNotes.set(host, "parad och skickar sina loggar till socd, men backuplagret kunde inte släppa in den: "+err.Error()+". Kör om steget Backuplager.")
+			return
+		}
+		env.hostNotes.set(host, "parad, skickar sina loggar till socd och tas med i nattens backup")
+		return
+	}
 	env.hostNotes.set(host, "parad och skickar sina loggar till socd")
 }
 

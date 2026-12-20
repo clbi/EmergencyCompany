@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -150,12 +151,16 @@ func Open(stateDir string, log *slog.Logger) (*Store, error) {
 }
 
 // Enable slår på övervakningen med de arbetslaster som ska ingå, per värd.
-// Arbetslaster som inte finns med tas bort; nya räknas från nu.
+// Arbetslaster som inte finns med tas bort; nya räknas från nu. schedule
+// gäller bara om inget klockslag valts tidigare (SetSchedule).
 func (st *Store) Enable(schedule string, workloads map[string][]string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	now := st.now()
-	st.s.Enabled, st.s.Schedule = true, schedule
+	st.s.Enabled = true
+	if st.s.Schedule == "" {
+		st.s.Schedule = schedule
+	}
 	var keep []*Workload
 	for host, names := range workloads {
 		for _, n := range names {
@@ -173,6 +178,32 @@ func (st *Store) Enable(schedule string, workloads map[string][]string) error {
 		return keep[i].Workload < keep[j].Workload
 	})
 	st.s.Workloads = keep
+	return st.saveLocked()
+}
+
+// ParseSchedule kontrollerar ett klockslag som "1:30" eller "01:30" och ger
+// det som "01:30". Backupvärden rensar och provar förrådet söndagar 03.00,
+// så backupen får inte starta mellan 02.00 och 03.59.
+func ParseSchedule(v string) (string, error) {
+	t, err := time.Parse("15:04", strings.ReplaceAll(strings.TrimSpace(v), ".", ":"))
+	if err != nil {
+		return "", errors.New("ange klockslaget som tt:mm, till exempel 01:00")
+	}
+	if h := t.Hour(); h == 2 || h == 3 {
+		return "", errors.New("välj en tid utanför 02.00–03.59; då rensar och provar backupvärden förrådet")
+	}
+	return t.Format("15:04"), nil
+}
+
+// SetSchedule byter klockslaget för den nattliga backupen.
+func (st *Store) SetSchedule(v string) error {
+	at, err := ParseSchedule(v)
+	if err != nil {
+		return err
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.s.Schedule = at
 	return st.saveLocked()
 }
 
