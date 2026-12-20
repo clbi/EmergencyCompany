@@ -71,3 +71,36 @@ func TestLDAPWithSambaAD(t *testing.T) {
 		t.Fatalf("%v", c)
 	}
 }
+
+// Steg som skriver i valvet måste vänta på det; annars hinner de före när
+// planen körs och får "connection refused" (hittat med image/e2e).
+func TestVaultWritersWaitForVault(t *testing.T) {
+	steps := map[string]plan.Step{}
+	for _, st := range Steps(&Env{}) {
+		steps[st.ID] = st
+	}
+	var after func(id string, seen map[string]bool) bool
+	after = func(id string, seen map[string]bool) bool {
+		if id == "valv" {
+			return true
+		}
+		if seen[id] {
+			return false
+		}
+		seen[id] = true
+		for _, d := range steps[id].DependsOn {
+			if after(d, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, id := range []string{"radius", "socd", "sambaad", "windeploy", "m365anvandare"} {
+		if _, ok := steps[id]; !ok {
+			t.Fatalf("steget %s saknas", id)
+		}
+		if !after(id, map[string]bool{}) {
+			t.Errorf("%s skriver i valvet men väntar inte på steget valv", id)
+		}
+	}
+}
