@@ -1,0 +1,398 @@
+package idp
+
+import (
+	"crypto/sha256"
+	"embed"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+//go:embed static
+var static embed.FS
+
+var templates = template.Must(template.ParseFS(static, "static/*.html"))
+
+const (
+	sessionCookie = "ec_idp_session"
+	sessionTTL    = 10 * time.Hour
+	tokenTTL      = time.Hour
+)
+
+// Server är identitetstjänstens HTTP-del.
+type Server struct {
+	cfg     Config
+	base    string // sökvägen i Issuer, till exempel "" eller "/id"
+	dir     Directory
+	keys    *signer
+	store   *store
+	clients map[string]Client
+	log     *slog.Logger
+	now     func() time.Time
+}
+
+// NewServer skapar servern. keyPath är var signeringsnyckeln sparas.
+func NewServer(cfg Config, dir Directory, keyPath string, log *slog.Logger) (*Server, error) {
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	keys, err := loadOrCreateKey(keyPath)
+	if err != nil {
+		return nil, err
+	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	u, _ := url.Parse(cfg.Issuer)
+	if cfg.Company == "" {
+		cfg.Company = "Logga in"
+	}
+	s := &Server{cfg: cfg, base: strings.TrimSuffix(u.Path, "/"), dir: dir, keys: keys, store: newStore(),
+		clients: map[string]Client{}, log: log, now: time.Now}
+	for _, c := range cfg.Clients {
+		s.clients[c.ID] = c
+	}
+	return s, nil
+}
+
+// Handler returnerar alla endpoints.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	b := s.base
+	sub, _ := fs.Sub(static, "static")
+	mux.Handle("GET "+b+"/static/", http.StripPrefix(b+"/static/", http.FileServerFS(sub)))
+	mux.HandleFunc("GET "+b+"/.well-known/openid-configuration", s.discovery)
+	mux.HandleFunc("GET "+b+"/jwks", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, s.keys.jwks()) })
+	mux.HandleFunc("GET "+b+"/authorize", s.authorize)
+	mux.HandleFunc("POST "+b+"/login", s.login)
+	mux.HandleFunc("POST "+b+"/token", s.token)
+	mux.HandleFunc("GET "+b+"/userinfo", s.userinfo)
+	mux.HandleFunc("POST "+b+"/userinfo", s.userinfo)
+	mux.HandleFunc("GET "+b+"/logout", s.logout)
+	return securityHeaders(mux)
+}
+
+func (s *Server) discovery(w http.ResponseWriter, _ *http.Request) {
+	i := s.cfg.Issuer
+	writeJSON(w, http.StatusOK, map[string]any{
+		"issuer":                                i,
+		"authorization_endpoint":                i + "/authorize",
+		"token_endpoint":                        i + "/token",
+		"userinfo_endpoint":                     i + "/userinfo",
+		"jwks_uri":                              i + "/jwks",
+		"end_session_endpoint":                  i + "/logout",
+		"response_types_supported":              []string{"code"},
+		"grant_types_supported":                 []string{"authorization_code"},
+		"subject_types_supported":               []string{"public"},
+		"id_token_signing_alg_values_supported": []string{"RS256"},
+		"scopes_supported":                      []string{"openid", "profile", "email", "groups"},
+		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"},
+		"code_challenge_methods_supported":      []string{"S256"},
+		"claims_supported": []string{"sub", "name", "given_name", "family_name", "preferred_username",
+			"email", "email_verified", "groups"},
+	})
+}
+
+// authorize tar emot en app:s inloggningsbegäran. Fel i client_id eller
+// redirect_uri visas för användaren; övriga fel skickas tillbaka till appen.
+func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	c, ok := s.clients[q.Get("client_id")]
+	if !ok {
+		s.message(w, http.StatusBadRequest, "Okänd app", "Appen som skickade dig hit är inte registrerad hos identitetstjänsten.")
+		return
+	}
+	redirect := q.Get("redirect_uri")
+	if !c.allowsRedirect(redirect) {
+		s.message(w, http.StatusBadRequest, "Felaktig adress", "Appen bad om att skicka dig tillbaka till en adress som inte är godkänd.")
+		return
+	}
+	req := authRequest{ClientID: c.ID, RedirectURI: redirect, State: q.Get("state"), Nonce: q.Get("nonce"),
+		Scope: q.Get("scope"), CodeChallenge: q.Get("code_challenge")}
+	switch {
+	case q.Get("response_type") != "code":
+		s.redirectError(w, r, req, "unsupported_response_type", "bara response_type=code stöds")
+		return
+	case !hasScope(req.Scope, "openid"):
+		s.redirectError(w, r, req, "invalid_scope", "scope måste innehålla openid")
+		return
+	case req.CodeChallenge != "" && q.Get("code_challenge_method") != "S256":
+		s.redirectError(w, r, req, "invalid_request", "bara code_challenge_method=S256 stöds")
+		return
+	case c.public() && req.CodeChallenge == "":
+		s.redirectError(w, r, req, "invalid_request", "publika klienter måste använda PKCE")
+		return
+	}
+	now := s.now()
+	if ck, err := r.Cookie(sessionCookie); err == nil && q.Get("prompt") != "login" {
+		if ss, ok := s.store.session(ck.Value, now); ok {
+			s.finish(w, r, req, ss.Identity, ss.AuthTime)
+			return
+		}
+	}
+	if q.Get("prompt") == "none" {
+		s.redirectError(w, r, req, "login_required", "användaren är inte inloggad")
+		return
+	}
+	s.loginPage(w, http.StatusOK, s.store.putRequest(req, now), c, q.Get("login_hint"), "")
+}
+
+func (s *Server) loginPage(w http.ResponseWriter, code int, reqID string, c Client, user, errMsg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	_ = templates.ExecuteTemplate(w, "login.html", map[string]string{
+		"Base": s.base, "Company": s.cfg.Company, "App": c.Name, "Request": reqID, "Username": user, "Error": errMsg,
+	})
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil {
+		s.message(w, http.StatusBadRequest, "Ogiltig begäran", "Försök logga in igen från appen.")
+		return
+	}
+	now := s.now()
+	req, ok := s.store.takeRequest(r.PostFormValue("req"), now)
+	if !ok {
+		s.message(w, http.StatusBadRequest, "Inloggningen har gått ut", "Gå tillbaka till appen och försök igen.")
+		return
+	}
+	c := s.clients[req.ClientID]
+	user := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
+	retry := func(code int, msg string) {
+		s.loginPage(w, code, s.store.putRequest(req, now), c, user, msg)
+	}
+	if s.store.locked(user, now) {
+		retry(http.StatusTooManyRequests, "För många misslyckade försök. Vänta några minuter och försök igen.")
+		return
+	}
+	id, err := s.dir.Authenticate(user, r.PostFormValue("password"))
+	if errors.Is(err, ErrBadCredentials) {
+		s.store.fail(user, now)
+		s.log.Warn("misslyckad inloggning", "användare", user, "app", c.ID)
+		retry(http.StatusUnauthorized, "Fel användarnamn eller lösenord.")
+		return
+	}
+	if err != nil {
+		s.log.Error("katalogen svarar inte", "fel", err)
+		retry(http.StatusServiceUnavailable, "Katalogen svarar inte just nu. Försök igen om en stund.")
+		return
+	}
+	s.store.succeed(user)
+	sid := s.store.putSession(id, now, sessionTTL)
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sid, Path: s.base + "/", HttpOnly: true, Secure: true,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL.Seconds())})
+	s.log.Info("inloggad", "användare", id.UID, "app", c.ID)
+	s.finish(w, r, req, id, now)
+}
+
+// finish skickar användaren tillbaka till appen med en kod.
+func (s *Server) finish(w http.ResponseWriter, r *http.Request, req authRequest, id Identity, authTime time.Time) {
+	c := s.clients[req.ClientID]
+	if !c.allows(id.Groups) {
+		s.message(w, http.StatusForbidden, "Ingen behörighet", "Ditt konto har inte tillgång till "+c.Name+". Kontakta IT.")
+		return
+	}
+	code := s.store.putCode(grant{authRequest: req, Identity: id, AuthTime: authTime}, s.now())
+	v := url.Values{"code": {code}}
+	if req.State != "" {
+		v.Set("state", req.State)
+	}
+	http.Redirect(w, r, addQuery(req.RedirectURI, v), http.StatusFound)
+}
+
+func (s *Server) redirectError(w http.ResponseWriter, r *http.Request, req authRequest, code, desc string) {
+	v := url.Values{"error": {code}, "error_description": {desc}}
+	if req.State != "" {
+		v.Set("state", req.State)
+	}
+	http.Redirect(w, r, addQuery(req.RedirectURI, v), http.StatusFound)
+}
+
+func addQuery(uri string, v url.Values) string {
+	if strings.Contains(uri, "?") {
+		return uri + "&" + v.Encode()
+	}
+	return uri + "?" + v.Encode()
+}
+
+func hasScope(scope, want string) bool {
+	for _, s := range strings.Fields(scope) {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
+type tokenError struct {
+	code   int
+	err    string
+	detail string
+}
+
+func (s *Server) token(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil {
+		s.tokenFail(w, tokenError{http.StatusBadRequest, "invalid_request", "kunde inte läsa formuläret"})
+		return
+	}
+	resp, terr := s.exchange(r)
+	if terr != nil {
+		s.tokenFail(w, *terr)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) tokenFail(w http.ResponseWriter, e tokenError) {
+	if e.code == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", `Basic realm="idp"`)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, e.code, map[string]string{"error": e.err, "error_description": e.detail})
+}
+
+func (s *Server) exchange(r *http.Request) (map[string]any, *tokenError) {
+	if r.PostFormValue("grant_type") != "authorization_code" {
+		return nil, &tokenError{http.StatusBadRequest, "unsupported_grant_type", "bara authorization_code stöds"}
+	}
+	clientID, secret, basic := r.BasicAuth()
+	if basic {
+		// RFC 6749 2.3.1: värdena är formulärkodade i Basic-huvudet.
+		clientID, _ = url.QueryUnescape(clientID)
+		secret, _ = url.QueryUnescape(secret)
+	} else {
+		clientID, secret = r.PostFormValue("client_id"), r.PostFormValue("client_secret")
+	}
+	c, ok := s.clients[clientID]
+	if !ok || (!c.public() && !c.checkSecret(secret)) {
+		return nil, &tokenError{http.StatusUnauthorized, "invalid_client", "okänd klient eller fel hemlighet"}
+	}
+	now := s.now()
+	g, ok := s.store.takeCode(r.PostFormValue("code"), now)
+	if !ok || g.ClientID != c.ID || g.RedirectURI != r.PostFormValue("redirect_uri") {
+		return nil, &tokenError{http.StatusBadRequest, "invalid_grant", "koden är ogiltig, redan använd eller har gått ut"}
+	}
+	if g.CodeChallenge != "" {
+		sum := sha256.Sum256([]byte(r.PostFormValue("code_verifier")))
+		if base64.RawURLEncoding.EncodeToString(sum[:]) != g.CodeChallenge {
+			return nil, &tokenError{http.StatusBadRequest, "invalid_grant", "code_verifier stämmer inte"}
+		}
+	}
+	claims := s.claims(g.Identity, g.Scope)
+	idClaims := map[string]any{"iss": s.cfg.Issuer, "aud": c.ID, "iat": now.Unix(), "exp": now.Add(tokenTTL).Unix(),
+		"auth_time": g.AuthTime.Unix(), "azp": c.ID}
+	if g.Nonce != "" {
+		idClaims["nonce"] = g.Nonce
+	}
+	for k, v := range claims {
+		idClaims[k] = v
+	}
+	idToken, err := s.keys.sign(idClaims)
+	if err != nil {
+		return nil, &tokenError{http.StatusInternalServerError, "server_error", err.Error()}
+	}
+	// Åtkomsttoken bär användarens uppgifter, så userinfo behöver varken
+	// katalogen eller något tillstånd.
+	accessClaims := map[string]any{"iss": s.cfg.Issuer, "aud": s.cfg.Issuer + "/userinfo",
+		"client_id": c.ID, "scope": g.Scope, "iat": now.Unix(), "exp": now.Add(tokenTTL).Unix(), "jti": randomID()}
+	for k, v := range claims {
+		accessClaims[k] = v
+	}
+	access, err := s.keys.sign(accessClaims)
+	if err != nil {
+		return nil, &tokenError{http.StatusInternalServerError, "server_error", err.Error()}
+	}
+	return map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": int(tokenTTL.Seconds()),
+		"id_token": idToken, "scope": g.Scope}, nil
+}
+
+// claims är användarens uppgifter utifrån scope.
+func (s *Server) claims(id Identity, scope string) map[string]any {
+	c := map[string]any{"sub": id.UID}
+	if hasScope(scope, "profile") {
+		c["name"] = id.Name
+		c["given_name"] = id.GivenName
+		c["family_name"] = id.Surname
+		c["preferred_username"] = id.UID
+	}
+	if hasScope(scope, "email") && id.Mail != "" {
+		c["email"] = id.Mail
+		c["email_verified"] = true // adresserna läggs in av IT, inte av användaren
+	}
+	if hasScope(scope, "groups") {
+		c["groups"] = id.Groups
+	}
+	return c
+}
+
+func (s *Server) userinfo(w http.ResponseWriter, r *http.Request) {
+	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		w.Header().Set("WWW-Authenticate", `Bearer`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
+		return
+	}
+	claims, err := s.keys.verify(strings.TrimSpace(tok), s.now())
+	if err != nil || claims["aud"] != s.cfg.Issuer+"/userinfo" {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
+		return
+	}
+	out := map[string]any{}
+	for _, k := range []string{"sub", "name", "given_name", "family_name", "preferred_username", "email", "email_verified", "groups"} {
+		if v, ok := claims[k]; ok {
+			out[k] = v
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if ck, err := r.Cookie(sessionCookie); err == nil {
+		s.store.deleteSession(ck.Value)
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: s.base + "/", MaxAge: -1, HttpOnly: true, Secure: true})
+	if target := r.URL.Query().Get("post_logout_redirect_uri"); target != "" {
+		for _, c := range s.clients {
+			if c.allowsRedirect(target) {
+				http.Redirect(w, r, target, http.StatusFound)
+				return
+			}
+		}
+	}
+	s.message(w, http.StatusOK, "Utloggad", "Du är utloggad. Du kan stänga fönstret.")
+}
+
+func (s *Server) message(w http.ResponseWriter, code int, title, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	_ = templates.ExecuteTemplate(w, "message.html", map[string]string{"Base": s.base, "Title": title, "Message": msg})
+}
+
+func securityHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "DENY")
+		h.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}

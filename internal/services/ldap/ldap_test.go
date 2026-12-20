@@ -126,6 +126,18 @@ func TestLDAPBindAndSearch(t *testing.T) {
 	if err := c.Bind("alice@exempel.se", "rätt-lösenord-alice"); err != nil {
 		t.Fatal(err)
 	}
+	// En storleksgräns som precis räcker är inte överskriden.
+	if res, err := c.Search(goldap.NewSearchRequest("uid=alice,ou=people,dc=exempel,dc=se", goldap.ScopeBaseObject,
+		goldap.NeverDerefAliases, 1, 0, false, "(objectClass=*)", nil, nil)); err != nil || len(res.Entries) != 1 {
+		t.Fatalf("storleksgräns 1: %v", err)
+	}
+	if _, err := search("dc=exempel,dc=se", "(uid=*)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Search(goldap.NewSearchRequest("dc=exempel,dc=se", goldap.ScopeWholeSubtree,
+		goldap.NeverDerefAliases, 1, 0, false, "(uid=*)", nil, nil)); !goldap.IsErrorWithCode(err, goldap.LDAPResultSizeLimitExceeded) {
+		t.Fatalf("storleksgräns överskriden: %v", err)
+	}
 	if err := c.Bind("uid=Alice, ou=People,dc=exempel,dc=se", "rätt-lösenord-alice"); err != nil {
 		t.Fatal(err)
 	}
