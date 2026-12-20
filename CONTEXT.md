@@ -73,3 +73,20 @@ _Undvik_: Office-kontot, Azure.
 **Exportpaket**
 Det som `ec-export` tar ut ur företagets befintliga, friska miljö i förväg: användare, grupper och datorer ur AD och Entra ID, DNS-zoner, DHCP-intervall och förslag till dirigentens första frågor. En zip-fil, eventuellt krypterad med en lösenfras (`.ecx`), som förvaras offline och läses in av dirigenten.
 _Undvik_: backup, säkerhetskopia (paketet innehåller inga data eller hemligheter).
+
+**Backup**
+Krypterade, timvisa kopior av allt i företagets miljö som inte går att bygga om från USB-minnet: dirigentens tillstånd och tjänsternas `/data`. Tas med restic.
+_Undvik_: säkerhetskopia (om exportpaketet), snapshot.
+
+**Backuplager**
+Värden som tar emot backuperna, `backup.<domän>`. Den tar bara emot nya backuper och kan inte ombes radera något; bara den själv rensar gamla.
+_Undvik_: backupserver, NAS.
+
+**Molnkopia**
+En kopia av backuplagret i en S3-hink med Object Lock, som ingen kan radera förrän låstiden gått ut. Tillval.
+
+**Återställningsnyckel**
+Det lösenord på 24 ord som krypterar backuperna. Visas en gång vid uppbyggnaden och skrivs ut. Utan den går ingen backup att läsa.
+
+**Återställning**
+Att läsa tillbaka backup: en mapp på filservern, en tjänsts data, eller hela företaget när dirigenten installeras från USB-minnet.
