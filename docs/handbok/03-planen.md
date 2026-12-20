@@ -23,7 +23,7 @@ Sidan visar också interna DNS-namn som pekade på det gamla nätet, DHCP-reserv
 
 Dirigenten letar efter värdar på nätet. Steget står på "letar efter värdar…" tills värden har startat.
 
-- **Flera värdar hittades. Vilken ska paras ihop först?** Bara om flera värdar svarar. Välj den med två nätverkskort; den blir router. Planen parar i dag bara en värd ([#101](https://github.com/clbi/EmergencyCompany/issues/101)).
+- **Flera värdar hittades. Vilken ska paras ihop först?** Bara om flera värdar svarar. Välj den med två nätverkskort; den blir router och kör planens tjänster. Fler värdar (till exempel en kraftigare maskin för VM:ar eller backupvärden) parar du på sidan **Datorer** under *Lägg till värd*, med koden från deras skärm. Är socd igång börjar de skicka sina loggar dit direkt; annars kopplas de in när steget Loggning och larm körs.
 - **Ange koden som visas på skärmen på värden.** Sex siffror från värdens konsol. Koden bevisar att det är rätt maskin.
 
 ### Nätverksplan

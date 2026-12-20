@@ -41,6 +41,18 @@ type Runtime interface {
 	Remove(ctx context.Context, name string) error
 }
 
+// LogReader är en runtime som kan visa en arbetslasts senaste loggrader.
+type LogReader interface {
+	Logs(ctx context.Context, name string, lines int) (string, error)
+}
+
+// ErrNoLogs betyder att arbetslasten inte har någon logg att visa (till
+// exempel en VM, vars logg finns i dess egen konsol).
+var ErrNoLogs = errors.New("arbetslasten har ingen logg på värden")
+
+// MaxLogLines är det största antalet rader Logs visar.
+const MaxLogLines = 500
+
 // Runner kör ett kommando och returnerar stdout. Utbytbar i tester.
 type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)
 
@@ -122,6 +134,21 @@ func (m Multi) List(ctx context.Context) ([]agentapi.WorkloadStatus, error) {
 		out = append(out, l...)
 	}
 	return out, nil
+}
+
+// Logs ger arbetslastens senaste loggrader, om dess runtime har loggar.
+func (m Multi) Logs(ctx context.Context, name string, lines int) (string, error) {
+	for _, r := range m {
+		if _, err := r.Get(ctx, name); err != nil {
+			continue
+		}
+		lr, ok := r.(LogReader)
+		if !ok {
+			return "", ErrNoLogs
+		}
+		return lr.Logs(ctx, name, lines)
+	}
+	return "", ErrNotFound
 }
 
 // Remove implementerar Runtime.

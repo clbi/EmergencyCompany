@@ -30,6 +30,12 @@ type Env struct {
 	M365 *m365Env
 	// Export är det inlästa exportpaketet från ec-export, om något.
 	Export *exportStore
+	// Answers ger planens sparade svar och StepDone säger om ett steg är
+	// klart, för GUI:ts sidor utanför planen. Sätts när planen skapats.
+	Answers  func() map[string]string
+	StepDone func(id string) bool
+	// hostNotes är vad som hänt med värdar som parats från sidan Datorer.
+	hostNotes hostNotes
 	// LocalAddrs ger dirigentens egna adresser i företagets nät. Nil i tester
 	// betyder att dirigentens adress inte kontrolleras.
 	LocalAddrs func() []netip.Prefix

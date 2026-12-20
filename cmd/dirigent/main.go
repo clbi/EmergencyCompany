@@ -101,6 +101,15 @@ func run(listen, stateDir string, ttys []string) error {
 		return err
 	}
 	eng.WaitForRetry = true
+	env.Answers = eng.Answers
+	env.StepDone = func(id string) bool {
+		for _, st := range eng.Snapshot() {
+			if st.ID == id {
+				return st.State == plan.Done
+			}
+		}
+		return false
+	}
 
 	auth, err := guiauth.New(stateDir, log)
 	if err != nil {
@@ -126,6 +135,9 @@ func run(listen, stateDir string, ttys []string) error {
 	mux.Handle("/api/export", exportAPI)
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
 	mux.Handle("/api/export/", exportAPI)
+	computersAPI := auth.Wrap(env.computersAPI(ctx))
+	mux.Handle("/api/datorer", computersAPI)
+	mux.Handle("/api/datorer/", computersAPI)
 	mux.Handle("/", auth.Wrap(gui.Handler(eng, useradmin.Handler(useradmin.Config{
 		Directory: kat.Directory,
 		Domain:    func() string { return eng.Answers()["foretag.doman"] },

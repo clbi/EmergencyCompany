@@ -85,15 +85,21 @@ func clientCert(dir string, ca *pki.CA) (tls.Certificate, error) {
 // CA returnerar dirigentens CA.
 func (r *Registry) CA() *pki.CA { return r.ca }
 
-// Add sparar en nyparad värd.
+// Add sparar en nyparad värd. En värd som paras om behåller sin plats i
+// ordningen.
 func (r *Registry) Add(name, host string, port int, fingerprint string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.hosts[name] = Host{Name: name, APIAddr: net.JoinHostPort(host, strconv.Itoa(port)), Fingerprint: fingerprint, Paired: time.Now()}
+	paired := time.Now()
+	if old, ok := r.hosts[name]; ok && !old.Paired.IsZero() {
+		paired = old.Paired
+	}
+	r.hosts[name] = Host{Name: name, APIAddr: net.JoinHostPort(host, strconv.Itoa(port)), Fingerprint: fingerprint, Paired: paired}
 	return r.saveLocked()
 }
 
-// List returnerar alla parade värdar sorterade efter namn.
+// List returnerar alla parade värdar i den ordning de parades. Den första
+// är routervärden, där planens tjänster kör.
 func (r *Registry) List() []Host {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -101,8 +107,31 @@ func (r *Registry) List() []Host {
 	for _, h := range r.hosts {
 		out = append(out, h)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Paired.Equal(out[j].Paired) {
+			return out[i].Paired.Before(out[j].Paired)
+		}
+		return out[i].Name < out[j].Name
+	})
 	return out
+}
+
+// Primary är den först parade värden, som är router och kör planens
+// tjänster. ok är falskt om ingen värd är parad.
+func (r *Registry) Primary() (Host, bool) {
+	l := r.List()
+	if len(l) == 0 {
+		return Host{}, false
+	}
+	return l[0], true
+}
+
+// Get ger en parad värd.
+func (r *Registry) Get(name string) (Host, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	h, ok := r.hosts[name]
+	return h, ok
 }
 
 // Client ger en API-klient till en parad värd.

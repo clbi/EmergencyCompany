@@ -108,6 +108,12 @@ type WorkloadStatus struct {
 	Restarts int `json:"restarts,omitempty"`
 }
 
+// Logs är en arbetslasts senaste loggrader (GET /v1/workloads/{namn}/logs).
+type Logs struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
 // HostInfo beskriver värden.
 type HostInfo struct {
 	Hostname string `json:"hostname"`
