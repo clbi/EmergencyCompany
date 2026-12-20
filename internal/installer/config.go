@@ -92,9 +92,14 @@ func (c Config) Links() map[string]string {
 	if c.Role == Vard {
 		svc = "ec-vardagent.service"
 	}
-	return map[string]string{
+	links := map[string]string{
 		"etc/systemd/system/multi-user.target.wants/" + svc: "/usr/lib/systemd/system/" + svc,
 	}
+	if c.Role == Dirigent {
+		// GUI:t visas också på dirigentens egen skärm.
+		links["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"] = "/usr/lib/systemd/system/ec-kiosk.service"
+	}
+	return links
 }
 
 func (c Config) match() string {

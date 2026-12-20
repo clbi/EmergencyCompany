@@ -1,6 +1,7 @@
 # Rollens tjänst slås på av installationsprogrammet, inte av presets.
 disable ec-dirigent.service
 disable ec-vardagent.service
+disable ec-kiosk.service
 enable ec-install@.service tty1 ttyS0
 # libvirt används bara lokalt av värdagenten; TLS- och TCP-uttagen kräver
 # certifikat och ska vara avstängda.
