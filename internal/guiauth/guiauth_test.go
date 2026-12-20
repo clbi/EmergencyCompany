@@ -67,7 +67,7 @@ func TestCodeLogin(t *testing.T) {
 	if body := read(r); body != "hemligt:/api/steps" {
 		t.Fatalf("efter inloggning: %s", body)
 	}
-	c.Get(srv.URL + "/logout")
+	_, _ = c.Get(srv.URL + "/logout")
 	if r, _ = c.Get(srv.URL + "/api/steps"); r.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("efter utloggning: %d", r.StatusCode)
 	}
@@ -79,7 +79,7 @@ func TestCodeLockout(t *testing.T) {
 	defer srv.Close()
 	c := newClient()
 	for range maxFailures {
-		c.PostForm(srv.URL+"/login", url.Values{"code": {"1"}})
+		_, _ = c.PostForm(srv.URL+"/login", url.Values{"code": {"1"}})
 	}
 	r, _ := c.PostForm(srv.URL+"/login", url.Values{"code": {a.code}})
 	if r.StatusCode != http.StatusTooManyRequests {
