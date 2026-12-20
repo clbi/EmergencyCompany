@@ -464,8 +464,15 @@ func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
 		e.mu.Unlock()
 		return v, nil
 	case <-ctx.Done():
+		// Steget kan ha avbrutit frågan själv (till exempel när det fått
+		// svaret på annat sätt) och fortsätter då att köra.
 		e.mu.Lock()
 		delete(e.waiting, q.ID)
+		if st.Question != nil && st.Question.ID == q.ID {
+			st.State = Running
+			st.Question = nil
+			e.changedLocked(sc.id)
+		}
 		e.mu.Unlock()
 		return "", ctx.Err()
 	}

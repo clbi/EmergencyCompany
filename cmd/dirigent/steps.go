@@ -24,6 +24,8 @@ type Env struct {
 	Images map[string]string
 	// Logs är dirigentens egen loggexport; socd-steget kopplar in den.
 	Logs *logging.Exporter
+	// M365 är tillvalet Microsoft 365.
+	M365 *m365Env
 }
 
 // Steps returnerar dirigentens plan.
@@ -118,7 +120,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, phase3Steps(env)...)
+	}, append(phase3Steps(env), m365Steps(env)...)...)
 }
 
 func validDomain(s string) error {
