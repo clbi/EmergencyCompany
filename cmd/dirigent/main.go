@@ -136,6 +136,7 @@ func run(listen, stateDir string, ttys []string) error {
 	exportAPI := auth.Wrap(env.exportAPI(func() string { return eng.Answers()["foretag.doman"] }))
 	mux.Handle("/api/export", exportAPI)
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
+	mux.Handle("/api/backup/diskar", auth.Wrap(env.backupDisksAPI()))
 	mux.Handle("/api/export/", exportAPI)
 	computersAPI := auth.Wrap(env.computersAPI(ctx))
 	mux.Handle("/api/datorer", computersAPI)
