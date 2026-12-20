@@ -39,6 +39,8 @@ type Report struct {
 	Packages []PackageResult `json:"packages,omitempty"`
 	// Socd säger om socd-agenten är installerad.
 	Socd bool `json:"socd"`
+	// CCCP är senaste CCCP-granskningen, om datorn granskar sig själv.
+	CCCP *CCCPStatus `json:"cccp,omitempty"`
 	// Errors är fel sedan förra incheckningen.
 	Errors []string `json:"errors,omitempty"`
 }
@@ -60,6 +62,9 @@ type Instructions struct {
 	Packages []Package       `json:"packages,omitempty"`
 	// Socd talar om var socd-agenten ska skicka loggarna, om socd finns.
 	Socd *Socd `json:"socd,omitempty"`
+	// CCCP talar om var datorn ska skicka sina granskningsrapporter, om
+	// CCCP-servern finns (ADR 0017).
+	CCCP *CCCP `json:"cccp,omitempty"`
 
 	// Fälten nedan gäller Mac och Linux (ADR 0015). Windows får sina
 	// motsvarigheter via setup.ps1, registret och Samba AD.
@@ -160,6 +165,26 @@ type Socd struct {
 	// AgentURL och AgentSHA256 är socd-agent för datorns plattform.
 	AgentURL    string `json:"agentURL"`
 	AgentSHA256 string `json:"agentSHA256"`
+}
+
+// CCCP är CCCP-servern och granskningsverktyget (ADR 0017).
+type CCCP struct {
+	// Server är CCCP-serverns adress, till exempel https://cccp.exempel.se.
+	Server string `json:"server"`
+	// Token är serverns registreringstoken, som datorn använder första
+	// gången den skickar en rapport.
+	Token string `json:"token"`
+	// ToolURL och ToolSHA256 är granskningsverktyget (zip).
+	ToolURL    string `json:"toolURL,omitempty"`
+	ToolSHA256 string `json:"toolSHA256,omitempty"`
+}
+
+// CCCPStatus är datorns senaste CCCP-granskning.
+type CCCPStatus struct {
+	LastScan time.Time `json:"lastScan,omitzero"`
+	// OK säger att rapporten kom fram till CCCP-servern.
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
 }
 
 // SocdCertRequest ber om ett klientcertifikat för socd, från företagets CA.

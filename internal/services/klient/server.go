@@ -32,6 +32,9 @@ const AgentFile = "ec-klient.exe"
 // SocdAgentFile är socd-agent för Windows bland de inbyggda filerna.
 const SocdAgentFile = "socd-agent.exe"
 
+// CCCPToolFile är granskningsverktyget som datorerna hämtar (ADR 0017).
+const CCCPToolFile = "wincompliance-tool.zip"
+
 // Server är klienthanteringens HTTP-delar.
 type Server struct {
 	Store *Store
@@ -52,6 +55,10 @@ type Server struct {
 	PackageDir string
 	// Socd är var datorerna ska skicka loggar, eller nil.
 	Socd *klientapi.Socd
+	// CCCP är CCCP-servern och dess registreringstoken, eller nil.
+	CCCP *klientapi.CCCP
+	// CCCPTool är granskningsverktyget (zip) som datorerna får.
+	CCCPTool string
 	// SignSocd utfärdar ett klientcertifikat för socd från företagets PKI.
 	SignSocd func(ctx context.Context, csrPEM, name string) (klientapi.SocdCertResponse, error)
 	Log      *slog.Logger
@@ -217,6 +224,8 @@ func (s *Server) Handler() http.Handler {
 		p := filepath.Join(s.PackageDir, name)
 		if name == SocdAgentFile {
 			p = filepath.Join(s.BuiltinDir, SocdAgentFile)
+		} else if name == CCCPToolFile && s.CCCPTool != "" {
+			p = s.CCCPTool
 		} else if validUnixAgent.MatchString(name) && strings.HasPrefix(name, "socd-agent-") {
 			p = filepath.Join(s.UnixDir, name)
 		}
@@ -311,7 +320,9 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 	}
 	platform := klientapi.PlatformOf(rep)
 	if platform == klientapi.Windows {
-		writeJSON(w, http.StatusOK, Instructions(s.Store.Policy(), s.BaseURL, s.packages(), s.socdFor(s.BuiltinDir, SocdAgentFile)))
+		in := Instructions(s.Store.Policy(), s.BaseURL, s.packages(), s.socdFor(s.BuiltinDir, SocdAgentFile))
+		in.CCCP = s.cccp()
+		writeJSON(w, http.StatusOK, in)
 		return
 	}
 	if (platform != klientapi.Darwin && platform != klientapi.Linux) || (rep.Arch != "amd64" && rep.Arch != "arm64") {
@@ -319,7 +330,25 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 		return
 	}
 	socd := s.socdFor(s.UnixDir, "socd-agent-"+platform+"-"+rep.Arch)
-	writeJSON(w, http.StatusOK, UnixInstructions(s.Store.Policy(), s.Store.Environment(), platform, string(s.CompanyCA), s.BaseURL, s.packages(), socd))
+	in := UnixInstructions(s.Store.Policy(), s.Store.Environment(), platform, string(s.CompanyCA), s.BaseURL, s.packages(), socd)
+	in.CCCP = s.cccp()
+	writeJSON(w, http.StatusOK, in)
+}
+
+// cccp ger CCCP-servern och var verktyget finns, eller nil om servern eller
+// verktyget saknas.
+func (s *Server) cccp() *klientapi.CCCP {
+	if s.CCCP == nil || s.CCCPTool == "" {
+		return nil
+	}
+	sum, err := s.fileHash(s.CCCPTool)
+	if err != nil {
+		return nil
+	}
+	c := *s.CCCP
+	c.ToolURL = strings.TrimRight(s.BaseURL, "/") + "/v1/paket/" + CCCPToolFile
+	c.ToolSHA256 = sum
+	return &c
 }
 
 // socdFor ger var socd-agenten ska skicka loggar och var programmet finns,
@@ -418,7 +447,7 @@ func (s *Server) AdminHandler() http.Handler {
 	})
 	mux.HandleFunc("PUT /v1/paket/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if !validPkg.MatchString(name) || name == SocdAgentFile || validUnixAgent.MatchString(name) {
+		if !validPkg.MatchString(name) || name == SocdAgentFile || name == CCCPToolFile || validUnixAgent.MatchString(name) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltigt paketnamn"})
 			return
 		}

@@ -43,6 +43,11 @@ type Config struct {
 	BuiltinDir string `json:"builtinDir,omitempty"`
 	// UnixDir har agenterna för Mac och Linux, standard /klienter.
 	UnixDir string `json:"unixDir,omitempty"`
+	// CCCP är CCCP-servern som datorerna skickar sina granskningsrapporter
+	// till, om den finns (ADR 0017).
+	CCCP *klientapi.CCCP `json:"cccp,omitempty"`
+	// CCCPTool är granskningsverktyget, standard /cccp/wincompliance-tool.zip.
+	CCCPTool string `json:"cccpTool,omitempty"`
 }
 
 // Service är klienthanteringen.
@@ -69,6 +74,9 @@ func run(ctx context.Context, env *svc.Env) error {
 	if cfg.UnixDir == "" {
 		cfg.UnixDir = "/klienter"
 	}
+	if cfg.CCCPTool == "" {
+		cfg.CCCPTool = "/cccp/" + CCCPToolFile
+	}
 	if err := Validate(cfg.Policy); err != nil {
 		return fmt.Errorf("policy: %w", err)
 	}
@@ -91,7 +99,8 @@ func run(ctx context.Context, env *svc.Env) error {
 		return err
 	}
 	srv := &Server{Store: store, CA: ca, BaseURL: cfg.URL, Token: cfg.Token, CompanyCA: companyCA,
-		BuiltinDir: cfg.BuiltinDir, UnixDir: cfg.UnixDir, PackageDir: filepath.Join(env.DataDir, "paket"), Socd: cfg.Socd, Log: env.Log}
+		BuiltinDir: cfg.BuiltinDir, UnixDir: cfg.UnixDir, PackageDir: filepath.Join(env.DataDir, "paket"), Socd: cfg.Socd,
+		CCCP: cfg.CCCP, CCCPTool: cfg.CCCPTool, Log: env.Log}
 	if cfg.PKI != "" && cfg.Socd != nil {
 		adminCert, err := tls.X509KeyPair(read("admin.crt"), read("admin.key"))
 		if err != nil {
@@ -118,7 +127,7 @@ func run(ctx context.Context, env *svc.Env) error {
 			}
 		}()
 	}
-	env.Log.Info("lyssnar", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil)
+	env.Log.Info("lyssnar", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil, "cccp", cfg.CCCP != nil)
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()

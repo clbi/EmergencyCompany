@@ -62,7 +62,7 @@ func windowsSteps(env *Env, fileServer bool) []plan.Step {
 		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
-		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd"}, Run: env.klientStep},
+		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd", "cccp"}, Run: env.klientStep},
 		{ID: "windowsmedia", Title: "Windows: installationsmedium", DependsOn: []string{"windows"}, Run: env.mediaStep},
 		{ID: "windeploy", Title: "Windows: nätverksinstallation", DependsOn: []string{"windowsmedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
 		{ID: "windowsvm", Title: "Windows: virtuella datorer", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
@@ -293,9 +293,14 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
+	cccpToken, err := env.cccpToken()
+	if err != nil {
+		return err
+	}
 	url := "https://" + s.name("klient")
 	cfg := klient.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.name("pki"),
 		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.name("soc"), socdPort), ServerName: s.name("soc")},
+		CCCP:   &klientapi.CCCP{Server: "https://" + s.name("cccp"), Token: cccpToken},
 		Policy: klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}}}
 	sc.Progress(0.3, "startar klienthanteringen på "+s.name("klient"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
