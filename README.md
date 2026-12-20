@@ -2,6 +2,8 @@
 
 Ett bootbart USB-minne som bygger upp ett ransomware-drabbat företags kritiska IT från ett blankt papper. Se [CONTEXT.md](CONTEXT.md) för begreppen och [docs/plan.md](docs/plan.md) för planen.
 
+För den som ska använda USB-minnet hos ett drabbat företag finns [handboken för teknikern](docs/handbok/README.md).
+
 ## Utveckling
 
 Kräver Go 1.24 och golangci-lint.

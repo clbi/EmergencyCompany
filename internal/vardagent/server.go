@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
@@ -93,6 +94,27 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 			return
 		}
 		writeJSON(w, http.StatusOK, s)
+	})
+	mux.HandleFunc("GET /v1/workloads/{name}/logs", func(w http.ResponseWriter, r *http.Request) {
+		lr, ok := rt.(runtime.LogReader)
+		if !ok {
+			writeJSON(w, http.StatusNotImplemented, agentapi.Error{Message: runtime.ErrNoLogs.Error()})
+			return
+		}
+		lines, _ := strconv.Atoi(r.URL.Query().Get("lines"))
+		if lines <= 0 {
+			lines = 50
+		}
+		out, err := lr.Logs(r.Context(), r.PathValue("name"), lines)
+		if errors.Is(err, runtime.ErrNoLogs) {
+			writeJSON(w, http.StatusNotImplemented, agentapi.Error{Message: err.Error()})
+			return
+		}
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, agentapi.Logs{Name: r.PathValue("name"), Text: out})
 	})
 	mux.HandleFunc("PUT /v1/workloads/{name}", func(w http.ResponseWriter, r *http.Request) {
 		var wl agentapi.Workload

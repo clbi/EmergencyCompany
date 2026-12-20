@@ -20,20 +20,35 @@ var static embed.FS
 // sharedPrefix är där personalens delade lösenord ligger.
 const sharedPrefix = "delat/"
 
+// servicePrefix är där tjänsternas lösenord ligger. Administratörer kan
+// läsa dem på sidan, men inte ändra dem.
+const servicePrefix = "tjanster/"
+
 // web är personalens sida för delade lösenord.
 type web struct {
-	store *Store
-	auth  *weblogin.Auth
-	log   *slog.Logger
-	now   func() time.Time
+	store  *Store
+	auth   *weblogin.Auth
+	admins []string
+	log    *slog.Logger
+	now    func() time.Time
 }
 
-func newWeb(store *Store, oidc *oidcclient.Client, groups []string, log *slog.Logger) *web {
-	return &web{store: store, auth: weblogin.New(oidc, groups, "ec_valv", log), log: log, now: time.Now}
+func newWeb(store *Store, oidc *oidcclient.Client, groups, admins []string, log *slog.Logger) *web {
+	return &web{store: store, auth: weblogin.New(oidc, groups, "ec_valv", log), admins: admins, log: log, now: time.Now}
+}
+
+func (w *web) isAdmin(r *http.Request) bool {
+	return len(w.admins) > 0 && w.auth.InGroup(r, w.admins...)
 }
 
 func (w *web) register(mux *http.ServeMux) {
 	w.auth.Register(mux)
+	// Säger om användaren är administratör, så att sidan kan visa tjänsternas lösenord.
+	mux.HandleFunc("GET /api/behorighet", w.auth.API(func(rw http.ResponseWriter, r *http.Request, user string) {
+		writeJSON(rw, http.StatusOK, map[string]any{"user": user, "admin": w.isAdmin(r)})
+	}))
+	mux.HandleFunc("GET /api/tjanster", w.auth.API(w.admin(w.listServices)))
+	mux.HandleFunc("GET /api/tjanster/{path...}", w.auth.API(w.admin(w.revealService)))
 	mux.HandleFunc("GET /{$}", w.auth.Page(asset("static/vault.html", "text/html; charset=utf-8")))
 	mux.HandleFunc("GET /vault.js", asset("static/vault.js", "text/javascript"))
 	mux.HandleFunc("GET /style.css", asset("static/style.css", "text/css"))
@@ -147,3 +162,46 @@ func (w *web) remove(rw http.ResponseWriter, r *http.Request, user string) {
 	rw.WriteHeader(http.StatusNoContent)
 }
 
+// admin släpper bara igenom administratörer.
+func (w *web) admin(fn func(http.ResponseWriter, *http.Request, string)) func(http.ResponseWriter, *http.Request, string) {
+	return func(rw http.ResponseWriter, r *http.Request, user string) {
+		if !w.isAdmin(r) {
+			writeJSON(rw, http.StatusForbidden, map[string]string{"error": "bara administratörer får se tjänsternas lösenord"})
+			return
+		}
+		fn(rw, r, user)
+	}
+}
+
+// listServices visar tjänsternas lösenord, utan värden.
+func (w *web) listServices(rw http.ResponseWriter, _ *http.Request, _ string) {
+	items := []sharedItem{}
+	for _, p := range w.store.List(servicePrefix) {
+		e, err := w.store.Get(p)
+		if err != nil || p == servicePrefix+"dirigent/kontroll" {
+			continue
+		}
+		name := strings.TrimPrefix(p, servicePrefix)
+		title := e.Title
+		if title == "" {
+			title = name
+		}
+		items = append(items, sharedItem{Name: name, Title: title, Username: e.Username, URL: e.URL, Note: e.Note, Updated: e.Updated, UpdatedBy: e.UpdatedBy})
+	}
+	writeJSON(rw, http.StatusOK, items)
+}
+
+func (w *web) revealService(rw http.ResponseWriter, r *http.Request, user string) {
+	p := servicePrefix + r.PathValue("path")
+	if !ValidPath(p) {
+		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "ogiltigt namn"})
+		return
+	}
+	e, err := w.store.Get(p)
+	if err != nil {
+		writeJSON(rw, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
+	}
+	w.log.Warn("tjänstelösenord visat", "användare", user, "post", p)
+	writeJSON(rw, http.StatusOK, map[string]string{"value": e.Value})
+}

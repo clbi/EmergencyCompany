@@ -48,6 +48,26 @@ func m365TestEnv(t *testing.T, tenant *m365test.Tenant, dir *fakeDir) *Env {
 	}}
 }
 
+// pickSteps väljer ut stegen ids och tar bort beroenden på steg som inte
+// valts, till exempel routern.
+func pickSteps(steps []plan.Step, ids ...string) []plan.Step {
+	var out []plan.Step
+	for _, s := range steps {
+		if !slices.Contains(ids, s.ID) {
+			continue
+		}
+		var deps []string
+		for _, d := range s.DependsOn {
+			if slices.Contains(ids, d) {
+				deps = append(deps, d)
+			}
+		}
+		s.DependsOn = deps
+		out = append(out, s)
+	}
+	return out
+}
+
 // answerAll svarar på planens frågor allteftersom de ställs.
 func answerAll(t *testing.T, e *plan.Engine, answers map[string]string) {
 	events, stop := e.Subscribe()
@@ -69,14 +89,7 @@ func TestM365SetupStep(t *testing.T) {
 	tenant := m365test.New(t)
 	tenant.PendingPolls = 2
 	env := m365TestEnv(t, tenant, &fakeDir{})
-	steps := Steps(env)
-	var picked []plan.Step
-	for _, s := range steps {
-		if s.ID == "foretag" || s.ID == "m365" {
-			picked = append(picked, s)
-		}
-	}
-	e, err := plan.New(picked, nil, nil)
+	e, err := plan.New(pickSteps(Steps(env), "foretag", "m365val", "m365"), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,13 +118,7 @@ func TestM365SetupStep(t *testing.T) {
 
 func TestM365NotChosen(t *testing.T) {
 	env := m365TestEnv(t, m365test.New(t), &fakeDir{})
-	var picked []plan.Step
-	for _, s := range Steps(env) {
-		if s.ID == "foretag" || s.ID == "m365" {
-			picked = append(picked, s)
-		}
-	}
-	e, err := plan.New(picked, nil, nil)
+	e, err := plan.New(pickSteps(Steps(env), "foretag", "m365val", "m365"), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,5 +335,50 @@ func TestM365PasskeyFederation(t *testing.T) {
 	run(false)
 	if tenant.Federation["contoso.se"] != nil || env.M365.Store.get().Federated {
 		t.Fatal("federationen togs inte bort")
+	}
+}
+
+func TestM365StepsWaitForRouter(t *testing.T) {
+	deps := map[string][]string{}
+	for _, s := range Steps(&Env{}) {
+		deps[s.ID] = s.DependsOn
+	}
+	if !slices.Equal(deps["m365val"], []string{"foretag"}) || !slices.Contains(deps["m365"], "router") {
+		t.Fatalf("beroenden: m365val %v, m365 %v", deps["m365val"], deps["m365"])
+	}
+}
+
+func TestM365WaitsForInternet(t *testing.T) {
+	tenant := m365test.New(t)
+	env := m365TestEnv(t, tenant, &fakeDir{})
+	// Ingen väg ut: inloggningen hos Microsoft svarar inte.
+	env.M365.Login = "http://127.0.0.1:1"
+	old := m365Wait
+	m365Wait = 0
+	t.Cleanup(func() { m365Wait = old })
+	e, err := plan.New(pickSteps(Steps(env), "foretag", "m365val", "m365"), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answerAll(t, e, map[string]string{"foretag.namn": "Contoso", "foretag.doman": "contoso.se", "m365.val": "Ja"})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := e.Run(ctx); err == nil {
+		t.Fatal("väntade fel utan internet")
+	}
+	for _, s := range e.Snapshot() {
+		switch s.ID {
+		case "m365val":
+			if s.State != plan.Done {
+				t.Errorf("valet ska vara klart: %+v", s)
+			}
+		case "m365":
+			if s.State != plan.Failed || !strings.Contains(s.Error, "gateway") {
+				t.Errorf("m365: %+v", s)
+			}
+		}
+	}
+	if !env.M365.Store.get().Enabled {
+		t.Error("valet sparades inte")
 	}
 }

@@ -8,7 +8,7 @@
 </head>
 <body>
 <header>
-  <nav><a href="./" aria-current="page">Plan</a> <a href="users.html">Användare</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <span id="me"></span></nav>
+  <nav><a href="./" aria-current="page">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html">Datorer</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <span id="me"></span></nav>
   <h1>EmergencyCompany</h1>
   <div id="overall" aria-live="polite"></div>
   <div class="bar" role="progressbar" aria-label="Total progress"><div id="overall-bar"></div></div>
@@ -17,6 +17,11 @@
 <main>
   <section id="questions" aria-live="polite"></section>
   <ol id="steps"></ol>
+  <details id="answered-box" class="card answered" hidden>
+    <summary>Besvarade frågor</summary>
+    <p class="help">Ett svar kan ändras så länge inget annat steg har kört klart med det. Steget som ställde frågan ställer den då igen, med det gamla svaret som förslag.</p>
+    <ul id="answered" class="plain"></ul>
+  </details>
 </main>
 <script src="app.js"></script>
 <script src="nav.js"></script>

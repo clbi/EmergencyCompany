@@ -107,9 +107,22 @@ func TestRulesWithRealSocd(t *testing.T) {
 	rec("ec-ldap", "INFO", "lagd till i grupp", map[string]any{"grupp": "admins", "uid": "bertil", "av": "dirigent", "component": "ldap"})
 	rec("ec-ldap", "INFO", "lagd till i grupp", map[string]any{"grupp": "ekonomi", "uid": "cecilia", "av": "dirigent", "component": "ldap"})
 	rec("ec-valv", "WARN", "valvet nekade åtkomst", map[string]any{"klient": "vpn", "sökväg": "tjanster/ldap/idp", "skriv": false, "component": "vault"})
+	rec("ec-valv", "WARN", "tjänstelösenord visat", map[string]any{"användare": "bertil", "post": "tjanster/windows-administrator", "component": "vault"})
 	rec("ec-vpn", "INFO", "VPN-enhet skapad", map[string]any{"användare": "anna", "enhet": "Annas laptop", "adress": "10.99.0.2", "component": "vpn"})
 	rec("ec-idp", "ERROR", "passkeyns räknare gick bakåt, möjlig kopia", map[string]any{"användare": "erik", "component": "idp"})
 	rec("ec-ldap", "WARN", "misslyckad inloggning för tjänstekonto", map[string]any{"namn": "uid=idp,ou=services,dc=exempel,dc=se", "component": "ldap"})
+	rec("vardagent", "ERROR", "backup misslyckades", map[string]any{"arbetslast": "ldap", "fel": "lagret saknas", "component": "vardagent"})
+	rec("vardagent", "INFO", "backup klar", map[string]any{"arbetslast": "idp", "filer_andrade": 4, "byte": 1024, "component": "vardagent"})
+	rec("dirigent", "ERROR", "ingen lyckad backup", map[string]any{"arbetslast": "valv", "värd": "vard1", "senast": "aldrig", "component": "dirigent"})
+	rec("dirigent", "ERROR", "ingen lyckad backup", map[string]any{"arbetslast": "vpn", "värd": "vard1", "senast": "aldrig", "component": "dirigent"})
+	rec("dirigent", "ERROR", "ovanligt många ändrade filer i backup", map[string]any{"arbetslast": "filserver", "värd": "vard1", "filer_andrade": 40000, "normalt": 300, "component": "dirigent"})
+	rec("dirigent", "WARN", "samma backupdisk har suttit i länge", map[string]any{"disk": "EC-BACKUP-1", "dagar": 15, "component": "dirigent"})
+	rec("ec-backuplager", "ERROR", "nekad radering av backup", map[string]any{"klient": "vard1", "sökväg": "/data/keys/abc", "component": "backuplager"})
+	rec("ec-backuplager", "WARN", "ingen backupdisk", map[string]any{"component": "backuplager"})
+	rec("ec-backuplager", "INFO", "backupdisk isatt", map[string]any{"disk": "EC-BACKUP-2", "component": "backuplager"})
+	for range 3 {
+		rec("ec-backuplager", "WARN", "nekad klient", map[string]any{"från": "10.20.0.66:4444", "component": "backuplager"})
+	}
 	// socd behöver en stund för att starta.
 	for i := 0; ; i++ {
 		err := exp.Flush(context.Background())
@@ -128,11 +141,21 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"SSH-bruteforce mot vm från 203.0.113.9",
 		"bertil har blivit administratör",
 		"Valvet nekade vpn åtkomst till tjanster/ldap/idp",
+		"bertil visade tjänstelösenordet tjanster/windows-administrator",
 		`anna lade till VPN-enheten "Annas laptop"`,
 		"Passkey för erik kan vara kopierad",
 		"Fel lösenord för tjänstekontot uid=idp,ou=services,dc=exempel,dc=se",
 		"Många misslyckade inloggningar på filservern för frida",
 		"hanna döper om eller tar bort väldigt många filer på filservern",
+		"Backupen av ldap på vm misslyckades",
+		"Ingen lyckad backup av valv på vard1 det senaste dygnet",
+		"Ingen lyckad backup av vpn på vard1 det senaste dygnet",
+		"Backupen av filserver har ovanligt många ändrade filer",
+		"Backupdisken EC-BACKUP-1 har inte bytts på över två veckor",
+		"Någon försökte radera eller skriva över backup",
+		"Ingen backupdisk sitter i backupvärden",
+		"Backupdisken EC-BACKUP-2 sattes i",
+		"Backuplagret nekade en okänd klient",
 	}
 	var alerts string
 	deadline := time.Now().Add(15 * time.Second)
@@ -153,7 +176,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	for _, bad := range []string{"cecilia", "david", "gustav", "Lösenordsspray"} {
+	for _, bad := range []string{"cecilia", "david", "gustav", "Lösenordsspray", "idp på", "Backupen av idp"} {
 		if strings.Contains(alerts, bad) {
 			t.Errorf("larm som inte borde komma (%s):\n%s", bad, alerts)
 		}

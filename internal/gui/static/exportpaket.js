@@ -10,7 +10,7 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 
-const labels = { "foretag.namn": "Företagets namn", "foretag.doman": "Företagets domän", "natverk.subnat": "Nytt nät" };
+const labels = { "foretag.namn": "Företagets namn", "foretag.doman": "Företagets domän" };
 const kinds = { security: "säkerhet", distribution: "distribution", m365: "M365-grupp", team: "team" };
 
 function facts(dl, pairs) {
@@ -31,9 +31,12 @@ function render(s) {
   const m = s.manifest;
   facts($("facts"), [["Skapat", new Date(m.created).toLocaleString("sv-SE")], ["Källor", (m.sources || []).join(", ")],
     ["Verktyg", m.tool ? "ec-export " + m.tool : ""], ["Gammal AD-domän", m.suggestions.adDomain], ["M365-tenant", m.suggestions.tenantDomain]]);
-  $("warnings").replaceChildren(...(m.warnings && m.warnings.length
-    ? [el("h3", {}, "Varningar från exporten"), el("ul", {}, ...m.warnings.map((w) => el("li", {}, w)))] : []));
-  facts($("answers"), Object.entries(labels).map(([id, l]) => [l, s.answers[id] || ""]));
+  $("warnings").replaceChildren(
+    ...(s.netWarnings && s.netWarnings.length
+      ? [el("h3", {}, "Nätet krockar med det gamla"), el("ul", {}, ...s.netWarnings.map((w) => el("li", { class: "err" }, w)))] : []),
+    ...(m.warnings && m.warnings.length
+      ? [el("h3", {}, "Varningar från exporten"), el("ul", {}, ...m.warnings.map((w) => el("li", {}, w)))] : []));
+  facts($("answers"), [...Object.entries(labels).map(([id, l]) => [l, s.answers[id] || ""]), ["Nytt nät (från installationen)", s.subnet || ""]]);
   if (m.suggestions.subnet) $("answers").append(el("dt", {}, "Gamla nätet"), el("dd", {}, m.suggestions.subnet));
 
   $("users-sum").textContent = `${s.users} användare i paketet: ${s.importable} kan importeras, ${s.disabled} inaktiverade och ${s.system} inbyggda konton, tjänstekonton eller gäster som inte tas med.`;

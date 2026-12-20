@@ -113,6 +113,11 @@ func run(ctx context.Context, env *svc.Env) error {
 	if krb, err := s.Krb5Conf(); err == nil {
 		_ = os.WriteFile("/etc/krb5.conf", krb, 0o644)
 	}
+	// Datorerna läser grupprinciper och inloggningsskript i sysvol och
+	// netlogon, så katalogerna ovanför måste gå att gå igenom.
+	if err := traversable(filepath.Join(s.Dir, "state", "sysvol")); err != nil {
+		return fmt.Errorf("sysvol: %w", err)
+	}
 	shares := map[string]string{}
 	if cfg.FileServer {
 		shares = map[string]string{"gemensam": filepath.Join(env.DataDir, "utdelningar", "gemensam"),
@@ -271,13 +276,21 @@ func runSamba(ctx context.Context, s *Samba, log *slog.Logger) error {
 		return err
 	}
 	log.Info("samba startad", "pid", cmd.Process.Pid)
+	// De sista raderna följer med felet om samba avslutas.
+	var last []string
 	sc := bufio.NewScanner(out)
 	for sc.Scan() {
 		if line := strings.TrimSpace(sc.Text()); line != "" {
 			log.Debug(line, "källa", "samba")
+			if last = append(last, line); len(last) > 15 {
+				last = last[1:]
+			}
 		}
 	}
-	return cmd.Wait()
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("%w: %s", err, strings.Join(last, " | "))
+	}
+	return nil
 }
 
 // ExecRunner kör kommandon på riktigt. Lösenord på kommandoraden syns inte

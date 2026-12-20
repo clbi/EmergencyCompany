@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -71,6 +72,13 @@ func (c *Client) Media(ctx context.Context, name string) (MediaStatus, error) {
 	var s MediaStatus
 	err := c.do(ctx, http.MethodGet, "/v1/media/"+url.PathEscape(name), nil, &s)
 	return s, err
+}
+
+// Logs hämtar en arbetslasts senaste lines loggrader.
+func (c *Client) Logs(ctx context.Context, name string, lines int) (string, error) {
+	var l Logs
+	err := c.do(ctx, http.MethodGet, "/v1/workloads/"+url.PathEscape(name)+"/logs?lines="+strconv.Itoa(lines), nil, &l)
+	return l.Text, err
 }
 
 // Remove tar bort en arbetslast.

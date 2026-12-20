@@ -27,6 +27,7 @@ const (
 
 type session struct {
 	user    string
+	groups  []string
 	expires time.Time
 }
 
@@ -94,18 +95,30 @@ func (a *Auth) Register(mux *http.ServeMux) {
 
 // User returnerar inloggad användare, eller "".
 func (a *Auth) User(r *http.Request) string {
+	s, _ := a.current(r)
+	return s.user
+}
+
+// InGroup säger om den inloggade användaren är med i någon av groups,
+// enligt identitetstjänsten vid inloggningen.
+func (a *Auth) InGroup(r *http.Request, groups ...string) bool {
+	s, ok := a.current(r)
+	return ok && slices.ContainsFunc(s.groups, func(g string) bool { return slices.Contains(groups, g) })
+}
+
+func (a *Auth) current(r *http.Request) (session, bool) {
 	ck, err := r.Cookie(a.cookie)
 	if err != nil {
-		return ""
+		return session{}, false
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s, ok := a.sessions[ck.Value]
 	if !ok || a.now().After(s.expires) {
 		delete(a.sessions, ck.Value)
-		return ""
+		return session{}, false
 	}
-	return s.user
+	return s, true
 }
 
 // Page skickar den som inte är inloggad till /login.
@@ -217,7 +230,7 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 			delete(a.sessions, k)
 		}
 	}
-	a.sessions[id] = session{user: user, expires: now.Add(sessionTTL)}
+	a.sessions[id] = session{user: user, groups: claims.Strings("groups"), expires: now.Add(sessionTTL)}
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: a.cookie, Value: id, Path: "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
@@ -239,11 +252,12 @@ func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// StartSession loggar in user direkt; för tester och förhandsvisningar.
-func (a *Auth) StartSession(user string) string {
+// StartSession loggar in user, med grupperna groups, direkt; för tester
+// och förhandsvisningar.
+func (a *Auth) StartSession(user string, groups ...string) string {
 	id := randomToken()
 	a.mu.Lock()
-	a.sessions[id] = session{user: user, expires: a.now().Add(sessionTTL)}
+	a.sessions[id] = session{user: user, groups: groups, expires: a.now().Add(sessionTTL)}
 	a.mu.Unlock()
 	return id
 }

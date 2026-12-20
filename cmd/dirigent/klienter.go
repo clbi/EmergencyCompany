@@ -22,9 +22,6 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/klient"
 )
 
-// klientAdminPort är klienthanteringens API för dirigenten.
-const klientAdminPort = "7443"
-
 // noWifi är svaret när företaget inte har något Wi-Fi.
 const noWifi = "inget"
 

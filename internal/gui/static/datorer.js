@@ -1,0 +1,161 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+function el(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+}
+
+function when(t) {
+  if (!t || t.startsWith("0001")) return "aldrig";
+  const d = new Date(t);
+  const min = Math.round((Date.now() - d) / 60000);
+  if (min < 1) return "nyss";
+  if (min < 60) return min + " min sedan";
+  return d.toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
+}
+
+// Öppna loggar och påbörjade koder ska inte försvinna när sidan uppdateras.
+const openLogs = new Set();
+let candidateKey = "";
+let timer = null;
+
+async function showLog(host, name, box) {
+  box.textContent = "hämtar loggen…";
+  try {
+    const r = await fetch(`api/datorer/vardar/${encodeURIComponent(host)}/tjanster/${encodeURIComponent(name)}/logg?rader=200`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    box.textContent = j.text.trim() || "(loggen är tom)";
+    box.scrollTop = box.scrollHeight;
+  } catch (e) {
+    box.textContent = "Kunde inte hämta loggen: " + e.message;
+  }
+}
+
+function workloadRow(h, w) {
+  const key = h.name + "/" + w.name;
+  const box = el("pre", { class: "log" });
+  const logRow = el("tr", {}, el("td", { colspan: 4 }, box));
+  logRow.hidden = !openLogs.has(key);
+  const btn = el("button", { type: "button", onclick: () => {
+    if (openLogs.has(key)) { openLogs.delete(key); logRow.hidden = true; btn.textContent = "Visa logg"; return; }
+    openLogs.add(key); logRow.hidden = false; btn.textContent = "Dölj logg"; showLog(h.name, w.name, box);
+  } }, openLogs.has(key) ? "Dölj logg" : "Visa logg");
+  if (openLogs.has(key)) showLog(h.name, w.name, box);
+  const state = w.state === "running" ? "kör" : (w.detail || w.state);
+  const bad = w.state !== "running" || w.restarts > 0;
+  const row = el("tr", { class: bad ? "bad" : "" },
+    el("td", {}, w.name), el("td", {}, w.kind === "vm" ? "VM" : "container"),
+    el("td", {}, state + (w.restarts ? `, omstartad ${w.restarts} gång(er)` : "")),
+    el("td", { class: "actions" }, w.kind === "vm" ? null : btn));
+  return [row, logRow];
+}
+
+function renderHosts(hosts) {
+  const root = $("hosts");
+  root.replaceChildren();
+  if (!hosts.length) {
+    root.append(el("p", {}, "Ingen värd är parad än. Den första paras i planens steg Para ihop värd."));
+    return;
+  }
+  for (const h of hosts) {
+    const facts = el("dl", { class: "facts" },
+      el("dt", {}, "Adress"), el("dd", { class: "mono" }, h.addr),
+      el("dt", {}, "Roll"), el("dd", {}, h.router ? "router, kör planens tjänster" : "extra värd"),
+      el("dt", {}, "Status"), el("dd", { class: h.online ? "" : "err" }, h.online ? "svarar" : (h.error || "svarar inte")));
+    if (h.info) {
+      facts.append(el("dt", {}, "Maskin"), el("dd", {}, `${h.info.cpus} CPU, ${Math.round(h.info.memoryMB / 1024)} GB minne, kan köra ${(h.info.kinds || []).map((k) => k === "vm" ? "VM:ar" : "containrar").join(" och ")}`));
+      facts.append(el("dt", {}, "Version"), el("dd", {}, h.info.version || "–"));
+    }
+    if (h.online && h.error) facts.append(el("dt", {}, "Fel"), el("dd", { class: "err" }, h.error));
+    if (h.note) facts.append(el("dt", {}, "Senaste"), el("dd", {}, h.note));
+    facts.append(el("dt", {}, "Parad"), el("dd", {}, when(h.paired)));
+    const table = el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Tjänst"), el("th", {}, "Typ"), el("th", {}, "Läge"), el("th", {}))));
+    const body = el("tbody");
+    for (const w of h.workloads) body.append(...workloadRow(h, w));
+    table.append(body);
+    root.append(el("h3", {}, h.name), facts, h.workloads.length ? table : el("p", { class: "help" }, h.online ? "Inga tjänster på värden än." : null));
+  }
+}
+
+function renderCandidates(cands) {
+  const key = cands.map((c) => c.addr).join(",");
+  // Rita inte om medan teknikern skriver in en kod.
+  if (key === candidateKey) return;
+  candidateKey = key;
+  const root = $("candidates");
+  root.replaceChildren();
+  if (!cands.length) {
+    root.append(el("p", {}, "Inga nya värdar på nätet just nu."));
+    return;
+  }
+  for (const c of cands) {
+    const input = el("input", { inputmode: "numeric", autocomplete: "off", placeholder: "kod med sex siffror", "aria-label": "Kod för " + c.hostname, required: true });
+    const err = el("div", { class: "err", role: "alert" });
+    const form = el("form", { class: "inline", onsubmit: async (ev) => {
+      ev.preventDefault();
+      err.textContent = "";
+      const btn = form.querySelector("button");
+      btn.disabled = true;
+      try {
+        const r = await fetch("api/datorer/vardar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ addr: c.addr, code: input.value }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || r.statusText);
+        candidateKey = "";
+        load();
+      } catch (e) {
+        err.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    } }, el("strong", {}, `${c.hostname} (${c.addr.split(":")[0]})`), input, el("button", { class: "primary", type: "submit" }, "Para ihop"), err);
+    root.append(form);
+  }
+}
+
+function renderClients(clients, note) {
+  $("clients-note").textContent = note || (clients.length ? "" : "Inga datorer har checkat in än. De syns här några minuter efter att installationen är klar.");
+  $("clients").hidden = !clients.length;
+  const body = $("clients").tBodies[0];
+  body.replaceChildren();
+  for (const c of clients) {
+    const r = c.report || {};
+    const pk = r.packages || [];
+    const errors = [...(r.errors || []), ...pk.filter((p) => p.error).map((p) => `${p.name}: ${p.error}`)];
+    const stale = c.lastSeen && Date.now() - new Date(c.lastSeen) > 30 * 60000;
+    body.append(el("tr", { class: c.revoked ? "disabled" : (errors.length ? "bad" : "") },
+      el("td", { class: "nowrap" }, c.hostname + (c.revoked ? " (spärrad)" : "")),
+      el("td", {}, [r.os, r.osVersion].filter(Boolean).join(" ") || "–"),
+      el("td", { class: stale ? "err" : "" }, when(c.lastSeen)),
+      el("td", { class: "mono nowrap" }, (r.addresses || []).join(", ") || "–"),
+      el("td", {}, r.socd ? "ja" : "nej"),
+      el("td", {}, pk.length ? `${pk.filter((p) => p.installed).length} av ${pk.length} installerade` : "–"),
+      el("td", {}, errors.join("; ") || "–")));
+  }
+}
+
+async function load() {
+  clearTimeout(timer);
+  try {
+    const r = await fetch("api/datorer");
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const v = await r.json();
+    renderHosts(v.hosts);
+    renderCandidates(v.candidates);
+    renderClients(v.clients, v.clientsNote);
+    $("status").className = "conn";
+    $("status").textContent = "Uppdaterad " + new Date().toLocaleTimeString("sv-SE");
+  } catch (e) {
+    $("status").className = "conn down";
+    $("status").textContent = "Kunde inte hämta läget: " + e.message;
+  }
+  timer = setTimeout(load, 10000);
+}
+
+load();
