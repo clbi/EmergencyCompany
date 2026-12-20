@@ -75,7 +75,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	files["config.json"] = mustJSON(cfg)
 	sc.Progress(0.2, "startar backuplagret på "+ip)
 	w := agentapi.Workload{
-		Name: "backuplager", Service: "backuplager", HostNetwork: true,
+		Name: "backuplager", Service: "backuplager", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files:   files,
 		Volumes: []agentapi.Volume{{Host: backupDiskHostDir, Container: backuplager.DiskDir, Propagation: "rslave"}},
 	}
@@ -171,9 +171,9 @@ func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*back
 		return nil, err
 	}
 	hink, err := sc.Ask(ctx, plan.Question{
-		ID:     "backup.moln.hink",
-		Prompt: "Hinkens adress",
-		Help:   "Leverantörens S3-adress och hinkens namn, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.",
+		ID:       "backup.moln.hink",
+		Prompt:   "Hinkens adress",
+		Help:     "Leverantörens S3-adress och hinkens namn, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.",
 		Validate: func(v string) error { _, err := normalizeHink(v); return err },
 	})
 	if err != nil {

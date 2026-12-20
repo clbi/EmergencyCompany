@@ -199,6 +199,7 @@ def setup():
 
 def answer_network(code):
     step("kör planen via dirigentens API")
+    answer("start.val", "Börja från blankt papper")
     answer("foretag.namn", "Exempel AB")
     answer("foretag.doman", "exempel.se")
     answer("vard.kod", code)
