@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/media"
 	"github.com/clbi/emergencycompany/internal/runtime"
 )
 
@@ -32,6 +33,35 @@ func WithLogging(set func(agentapi.Logging) error) Option {
 			}
 			log.Info("skickar loggar till socd", "adress", l.Address, "namn", l.ServerName)
 			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+}
+
+// WithMedia tar emot PUT och GET /v1/media/{namn}: installationsmedier som
+// hämtas och packas upp på värden.
+func WithMedia(m *media.Store) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		mux.HandleFunc("PUT /v1/media/{name}", func(w http.ResponseWriter, r *http.Request) {
+			var req agentapi.MediaRequest
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig begäran: " + err.Error()})
+				return
+			}
+			st, err := m.Prepare(r.Context(), r.PathValue("name"), req)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
+				return
+			}
+			log.Info("förbereder medium", "namn", st.Name, "källa", st.Source)
+			writeJSON(w, http.StatusAccepted, st)
+		})
+		mux.HandleFunc("GET /v1/media/{name}", func(w http.ResponseWriter, r *http.Request) {
+			st, ok := m.Get(r.PathValue("name"))
+			if !ok {
+				writeJSON(w, http.StatusNotFound, agentapi.Error{Message: "mediet finns inte"})
+				return
+			}
+			writeJSON(w, http.StatusOK, st)
 		})
 	}
 }
