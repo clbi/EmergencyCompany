@@ -1,7 +1,7 @@
-// Command ec-klient är klientagenten på företagets Windows-datorer. Den
-// installeras av setup.ps1 när Windows installeras och körs sedan som
-// Windows-tjänst (se ADR 0008). Utanför Windows kör den mot en simulerad
-// dator, för demo och tester.
+// Command ec-klient är klientagenten på företagets datorer. På Windows
+// installeras den av setup.ps1 och körs som Windows-tjänst (ADR 0008); på Mac
+// och Linux installeras den av install.sh och körs med launchd eller systemd
+// (ADR 0015). Med -simulerad kör den mot en låtsad dator, för demo och tester.
 package main
 
 import (
@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	goruntime "runtime"
 	"syscall"
 
 	"github.com/clbi/emergencycompany/internal/klientagent"
@@ -21,10 +22,13 @@ import (
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `användning:
-  ec-klient install -server https://klient.exempel.se -token <token>
+  ec-klient install -server https://klient.exempel.se -token <token> [-ca foretags-ca.crt]
   ec-klient run        kör agenten (som tjänst eller i förgrunden)
   ec-klient checkin    checkar in en gång
-  ec-klient version`)
+  ec-klient anvandare  lägger till utdelningar och CA för den inloggade (Mac och Linux)
+  ec-klient version
+
+  -simulerad windows|darwin|linux kör mot en låtsad dator i -dir`)
 	os.Exit(2)
 }
 
@@ -36,6 +40,8 @@ func main() {
 	dir := fs.String("dir", klientagent.DefaultDir(), "agentens katalog")
 	server := fs.String("server", "", "klienthanteringens adress (install)")
 	token := fs.String("token", "", "installationstoken (install)")
+	caFile := fs.String("ca", "", "företagets CA (install)")
+	sim = fs.String("simulerad", "", "låtsad plattform: windows, darwin eller linux")
 	_ = fs.Parse(os.Args[2:])
 
 	var err error
@@ -44,7 +50,14 @@ func main() {
 		if *server == "" || *token == "" {
 			usage()
 		}
-		if err = klientagent.SaveConfig(*dir, klientagent.Config{Server: *server, Token: *token}); err == nil {
+		err = klientagent.SaveConfig(*dir, klientagent.Config{Server: *server, Token: *token})
+		if err == nil && *caFile != "" {
+			var b []byte
+			if b, err = os.ReadFile(*caFile); err == nil {
+				err = os.WriteFile(filepath.Join(*dir, klientagent.CAFile), b, 0o600)
+			}
+		}
+		if err == nil && *sim == "" {
 			err = installService()
 		}
 		if err == nil {
@@ -56,6 +69,9 @@ func main() {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		_, err = newAgent(*dir).Checkin(ctx)
+	case "anvandare":
+		home, _ := os.UserHomeDir()
+		err = (&klientagent.User{OS: goruntime.GOOS, Home: home}).Apply(context.Background())
 	case "version":
 		fmt.Println(version.Version)
 	default:
@@ -67,11 +83,17 @@ func main() {
 	}
 }
 
+var sim *string
+
 func newAgent(dir string) *klientagent.Agent {
 	var out io.Writer = os.Stderr
 	if f, err := os.OpenFile(filepath.Join(dir, "agent.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 		out = io.MultiWriter(os.Stderr, f)
 	}
 	log := slog.New(slog.NewTextHandler(out, nil))
-	return &klientagent.Agent{Dir: dir, Sys: klientagent.NewSystem(dir), Log: log, Version: version.Version}
+	sys := klientagent.NewSystem(dir)
+	if *sim != "" {
+		sys = &klientagent.Simulated{Dir: dir, Platform: *sim}
+	}
+	return &klientagent.Agent{Dir: dir, Sys: sys, Log: log, Version: version.Version}
 }

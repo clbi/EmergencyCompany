@@ -1,0 +1,4 @@
+# Härdning av sudo (ADR 0016).
+Defaults use_pty
+Defaults timestamp_timeout=15
+Defaults logfile="/var/log/sudo.log"

@@ -19,6 +19,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientagent"
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/services/klient/harda"
 )
 
 func TestAgentAgainstServer(t *testing.T) {
@@ -86,7 +87,7 @@ func TestAgentAgainstServer(t *testing.T) {
 	// Agenten installeras med fel token först.
 	adir := filepath.Join(dir, "agent")
 	agent := func() *klientagent.Agent {
-		return &klientagent.Agent{Dir: adir, Sys: klientagent.NewSystem(adir), RootCAs: company.Pool(), Version: "test"}
+		return &klientagent.Agent{Dir: adir, Sys: &klientagent.Simulated{Dir: adir}, RootCAs: company.Pool(), Version: "test"}
 	}
 	_ = klientagent.SaveConfig(adir, klientagent.Config{Server: ts.URL, Token: "fel"})
 	if _, err := agent().Checkin(context.Background()); err == nil || !strings.Contains(err.Error(), "403") {
@@ -106,11 +107,15 @@ func TestAgentAgainstServer(t *testing.T) {
 		Registry  map[string]string `json:"registry"`
 		Installed []string          `json:"installed"`
 		Socd      *klientapi.Socd   `json:"socd"`
+		Hardened  string            `json:"hardened"`
 	}
 	sb, _ := os.ReadFile(filepath.Join(adir, "simulerad.json"))
 	_ = json.Unmarshal(sb, &sim)
 	if sim.Registry[auKey+`\AUOptions`] != "4" || sim.Registry[auKey+`\ScheduledInstallTime`] != "3" || sim.Registry[wuKey+`\DeferQualityUpdatesPeriodInDays`] != "2" {
 		t.Errorf("Windows Update-policy: %v", sim.Registry)
+	}
+	if sim.Hardened != "windows.ps1" {
+		t.Errorf("härdningsskriptet kördes inte: %q", sim.Hardened)
 	}
 	if len(sim.Installed) != 1 {
 		t.Errorf("paketet installerades %d gånger", len(sim.Installed))
@@ -125,6 +130,9 @@ func TestAgentAgainstServer(t *testing.T) {
 	clients := store.Clients()
 	if len(clients) != 1 || clients[0].Report == nil || !clients[0].Report.Socd || len(clients[0].Report.Packages) != 1 || !clients[0].Report.Packages[0].Installed {
 		t.Fatalf("klienter: %+v", clients)
+	}
+	if h := clients[0].Report.Hardening; h == nil || h.SHA256 != harda.For(klientapi.Windows).SHA256 || h.Error != "" {
+		t.Errorf("härdningen rapporterades inte: %+v", h)
 	}
 	if _, err := os.Stat(filepath.Join(adir, "paket", "firefox.msi")); !os.IsNotExist(err) {
 		t.Error("installationsfilen låg kvar")

@@ -46,6 +46,12 @@ type Config struct {
 	// Clients är namnen (CN) på klientcertifikaten som får skicka backuper:
 	// värdarna och dirigenten.
 	Clients []string `json:"clients"`
+	// Cloud är molnkopian (tillval). Nycklarna ligger i s3-access-key och
+	// s3-secret-key.
+	Cloud *Cloud `json:"cloud,omitempty"`
+	// ProveWorkload är arbetslasten som återställningsprovet läser
+	// tillbaka varje vecka, standard ldap (katalogen).
+	ProveWorkload string `json:"proveWorkload,omitempty"`
 }
 
 // Status är svaret på GET /v1/status.
@@ -56,6 +62,13 @@ type Status struct {
 	Since time.Time `json:"since,omitzero"`
 	// Prepared är när disken förbereddes.
 	Prepared time.Time `json:"prepared,omitzero"`
+	// Size är förrådets storlek och Free ledigt utrymme på disken, i byte.
+	Size int64 `json:"size,omitempty"`
+	Free int64 `json:"free,omitempty"`
+	// Prune, RestoreTest och Cloud är de senaste körningarna.
+	Prune       *Result `json:"prune,omitempty"`
+	RestoreTest *Result `json:"restoreTest,omitempty"`
+	Cloud       *Result `json:"cloud,omitempty"`
 }
 
 // Lager är backuplagret.
@@ -66,9 +79,12 @@ type Lager struct {
 	rest    http.Handler
 	now     func() time.Time
 
-	mu    sync.Mutex
-	disk  string
-	since time.Time
+	mu          sync.Mutex
+	disk        string
+	since       time.Time
+	prune       *Result
+	restoreTest *Result
+	cloud       *Result
 }
 
 // New skapar backuplagret för en backupdisk monterad på dir.
@@ -113,12 +129,87 @@ func (l *Lager) marker() (Marker, bool) {
 // Status ger disken som sitter i.
 func (l *Lager) Status() Status {
 	m, ok := l.marker()
-	if !ok {
-		return Status{}
+	var st Status
+	if ok {
+		st.Size, st.Free = Usage(l.dir)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return Status{Disk: m.Label, Since: l.since, Prepared: m.Prepared}
+	st.Prune, st.RestoreTest, st.Cloud = l.prune, l.restoreTest, l.cloud
+	if ok {
+		st.Disk, st.Since, st.Prepared = m.Label, l.since, m.Prepared
+	}
+	return st
+}
+
+func (l *Lager) record(dst **Result, err error) {
+	r := &Result{Time: l.now().UTC(), OK: err == nil}
+	if err != nil {
+		r.Error = err.Error()
+	}
+	l.mu.Lock()
+	*dst = r
+	l.mu.Unlock()
+}
+
+// Maintain rensar, kontrollerar och provåterställer förrådet på disken som
+// sitter i (ADR 0014). Bara backuplagret kan rensa.
+func (l *Lager) Maintain(ctx context.Context, u *Underhall) {
+	m, ok := l.marker()
+	if !ok {
+		err := errors.New("ingen backupdisk sitter i")
+		l.log.Warn("rensning misslyckades", "fel", err)
+		l.record(&l.prune, err)
+		l.log.Warn("återställningsprov misslyckades", "fel", err)
+		l.record(&l.restoreTest, err)
+		return
+	}
+	err := u.Prune(ctx)
+	if err == nil {
+		err = u.Check(ctx)
+	}
+	if err != nil {
+		l.log.Warn("rensning misslyckades", "disk", m.Label, "fel", err)
+	} else {
+		l.log.Info("rensning klar", "disk", m.Label, "ogonblicksbilder", u.snapshotCount(ctx, u.Repo, nil))
+	}
+	l.record(&l.prune, err)
+	n, err := u.ProveRestore(ctx)
+	if err != nil {
+		l.log.Warn("återställningsprov misslyckades", "disk", m.Label, "arbetslast", u.ProveWorkload, "fel", err)
+	} else {
+		l.log.Info("återställningsprov klart", "disk", m.Label, "arbetslast", u.ProveWorkload, "filer", n)
+	}
+	l.record(&l.restoreTest, err)
+}
+
+// CopyToCloud kopierar backuperna på disken som sitter i till molnet.
+func (l *Lager) CopyToCloud(ctx context.Context, u *Underhall) {
+	m, ok := l.marker()
+	err := errors.New("ingen backupdisk sitter i")
+	if ok {
+		err = u.CopyToCloud(ctx)
+	}
+	if err != nil {
+		l.log.Warn("molnkopia misslyckades", "hink", u.Cloud.Bucket, "fel", err)
+	} else {
+		l.log.Info("molnkopia klar", "hink", u.Cloud.Bucket, "disk", m.Label)
+	}
+	l.record(&l.cloud, err)
+}
+
+// schedule kör f vid varje tidpunkt som next ger, tills ctx avbryts.
+func schedule(ctx context.Context, next func(time.Time) time.Time, f func(context.Context)) {
+	for {
+		t := time.NewTimer(time.Until(next(time.Now())))
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+			f(ctx)
+		}
+	}
 }
 
 func clientName(r *http.Request) string {
@@ -200,6 +291,30 @@ var Service = svc.Service{
 		}
 		if st := l.Status(); st.Disk == "" {
 			env.Log.Warn("ingen backupdisk sitter i; backuper misslyckas tills en förberedd disk sätts i")
+		}
+		pw := filepath.Join(env.ConfigDir, "restic-password")
+		if _, err := os.Stat(pw); err != nil {
+			env.Log.Warn("förrådets lösenord saknas; ingen rensning, inget återställningsprov och ingen molnkopia")
+		} else {
+			u := &Underhall{Restic: "/restic", Repo: filepath.Join(DiskDir, RepoName), Password: pw, Tmp: "/tmp",
+				ProveWorkload: cfg.ProveWorkload, Cloud: cfg.Cloud}
+			if u.ProveWorkload == "" {
+				u.ProveWorkload = "ldap"
+			}
+			// Rensning och prov söndag 03.00, efter nattens backup.
+			go schedule(ctx, func(now time.Time) time.Time { return nextAt(now, 3, 0, time.Sunday, true) },
+				func(ctx context.Context) { l.Maintain(ctx, u) })
+			if cfg.Cloud != nil {
+				ak, err1 := env.File("s3-access-key")
+				sk, err2 := env.File("s3-secret-key")
+				if err := errors.Join(err1, err2); err != nil {
+					return fmt.Errorf("molnkopians nycklar saknas: %w", err)
+				}
+				u.CloudEnv = []string{"AWS_ACCESS_KEY_ID=" + strings.TrimSpace(string(ak)), "AWS_SECRET_ACCESS_KEY=" + strings.TrimSpace(string(sk))}
+				// Molnkopian 05.00 varje natt, efter nattens backup.
+				go schedule(ctx, func(now time.Time) time.Time { return nextAt(now, 5, 0, 0, false) },
+					func(ctx context.Context) { l.CopyToCloud(ctx, u) })
+			}
 		}
 		srv := &http.Server{
 			Addr:              cfg.Listen,

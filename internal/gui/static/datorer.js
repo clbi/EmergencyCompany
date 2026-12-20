@@ -127,7 +127,9 @@ function renderClients(clients, note) {
   for (const c of clients) {
     const r = c.report || {};
     const pk = r.packages || [];
-    const errors = [...(r.errors || []), ...pk.filter((p) => p.error).map((p) => `${p.name}: ${p.error}`)];
+    const h = r.hardening;
+    const errors = [...(r.errors || []), ...pk.filter((p) => p.error).map((p) => `${p.name}: ${p.error}`),
+      ...(h && h.error ? [`härdning: ${h.error}`] : [])];
     const stale = c.lastSeen && Date.now() - new Date(c.lastSeen) > 30 * 60000;
     body.append(el("tr", { class: c.revoked ? "disabled" : (errors.length ? "bad" : "") },
       el("td", { class: "nowrap" }, c.hostname + (c.revoked ? " (spärrad)" : "")),
@@ -135,6 +137,7 @@ function renderClients(clients, note) {
       el("td", { class: stale ? "err" : "" }, when(c.lastSeen)),
       el("td", { class: "mono nowrap" }, (r.addresses || []).join(", ") || "–"),
       el("td", {}, r.socd ? "ja" : "nej"),
+      el("td", { class: h && h.error ? "err" : "" }, h ? (h.error ? "misslyckades " : "") + when(h.applied) : "–"),
       el("td", {}, pk.length ? `${pk.filter((p) => p.installed).length} av ${pk.length} installerade` : "–"),
       el("td", {}, errors.join("; ") || "–")));
   }

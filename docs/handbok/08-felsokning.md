@@ -6,6 +6,7 @@
 - Dirigenten sparar svar och tillstånd. En omstart av dirigenten eller värden gör inget; planen fortsätter.
 - Ett felaktigt svar ändras under **Besvarade frågor** på sidan Plan, så länge inget annat steg har kört klart med det (se [kapitel 3](03-planen.md)). Har svaret redan använts säger listan av vilka steg, och då måste dirigent och värd installeras om.
 - När socd är igång finns alla loggar där, sökbara, även från uppbyggnaden (de buffras tills socd svarar).
+- Dirigent och värdar är härdade ([ADR 0016](../adr/0016-hardning.md)). Dirigentens GUI nås bara på port 8080 och allt annat in till dirigenten är stängt. Ett lokalt konto spärras i 15 minuter efter fem felaktiga lösenord, och ett inaktivt skal loggas ut efter 15 minuter.
 - När en tjänst inte startar visar stegets fel de sista raderna i tjänstens logg. Hela loggen för varje tjänst finns på sidan **Datorer** (*Visa logg*), även innan socd är igång. Du behöver aldrig ett skal på värden.
 
 ## Installationen

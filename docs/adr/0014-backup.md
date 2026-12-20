@@ -39,13 +39,13 @@ DHCP-leases och Windows-media (`windeploy`, `/var/lib/emergencycompany/media`) t
 
 ### Vem som kan radera
 
-- Bara backuplagret självt rensar gamla backuper (`restic forget --prune`), en gång i veckan, på den disk som sitter i. Ingen annan maskin kan be om en rensning.
+- Bara backuplagret självt rensar gamla backuper (`restic forget --prune`, en grupp per värd och arbetslast), söndagar klockan 03.00, på den disk som sitter i. Lösenordet får det som `restic-password` från dirigenten. Ingen annan maskin kan be om en rensning.
 - Behåll: 14 dagliga, 8 veckovisa och 12 månadsvisa. Molnkopian behålls i 90 dagar.
 - En angripare som tar över backupvärden kan förstöra disken som sitter i, men inte den som ligger hemma eller molnkopian.
 
 ### Nycklar
 
-- Förrådens lösenord skapas av dirigenten och visas **en gång** som en **återställningsnyckel** (24 ord) som teknikern skriver ut och lämnar till företagets ledning, tillsammans med exportpaketets lösenfras. Den finns också i valvet under `delat/backup`, men valvet finns ju i backupen, så den utskrivna nyckeln är den som räknas.
+- Förrådens lösenord skapas av dirigenten och visas **en gång** som en **återställningsnyckel** (24 ord ur en lista med 256 svenska ord utan å, ä och ö, alltså 192 bitar; steget *Backup: återställningsnyckel* väntar tills teknikern bekräftat att den är utskriven) som teknikern skriver ut och lämnar till företagets ledning, tillsammans med exportpaketets lösenfras. Den finns också i valvet under `delat/backup`, men valvet finns ju i backupen, så den utskrivna nyckeln är den som räknas.
 - PKI:ns CA-nyckel krypteras dessutom med återställningsnyckeln innan den läggs i backupen, så att en angripare som får läsa förrådet (men inte har nyckeln) ändå inte kan utfärda certifikat.
 
 ### Hur en backup tas
