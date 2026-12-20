@@ -17,6 +17,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/banner"
 	"github.com/clbi/emergencycompany/internal/gui"
+	"github.com/clbi/emergencycompany/internal/guiauth"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
@@ -78,12 +79,17 @@ func run(listen, stateDir, socd string, ttys []string) error {
 	}
 	eng.WaitForRetry = true
 
-	go showAddress(ctx, listen, ttys)
+	auth, err := guiauth.New(stateDir, log)
+	if err != nil {
+		return err
+	}
+	go showAddress(ctx, listen, ttys, auth.Code())
 
-	srv := &http.Server{Addr: listen, Handler: gui.Handler(eng, useradmin.Handler(useradmin.Config{
+	handler := auth.Wrap(gui.Handler(eng, useradmin.Handler(useradmin.Config{
 		Directory: kat.Directory,
 		Domain:    func() string { return eng.Answers()["foretag.doman"] },
-	})), ReadHeaderTimeout: 10 * time.Second}
+	})))
+	srv := &http.Server{Addr: listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
 	go func() {
@@ -108,7 +114,7 @@ func run(listen, stateDir, socd string, ttys []string) error {
 
 // showAddress visar GUI:ts adress på skärmen, och igen om adresserna ändras
 // (till exempel när DHCP blir klart).
-func showAddress(ctx context.Context, listen string, ttys []string) {
+func showAddress(ctx context.Context, listen string, ttys []string, code string) {
 	_, port, _ := net.SplitHostPort(listen)
 	last := ""
 	for {
@@ -119,7 +125,8 @@ func showAddress(ctx context.Context, listen string, ttys []string) {
 			for _, a := range addrs {
 				lines = append(lines, "    http://"+net.JoinHostPort(a, port)+"/")
 			}
-			banner.Write(nil, ttys, banner.Box(lines...))
+			lines = append(lines, "", "Kod för att logga in:  "+code)
+			banner.Write(os.Stderr, ttys, banner.Box(lines...))
 			last = cur
 		}
 		select {

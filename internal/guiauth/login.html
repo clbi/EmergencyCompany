@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logga in – EmergencyCompany</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="login">
+<main class="card loginbox">
+  <h1>EmergencyCompany</h1>
+  {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+  {{if .OIDC}}
+  <a class="button primary" href="/oidc/start?next={{.Next}}">Logga in med företagskonto</a>
+  <p class="help">eller med koden som visas på dirigentens skärm:</p>
+  {{else}}
+  <p class="help">Ange koden som visas på dirigentens skärm.</p>
+  {{end}}
+  <form method="post" action="/login" class="inline">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="1234 5678" aria-label="Kod" required autofocus>
+    <button type="submit"{{if not .OIDC}} class="primary"{{end}}>Logga in</button>
+  </form>
+</main>
+</body>
+</html>
