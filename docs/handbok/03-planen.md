@@ -28,7 +28,7 @@ Dirigenten letar efter värdar på nätet. Steget står på "letar efter värdar
 
 ### Nätverksplan
 
-- **Vilket IP-nät ska den nya miljön använda?** Frågan kommer när värden är parad. Förslaget är nätet som dirigent och värd installerades i, till exempel `10.20.0.0/24`; ta det. Ett nät som inte innehåller båda maskinerna nekas med ett fel som säger vilken adress som inte passar. Mellan /16 och /27, privat. Routern får första adressen, tjänsterna .10–.19 och DHCP .100–.249.
+- **Vilket IP-nät ska den nya miljön använda?** Frågan kommer när värden är parad. Förslaget är nätet som dirigent och värd installerades i, till exempel `10.20.0.0/24`; ta det. Ett nät som inte innehåller båda maskinerna nekas med ett fel som säger vilken adress som inte passar. Mellan /16 och /27, privat. Routern får första adressen, tjänsterna .10–.21 och DHCP .100–.249.
 
 ### Brandvägg och router
 

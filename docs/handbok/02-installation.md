@@ -24,8 +24,12 @@ Med nätet `10.20.0.0/24` blir adresserna:
 | Router (sätts av planen) | 10.20.0.1 |
 | Värd | 10.20.0.2/24 |
 | Dirigent | 10.20.0.3/24 |
-| Tjänsterna (sätts av planen) | 10.20.0.10–10.20.0.19 |
+| Tjänsterna (sätts av planen) | 10.20.0.10–10.20.0.21 |
 | DHCP till datorer | 10.20.0.100–10.20.0.249 |
+
+![Nätverkskarta med alla adresser i 10.20.0.0/24](natverkskarta.svg)
+
+Kartan visar vilken tjänst som har vilken adress, VPN-nätet och vad som ligger på internetsidan.
 
 Använd inte .4–.99 till annat än fasta adresser du själv håller reda på (skrivare, accesspunkter).
 

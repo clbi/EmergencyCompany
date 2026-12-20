@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,11 +73,17 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	}
 	files["config.json"] = mustJSON(cfg)
 	sc.Progress(0.2, "startar backuplagret på "+ip)
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+	w := agentapi.Workload{
 		Name: "backuplager", Service: "backuplager", HostNetwork: true,
 		Files:   files,
 		Volumes: []agentapi.Volume{{Host: backupDiskHostDir, Container: backuplager.DiskDir, Propagation: "rslave"}},
-	}); err != nil {
+	}
+	if err := env.deployOnly(ctx, sc, s, w); err != nil {
+		return err
+	}
+	// Sparas (0600, som hemligheterna) så att backuplagret kan släppa in
+	// värdar som paras senare utan att steget körs om.
+	if err := writeSecretJSON(filepath.Join(env.StateDir, backuplagerWorkloadFile), w); err != nil {
 		return err
 	}
 	cc, ck, err := env.companyClientCert(ctx, s, "socd.klient.dirigent", "dirigent")
@@ -263,6 +270,45 @@ func (env *Env) lagerStatus(conn backuplagerConn) (backuplager.Status, error) {
 	}
 	err = json.NewDecoder(res.Body).Decode(&st)
 	return st, err
+}
+
+// backuplagerWorkloadFile är backuplagrets senaste arbetslast.
+const backuplagerWorkloadFile = "backuplager-arbetslast.json"
+
+func writeSecretJSON(path string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
+}
+
+// admitBackupHost släpper in en nyparad värd i backuplagret: klientlistan
+// byggs om och backuplagret startas om med den.
+func (env *Env) admitBackupHost(ctx context.Context, s *site) error {
+	raw, err := os.ReadFile(filepath.Join(env.StateDir, backuplagerWorkloadFile))
+	if err != nil {
+		return err
+	}
+	var w agentapi.Workload
+	if err := json.Unmarshal(raw, &w); err != nil {
+		return err
+	}
+	var cfg backuplager.Config
+	if err := json.Unmarshal([]byte(w.Files["config.json"]), &cfg); err != nil {
+		return err
+	}
+	clients := env.backupClients()
+	if slices.Equal(cfg.Clients, clients) {
+		return nil
+	}
+	cfg.Clients = clients
+	w.Files["config.json"] = mustJSON(cfg)
+	w.Kind = agentapi.Container
+	if _, err := s.Client.Apply(ctx, w); err != nil {
+		return err
+	}
+	return writeSecretJSON(filepath.Join(env.StateDir, backuplagerWorkloadFile), w)
 }
 
 // writeJSONFile skriver v som JSON till path.

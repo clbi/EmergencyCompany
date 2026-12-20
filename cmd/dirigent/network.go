@@ -498,6 +498,9 @@ func (env *Env) deploy(ctx context.Context, sc *plan.StepContext, s *site, w age
 
 func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
 	w.Kind = agentapi.Container
+	if err := env.restoreBeforeDeploy(ctx, sc, s, w); err != nil {
+		return err
+	}
 	st, err := s.Client.Apply(ctx, w)
 	if err != nil {
 		return err
@@ -519,7 +522,7 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 			return withLog(ctx, s.Client, w.Name, fmt.Errorf("%s startar inte", w.Name))
 		}
 	}
-	return nil
+	return env.restoreAfterDeploy(ctx, sc, s, w)
 }
 
 // failLogLines är hur många loggrader ett misslyckat steg visar.

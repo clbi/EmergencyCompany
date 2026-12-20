@@ -294,3 +294,59 @@ func traversable(dir string) error {
 	}
 	return nil
 }
+
+// RestoreDir är katalogen under /data där en backup läggs för att läsas
+// tillbaka vid nästa start (se vardbackup).
+const RestoreDir = "aterstall"
+
+// RestoreFile ger den senaste Samba-backupen i dir, eller "" om det inte
+// finns någon.
+func RestoreFile(dir string) string {
+	files, _ := filepath.Glob(filepath.Join(dir, "samba-backup-*.tar.bz2"))
+	if len(files) == 0 {
+		return ""
+	}
+	return files[len(files)-1] // namnen sorteras efter tid
+}
+
+// nextNames ger namn att prova för den återställda domänkontrollanten:
+// Samba vägrar återanvända namnet som backupen togs på, så dc1 blir dc2,
+// dc3 och så vidare.
+func nextNames(host string, n int) []string {
+	base := strings.TrimRight(host, "0123456789")
+	num := 1
+	if d := host[len(base):]; d != "" {
+		_, _ = fmt.Sscanf(d, "%d", &num)
+	}
+	var out []string
+	for i := 1; i <= n; i++ {
+		name := fmt.Sprintf("%s%d", base, num+i)
+		if len(name) > 15 { // NetBIOS-namn
+			name = name[len(name)-15:]
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+// Restore läser tillbaka en offline-backup från samba-tool till Dir och ger
+// domänkontrollantens nya namn. Dir får inte finnas.
+func (s *Samba) Restore(ctx context.Context, file, host, ip string) (string, error) {
+	var last error
+	for _, name := range nextNames(host, 5) {
+		if err := os.MkdirAll(filepath.Dir(s.Dir), 0o755); err != nil {
+			return "", err
+		}
+		_, err := s.Run(ctx, "", "samba-tool", "domain", "backup", "restore",
+			"--backup-file="+file, "--targetdir="+s.Dir, "--newservername="+name, "--host-ip="+ip)
+		if err == nil {
+			return name, nil
+		}
+		// Ett namn som redan finns i backupen lämnar en halv katalog.
+		last = err
+		if rerr := os.RemoveAll(s.Dir); rerr != nil {
+			return "", rerr
+		}
+	}
+	return "", fmt.Errorf("återställ domänen: %w", last)
+}

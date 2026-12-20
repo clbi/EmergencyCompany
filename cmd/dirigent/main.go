@@ -99,6 +99,11 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs,
 		CCCP: cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)}
 
+	env.Restart = func() {
+		// systemd startar dirigenten igen (Restart=always).
+		log.Info("dirigenten startar om efter återställning från backup")
+		os.Exit(0)
+	}
 	go env.watchBackuplager(ctx)
 	backups := newBackupRunner(env, log)
 	go backups.Run(ctx)
