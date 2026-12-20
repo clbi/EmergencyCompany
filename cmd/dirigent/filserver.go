@@ -54,7 +54,7 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 		return err
 	}); err != nil {
-		return fmt.Errorf("filservern svarar inte på %s:445: %w", ip, err)
+		return withLog(ctx, s.Client, "filserver", fmt.Errorf("filservern svarar inte på %s:445: %w", ip, err))
 	}
 	host := s.name("filer")
 	sc.Progress(1, fmt.Sprintf(`Filservern är igång på \\%s. Varje grupp i katalogen har en utdelning med samma namn (till exempel \\%s\ekonomi), och alla har \\%s\gemensam och sin egen \\%s\hem. Logga in med användarnamn och lösenord från katalogen. Lägg till personer i en grupp under Användare för att ge dem åtkomst.`,

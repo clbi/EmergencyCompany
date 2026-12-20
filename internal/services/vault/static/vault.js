@@ -1,6 +1,7 @@
 "use strict";
 const $ = (s) => document.querySelector(s);
 let items = [];
+let services = [];
 let editing = null;
 
 async function call(method, path, body) {
@@ -68,6 +69,44 @@ function render() {
   }
 }
 
+// Tjänsternas lösenord (bara för administratörer): kan visas och kopieras
+// men inte ändras. Varje visning loggas och larmar i socd.
+function renderServices() {
+  const q = $("#search").value.trim().toLowerCase();
+  const list = $("#services");
+  list.replaceChildren();
+  for (const it of services.filter((i) => !q || [i.title, i.name, i.username, i.note].join(" ").toLowerCase().includes(q))) {
+    const secret = el("span", { className: "secret", textContent: "••••••••••" });
+    const show = el("button", { type: "button", className: "ghost", textContent: "Visa" });
+    const copy = el("button", { type: "button", className: "ghost", textContent: "Kopiera" });
+    show.onclick = async () => {
+      if (show.textContent === "Dölj") { secret.textContent = "••••••••••"; show.textContent = "Visa"; return; }
+      try { secret.textContent = (await call("GET", "/api/tjanster/" + it.name)).value; show.textContent = "Dölj"; }
+      catch (e) { $("#msg").textContent = e.message; }
+    };
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText((await call("GET", "/api/tjanster/" + it.name)).value);
+        copy.textContent = "Kopierat"; setTimeout(() => (copy.textContent = "Kopiera"), 1500);
+      } catch (e) { $("#msg").textContent = e.message; }
+    };
+    list.append(el("li", {},
+      el("div", { className: "top" }, el("b", { textContent: it.title }), el("small", { textContent: "tjanster/" + it.name })),
+      it.username ? el("div", { textContent: "Användarnamn: " + it.username }) : null,
+      el("div", { className: "row" }, secret),
+      it.note ? el("small", { textContent: it.note }) : null,
+      el("div", { className: "actions" }, show, copy)));
+  }
+}
+
+async function loadServices() {
+  services = await call("GET", "/api/tjanster");
+  // Lösenord med titel (som människor behöver) först.
+  services.sort((a, b) => (a.title === a.name) - (b.title === b.name) || a.title.localeCompare(b.title, "sv"));
+  $("#services-card").hidden = false;
+  renderServices();
+}
+
 async function load() {
   items = await call("GET", "/api/delat");
   items.sort((a, b) => a.title.localeCompare(b.title, "sv"));
@@ -107,14 +146,16 @@ async function save(ev) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  $("#search").oninput = render;
+  $("#search").oninput = () => { render(); if (services.length) renderServices(); };
   $("#new").onclick = () => openEdit(null);
   $("#cancel").onclick = () => $("#edit").close();
   $("#form").onsubmit = save;
   $("#gen").onclick = async () => { $("#form").elements.value.value = (await call("GET", "/api/generera")).value; };
   $("#logout").onclick = async () => { await call("POST", "/logout"); location.href = "/login"; };
   try {
-    $("#me").textContent = (await call("GET", "/api/me")).user;
+    const me = await call("GET", "/api/behorighet");
+    $("#me").textContent = me.user;
     await load();
+    if (me.admin) await loadServices();
   } catch (e) { $("#msg").textContent = e.message; }
 });

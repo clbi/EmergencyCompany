@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"sync"
 	"testing"
@@ -48,6 +49,12 @@ func (f *fakeRuntime) List(ctx context.Context) ([]agentapi.WorkloadStatus, erro
 	}
 	return out, nil
 }
+func (f *fakeRuntime) Logs(ctx context.Context, n string, lines int) (string, error) {
+	if _, err := f.Get(ctx, n); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%d rader från %s\n", lines, n), nil
+}
 func (f *fakeRuntime) Remove(_ context.Context, n string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -84,6 +91,12 @@ func TestAPIOverMutualTLS(t *testing.T) {
 	}
 	if _, err := c.Apply(ctx, agentapi.Workload{Name: "Ogiltigt Namn", Kind: agentapi.Container}); err == nil {
 		t.Fatal("ogiltigt namn godtogs")
+	}
+	if text, err := c.Logs(ctx, "dns", 20); err != nil || text != "20 rader från dns\n" {
+		t.Fatalf("logs: %q %v", text, err)
+	}
+	if _, err := c.Logs(ctx, "saknas", 20); err == nil {
+		t.Fatal("logg för arbetslast som inte finns")
 	}
 	list, err := c.List(ctx)
 	if err != nil || len(list) != 1 {

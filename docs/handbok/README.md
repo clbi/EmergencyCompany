@@ -31,4 +31,3 @@ Begreppen (dirigent, värd, plan, steg, fråga, katalog …) förklaras i [CONTE
 
 - **Backup** (fas 5, [ADR 0014](../adr/0014-backup.md)) är planerad men inte byggd. Det finns ingen nattlig backup av den nya miljön ännu. Säg det till kunden.
 - Skrivare ingår inte.
-- Kända luckor i gränssnittet står som issues: [#99](https://github.com/clbi/EmergencyCompany/issues/99) (ingen sida för datorer), [#100](https://github.com/clbi/EmergencyCompany/issues/100) (loggar när ett steg misslyckas), [#101](https://github.com/clbi/EmergencyCompany/issues/101) (bara en värd) och [#102](https://github.com/clbi/EmergencyCompany/issues/102) (lösenord som inte syns i valvet). Handboken beskriver hur du kommer runt dem.

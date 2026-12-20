@@ -31,6 +31,6 @@ Datorn eller telefonen måste lita på företagets CA (`https://pki.<domän>/ca.
 - *RADIUS för Wi-Fi-accesspunkterna*: hemligheten till accesspunkterna
 - *socd (loggar och larm)*: lösenordet till socd
 
-Dirigenten sparar också tjänsternas egna hemligheter i valvet under `tjanster/`, bland annat Windows lokala administratör och Samba AD:s administratör. De syns i dag **inte** på valvets sida ([#102](https://github.com/clbi/EmergencyCompany/issues/102)). Kopian finns i dirigentens `hemligheter.json`.
+Dirigenten sparar också tjänsternas egna hemligheter i valvet under `tjanster/`, bland annat Windows lokala administratör och Samba AD:s administratör. Medlemmar i gruppen `admins` ser dem på valvets sida under **Tjänsternas lösenord**. De kan visas och kopieras men inte ändras där, och varje visning ger ett larm i socd (*{användare} visade tjänstelösenordet …*). Valv som startades före den här ändringen visar dem efter att steget Hemlighetsvalv körts om.
 
 Lägg själv in det du samlat in för hand: inloggning hos domänregistratorn, internetleverantören, verksamhetssystemen.

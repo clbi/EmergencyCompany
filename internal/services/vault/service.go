@@ -25,10 +25,14 @@ type Config struct {
 	OIDC *oidcclient.Config `json:"oidc,omitempty"`
 	// Groups begränsar, om angivet, personalens sida till dessa grupper.
 	Groups []string `json:"groups,omitempty"`
+	// AdminGroups får dessutom läsa tjänsternas lösenord (allt under
+	// "tjanster/") på personalens sida. Varje visning loggas som varning.
+	AdminGroups []string `json:"adminGroups,omitempty"`
 }
 
-// Handler bygger valvets alla endpoints.
-func Handler(store *Store, access []Access, oidc *oidcclient.Client, groups []string, log *slog.Logger) http.Handler {
+// Handler bygger valvets alla endpoints. groups och adminGroups är som i
+// Config.
+func Handler(store *Store, access []Access, oidc *oidcclient.Client, groups, adminGroups []string, log *slog.Logger) http.Handler {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -38,7 +42,7 @@ func Handler(store *Store, access []Access, oidc *oidcclient.Client, groups []st
 	}
 	mux := http.NewServeMux()
 	a.register(mux)
-	newWeb(store, oidc, groups, log).register(mux)
+	newWeb(store, oidc, groups, adminGroups, log).register(mux)
 	return mux
 }
 
@@ -102,7 +106,7 @@ var Service = svc.Service{
 			return err
 		}
 		tc.Certificates = []tls.Certificate{cert}
-		hs := &http.Server{Addr: cfg.Listen, Handler: Handler(store, cfg.Access, oc, cfg.Groups, env.Log),
+		hs := &http.Server{Addr: cfg.Listen, Handler: Handler(store, cfg.Access, oc, cfg.Groups, cfg.AdminGroups, env.Log),
 			ReadHeaderTimeout: 10 * time.Second, TLSConfig: tc}
 		errc := make(chan error, 1)
 		go func() { errc <- hs.ListenAndServeTLS("", "") }()

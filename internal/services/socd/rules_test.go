@@ -107,6 +107,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 	rec("ec-ldap", "INFO", "lagd till i grupp", map[string]any{"grupp": "admins", "uid": "bertil", "av": "dirigent", "component": "ldap"})
 	rec("ec-ldap", "INFO", "lagd till i grupp", map[string]any{"grupp": "ekonomi", "uid": "cecilia", "av": "dirigent", "component": "ldap"})
 	rec("ec-valv", "WARN", "valvet nekade åtkomst", map[string]any{"klient": "vpn", "sökväg": "tjanster/ldap/idp", "skriv": false, "component": "vault"})
+	rec("ec-valv", "WARN", "tjänstelösenord visat", map[string]any{"användare": "bertil", "post": "tjanster/windows-administrator", "component": "vault"})
 	rec("ec-vpn", "INFO", "VPN-enhet skapad", map[string]any{"användare": "anna", "enhet": "Annas laptop", "adress": "10.99.0.2", "component": "vpn"})
 	rec("ec-idp", "ERROR", "passkeyns räknare gick bakåt, möjlig kopia", map[string]any{"användare": "erik", "component": "idp"})
 	rec("ec-ldap", "WARN", "misslyckad inloggning för tjänstekonto", map[string]any{"namn": "uid=idp,ou=services,dc=exempel,dc=se", "component": "ldap"})
@@ -140,6 +141,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"SSH-bruteforce mot vm från 203.0.113.9",
 		"bertil har blivit administratör",
 		"Valvet nekade vpn åtkomst till tjanster/ldap/idp",
+		"bertil visade tjänstelösenordet tjanster/windows-administrator",
 		`anna lade till VPN-enheten "Annas laptop"`,
 		"Passkey för erik kan vara kopierad",
 		"Fel lösenord för tjänstekontot uid=idp,ou=services,dc=exempel,dc=se",

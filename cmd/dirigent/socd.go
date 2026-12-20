@@ -61,16 +61,12 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 
 	sc.Progress(0.5, "kopplar in dirigenten")
-	settings := func(cn string) (logging.Settings, error) {
-		c, k, err := env.companyClientCert(ctx, s, "socd.klient."+cn, cn)
-		return logging.Settings{Address: cfg.Syslog, ServerName: s.name("soc"), CA: string(caPEM), Cert: c, Key: k}, err
-	}
-	own, err := settings("dirigent")
+	own, err := env.socdSettings(ctx, s, "dirigent")
 	if err != nil {
 		return err
 	}
 	if err := waitFor(ctx, 2*time.Minute, func() error { return dialSocd(ctx, own) }); err != nil {
-		return fmt.Errorf("socd svarar inte på %s: %w", cfg.Syslog, err)
+		return withLog(ctx, s.Client, "socd", fmt.Errorf("socd svarar inte på %s: %w", cfg.Syslog, err))
 	}
 	if env.Logs != nil {
 		if err := env.Logs.Configure(own); err != nil {
@@ -83,16 +79,8 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 
 	sc.Progress(0.7, "kopplar in värdarna")
 	for _, h := range env.Hosts.List() {
-		hs, err := settings(h.Name)
-		if err != nil {
+		if err := env.hostLogging(ctx, s, h.Name); err != nil {
 			return err
-		}
-		c, err := env.Hosts.Client(h.Name)
-		if err != nil {
-			return err
-		}
-		if err := c.SetLogging(ctx, agentapi.Logging{Address: hs.Address, ServerName: hs.ServerName, CA: hs.CA, Cert: hs.Cert, Key: hs.Key}); err != nil {
-			return fmt.Errorf("värden %s: %w", h.Name, err)
 		}
 	}
 
@@ -103,6 +91,33 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(1, fmt.Sprintf("Loggar och larm finns på https://%s; lösenordet ligger i valvet under \"socd (loggar och larm)\". Dirigenten och %d värd(ar) skickar sina loggar dit, med loggarna från alla containrar. Enheter som bara klarar okrypterad syslog (accesspunkter, switchar) skickar till %s port 514 (UDP).",
 		s.name("soc"), len(env.Hosts.List()), ip))
+	return nil
+}
+
+// socdSettings är loggkonfigurationen för cn (dirigenten eller en värd),
+// med ett klientcertifikat från företagets PKI.
+func (env *Env) socdSettings(ctx context.Context, s *site, cn string) (logging.Settings, error) {
+	caPEM, _, err := env.companyCA()
+	if err != nil {
+		return logging.Settings{}, err
+	}
+	c, k, err := env.companyClientCert(ctx, s, "socd.klient."+cn, cn)
+	return logging.Settings{Address: net.JoinHostPort(s.svc("soc"), socdPort), ServerName: s.name("soc"), CA: string(caPEM), Cert: c, Key: k}, err
+}
+
+// hostLogging låter värden skicka sina loggar, och containrarnas, till socd.
+func (env *Env) hostLogging(ctx context.Context, s *site, host string) error {
+	hs, err := env.socdSettings(ctx, s, host)
+	if err != nil {
+		return err
+	}
+	c, err := env.Hosts.Client(host)
+	if err != nil {
+		return err
+	}
+	if err := c.SetLogging(ctx, agentapi.Logging{Address: hs.Address, ServerName: hs.ServerName, CA: hs.CA, Cert: hs.Cert, Key: hs.Key}); err != nil {
+		return fmt.Errorf("värden %s: %w", host, err)
+	}
 	return nil
 }
 

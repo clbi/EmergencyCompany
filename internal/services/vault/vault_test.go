@@ -114,7 +114,7 @@ func TestAPIAccessControl(t *testing.T) {
 		{CN: "dirigent", Prefixes: []string{""}, Write: true},
 		{CN: "radius", Prefixes: []string{"tjanster/radius/"}},
 	}
-	ts := httptest.NewUnstartedServer(Handler(store, access, nil, nil, nil))
+	ts := httptest.NewUnstartedServer(Handler(store, access, nil, nil, nil, nil))
 	pool := x509.NewCertPool()
 	pool.AddCert(ca.cert)
 	ts.TLS = &tls.Config{ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: pool}
@@ -202,7 +202,7 @@ func TestStaffPage(t *testing.T) {
 	defer idpTS.Close()
 	srv, err := idp.NewServer(idp.Config{Issuer: idpTS.URL, Company: "Exempel AB", Clients: []idp.Client{{
 		ID: "valv", Name: "Valvet", SecretSHA256: idp.HashSecret("s3cret"), RedirectURIs: []string{vaultTS.URL + "/oidc/callback"},
-	}}}, fakeDir{"anna": {"personal"}, "gast": {"gaster"}}, t.TempDir(), nil)
+	}}}, fakeDir{"anna": {"personal"}, "gast": {"gaster"}, "berit": {"personal", "admins"}}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestStaffPage(t *testing.T) {
 	// Båda testservrarna använder samma httptest-certifikat.
 	oc := oidcclient.New(oidcclient.Config{Issuer: idpTS.URL, ClientID: "valv", ClientSecret: "s3cret",
 		RedirectURL: vaultTS.URL + "/oidc/callback", Scopes: []string{"profile", "groups"}}, idpTS.Client())
-	vaultTS.Config.Handler = Handler(store, nil, oc, []string{"personal"}, nil)
+	vaultTS.Config.Handler = Handler(store, nil, oc, []string{"personal"}, []string{"admins"}, nil)
 
 	login := func(user string) (*http.Client, *http.Response) {
 		jar, _ := cookiejar.New(nil)
@@ -299,6 +299,34 @@ func TestStaffPage(t *testing.T) {
 	_, body = jsonReq("GET", "/api/generera", "", nil)
 	if json.Unmarshal([]byte(body), &tmp) != nil || len(tmp["value"]) != 32 {
 		t.Fatalf("generera: %s", body)
+	}
+
+	// Tjänsternas lösenord: bara för administratörer, och bara läsning.
+	_ = store.Put("tjanster/windows-administrator", Entry{Title: "Windows: lokal administratör", Username: "Administrator", Value: "Losen1"})
+	_ = store.Put("tjanster/dirigent/kontroll", Entry{Value: "ok"})
+	if _, body := jsonReq("GET", "/api/behorighet", "", nil); !strings.Contains(body, `"admin":false`) {
+		t.Fatalf("behörighet för anna: %s", body)
+	}
+	if code, _ := jsonReq("GET", "/api/tjanster", "", nil); code != 403 {
+		t.Fatalf("anna ska inte se tjänsternas lösenord: %d", code)
+	}
+	if code, _ := jsonReq("GET", "/api/tjanster/windows-administrator", "", nil); code != 403 {
+		t.Fatalf("anna ska inte kunna visa tjänstelösenord: %d", code)
+	}
+	c, _ = login("berit")
+	if _, body := jsonReq("GET", "/api/behorighet", "", nil); !strings.Contains(body, `"admin":true`) {
+		t.Fatalf("behörighet för berit: %s", body)
+	}
+	code, body = jsonReq("GET", "/api/tjanster", "", nil)
+	if code != 200 || !strings.Contains(body, "Windows: lokal administratör") || !strings.Contains(body, "radius/ap1") ||
+		strings.Contains(body, "Losen1") || strings.Contains(body, "kontroll") {
+		t.Fatalf("tjänstelistan: %d %s", code, body)
+	}
+	if _, body := jsonReq("GET", "/api/tjanster/radius/ap1", "", nil); !strings.Contains(body, "hemlig") {
+		t.Fatalf("visa tjänstelösenord: %s", body)
+	}
+	if code, _ := jsonReq("PUT", "/api/tjanster/radius/ap1", `{"value":"x"}`, nil); code != 405 {
+		t.Fatalf("tjänstelösenord ska inte gå att ändra: %d", code)
 	}
 }
 

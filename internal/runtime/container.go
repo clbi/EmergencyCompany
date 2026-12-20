@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -374,6 +375,25 @@ func (c *Containers) List(ctx context.Context) ([]agentapi.WorkloadStatus, error
 		list = append(list, status(strings.TrimPrefix(f[0], Prefix), f[1], f[2]))
 	}
 	return list, nil
+}
+
+// Logs ger containerns senaste lines loggrader, både stdout och stderr.
+func (c *Containers) Logs(ctx context.Context, name string, lines int) (string, error) {
+	if _, err := c.Get(ctx, name); err != nil {
+		return "", err
+	}
+	lines = max(1, min(lines, MaxLogLines))
+	args := []string{"logs", "--tail", strconv.Itoa(lines), Prefix + name}
+	if c.Run != nil {
+		out, err := c.Run(ctx, c.bin(), args...)
+		return string(out), err
+	}
+	// Tjänsterna loggar till stderr, så båda strömmarna behövs.
+	out, err := exec.CommandContext(ctx, c.bin(), args...).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%s logs: %s", c.bin(), strings.TrimSpace(string(out)))
+	}
+	return string(out), nil
 }
 
 // Remove tar bort containern.
