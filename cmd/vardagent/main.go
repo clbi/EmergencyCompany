@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/logging"
+	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/vardagent"
@@ -73,6 +75,11 @@ func run(listen, stateDir, ctrBinary, socd string) error {
 	}
 
 	tlsDir := filepath.Join(stateDir, "tls")
+	if !pairing.Paired(tlsDir) {
+		if err := pair(ctx, tlsDir, log); err != nil {
+			return err
+		}
+	}
 	tlsConf, err := serverTLS(tlsDir)
 	if err != nil {
 		return fmt.Errorf("värden är inte parad med en dirigent (%w)", err)
@@ -97,6 +104,29 @@ func run(listen, stateDir, ctrBinary, socd string) error {
 	defer cancel()
 	_ = exp.Flush(shutdown)
 	return srv.Shutdown(shutdown)
+}
+
+// pair väntar på att en dirigent parar ihop sig med värden. Koden skrivs ut
+// på konsolen så att teknikern kan läsa av den.
+func pair(ctx context.Context, dir string, log *slog.Logger) error {
+	hostname, _ := os.Hostname()
+	actx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		err := pairing.Announce(actx, fmt.Sprintf("255.255.255.255:%d", pairing.AnnouncePort),
+			pairing.Announcement{Hostname: hostname, Port: pairing.PairPort}, 3*time.Second)
+		if err != nil {
+			log.Warn("kunde inte annonsera värden", "fel", err)
+		}
+	}()
+	h := &pairing.Host{Dir: dir, Hostname: hostname, Log: log, OnCode: func(code string) {
+		fmt.Fprintf(os.Stderr, "\n  ================================================\n"+
+			"   Värd %s väntar på att paras ihop.\n"+
+			"   Ange den här koden i dirigentens webbgränssnitt:\n\n"+
+			"            %s %s\n"+
+			"  ================================================\n\n", hostname, code[:3], code[3:])
+	}}
+	return h.Run(ctx, fmt.Sprintf(":%d", pairing.PairPort))
 }
 
 // serverTLS läser värdens certifikat och dirigentens CA. Bara klienter med

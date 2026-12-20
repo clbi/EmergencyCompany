@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/gui"
+	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logging"
+	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/version"
 )
@@ -49,7 +51,19 @@ func run(listen, stateDir, socd string) error {
 	log := logging.New(logging.Options{Component: "dirigent", Output: os.Stderr, Exporter: exp})
 	log.Info("dirigent startar", "version", version.Version, "listen", listen)
 
-	eng, err := plan.New(Steps(), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
+	reg, err := hosts.Open(stateDir)
+	if err != nil {
+		return err
+	}
+	disc := &pairing.Discovery{}
+	go func() {
+		if err := disc.Listen(ctx, fmt.Sprintf(":%d", pairing.AnnouncePort)); err != nil {
+			log.Warn("kan inte lyssna efter värdar", "fel", err)
+		}
+	}()
+	env := &Env{Hosts: reg, Discovery: disc}
+
+	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
 		return err
 	}
