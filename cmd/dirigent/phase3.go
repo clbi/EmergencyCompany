@@ -58,7 +58,8 @@ func phase3Steps(env *Env) []plan.Step {
 		{ID: "vpn", Title: "VPN (WireGuard)", DependsOn: []string{"idp"}, Run: env.vpnStep},
 		{ID: "chatt", Title: "Chatt (Mattermost)", DependsOn: []string{"valv"}, Run: env.chatStep},
 		{ID: "socd", Title: "Loggning och larm (socd)", DependsOn: []string{"valv"}, Run: env.socdStep},
-		{ID: "fas3klar", Title: "Inloggning och tjänster är klara", DependsOn: []string{"klart", "radius", "vpn", "chatt", "socd"}, Run: env.phase3Summary},
+		{ID: "cccp", Title: "Efterlevnad och sårbarheter (CCCP)", DependsOn: []string{"valv"}, Run: env.cccpStep},
+		{ID: "fas3klar", Title: "Inloggning och tjänster är klara", DependsOn: []string{"klart", "radius", "vpn", "chatt", "socd", "cccp"}, Run: env.phase3Summary},
 	}
 }
 
@@ -294,6 +295,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		{"valv", "Valvet", []string{"https://" + s.name("valv") + "/oidc/callback"}, false, nil},
 		{"vpn", "VPN", []string{"https://" + s.name("vpn") + "/oidc/callback"}, false, nil},
 		{"mattermost", "Chatten", []string{mattermost.RedirectURI("https://" + s.name("chatt"))}, true, nil},
+		{"cccp", "CCCP (efterlevnad och sårbarheter)", []string{cccpRedirect(s)}, false, []string{adminGroup}},
 	}
 	for _, a := range apps {
 		if len(a.redirects) == 0 {
@@ -628,7 +630,7 @@ func (env *Env) phase3Summary(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("Klart. Inloggning: %s. Chatt: https://%s. Valv: https://%s. VPN: https://%s. Wi-Fi: RADIUS %s:1812. Loggar och larm: https://%s. Datorerna ska lita på företagets CA: https://%s/ca.crt.",
-		s.issuer(), s.name("chatt"), s.name("valv"), s.name("vpn"), s.Addr.Router, s.name("soc"), s.name("pki")))
+	sc.Progress(1, fmt.Sprintf("Klart. Inloggning: %s. Chatt: https://%s. Valv: https://%s. VPN: https://%s. Wi-Fi: RADIUS %s:1812. Loggar och larm: https://%s. Efterlevnad och sårbarheter (CCCP): https://%s. Datorerna ska lita på företagets CA: https://%s/ca.crt.",
+		s.issuer(), s.name("chatt"), s.name("valv"), s.name("vpn"), s.Addr.Router, s.name("soc"), s.name("cccp"), s.name("pki")))
 	return nil
 }

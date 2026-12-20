@@ -147,3 +147,28 @@ func TestSetLogging(t *testing.T) {
 		t.Fatal("väntade fel")
 	}
 }
+
+func TestSetCCCP(t *testing.T) {
+	var got agentapi.CCCP
+	h := Handler(&fakeRuntime{w: map[string]agentapi.Workload{}}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil,
+		WithCCCP(func(c agentapi.CCCP) error {
+			if c.Server == "" {
+				return errors.New("server saknas")
+			}
+			got = c
+			return nil
+		}))
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	c := agentapi.NewClient(srv.URL, nil)
+	if err := c.SetCCCP(context.Background(), agentapi.CCCP{Server: "https://cccp.exempel.se", Token: "t", Address: "10.20.0.20"}); err != nil {
+		t.Fatal(err)
+	}
+	if got.Address != "10.20.0.20" {
+		t.Fatalf("fick %+v", got)
+	}
+	var apiErr *agentapi.Error
+	if err := c.SetCCCP(context.Background(), agentapi.CCCP{}); !errors.As(err, &apiErr) {
+		t.Fatalf("väntade API-fel, fick %v", err)
+	}
+}

@@ -193,7 +193,15 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 		env.hostNotes.set(host, "parad, men loggarna kunde inte kopplas till socd: "+err.Error()+". Kör om steget Loggning och larm.")
 		return
 	}
-	env.hostNotes.set(host, "parad och skickar sina loggar till socd")
+	note := "parad och skickar sina loggar till socd"
+	if env.stepDone("cccp") {
+		if err := env.hostCCCP(ctx, s, host); err != nil {
+			note += ", men CCCP-granskningen kunde inte kopplas in: " + err.Error() + ". Kör om steget Efterlevnad och sårbarheter."
+		} else {
+			note += " och sina CCCP-rapporter till CCCP-servern"
+		}
+	}
+	env.hostNotes.set(host, note)
 }
 
 // pickHost frågar vilken värd ett steg ska köra på när fler än en är parad,
