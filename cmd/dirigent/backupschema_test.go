@@ -5,7 +5,10 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -85,6 +88,55 @@ func TestBackupRunHost(t *testing.T) {
 	}
 	if w := got["valv"]; w.LastError == "" {
 		t.Fatalf("valv saknades men räknades inte som misslyckad: %+v", w)
+	}
+}
+
+type fakeRestorer struct {
+	fakeBackuper
+	got agentapi.RestoreRequest
+}
+
+func (f *fakeRestorer) Restore(_ context.Context, req agentapi.RestoreRequest) (agentapi.RestoreResult, error) {
+	f.got = req
+	return agentapi.RestoreResult{Target: "/data/utdelningar/ekonomi/återställt-x/Avtal"}, nil
+}
+
+func TestBackupRestore(t *testing.T) {
+	reg, err := hosts.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fr := &fakeRestorer{}
+	cert, _ := reg.CA().IssueKeyPair("vard1", pki.Server, []string{"127.0.0.1"}, time.Hour)
+	srv := httptest.NewUnstartedServer(vardagent.Handler(&logRuntime{}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil, vardagent.WithBackup(fr)))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
+	srv.StartTLS()
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	p, _ := strconv.Atoi(port)
+	if err := reg.Add("vard1", host, p, "fp"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	sec, _ := openSecrets(dir)
+	for k, v := range map[string]string{"backup.losenord": "apa bil", "socd.klient.vard1.crt": "C", "socd.klient.vard1.key": "K"} {
+		if _, err := sec.get(k, func() (string, error) { return v, nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(dir, companyCAFile), pki.EncodeCert(reg.CA().Cert), 0o644)
+	_ = writeJSONFile(filepath.Join(dir, backuplagerFile), backuplagerConn{URL: "https://10.0.0.20:443", ServerName: "backup.foretaget.se"})
+	r := newBackupRunner(&Env{Hosts: reg, StateDir: dir, Secrets: sec}, nil)
+	res, err := r.restore(context.Background(), restoreRequest{Host: "vard1", Workload: "filserver", Snapshot: "abcdef12", Path: "utdelningar/ekonomi/Avtal"})
+	if err != nil || !strings.Contains(res.Target, "Avtal") {
+		t.Fatalf("%+v %v", res, err)
+	}
+	g := fr.got
+	if g.Repository != "rest:https://10.0.0.20:443/foretag/" || g.Password != "apa bil" || g.Cert != "C" || g.Workload != "filserver" || g.Path != "utdelningar/ekonomi/Avtal" {
+		t.Fatalf("begäran: %+v", g)
+	}
+	if _, err := r.restore(context.Background(), restoreRequest{Host: "dirigent", Workload: "dirigent", Snapshot: "abcdef12"}); err == nil {
+		t.Fatal("dirigenten återställdes från sidan")
 	}
 }
 

@@ -2,3 +2,6 @@
 /out/
 *.test
 __pycache__/
+/dirigent
+/vardagent
+/ec-svc

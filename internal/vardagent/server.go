@@ -135,7 +135,34 @@ func WithBackup(b Backuper) Option {
 		mux.HandleFunc("GET /v1/backup", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, b.Status())
 		})
+		rs, ok := b.(Restorer)
+		if !ok {
+			return
+		}
+		mux.HandleFunc("POST /v1/restore", func(w http.ResponseWriter, r *http.Request) {
+			var req agentapi.RestoreRequest
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig begäran: " + err.Error()})
+				return
+			}
+			log.Info("återställning startar", "arbetslast", req.Workload, "ogonblicksbild", req.Snapshot, "mapp", req.Path)
+			res, err := rs.Restore(r.Context(), req)
+			if err != nil {
+				code := http.StatusBadRequest
+				if errors.Is(err, vardbackup.ErrBusy) {
+					code = http.StatusConflict
+				}
+				writeJSON(w, code, agentapi.Error{Message: err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, res)
+		})
 	}
+}
+
+// Restorer återställer en arbetslasts data från backup (se vardbackup).
+type Restorer interface {
+	Restore(ctx context.Context, req agentapi.RestoreRequest) (agentapi.RestoreResult, error)
 }
 
 // Handler returnerar API:t. info anropas för varje /v1/info.

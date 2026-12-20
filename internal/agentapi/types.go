@@ -265,3 +265,27 @@ type WorkloadBackup struct {
 	Seconds      float64   `json:"seconds"`
 	Finished     time.Time `json:"finished"`
 }
+
+// RestoreRequest ber värden återställa en arbetslasts data från en
+// ögonblicksbild (ADR 0014). Förrådet och nycklarna anges som för backup.
+type RestoreRequest struct {
+	BackupRequest
+	// Workload är arbetslasten och Snapshot ögonblicksbildens id.
+	Workload string `json:"workload"`
+	Snapshot string `json:"snapshot"`
+	// Path är en mapp under arbetslastens /data, till exempel
+	// utdelningar/ekonomi/Avtal. Den läses tillbaka till en ny mapp
+	// (återställt-<datum>) bredvid, och inget skrivs över. Tom betyder hela
+	// /data: arbetslasten stoppas, den nuvarande datan sparas undan och
+	// ersätts, och arbetslasten startas igen.
+	Path string `json:"path,omitempty"`
+}
+
+// RestoreResult är resultatet av en återställning.
+type RestoreResult struct {
+	// Target är där datan hamnade, på värden.
+	Target string `json:"target"`
+	// Previous är där den tidigare datan sparades undan, vid hel
+	// återställning.
+	Previous string `json:"previous,omitempty"`
+}

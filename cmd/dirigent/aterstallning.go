@@ -1,0 +1,557 @@
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/backuplager"
+	"github.com/clbi/emergencycompany/internal/vardbackup"
+)
+
+// Återställ hela företaget från en backupdisk när dirigenten installeras
+// (ADR 0014). Teknikern sätter i backupdisken i dirigenten och väljer
+// "Återställ från backup" i planens första fråga. Dirigenten läser
+// tillbaka sitt eget tillstånd, startar om och kör planen som vanligt, men
+// varje tjänst med data får sin /data återställd innan den startar.
+
+const (
+	restoreStateFile = "aterstallning.json"
+	startBlank       = "Börja från blankt papper"
+	startRestore     = "Återställ från backup"
+	startFromDisk    = "Backupdisken"
+	startFromCloud   = "Molnkopian i S3-hinken"
+	// cloudCopyDir är där molnkopian hämtas i dirigentens tillstånd.
+	cloudCopyDir = "molnkopia"
+	// restorePort är där dirigenten delar ut backupdisken till värdarna
+	// medan företaget återställs.
+	restorePort = "7445"
+	// restoreWindow är hur långt efter dirigentens backup en tjänsts backup
+	// får vara tagen för att höra till samma natt.
+	restoreWindow = 12 * time.Hour
+)
+
+// restoreFiles är det i dirigentens tillstånd som läses tillbaka. Värdarna
+// (hosts.json) paras om, och planens tillstånd byggs om med svaren.
+var restoreFiles = []string{"hemligheter.json", companyCAFile, "katalog.json", "m365.json", "exportpaket.json",
+	"oidc.json", "backup.json", backuplagerFile, backupDisksFile, "pki"}
+
+// restoreState är en pågående återställning.
+// restoreDiskDir är där backupdisken syns i dirigenten (samma udev-regel som
+// på värdarna). Byts ut i testerna.
+var restoreDiskDir = backupDiskHostDir
+
+type restoreState struct {
+	// Time är när dirigentens backup togs.
+	Time time.Time `json:"time"`
+	// Snapshots är ögonblicksbilden för varje arbetslast.
+	Snapshots map[string]string `json:"snapshots"`
+	// Done är arbetslaster som redan återställts.
+	Done map[string]bool `json:"done,omitempty"`
+	// Dir är katalogen med förrådet som delas ut till värdarna: tom för
+	// backupdisken, annars kopian av molnkopian i dirigenten.
+	Dir string `json:"dir,omitempty"`
+}
+
+type restorer struct {
+	mu     sync.Mutex
+	server *http.Server
+	url    string
+}
+
+func (env *Env) loadRestoreState() (*restoreState, error) {
+	b, err := os.ReadFile(filepath.Join(env.StateDir, restoreStateFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var st restoreState
+	if err := json.Unmarshal(b, &st); err != nil {
+		return nil, err
+	}
+	if st.Done == nil {
+		st.Done = map[string]bool{}
+	}
+	return &st, nil
+}
+
+// resticSource är ett förråd att återställa från: backupdisken, molnkopian
+// eller kopian av den i dirigenten.
+type resticSource struct {
+	Repo string
+	// Env är S3-nycklarna för molnkopian.
+	Env []string
+}
+
+func diskSource() resticSource {
+	return resticSource{Repo: filepath.Join(restoreDiskDir, backuplager.RepoName)}
+}
+
+// localRepo kör restic mot förrådet på backupdisken i dirigenten.
+func localRepo(ctx context.Context, password string, args ...string) ([]byte, error) {
+	return diskSource().run(ctx, password, args...)
+}
+
+// run kör restic mot förrådet. Lösenordet gäller också --from-repo.
+func (src resticSource) run(ctx context.Context, password string, args ...string) ([]byte, error) {
+	f, err := os.CreateTemp("", "ec-nyckel-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	if _, err := f.WriteString(password + "\n"); err != nil {
+		return nil, err
+	}
+	_ = f.Close()
+	cmd := exec.CommandContext(ctx, "restic", append([]string{"-r", src.Repo, "--no-cache"}, args...)...)
+	cmd.Env = append(append(os.Environ(), "RESTIC_PASSWORD_FILE="+f.Name(), "RESTIC_FROM_PASSWORD_FILE="+f.Name()), src.Env...)
+	out, err := cmd.Output()
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			msg := strings.TrimSpace(string(ee.Stderr))
+			if strings.Contains(msg, "wrong password") || strings.Contains(msg, "no key found") {
+				return nil, errors.New("fel återställningsnyckel")
+			}
+			if strings.Contains(msg, "Access Denied") || strings.Contains(msg, "InvalidAccessKeyId") || strings.Contains(msg, "SignatureDoesNotMatch") {
+				return nil, errors.New("hinken nekade nycklarna; kontrollera åtkomstnyckeln och den hemliga nyckeln")
+			}
+			return nil, fmt.Errorf("restic %s: %s", args[0], lastLine(msg))
+		}
+		return nil, err
+	}
+	return out, nil
+}
+
+func lastLine(s string) string {
+	if i := strings.LastIndex(s, "\n"); i >= 0 {
+		return s[i+1:]
+	}
+	return s
+}
+
+type resticSnapshot struct {
+	ID       string    `json:"id"`
+	Time     time.Time `json:"time"`
+	Hostname string    `json:"hostname"`
+	Tags     []string  `json:"tags"`
+	Paths    []string  `json:"paths"`
+}
+
+func (s resticSnapshot) workload() string {
+	for _, t := range s.Tags {
+		if w, ok := strings.CutPrefix(t, "arbetslast:"); ok {
+			return w
+		}
+	}
+	return ""
+}
+
+// pickSnapshots väljer för varje arbetslast den senaste backupen som togs
+// senast restoreWindow efter dirigentens.
+func pickSnapshots(all []resticSnapshot, at time.Time) map[string]string {
+	best := map[string]resticSnapshot{}
+	for _, s := range all {
+		w := s.workload()
+		if w == "" || w == dirigentWorkload || s.Time.After(at.Add(restoreWindow)) {
+			continue
+		}
+		if b, ok := best[w]; !ok || s.Time.After(b.Time) {
+			best[w] = s
+		}
+	}
+	out := map[string]string{}
+	for w, s := range best {
+		out[w] = s.ID
+	}
+	return out
+}
+
+// startStep är planens första steg: blankt papper eller återställning.
+func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
+	val, err := sc.Ask(ctx, plan.Question{
+		ID:      "start.val",
+		Prompt:  "Ska företaget byggas upp från blankt papper eller återställas från backup?",
+		Help:    "Välj Återställ från backup om företaget redan körde EmergencyCompany och har en backupdisk (EC-BACKUP-…) och återställningsnyckeln på 24 ord. Allt byggs då upp igen med användare, passkeys, filer och chatt från backupen.",
+		Choices: []string{startBlank, startRestore},
+		Default: startBlank,
+	})
+	if err != nil || val != startRestore {
+		return err
+	}
+	if st, err := env.loadRestoreState(); err != nil || st != nil {
+		// Tillståndet är redan tillbakaläst (dirigenten har startat om).
+		if st != nil {
+			sc.Progress(1, fmt.Sprintf("Återställer företaget som det var %s. Tjänsternas data läses tillbaka när de startar.", st.Time.Local().Format("2006-01-02 15:04")))
+		}
+		return err
+	}
+	kalla, err := sc.Ask(ctx, plan.Question{
+		ID:      "start.kalla",
+		Prompt:  "Var finns backupen?",
+		Help:    "Backupdisken är snabbast. Välj molnkopian om ingen backupdisk klarade sig; dirigenten hämtar då en natts backup från S3-hinken.",
+		Choices: []string{startFromDisk, startFromCloud},
+		Default: startFromDisk,
+	})
+	if err != nil {
+		return err
+	}
+	src := diskSource()
+	if kalla == startFromCloud {
+		if src, err = env.askCloudSource(ctx, sc); err != nil {
+			return err
+		}
+	} else if _, err := sc.Ask(ctx, plan.Question{
+		ID:      "start.disk",
+		Prompt:  "Sätt i den senaste backupdisken i dirigenten",
+		Help:    "Disken märktes EC-BACKUP-1, EC-BACKUP-2 och så vidare när den förbereddes. Ta den som förvarats utanför huset om du är osäker på om angriparen kommit åt den andra.",
+		Choices: []string{"Disken sitter i"},
+		Validate: func(string) error {
+			if _, err := os.Stat(filepath.Join(restoreDiskDir, backuplager.MarkerFile)); err != nil {
+				return errors.New("ingen backupdisk syns i dirigenten än; vänta några sekunder efter att den satts i")
+			}
+			if _, err := os.Stat(filepath.Join(restoreDiskDir, backuplager.RepoName, "config")); err != nil {
+				return errors.New("backupdisken har inget förråd; den förbereddes men fick aldrig någon backup")
+			}
+			return nil
+		},
+	}); err != nil {
+		return err
+	}
+	var key string
+	if _, err := sc.Ask(ctx, plan.Question{
+		ID:     "start.nyckel",
+		Prompt: "Skriv återställningsnyckeln (24 ord)",
+		Help:   "Orden från papperet som skrevs ut när företaget byggdes upp, med mellanslag mellan orden.",
+		Secret: true,
+		Validate: func(v string) error {
+			k, err := normalizeBackupKey(v)
+			if err != nil {
+				return err
+			}
+			if _, err := src.run(ctx, k, "cat", "config"); err != nil {
+				return err
+			}
+			key = k
+			return nil
+		},
+	}); err != nil {
+		return err
+	}
+	if key == "" {
+		return errors.New("återställningsnyckeln saknas; svara på frågan igen")
+	}
+	all, err := src.snapshots(ctx, key)
+	if err != nil {
+		return err
+	}
+	var own []resticSnapshot
+	for _, s := range all {
+		if s.workload() == dirigentWorkload {
+			own = append(own, s)
+		}
+	}
+	if len(own) == 0 {
+		return errors.New("förrådet har ingen backup av dirigenten")
+	}
+	sort.Slice(own, func(i, j int) bool { return own[i].Time.After(own[j].Time) })
+	choices := make([]string, 0, len(own))
+	byLabel := map[string]resticSnapshot{}
+	for _, s := range own {
+		l := s.Time.Local().Format("2006-01-02 15:04") + " (" + s.ID[:8] + ")"
+		choices = append(choices, l)
+		byLabel[l] = s
+	}
+	when, err := sc.Ask(ctx, plan.Question{
+		ID:      "start.tidpunkt",
+		Prompt:  "Vilken backup ska läsas tillbaka?",
+		Help:    "Den senaste är förvald. Har angriparen varit inne en tid, välj en backup från innan det första larmet i socd.",
+		Choices: choices,
+		Default: choices[0],
+	})
+	if err != nil {
+		return err
+	}
+	snap, ok := byLabel[when]
+	if !ok {
+		return errors.New("okänd tidpunkt")
+	}
+	picked := pickSnapshots(all, snap.Time)
+	dir := ""
+	if kalla == startFromCloud {
+		// Värdarna når inte hinken förrän brandväggen är uppe, så natten
+		// kopieras till dirigenten och delas ut därifrån som en backupdisk.
+		sc.Progress(0.2, "hämtar backupen från "+when+" ur molnkopian; det kan ta en stund")
+		dir = filepath.Join(env.StateDir, cloudCopyDir)
+		if snap, picked, err = copyFromCloud(ctx, src, key, dir, snap, picked); err != nil {
+			return fmt.Errorf("hämta molnkopian: %w", err)
+		}
+		src = resticSource{Repo: filepath.Join(dir, backuplager.RepoName)}
+		// Före applyRestoredState: planen sparas när frågan besvaras.
+		if _, err := sc.Ask(ctx, plan.Question{
+			ID:      "start.natet",
+			Prompt:  "Koppla dirigenten till det nya nätets switch",
+			Help:    "Backupen är hämtad. Dirigenten ska nu sitta i samma nät som värdarna, inte i nätet med internet.",
+			Choices: []string{"Dirigenten sitter i det nya nätet"},
+		}); err != nil {
+			return err
+		}
+	}
+	sc.Progress(0.6, "läser tillbaka dirigentens tillstånd från "+when)
+	tmp, err := os.MkdirTemp("", "ec-aterstall-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	if _, err := src.run(ctx, key, "restore", snap.ID, "--target", tmp); err != nil {
+		return err
+	}
+	if len(snap.Paths) != 1 {
+		return errors.New("dirigentens backup har fel form")
+	}
+	if err := env.applyRestoredState(filepath.Join(tmp, snap.Paths[0]), snap.Time, picked, dir); err != nil {
+		return err
+	}
+	sc.Progress(1, "Dirigentens tillstånd är tillbakaläst. Dirigenten startar om och fortsätter med planen.")
+	if env.Restart != nil {
+		env.Restart()
+	}
+	return nil
+}
+
+// applyRestoredState kopierar in det tillbakalästa tillståndet från old,
+// skriver återställningen och bygger en ny plan med de gamla svaren.
+func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]string, dir string) error {
+	for _, n := range restoreFiles {
+		src := filepath.Join(old, n)
+		if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		dst := filepath.Join(env.StateDir, n)
+		if err := os.RemoveAll(dst); err != nil {
+			return err
+		}
+		if err := os.Rename(src, dst); err != nil {
+			return err
+		}
+	}
+	if err := writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), restoreState{Time: at, Snapshots: snaps, Dir: dir}); err != nil {
+		return err
+	}
+	var saved plan.Saved
+	if b, err := os.ReadFile(filepath.Join(old, "plan.json")); err == nil {
+		if err := json.Unmarshal(b, &saved); err != nil {
+			return err
+		}
+	}
+	answers := map[string]string{"start.val": startRestore}
+	for k, v := range saved.Answers {
+		// Värdarna och deras nätverkskort är nya.
+		if strings.HasPrefix(k, "vard.") || strings.HasSuffix(k, "vard") || k == "natverk.lan" || k == "natverk.wan" || strings.HasPrefix(k, "start.") {
+			continue
+		}
+		answers[k] = v
+	}
+	return plan.FileStore{Path: filepath.Join(env.StateDir, "plan.json")}.Save(plan.Saved{
+		Steps:   map[string]plan.Status{},
+		Answers: answers,
+	})
+}
+
+// restoreBeforeDeploy läser tillbaka en arbetslasts /data innan den startar,
+// när hela företaget återställs. Postgres läses tillbaka efteråt
+// (restoreAfterDeploy), eftersom psql behöver en databas som kör.
+func (env *Env) restoreBeforeDeploy(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
+	if !w.Data || vardbackup.MethodFor(w.Name) == agentapi.BackupPgDump {
+		return nil
+	}
+	return env.restoreWorkload(ctx, sc, s, w.Name)
+}
+
+func (env *Env) restoreAfterDeploy(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
+	if !w.Data || vardbackup.MethodFor(w.Name) != agentapi.BackupPgDump {
+		return nil
+	}
+	// Databasen tar en stund att starta första gången.
+	return waitFor(ctx, 3*time.Minute, func() error { return env.restoreWorkload(ctx, sc, s, w.Name) })
+}
+
+func (env *Env) restoreWorkload(ctx context.Context, sc *plan.StepContext, s *site, name string) error {
+	st, err := env.loadRestoreState()
+	if err != nil || st == nil || st.Done[name] {
+		return err
+	}
+	id, ok := st.Snapshots[name]
+	if !ok {
+		return nil
+	}
+	url, err := env.restoreServer(s)
+	if err != nil {
+		return err
+	}
+	pw, err := env.backupPassword()
+	if err != nil {
+		return err
+	}
+	cli, err := env.Hosts.CA().IssueKeyPair(s.Host, pki.Client, nil, 24*time.Hour)
+	if err != nil {
+		return err
+	}
+	keyPEM, err := pki.EncodeKey(cli.PrivateKey.(*ecdsa.PrivateKey))
+	if err != nil {
+		return err
+	}
+	sc.Progress(0.3, "läser tillbaka "+name+" från backupen")
+	res, err := s.Client.Restore(ctx, agentapi.RestoreRequest{
+		BackupRequest: agentapi.BackupRequest{Repository: "rest:" + url + "/" + backuplager.RepoName + "/", Password: pw,
+			CA: string(pki.EncodeCert(env.Hosts.CA().Cert)), Cert: string(pki.EncodeCert(cli.Leaf)), Key: string(keyPEM)},
+		Workload: name, Snapshot: id,
+	})
+	if err != nil {
+		return fmt.Errorf("återställ %s: %w", name, err)
+	}
+	sc.Log.Info("återställd från backup", "arbetslast", name, "ogonblicksbild", id, "mal", res.Target)
+	st.Done[name] = true
+	return writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), st)
+}
+
+// restoreServer delar ut backupdisken (eller kopian av molnkopian) i
+// dirigenten till värdarna, med
+// dirigentens CA, så länge återställningen pågår.
+func (env *Env) restoreServer(s *site) (string, error) {
+	env.restoring.mu.Lock()
+	defer env.restoring.mu.Unlock()
+	if env.restoring.url != "" {
+		return env.restoring.url, nil
+	}
+	// Dirigentens adress mot värden.
+	c, err := net.Dial("udp", net.JoinHostPort(s.HostIP, "9"))
+	if err != nil {
+		return "", err
+	}
+	ip := c.LocalAddr().(*net.UDPAddr).IP.String()
+	_ = c.Close()
+	cert, err := env.Hosts.CA().IssueKeyPair("dirigent", pki.Server, []string{ip}, 7*24*time.Hour)
+	if err != nil {
+		return "", err
+	}
+	var names []string
+	for _, h := range env.Hosts.List() {
+		names = append(names, h.Name)
+	}
+	dir := restoreDiskDir
+	if st, err := env.loadRestoreState(); err == nil && st != nil && st.Dir != "" {
+		dir = st.Dir
+	}
+	l, err := backuplager.New(dir, names, nil)
+	if err != nil {
+		return "", err
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort(ip, restorePort))
+	if err != nil {
+		return "", err
+	}
+	srv := &http.Server{Handler: l, ReadHeaderTimeout: 30 * time.Second, TLSConfig: &tls.Config{
+		MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert},
+		ClientCAs: env.Hosts.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert}}
+	go func() { _ = srv.ServeTLS(ln, "", "") }()
+	env.restoring.server = srv
+	env.restoring.url = "https://" + net.JoinHostPort(ip, restorePort)
+	return env.restoring.url, nil
+}
+
+func (src resticSource) snapshots(ctx context.Context, password string) ([]resticSnapshot, error) {
+	out, err := src.run(ctx, password, "snapshots", "--json")
+	if err != nil {
+		return nil, err
+	}
+	var all []resticSnapshot
+	if err := json.Unmarshal(out, &all); err != nil {
+		return nil, err
+	}
+	return all, nil
+}
+
+// askCloudSource frågar efter hinken och nycklarna. Dirigenten behöver
+// internet för att nå den.
+func (env *Env) askCloudSource(ctx context.Context, sc *plan.StepContext) (resticSource, error) {
+	hink, err := sc.Ask(ctx, plan.Question{
+		ID:     "start.moln.hink",
+		Prompt: "Molnkopians hink",
+		Help: "Samma adress som angavs när molnkopian ställdes in, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup. " +
+			"Dirigenten måste nå internet: koppla den tills vidare till ett nät med internet och DHCP, till exempel en mobil router, men inte till det smittade nätet.",
+		Validate: func(v string) error { _, err := normalizeHink(v); return err },
+	})
+	if err != nil {
+		return resticSource{}, err
+	}
+	hink, _ = normalizeHink(hink)
+	vals := map[string]string{}
+	for _, q := range []struct{ id, env, prompt string }{
+		{"start.moln.nyckel", "AWS_ACCESS_KEY_ID", "Åtkomstnyckelns id (access key id)"},
+		{"start.moln.hemlighet", "AWS_SECRET_ACCESS_KEY", "Den hemliga nyckeln (secret access key)"},
+	} {
+		v, err := sc.Ask(ctx, plan.Question{ID: q.id, Prompt: q.prompt, Secret: true,
+			Help: "Nyckeln som får läsa hinken. Den gamla finns i hemlighetsvalvet, som inte är tillbakaläst än; skapa en ny hos leverantören om ingen har den."})
+		if err != nil {
+			return resticSource{}, err
+		}
+		vals[q.env] = strings.TrimSpace(v)
+	}
+	return resticSource{Repo: cloudRepo(hink),
+		Env: []string{"AWS_ACCESS_KEY_ID=" + vals["AWS_ACCESS_KEY_ID"], "AWS_SECRET_ACCESS_KEY=" + vals["AWS_SECRET_ACCESS_KEY"]}}, nil
+}
+
+// copyFromCloud kopierar dirigentens backup och tjänsternas från samma natt
+// till ett förråd i dir. Kopiorna får nya id:n; de nya ges tillbaka.
+func copyFromCloud(ctx context.Context, cloud resticSource, key, dir string, own resticSnapshot, picked map[string]string) (resticSnapshot, map[string]string, error) {
+	if err := os.RemoveAll(dir); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	// Markeringen gör att backuplagret delar ut katalogen som en disk.
+	if err := writeJSONFile(filepath.Join(dir, backuplager.MarkerFile), backuplager.Marker{Label: "molnkopian", Prepared: time.Now()}); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	local := resticSource{Repo: filepath.Join(dir, backuplager.RepoName), Env: cloud.Env}
+	if _, err := local.run(ctx, key, "init", "--from-repo", cloud.Repo, "--copy-chunker-params"); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	ids := []string{own.ID}
+	for _, id := range picked {
+		ids = append(ids, id)
+	}
+	if _, err := local.run(ctx, key, append([]string{"copy", "--from-repo", cloud.Repo}, ids...)...); err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	all, err := local.snapshots(ctx, key)
+	if err != nil {
+		return resticSnapshot{}, nil, err
+	}
+	for _, s := range all {
+		if s.workload() == dirigentWorkload && s.Time.Equal(own.Time) {
+			return s, pickSnapshots(all, s.Time), nil
+		}
+	}
+	return resticSnapshot{}, nil, errors.New("dirigentens backup kom inte med i kopian")
+}
