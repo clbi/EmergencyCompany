@@ -184,7 +184,9 @@ func TestQuestionsAndResume(t *testing.T) {
 		}
 	}
 	cancel()
-	<-errc
+	if err := <-errc; !errors.Is(err, context.Canceled) {
+		t.Fatalf("väntade context.Canceled, fick %v", err)
+	}
 
 	// "Omstart": dns ska köras om, domän ska vara klar och svaret sparat.
 	ran := make(chan struct{})
