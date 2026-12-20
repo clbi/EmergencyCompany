@@ -21,6 +21,11 @@ jobs:
         run: make build
       - name: Klientagenten för Windows
         run: GOOS=windows GOARCH=amd64 go vet ./cmd/ec-klient ./internal/klientagent && GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/ec-klient
+      - name: Värdens backup mot riktig restic och rest-server
+        run: |
+          make restic
+          GOBIN=$PWD/bin go install github.com/restic/rest-server/cmd/rest-server@v0.14.0
+          PATH=$PWD/bin:$PATH go test -race -run TestBackupAgainstRestServer -v ./internal/vardbackup/
       - name: Loggexport och grundregler mot riktig socd
         run: make socd && EC_SOCD_BIN=$PWD/bin/socd go test -run 'TestRealSocd|TestRulesWithRealSocd' -v ./internal/logging/ ./internal/services/socd/
       - name: Lint
