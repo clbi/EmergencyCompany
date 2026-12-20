@@ -1,0 +1,15 @@
+[Unit]
+Description=EmergencyCompany: dirigentens brandvägg (ADR 0016)
+DefaultDependencies=no
+Before=network-pre.target
+Wants=network-pre.target
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/lib/emergencycompany/brandvagg-dirigent.nft
+ExecStop=/usr/sbin/nft delete table inet ec_dirigent
+
+[Install]
+WantedBy=sysinit.target
