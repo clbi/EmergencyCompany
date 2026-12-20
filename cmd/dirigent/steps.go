@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/hosts"
+	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
 )
@@ -21,6 +22,8 @@ type Env struct {
 	GUIURLs func() []string
 	// Images skriver över standardavbilder, till exempel "mattermost".
 	Images map[string]string
+	// Logs är dirigentens egen loggexport; socd-steget kopplar in den.
+	Logs *logging.Exporter
 }
 
 // Steps returnerar dirigentens plan.
