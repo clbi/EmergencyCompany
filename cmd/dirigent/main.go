@@ -145,6 +145,7 @@ func run(listen, stateDir string, ttys []string) error {
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
 	mux.Handle("/api/backup/diskar", auth.Wrap(env.backupDisksAPI()))
 	mux.Handle("POST /api/backup/nu", auth.Wrap(backups.backupNowAPI()))
+	mux.Handle("POST /api/backup/klockslag", auth.Wrap(backups.scheduleAPI()))
 	restoreAPI := auth.Wrap(backups.restoreAPI())
 	mux.Handle("GET /api/backup/ogonblicksbilder", restoreAPI)
 	mux.Handle("POST /api/backup/aterstall", restoreAPI)
