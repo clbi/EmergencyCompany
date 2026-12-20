@@ -32,7 +32,7 @@ type Env struct {
 
 // Steps returnerar dirigentens plan.
 func Steps(env *Env) []plan.Step {
-	return append([]plan.Step{
+	steps := append([]plan.Step{
 		{
 			ID:    "foretag",
 			Title: "Företagets uppgifter",
@@ -123,6 +123,17 @@ func Steps(env *Env) []plan.Step {
 			Run:       env.summary,
 		},
 	}, append(phase3Steps(env), m365Steps(env)...)...)
+	return withWindows(env, steps)
+}
+
+// withWindows lägger till Windows-stegen. Finns filservern sköter den
+// utdelningarna, annars gör Samba AD det.
+func withWindows(env *Env, steps []plan.Step) []plan.Step {
+	fileServer := false
+	for _, st := range steps {
+		fileServer = fileServer || st.ID == "filserver"
+	}
+	return append(steps, windowsSteps(env, fileServer)...)
 }
 
 func validDomain(s string) error {
