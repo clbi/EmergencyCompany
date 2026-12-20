@@ -142,7 +142,7 @@ func (u *ui) run(ctx context.Context) error {
 		break
 	}
 
-	if cfg.Network, err = u.network(); err != nil {
+	if cfg.Network, err = u.network(cfg.Role); err != nil {
 		return err
 	}
 	if cfg.Network.Interface, err = u.nic(); err != nil {
@@ -219,7 +219,7 @@ func (u *ui) nic() (string, error) {
 	return nics[i].Name, nil
 }
 
-func (u *ui) network() (installer.Network, error) {
+func (u *ui) network(role installer.Role) (installer.Network, error) {
 	var n installer.Network
 	c, err := u.choose("Hur ska maskinen få sin IP-adress?", []string{
 		"Statisk adress (rekommenderas, nätet har ännu ingen DHCP)",
@@ -232,8 +232,10 @@ func (u *ui) network() (installer.Network, error) {
 		n.DHCP = true
 		return n, nil
 	}
+	u.printf("\nFörslaget följer handboken: värden .2 och dirigenten .3 i 10.20.0.0/24. Routern får .1 och tjänsterna .10–.19.\n" +
+		"Dirigent och värd måste ligga i samma nät, och samma nät ska väljas i planen.\n")
 	for {
-		s, err := u.ask("Adress med prefix, till exempel 10.20.0.2/24", "")
+		s, err := u.ask("Adress med prefix", installer.SuggestedAddress(role).String())
 		if err != nil {
 			return n, err
 		}
@@ -242,12 +244,17 @@ func (u *ui) network() (installer.Network, error) {
 		}
 		u.printf("Ogiltig adress.\n")
 	}
+	gw := installer.SuggestedGateway(role, n.Address)
+	def, hint := "", "lämna tomt om ingen"
+	if gw.IsValid() {
+		def, hint = gw.String(), "routerns adress; skriv - för ingen"
+	}
 	for {
-		s, err := u.ask("Gateway (lämna tomt om ingen)", "")
+		s, err := u.ask("Gateway ("+hint+")", def)
 		if err != nil {
 			return n, err
 		}
-		if s == "" {
+		if s == "" || s == "-" {
 			break
 		}
 		if n.Gateway, err = netip.ParseAddr(s); err == nil {
@@ -255,7 +262,11 @@ func (u *ui) network() (installer.Network, error) {
 		}
 		u.printf("Ogiltig adress.\n")
 	}
-	s, err := u.ask("DNS-server (lämna tomt om ingen)", "")
+	def = ""
+	if n.Gateway.IsValid() {
+		def = n.Gateway.String()
+	}
+	s, err := u.ask("DNS-server ("+hint+")", def)
 	if err != nil {
 		return n, err
 	}

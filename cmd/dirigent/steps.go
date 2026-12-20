@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/backupstatus"
@@ -29,6 +30,9 @@ type Env struct {
 	M365 *m365Env
 	// Export är det inlästa exportpaketet från ec-export, om något.
 	Export *exportStore
+	// LocalAddrs ger dirigentens egna adresser i företagets nät. Nil i tester
+	// betyder att dirigentens adress inte kontrolleras.
+	LocalAddrs func() []netip.Prefix
 	// Backup är backupens läge: backupsteget och schemaläggningen fyller i
 	// det, sidan Backup visar det och det larmar via socd (ADR 0014).
 	Backup *backupstatus.Store
@@ -63,37 +67,23 @@ func Steps(env *Env) []plan.Step {
 			},
 		},
 		{
-			ID:        "natverk",
-			Title:     "Nätverksplan",
-			DependsOn: []string{"foretag"},
-			Run: func(ctx context.Context, sc *plan.StepContext) error {
-				_, err := sc.Ask(ctx, plan.Question{
-					ID:      "natverk.subnat",
-					Prompt:  "Vilket IP-nät ska den nya miljön använda?",
-					Help:    "Välj ett nät som inte krockar med det gamla, smittade nätet. Routern får första adressen och DHCP delar ut .100–.249.",
-					Default: "10.20.0.0/24",
-					Validate: func(v string) error {
-						_, err := planAddresses(v)
-						return err
-					},
-				})
-				if err != nil {
-					return err
-				}
-				sc.Progress(1, "nätverksplanen är sparad")
-				return nil
-			},
-		},
-		{
 			ID:        "vard",
 			Title:     "Para ihop värd",
-			DependsOn: []string{"natverk"},
+			DependsOn: []string{"foretag"},
 			Run:       env.pairHost,
+		},
+		{
+			// Nätet frågas efter parningen så att förslaget och kontrollen kan
+			// utgå från adresserna dirigent och värd fick vid installationen.
+			ID:        "natverk",
+			Title:     "Nätverksplan",
+			DependsOn: []string{"vard"},
+			Run:       env.network,
 		},
 		{
 			ID:        "router",
 			Title:     "Brandvägg och router",
-			DependsOn: []string{"vard"},
+			DependsOn: []string{"natverk"},
 			Run:       env.router,
 		},
 		{
@@ -128,6 +118,29 @@ func Steps(env *Env) []plan.Step {
 		},
 	}, append(append(phase3Steps(env), m365Steps(env)...), filserverSteps(env)...)...)
 	return withWindows(env, steps)
+}
+
+// network frågar efter den nya miljöns IP-nät. Förslaget är nätet dirigenten
+// installerades i, och svaret måste innehålla både dirigenten och värden.
+func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
+	dirigent, hostsAt := env.installedAddrs()
+	_, err := sc.Ask(ctx, plan.Question{
+		ID:     "natverk.subnat",
+		Prompt: "Vilket IP-nät ska den nya miljön använda?",
+		Help: "Förslaget är nätet som dirigenten och värden fick sina adresser i vid installationen; nätet måste innehålla dem. " +
+			"Routern får första adressen (.1), tjänsterna .10–.19 och DHCP delar ut .100–.249.",
+		Default: suggestSubnet(dirigent, hostsAt),
+		Validate: func(v string) error {
+			// Läs om adresserna: en värd kan ha parats sedan frågan ställdes.
+			d, h := env.installedAddrs()
+			return checkSubnet(v, d, h)
+		},
+	})
+	if err != nil {
+		return err
+	}
+	sc.Progress(1, "nätverksplanen är sparad")
+	return nil
 }
 
 // withWindows lägger till Windows-stegen. Finns filservern sköter den

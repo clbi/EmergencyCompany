@@ -81,6 +81,47 @@ function question(s) {
   return box;
 }
 
+// Besvarade frågor med knappen "Ändra svar". Listan hämtas om när ett steg
+// ändras, men inte medan teknikern bekräftar en ändring.
+let answeredTimer = null;
+let confirming = null;
+function loadAnswered() {
+  clearTimeout(answeredTimer);
+  answeredTimer = setTimeout(async () => {
+    if (confirming) return;
+    const r = await fetch("api/answers").catch(() => null);
+    if (!r || !r.ok) return;
+    renderAnswered(await r.json());
+  }, 300);
+}
+
+function renderAnswered(list) {
+  list = list || [];
+  const ul = $("answered");
+  $("answered-box").hidden = !list.length;
+  ul.replaceChildren(...list.map((a) => {
+    const err = el("div", { class: "err", role: "alert" });
+    const li = el("li", { class: "answer" },
+      el("div", { class: "row" }, el("span", {}, a.prompt), el("strong", { class: "mono" }, a.value)));
+    if (a.blocked) {
+      li.append(el("div", { class: "help" }, a.blocked));
+      return li;
+    }
+    const warn = el("div", { class: "confirm", hidden: "" },
+      el("p", {}, ((a.rerun || []).length > 1 ? "Stegen " : "Steget ") + (a.rerun || []).join(", ") + " körs om och frågan ställs igen."),
+      el("button", { class: "primary", onclick: async () => {
+        err.textContent = "";
+        const r = await fetch(`api/answers/${encodeURIComponent(a.id)}/change`, { method: "POST" });
+        confirming = null;
+        if (!r.ok) err.textContent = (await r.json().catch(() => ({}))).error || "Kunde inte ändra svaret";
+        loadAnswered();
+      } }, "Ja, ändra svaret"),
+      el("button", { onclick: () => { warn.hidden = true; confirming = null; loadAnswered(); } }, "Avbryt"));
+    li.append(el("button", { onclick: () => { warn.hidden = false; confirming = a.id; } }, "Ändra svar"), warn, err);
+    return li;
+  }));
+}
+
 async function retry(id) {
   await fetch(`api/steps/${encodeURIComponent(id)}/retry`, { method: "POST" });
 }
@@ -89,8 +130,8 @@ function connect() {
   const es = new EventSource("api/events");
   es.addEventListener("open", () => { $("conn").textContent = "Ansluten"; $("conn").className = "conn"; });
   es.addEventListener("error", () => { $("conn").textContent = "Tappade anslutningen, försöker igen…"; $("conn").className = "conn down"; });
-  es.addEventListener("snapshot", (e) => { for (const s of JSON.parse(e.data)) update(s); render(); });
-  es.addEventListener("step", (e) => { update(JSON.parse(e.data)); render(); });
+  es.addEventListener("snapshot", (e) => { for (const s of JSON.parse(e.data)) update(s); render(); loadAnswered(); });
+  es.addEventListener("step", (e) => { update(JSON.parse(e.data)); render(); loadAnswered(); });
 }
 // Hämta förslagen och fyll i frågor som redan visas, om teknikern inte har
 // börjat skriva.

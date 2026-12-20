@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -75,6 +76,8 @@ type Engine struct {
 	byID  map[string]*Step
 	store Store
 	log   *slog.Logger
+	// ancestors är varje stegs alla förfäder, direkta och indirekta.
+	ancestors map[string][]string
 
 	mu      sync.Mutex
 	status  map[string]*Status
@@ -82,6 +85,15 @@ type Engine struct {
 	waiting map[string]chan string // fråge-ID -> väntande steg
 	subs    map[chan Event]struct{}
 	retry   chan struct{}
+	// asked är varifrån besvarade frågor kommer, för ChangeAnswer.
+	asked map[string]*Asked
+	// previous är svar som ändras; de blir förslag när frågan ställs igen.
+	previous map[string]string
+	// cancels avbryter steg som körs, så att ChangeAnswer kan starta om dem.
+	cancels map[string]context.CancelFunc
+	// resetting är steg som avbryts av ChangeAnswer och ska köras om.
+	resetting map[string]bool
+	reopened  chan struct{}
 
 	// WaitForRetry gör att Run väntar på Retry i stället för att returnera
 	// ErrFailed när planen stannat på misslyckade steg.
@@ -103,6 +115,13 @@ func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
 		waiting: map[string]chan string{},
 		subs:    map[chan Event]struct{}{},
 		retry:   make(chan struct{}, 1),
+
+		ancestors: map[string][]string{},
+		asked:     map[string]*Asked{},
+		previous:  map[string]string{},
+		cancels:   map[string]context.CancelFunc{},
+		resetting: map[string]bool{},
+		reopened:  make(chan struct{}, 1),
 	}
 	for i := range steps {
 		s := &steps[i]
@@ -125,6 +144,20 @@ func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
 	if err := e.checkCycles(); err != nil {
 		return nil, err
 	}
+	for _, s := range steps {
+		seen := map[string]bool{}
+		var walk func(id string)
+		walk = func(id string) {
+			for _, d := range e.byID[id].DependsOn {
+				if !seen[d] {
+					seen[d] = true
+					e.ancestors[s.ID] = append(e.ancestors[s.ID], d)
+					walk(d)
+				}
+			}
+		}
+		walk(s.ID)
+	}
 	if store != nil {
 		saved, err := store.Load()
 		if err != nil {
@@ -142,6 +175,12 @@ func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
 		}
 		for k, v := range saved.Answers {
 			e.answers[k] = v
+		}
+		for k, a := range saved.Asked {
+			if _, ok := e.answers[k]; ok {
+				a := a
+				e.asked[k] = &a
+			}
 		}
 	}
 	return e, nil
@@ -246,8 +285,11 @@ func (e *Engine) Run(ctx context.Context) error {
 	}
 }
 
+// depsDone är sant när alla förfäder är klara. Normalt räcker de direkta
+// beroendena, men efter ChangeAnswer kan ett tidigare steg köras om medan
+// stegen efter det fortfarande är klara.
 func (e *Engine) depsDone(s *Step) bool {
-	for _, d := range s.DependsOn {
+	for _, d := range e.ancestors[s.ID] {
 		if e.status[d].State != Done {
 			return false
 		}
@@ -258,19 +300,32 @@ func (e *Engine) depsDone(s *Step) bool {
 func (e *Engine) runStep(ctx context.Context, s *Step, done chan<- string) {
 	sc := &StepContext{e: e, id: s.ID, Log: e.log.With("steg", s.ID)}
 	sc.Log.Info("steg startar")
+	sctx, cancel := context.WithCancel(ctx)
+	e.mu.Lock()
+	e.cancels[s.ID] = cancel
+	e.mu.Unlock()
 	err := func() (err error) {
 		defer func() {
 			if r := recover(); r != nil {
 				err = fmt.Errorf("panik: %v", r)
 			}
 		}()
-		return s.Run(ctx, sc)
+		return s.Run(sctx, sc)
 	}()
+	cancel()
 	e.mu.Lock()
+	delete(e.cancels, s.ID)
+	reset := e.resetting[s.ID]
+	delete(e.resetting, s.ID)
 	st := e.status[s.ID]
 	st.Finished = time.Now()
 	st.Question = nil
 	switch {
+	case reset:
+		// Ett svar som steget använder har ändrats. Steget körs om.
+		st.State = Pending
+		st.Message, st.Error, st.Progress = "körs om med det ändrade svaret", "", 0
+		sc.Log.Info("steg körs om efter ändrat svar")
 	case err != nil && ctx.Err() != nil:
 		// Planen avbröts, till exempel vid avstängning. Steget körs om nästa gång.
 		st.State = Pending
@@ -318,9 +373,11 @@ func (e *Engine) Answer(questionID, value string) error {
 		return fmt.Errorf("ingen öppen fråga %q", questionID)
 	}
 	var q Question
+	var asker string
 	for _, st := range e.status {
 		if st.Question != nil && st.Question.ID == questionID {
 			q = *st.Question
+			asker = st.ID
 		}
 	}
 	e.mu.Unlock()
@@ -344,6 +401,8 @@ func (e *Engine) Answer(questionID, value string) error {
 	}
 	if !q.Secret {
 		e.answers[questionID] = value
+		e.asked[questionID] = &Asked{Step: asker, Prompt: q.Prompt, Choices: q.Choices}
+		delete(e.previous, questionID)
 	}
 	delete(e.waiting, questionID)
 	e.saveLocked()
@@ -411,6 +470,14 @@ func (e *Engine) saveLocked() {
 	for k, v := range e.answers {
 		snap.Answers[k] = v
 	}
+	if len(e.asked) > 0 {
+		snap.Asked = map[string]Asked{}
+		for k, a := range e.asked {
+			c := *a
+			c.Readers = append([]string(nil), a.Readers...)
+			snap.Asked[k] = c
+		}
+	}
 	if err := e.store.Save(snap); err != nil {
 		e.log.Error("kunde inte spara planens tillstånd", "fel", err)
 	}
@@ -439,8 +506,15 @@ func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
 	e := sc.e
 	e.mu.Lock()
 	if v, ok := e.answers[q.ID]; ok {
+		if a := e.asked[q.ID]; a != nil && a.Step != sc.id && !contains(a.Readers, sc.id) {
+			a.Readers = append(a.Readers, sc.id)
+			e.saveLocked()
+		}
 		e.mu.Unlock()
 		return v, nil
+	}
+	if v, ok := e.previous[q.ID]; ok {
+		q.Default = v
 	}
 	if _, busy := e.waiting[q.ID]; busy {
 		e.mu.Unlock()
@@ -502,3 +576,132 @@ func contains(xs []string, x string) bool {
 	}
 	return false
 }
+
+// Answered är en besvarad fråga som teknikern kan se och kanske ändra.
+type Answered struct {
+	ID      string   `json:"id"`
+	Prompt  string   `json:"prompt"`
+	Value   string   `json:"value"`
+	Choices []string `json:"choices,omitempty"`
+	Step    string   `json:"step"`
+	// Rerun är titlarna på stegen som körs om om svaret ändras.
+	Rerun []string `json:"rerun,omitempty"`
+	// Blocked säger varför svaret inte kan ändras, om det inte kan det.
+	Blocked string `json:"blocked,omitempty"`
+}
+
+// AnsweredQuestions ger de sparade svaren i planens ordning, med vad som
+// händer om de ändras. Hemliga svar sparas inte och syns inte.
+func (e *Engine) AnsweredQuestions() []Answered {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	order := map[string]int{}
+	for i, s := range e.steps {
+		order[s.ID] = i
+	}
+	out := []Answered{}
+	for id, v := range e.answers {
+		a := Answered{ID: id, Value: v, Prompt: id}
+		if as := e.asked[id]; as != nil {
+			a.Prompt, a.Choices, a.Step = as.Prompt, as.Choices, as.Step
+		}
+		affected, err := e.affectedLocked(id)
+		if err != nil {
+			a.Blocked = err.Error()
+		}
+		for _, s := range affected {
+			a.Rerun = append(a.Rerun, e.title(s))
+		}
+		out = append(out, a)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if oi, oj := order[out[i].Step], order[out[j].Step]; oi != oj {
+			return oi < oj
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+func (e *Engine) title(id string) string {
+	if s := e.byID[id]; s != nil && s.Title != "" {
+		return s.Title
+	}
+	return id
+}
+
+// affectedLocked ger stegen som måste köras om när svaret på questionID
+// ändras: steget som ställde frågan och stegen som läst svaret. Svaret kan inte
+// ändras om ett annat steg redan har kört klart med det, eller om något av
+// stegen arbetar just nu.
+func (e *Engine) affectedLocked(questionID string) ([]string, error) {
+	if _, ok := e.answers[questionID]; !ok {
+		return nil, fmt.Errorf("frågan %q är inte besvarad", questionID)
+	}
+	a := e.asked[questionID]
+	if a == nil || e.byID[a.Step] == nil {
+		return nil, fmt.Errorf("svaret på %q kan inte ändras: det är okänt vilket steg som ställde frågan", questionID)
+	}
+	ids := append([]string{a.Step}, a.Readers...)
+	var used []string
+	for _, id := range ids {
+		st := e.status[id]
+		if st == nil {
+			continue
+		}
+		if st.State == Running {
+			return ids, fmt.Errorf("steget %q arbetar just nu. Vänta tills det är klart, väntar på svar eller har misslyckats", e.title(id))
+		}
+		if id != a.Step && st.State == Done {
+			used = append(used, e.title(id))
+		}
+	}
+	if len(used) > 0 {
+		return ids, fmt.Errorf("svaret har redan använts av %s, som har kört klart. Det kan inte ändras utan att installera om", strings.Join(used, ", "))
+	}
+	return ids, nil
+}
+
+// ChangeAnswer tar bort svaret på questionID så att steget som ställde frågan
+// ställer den igen, med det gamla svaret som förslag. Steget och stegen som
+// läst svaret körs om; steg som väntar på svar avbryts först.
+func (e *Engine) ChangeAnswer(questionID string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ids, err := e.affectedLocked(questionID)
+	if err != nil {
+		return err
+	}
+	e.previous[questionID] = e.answers[questionID]
+	delete(e.answers, questionID)
+	a := e.asked[questionID]
+	a.Readers = nil
+	for _, id := range ids {
+		st := e.status[id]
+		switch st.State {
+		case Asking:
+			if cancel := e.cancels[id]; cancel != nil {
+				e.resetting[id] = true
+				cancel()
+			}
+		case Done, Failed:
+			st.State = Pending
+			st.Message, st.Error, st.Progress = "körs om med det ändrade svaret", "", 0
+			st.Finished = time.Time{}
+			e.changedLocked(id)
+		}
+	}
+	e.log.Info("svar ändras", "fråga", questionID, "steg", ids)
+	e.saveLocked()
+	for _, ch := range []chan struct{}{e.retry, e.reopened} {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+
+// Reopened signalerar när ChangeAnswer gjort om steg till väntande. En Run som
+// redan returnerat (planen var klar) behöver då startas igen.
+func (e *Engine) Reopened() <-chan struct{} { return e.reopened }

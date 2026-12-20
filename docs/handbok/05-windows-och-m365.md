@@ -6,7 +6,7 @@ Båda är frivilliga. Utan dem får företaget nät, inloggning, chatt, valv, VP
 
 Dirigenten skapar inte tenanten och köper inga licenser. Det gör en människa hos Microsoft. Resten (domän, användare, licenser, Teams och SharePoint) gör dirigenten via Microsoft Graph med en egen appregistrering. Bakgrund: [ADR 0010](../adr/0010-m365-som-tillval.md) och [ADR 0011](../adr/0011-m365-inloggning-med-passkey.md).
 
-**Viktigt:** inloggningen hos Microsoft kräver att dirigenten når internet, alltså att steget **Brandvägg och router** är klart. Frågorna om M365 kommer tidigare än så. Svara på de två första frågorna, och om steget misslyckas med ett nätverksfel: vänta tills routern är klar och tryck **Försök igen** ([#98](https://github.com/clbi/EmergencyCompany/issues/98)).
+Valet *Microsoft 365 eller inte* görs tidigt. Tenanten och inloggningen hos Microsoft kommer först när steget **Brandvägg och router** är klart och dirigenten når internet genom routern. Står steget **Microsoft 365: anslut tenanten** på "väntar tills dirigenten når internet" en stund efter att routern är klar: kontrollera att dirigenten har routerns adress (.1) som gateway och DNS (se [kapitel 2](02-installation.md)). Efter tio minuter utan kontakt misslyckas steget med ett fel som säger detsamma; rätta och tryck **Försök igen**.
 
 Frågorna:
 

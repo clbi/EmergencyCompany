@@ -160,3 +160,23 @@ func (c Config) WriteRoot(root string) error {
 	_ = os.Remove(filepath.Join(root, "etc/machine-id"))
 	return os.WriteFile(filepath.Join(root, "etc/machine-id"), []byte("uninitialized\n"), 0o444)
 }
+
+// SuggestedAddress är adressen installationsprogrammet föreslår för rollen i
+// standardnätet 10.20.0.0/24: värden (som blir router) får .2 och dirigenten
+// .3. Routern tar .1 när planen kört, och tjänsterna .10–.19.
+func SuggestedAddress(r Role) netip.Prefix {
+	if r == Vard {
+		return netip.MustParsePrefix("10.20.0.2/24")
+	}
+	return netip.MustParsePrefix("10.20.0.3/24")
+}
+
+// SuggestedGateway är gateway och DNS som föreslås för en adress. Dirigenten
+// når internet (till exempel Microsoft 365) genom routern, som får nätets
+// första adress. Värden är själv routern och har ingen gateway på LAN.
+func SuggestedGateway(r Role, addr netip.Prefix) netip.Addr {
+	if r == Vard || !addr.IsValid() || !addr.Addr().Is4() {
+		return netip.Addr{}
+	}
+	return addr.Masked().Addr().Next()
+}

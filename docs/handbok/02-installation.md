@@ -15,7 +15,7 @@ internet ── WAN-kort [ värd ] LAN-kort ── switch ── dirigent
 
 ## Bestäm adresserna först
 
-Installationsprogrammet frågar efter statiska adresser innan GUI:t frågar efter IP-nätet. Adresserna du skriver in här **måste ligga i samma nät som du senare svarar på frågan "Vilket IP-nät ska den nya miljön använda?"**. Inget kontrollerar det åt dig än ([#97](https://github.com/clbi/EmergencyCompany/issues/97)).
+Installationsprogrammet frågar efter statiska adresser innan GUI:t frågar efter IP-nätet. Dirigent och värd ska ligga **i samma nät**, och det nätet blir den nya miljöns nät: planen föreslår det och nekar ett nät som inte innehåller båda maskinerna, eller där någon av dem har routerns, tjänsternas eller DHCP:s adresser.
 
 Med nätet `10.20.0.0/24` blir adresserna:
 
@@ -37,15 +37,15 @@ Starta maskinen från USB-minnet (ofta F12, F11 eller Esc för startmenyn). Inst
 2. **Vilken disk ska systemet installeras på?** Allt på disken raderas. USB-minnet visas inte i listan.
 3. **Värdnamn.** Förslaget är `dirigent` respektive `vard1`. Bara a–z, 0–9 och bindestreck.
 4. **Hur ska maskinen få sin IP-adress?** Välj **Statisk adress**. Nätet har ingen DHCP förrän planen startat den.
-5. **Adress med prefix**, **Gateway** och **DNS-server**, se tabellen nedan.
+5. **Adress med prefix**, **Gateway** och **DNS-server**, se tabellen nedan. Förslagen i hakparentes följer tabellen; tryck Enter för att ta dem. Skriv `-` för att lämna gateway eller DNS tom på dirigenten.
 6. **Vilket nätverkskort går till företagets nya nät (LAN)?** Frågas bara om maskinen har flera kort. Övriga kort får adress via DHCP, så värdens WAN-kort får sin adress från internetleverantören.
 7. **Sammanfattning.** Skriv `JA` (versaler) för att installera.
 
 | | Värd | Dirigent |
 |---|---|---|
 | Adress | `10.20.0.2/24` | `10.20.0.3/24` |
-| Gateway | lämna tomt (vägen ut går via WAN-kortet) | `10.20.0.1` (routern) |
-| DNS-server | lämna tomt | `10.20.0.1` |
+| Gateway | lämna tomt (vägen ut går via WAN-kortet), föreslås | `10.20.0.1` (routern), föreslås |
+| DNS-server | lämna tomt, föreslås | `10.20.0.1`, föreslås |
 | LAN-kort | kortet som går till switchen | frågas inte om den bara har ett kort |
 
 Dirigenten behöver gateway och DNS för att nå internet när routern är igång, till exempel för Microsoft 365.
