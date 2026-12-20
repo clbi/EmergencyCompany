@@ -1,0 +1,83 @@
+"use strict";
+const steps = new Map();
+const order = [];
+const $ = (id) => document.getElementById(id);
+
+function el(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+}
+
+function update(s) {
+  if (!steps.has(s.id)) order.push(s.id);
+  steps.set(s.id, s);
+}
+
+function render() {
+  const list = $("steps");
+  list.replaceChildren(...order.map((id) => {
+    const s = steps.get(id);
+    const bar = el("div", { class: "bar" }, el("div"));
+    bar.firstChild.style.width = Math.round(s.progress * 100) + "%";
+    return el("li", { class: "step " + s.state.replaceAll(" ", "-") },
+      el("div", { class: "row" }, el("span", { class: "title" }, s.title || s.id), el("span", { class: "state" }, s.state)),
+      s.message ? el("div", { class: "msg" }, s.message) : null,
+      s.state === "kör" ? bar : null,
+      s.error ? el("div", { class: "err" }, s.error) : null,
+      s.state === "misslyckat" ? el("button", { onclick: () => retry(s.id) }, "Försök igen") : null);
+  }));
+
+  const qs = $("questions");
+  const open = order.map((id) => steps.get(id)).filter((s) => s.question);
+  // Rita inte om en fråga som teknikern håller på att besvara.
+  const shown = new Set([...qs.children].map((c) => c.dataset.q));
+  const wanted = new Set(open.map((s) => s.question.id));
+  for (const c of [...qs.children]) if (!wanted.has(c.dataset.q)) c.remove();
+  for (const s of open) if (!shown.has(s.question.id)) qs.append(question(s));
+
+  const all = order.map((id) => steps.get(id));
+  const done = all.filter((s) => s.state === "klart").length;
+  const total = all.reduce((a, s) => a + (s.state === "klart" ? 1 : s.progress), 0);
+  $("overall").textContent = all.length ? `${done} av ${all.length} steg klara` : "Väntar på plan…";
+  $("overall-bar").style.width = all.length ? Math.round((total / all.length) * 100) + "%" : "0";
+}
+
+function question(s) {
+  const q = s.question;
+  const id = "q-" + q.id;
+  const input = q.choices && q.choices.length
+    ? el("select", { id }, ...q.choices.map((c) => el("option", { value: c }, c)))
+    : el("input", { id, type: "text", autocomplete: "off" });
+  if (q.default) input.value = q.default;
+  const err = el("div", { class: "err", role: "alert" });
+  const form = el("form", { onsubmit: async (ev) => {
+    ev.preventDefault();
+    err.textContent = "";
+    const r = await fetch("api/answers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ questionId: q.id, value: input.value }) });
+    if (!r.ok) err.textContent = (await r.json().catch(() => ({}))).error || "Kunde inte skicka svaret";
+  } }, input, el("button", { class: "primary", type: "submit" }, "Svara"), err);
+  const box = el("div", { class: "question" },
+    el("label", { for: id }, q.prompt),
+    q.help ? el("p", { class: "help" }, q.help) : null,
+    form);
+  box.dataset.q = q.id;
+  setTimeout(() => input.focus(), 0);
+  return box;
+}
+
+async function retry(id) {
+  await fetch(`api/steps/${encodeURIComponent(id)}/retry`, { method: "POST" });
+}
+
+function connect() {
+  const es = new EventSource("api/events");
+  es.addEventListener("open", () => { $("conn").textContent = "Ansluten"; $("conn").className = "conn"; });
+  es.addEventListener("error", () => { $("conn").textContent = "Tappade anslutningen, försöker igen…"; $("conn").className = "conn down"; });
+  es.addEventListener("snapshot", (e) => { for (const s of JSON.parse(e.data)) update(s); render(); });
+  es.addEventListener("step", (e) => { update(JSON.parse(e.data)); render(); });
+}
+connect();
