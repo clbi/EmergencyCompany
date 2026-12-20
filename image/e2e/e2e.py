@@ -160,7 +160,7 @@ class VM:
                 "-display", "none", "-serial", "stdio", "-monitor", "none", "-device", "virtio-rng-pci"]
         for i, (tap, mac) in enumerate(nics):
             args += ["-netdev", f"tap,id=n{i},ifname={tap},script=no,downscript=no",
-                     "-device", f"virtio-net-pci,netdev=n{i},mac={mac}"]
+                     "-device", f"virtio-net-pci,netdev=n{i},mac={mac},romfile="]  # ingen nätverksboot
         args += drives
         self.log = open(f"{W}/konsol-{name}.log", "a")
         self.log.write(f"\n\n===== {time.strftime('%H:%M:%S')} {' '.join(args)}\n")
@@ -216,8 +216,8 @@ def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_m
     shutil.copy(OVMF_VARS, vars_file)
     usb = ["-device", "qemu-xhci",
            "-drive", f"if=none,id=usb,format=raw,snapshot=on,file={IMAGE}",
-           "-device", "usb-storage,drive=usb,removable=on"]
-    vm = VM(name, mem, 2, nics, usb + ["-drive", f"if=virtio,format=raw,file={disk}"], vars_file)
+           "-device", "usb-storage,drive=usb,removable=on,bootindex=1"]
+    vm = VM(name, mem, 2, nics, usb + ["-drive", f"if=none,id=disk,format=raw,file={disk}", "-device", "virtio-blk-pci,drive=disk,bootindex=2"], vars_file)
     try:
         vm.expect(r"Vilken roll ska maskinen ha\?.*?Välj: ", timeout=900)
         vm.send("1" if role == "dirigent" else "2")
@@ -395,7 +395,10 @@ def main():
     boot = {}
 
     def inst(name, *a, **kw):
-        boot[name] = install(name, *a, **kw)
+        try:
+            boot[name] = install(name, *a, **kw)
+        except SystemExit as e:
+            print(e, flush=True)
     th = [threading.Thread(target=inst, args=("dirigent", "dirigent", [("ec-dir0", MAC_DIR)], 8, 3072, f"{DIRIGENT}/24"),
                            kwargs={"gateway": ROUTER, "dns": ROUTER}),
           threading.Thread(target=inst, args=("vard1", "vard", [("ec-vwan0", MAC_VARD_WAN), ("ec-vlan0", MAC_VARD_LAN)],
@@ -555,9 +558,22 @@ def finish(t0):
     print("\nAllt fungerar: företaget är återställt från USB-minnet.", flush=True)
 
 
+def console_tails():
+    """Skriver slutet av konsolloggarna, eftersom CI-loggen ofta är det enda man ser."""
+    for f in sorted(os.listdir(W)) if os.path.isdir(W) else []:
+        if f.startswith("konsol-") and f.endswith(".log"):
+            text = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", open(f"{W}/{f}", errors="replace").read()).replace("\r", "")
+            lines = [line for line in text.splitlines() if line.strip()]
+            print(f"\n----- slutet av {f} -----\n" + "\n".join(lines[-60:]), flush=True)
+
+
 if __name__ == "__main__":
     try:
         main()
+    except SystemExit as e:
+        if e.code not in (0, None):
+            console_tails()
+        raise
     finally:
         for name, vm in vms.items():
             if vm.p.poll() is None:
