@@ -59,7 +59,8 @@ const (
 func windowsSteps(env *Env, fileServer bool) []plan.Step {
 	return []plan.Step{
 		{ID: "windows", Title: "Windows: anslutning", DependsOn: []string{"m365", "ldap"}, Run: env.windowsJoin},
-		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
+		// Samba AD lägger sina lösenord i valvet.
+		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns", "valv"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
 		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd"}, Run: env.klientStep},
@@ -360,25 +361,38 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, "Inga Windows-datorer installeras nu.")
 		return nil
 	}
-	if _, err := s.Client.PrepareMedia(ctx, "windows", agentapi.MediaRequest{Source: src}); err != nil {
+	st, err := prepareMedia(ctx, sc, s.Client, src, 0, 1)
+	if err != nil {
 		return err
 	}
+	sc.Progress(1, fmt.Sprintf("Windows-mediet är klart på %s (språk %s).", s.Host, st.Language))
+	return nil
+}
+
+// prepareMedia hämtar och packar upp Windows-mediet på en värd och väntar
+// tills det är klart. Förloppet visas mellan from och to.
+func prepareMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client, src string, from, to float64) (agentapi.MediaStatus, error) {
+	if st, err := c.Media(ctx, "windows"); err == nil && st.State == agentapi.MediaReady {
+		return st, nil
+	}
+	if _, err := c.PrepareMedia(ctx, "windows", agentapi.MediaRequest{Source: src}); err != nil {
+		return agentapi.MediaStatus{}, err
+	}
 	for {
-		st, err := s.Client.Media(ctx, "windows")
+		st, err := c.Media(ctx, "windows")
 		if err != nil {
-			return err
+			return st, err
 		}
 		switch st.State {
 		case agentapi.MediaReady:
-			sc.Progress(1, fmt.Sprintf("Windows-mediet är klart på %s (språk %s).", s.Host, st.Language))
-			return nil
+			return st, nil
 		case agentapi.MediaFailed:
-			return fmt.Errorf("mediet kunde inte förberedas: %s", st.Detail)
+			return st, fmt.Errorf("mediet kunde inte förberedas: %s", st.Detail)
 		}
-		sc.Progress(0.05+0.9*st.Progress, st.Detail)
+		sc.Progress(from+(to-from)*(0.05+0.9*st.Progress), st.Detail)
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return st, ctx.Err()
 		case <-time.After(5 * time.Second):
 		}
 	}
@@ -466,15 +480,24 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, "Inget Windows-medium, så inga Windows-VM:ar installeras.")
 		return nil
 	}
+	// Med flera värdar väljer teknikern vilken som kör VM:arna.
+	host, c, err := env.pickHost(ctx, sc, "windows.vmvard", "Vilken värd ska köra Windows-VM:arna?")
+	if err != nil {
+		return err
+	}
+	info, err := c.Info(ctx)
+	if err != nil {
+		return fmt.Errorf("%s: %w", host, err)
+	}
 	canVM := false
-	for _, k := range s.Info.Kinds {
+	for _, k := range info.Kinds {
 		canVM = canVM || k == agentapi.VM
 	}
 	if !canVM {
-		sc.Progress(1, s.Host+" kan inte köra VM:ar, så inga Windows-VM:ar installeras.")
+		sc.Progress(1, host+" kan inte köra VM:ar, så inga Windows-VM:ar installeras.")
 		return nil
 	}
-	v, err := sc.Ask(ctx, plan.Question{ID: "windows.vmantal", Prompt: "Hur många Windows-datorer ska installeras som VM:ar på " + s.Host + "?",
+	v, err := sc.Ask(ctx, plan.Question{ID: "windows.vmantal", Prompt: "Hur många Windows-datorer ska installeras som VM:ar på " + host + "?",
 		Help: "Varje VM får 4 GB minne, 2 processorer och 64 GB disk. Ange 0 om alla datorer installeras via nätverket.", Default: "0",
 		Validate: func(v string) error {
 			n, err := strconv.Atoi(strings.TrimSpace(v))
@@ -491,6 +514,17 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, "Inga Windows-VM:ar.")
 		return nil
 	}
+	// Mediet finns på routervärden; en annan värd hämtar det själv.
+	if host != s.Host {
+		src, err := answer(ctx, sc, "windows.media")
+		if err != nil {
+			return err
+		}
+		sc.Progress(0, "förbereder Windows-mediet på "+host)
+		if media, err = prepareMedia(ctx, sc, c, strings.TrimSpace(src), 0, 0.5); err != nil {
+			return fmt.Errorf("%s: %w", host, err)
+		}
+	}
 	o, err := env.unattendBase(ctx, sc, s, media.Language)
 	if err != nil {
 		return err
@@ -502,8 +536,8 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 		if err != nil {
 			return err
 		}
-		sc.Progress(float64(i-1)/float64(n), "installerar "+o.ComputerName)
-		if _, err := s.Client.Apply(ctx, agentapi.Workload{Name: strings.ToLower(o.ComputerName), Kind: agentapi.VM,
+		sc.Progress(0.5+0.5*float64(i-1)/float64(n), "installerar "+o.ComputerName+" på "+host)
+		if _, err := c.Apply(ctx, agentapi.Workload{Name: strings.ToLower(o.ComputerName), Kind: agentapi.VM,
 			Windows: true, DiskGB: 64, MemoryMB: 4096, CPUs: 2, InstallISO: media.ISO,
 			InstallFiles: map[string]string{"autounattend.xml": string(xml)}}); err != nil {
 			return fmt.Errorf("%s: %w", o.ComputerName, err)

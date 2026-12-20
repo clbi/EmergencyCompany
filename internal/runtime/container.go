@@ -291,8 +291,15 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 	}
 	for _, v := range w.Volumes {
 		m := v.Host + ":" + v.Container
+		var opts []string
 		if v.ReadOnly {
-			m += ":ro"
+			opts = append(opts, "ro")
+		}
+		if v.Propagation != "" {
+			opts = append(opts, v.Propagation)
+		}
+		if len(opts) > 0 {
+			m += ":" + strings.Join(opts, ",")
 		}
 		args = append(args, "-v", m)
 	}
