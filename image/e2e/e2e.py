@@ -43,6 +43,7 @@ libnss3-tools och Node med Playwright (Chromium). Kör från repots rot efter
 Loggar, konsolutskrifter och skärmbilder hamnar i $EC_E2E_DIR
 (standard /tmp/ec-e2e). Med --behall lämnas maskinerna och nätet kvar.
 """
+import codecs
 import json
 import os
 import re
@@ -174,11 +175,13 @@ class VM:
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
+        # Inkrementellt, så att tecken som å och ä inte delas mellan två läsningar.
+        dec = codecs.getincrementaldecoder("utf-8")("replace")
         while True:
             chunk = self.p.stdout.read1(65536)
             if not chunk:
                 return
-            text = chunk.decode("utf-8", "replace")
+            text = dec.decode(chunk)
             self.log.write(text)
             self.log.flush()
             with self.lock:
