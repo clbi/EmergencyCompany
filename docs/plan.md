@@ -14,6 +14,8 @@ Egna Go-tjänster för brandvägg och router, DNS, DHCP och NTP. LDAP-katalog me
 
 **Demo:** en klient i det nya nätet får adress via DHCP, slår upp namn via DNS, når internet genom brandväggen och kan autentisera mot LDAP.
 
+**Klar.** Den första värden blir router (se [ADR 0006](adr/0006-varden-ar-router.md)). Demon körs med `sudo python3 scripts/demo-fas2.py`.
+
 ## Fas 3: Identitet och säkerhet
 
 Intern PKI (certifikatutfärdare), identitetstjänst med passkeys (OIDC och SAML), RADIUS för Wi-Fi, hemlighetsvalv, VPN baserad på WireGuard, deploy av socd och Mattermost med inloggning via identitetstjänsten.

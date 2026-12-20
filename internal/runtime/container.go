@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
@@ -222,15 +223,19 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 // Get hämtar containerns tillstånd.
 func (c *Containers) Get(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
 	out, err := c.run(ctx, "inspect", "--type", "container", "--format",
-		`{{index .Config.Labels "`+labelManaged+`"}}|{{.Config.Image}}|{{.State.Status}}`, Prefix+name)
+		`{{index .Config.Labels "`+labelManaged+`"}}|{{.Config.Image}}|{{.State.Status}}|{{.RestartCount}}`, Prefix+name)
 	if err != nil {
 		return agentapi.WorkloadStatus{}, ErrNotFound
 	}
-	f := strings.SplitN(strings.TrimSpace(string(out)), "|", 3)
-	if len(f) != 3 || f[0] != "true" {
+	f := strings.SplitN(strings.TrimSpace(string(out)), "|", 4)
+	if len(f) < 3 || f[0] != "true" {
 		return agentapi.WorkloadStatus{}, ErrNotFound
 	}
-	return status(name, f[1], f[2]), nil
+	st := status(name, f[1], f[2])
+	if len(f) == 4 {
+		st.Restarts, _ = strconv.Atoi(f[3])
+	}
+	return st, nil
 }
 
 func status(name, image, state string) agentapi.WorkloadStatus {

@@ -1,0 +1,418 @@
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/dirclient"
+	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/dhcp"
+	"github.com/clbi/emergencycompany/internal/services/dns"
+	"github.com/clbi/emergencycompany/internal/services/firewall"
+	"github.com/clbi/emergencycompany/internal/services/ldap"
+	"github.com/clbi/emergencycompany/internal/services/ntp"
+)
+
+// fallbackDNS används om värden inte fått några DNS-servrar från internet-
+// leverantören (Quad9 och Cloudflare).
+var fallbackDNS = []string{"9.9.9.9", "1.1.1.1"}
+
+// addressPlan är adresserna i det nya nätet.
+type addressPlan struct {
+	Subnet     netip.Prefix
+	Router     netip.Addr // första adressen, gateway, DNS och NTP
+	RangeStart netip.Addr
+	RangeEnd   netip.Addr
+}
+
+// planAddresses räknar fram adresserna i subnet. Routern får första adressen.
+// DHCP delar ut .100–.249 i ett /24 och motsvarande i större nät; i mindre
+// nät den övre halvan. Adresserna under DHCP-intervallet är till för servrar.
+func planAddresses(s string) (addressPlan, error) {
+	p, err := netip.ParsePrefix(strings.TrimSpace(s))
+	if err != nil || !p.Addr().Is4() {
+		return addressPlan{}, errors.New("ange ett IPv4-nät med prefix, till exempel 10.20.0.0/24")
+	}
+	if p.Bits() < 16 || p.Bits() > 27 {
+		return addressPlan{}, errors.New("nätet ska vara mellan /16 och /27")
+	}
+	if !p.Addr().IsPrivate() {
+		return addressPlan{}, errors.New("använd ett privat nät (10.0.0.0/8, 172.16.0.0/12 eller 192.168.0.0/16)")
+	}
+	p = p.Masked()
+	hosts := uint32(1)<<(32-p.Bits()) - 2
+	start, end := uint32(100), uint32(249)
+	if hosts < 250 {
+		start, end = hosts/2+1, hosts
+	}
+	base := p.Addr().As4()
+	n := uint32(base[0])<<24 | uint32(base[1])<<16 | uint32(base[2])<<8 | uint32(base[3])
+	at := func(off uint32) netip.Addr {
+		v := n + off
+		return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
+	}
+	return addressPlan{Subnet: p, Router: at(1), RangeStart: at(start), RangeEnd: at(end)}, nil
+}
+
+// site är det stegen för nätverkstjänsterna behöver veta.
+type site struct {
+	Company string
+	Domain  string
+	Addr    addressPlan
+	WAN     string
+	LAN     string
+
+	Host   string // värdens namn
+	HostIP string // adressen dirigenten når värden på
+	Info   agentapi.HostInfo
+	Client *agentapi.Client
+}
+
+// answer hämtar ett sparat svar. Stegen beror på stegen som ställde frågan,
+// så svaret finns alltid.
+func answer(ctx context.Context, sc *plan.StepContext, id string) (string, error) {
+	return sc.Ask(ctx, plan.Question{ID: id, Prompt: id})
+}
+
+// site samlar svar och värdens uppgifter. WAN och LAN är tomma innan
+// routersteget frågat efter dem.
+func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) (*site, error) {
+	s := &site{}
+	var err error
+	if s.Company, err = answer(ctx, sc, "foretag.namn"); err != nil {
+		return nil, err
+	}
+	if s.Domain, err = answer(ctx, sc, "foretag.doman"); err != nil {
+		return nil, err
+	}
+	s.Domain = strings.ToLower(strings.TrimSpace(s.Domain))
+	subnet, err := answer(ctx, sc, "natverk.subnat")
+	if err != nil {
+		return nil, err
+	}
+	if s.Addr, err = planAddresses(subnet); err != nil {
+		return nil, err
+	}
+	hs := env.Hosts.List()
+	if len(hs) == 0 {
+		return nil, errors.New("ingen värd är parad")
+	}
+	s.Host = hs[0].Name
+	if s.HostIP, _, err = net.SplitHostPort(hs[0].APIAddr); err != nil {
+		return nil, err
+	}
+	if s.Client, err = env.Hosts.Client(s.Host); err != nil {
+		return nil, err
+	}
+	if s.Info, err = s.Client.Info(ctx); err != nil {
+		return nil, fmt.Errorf("kunde inte nå värden %s: %w", s.Host, err)
+	}
+	if withPorts {
+		if s.LAN, err = answer(ctx, sc, "natverk.lan"); err != nil {
+			return nil, err
+		}
+		if s.WAN, err = answer(ctx, sc, "natverk.wan"); err != nil {
+			return nil, err
+		}
+		s.LAN, s.WAN = nameOf(s.LAN), nameOf(s.WAN)
+	}
+	return s, nil
+}
+
+// interfaceLabel visar ett kort för teknikern.
+func interfaceLabel(i agentapi.Interface) string {
+	l := i.Name
+	if len(i.Addresses) > 0 {
+		l += " (" + strings.Join(i.Addresses, ", ") + ")"
+	}
+	if i.DefaultRoute {
+		l += " – har väg mot internet"
+	}
+	return l
+}
+
+// guessPorts föreslår LAN (kortet dirigenten når värden på) och WAN (kortet
+// med standardväg, annars första övriga).
+func guessPorts(ifs []agentapi.Interface, hostIP string) (lan, wan string) {
+	ip, _ := netip.ParseAddr(hostIP)
+	for _, i := range ifs {
+		for _, a := range i.Addresses {
+			if p, err := netip.ParsePrefix(a); err == nil && p.Addr() == ip {
+				lan = i.Name
+			}
+		}
+	}
+	for _, i := range ifs {
+		if i.Name != lan && i.DefaultRoute {
+			wan = i.Name
+		}
+	}
+	for _, i := range ifs {
+		if wan == "" && i.Name != lan {
+			wan = i.Name
+		}
+	}
+	if lan == "" {
+		for _, i := range ifs {
+			if i.Name != wan {
+				lan = i.Name
+				break
+			}
+		}
+	}
+	return lan, wan
+}
+
+func nameOf(label string) string { return strings.Fields(label)[0] }
+
+// router frågar efter WAN och LAN och startar brandväggen.
+func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, false)
+	if err != nil {
+		return err
+	}
+	if len(s.Info.Interfaces) < 2 {
+		return fmt.Errorf("värden %s har %d nätverkskort men routern behöver två: ett mot internet (WAN) och ett mot företagets nät (LAN)", s.Host, len(s.Info.Interfaces))
+	}
+	lanGuess, wanGuess := guessPorts(s.Info.Interfaces, s.HostIP)
+	var labels []string
+	var lanDef, wanDef string
+	for _, i := range s.Info.Interfaces {
+		l := interfaceLabel(i)
+		labels = append(labels, l)
+		if i.Name == lanGuess {
+			lanDef = l
+		}
+		if i.Name == wanGuess {
+			wanDef = l
+		}
+	}
+	lan, err := sc.Ask(ctx, plan.Question{
+		ID:      "natverk.lan",
+		Prompt:  fmt.Sprintf("Vilket nätverkskort på %s går till företagets nya nät (LAN)?", s.Host),
+		Help:    "Datorerna i det nya nätet ansluts hit och får adress via DHCP. Brukar vara kortet som dirigenten sitter på.",
+		Choices: labels,
+		Default: lanDef,
+	})
+	if err != nil {
+		return err
+	}
+	lanName := nameOf(lan)
+	wan, err := sc.Ask(ctx, plan.Question{
+		ID:      "natverk.wan",
+		Prompt:  fmt.Sprintf("Vilket nätverkskort på %s går mot internet (WAN)?", s.Host),
+		Help:    "Allt som kommer in från det här kortet stoppas av brandväggen.",
+		Choices: labels,
+		Default: wanDef,
+		Validate: func(v string) error {
+			if nameOf(v) == lanName {
+				return errors.New("WAN och LAN måste vara olika kort")
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		return err
+	}
+	cfg := firewall.Config{WAN: nameOf(wan), LAN: lanName,
+		LANAddress: netip.PrefixFrom(s.Addr.Router, s.Addr.Subnet.Bits()).String()}
+	sc.Progress(0.3, fmt.Sprintf("startar brandväggen: %s mot internet, %s (%s) mot företagets nät", cfg.WAN, cfg.LAN, cfg.LANAddress))
+	return env.deploy(ctx, sc, s, agentapi.Workload{
+		Name: "brandvagg", Service: "firewall",
+		HostNetwork: true, IPForward: true, Capabilities: []string{"NET_ADMIN"},
+		Files: map[string]string{"config.json": mustJSON(cfg)},
+	})
+}
+
+func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	r := s.Addr.Router.String()
+	upstream := s.Info.Nameservers
+	if len(upstream) == 0 {
+		upstream = fallbackDNS
+	}
+	var fwd []string
+	for _, u := range upstream {
+		fwd = append(fwd, net.JoinHostPort(u, "53"))
+	}
+	cfg := dns.Config{
+		Listen: net.JoinHostPort(r, "53"),
+		Zones: []dns.Zone{{Name: s.Domain, Records: []dns.Record{
+			{Name: "gw", Type: "A", Value: r},
+			{Name: "dns", Type: "A", Value: r},
+			{Name: "ntp", Type: "A", Value: r},
+			{Name: "ldap", Type: "A", Value: r},
+			{Name: s.Host, Type: "A", Value: r},
+			{Name: "_ldap._tcp", Type: "SRV", Value: "0 5 389 ldap." + s.Domain + "."},
+			{Name: "_ldaps._tcp", Type: "SRV", Value: "0 5 636 ldap." + s.Domain + "."},
+			{Name: "_ntp._udp", Type: "SRV", Value: "0 5 123 ntp." + s.Domain + "."},
+		}}},
+		Forwarders: fwd,
+	}
+	sc.Progress(0.3, fmt.Sprintf("startar DNS för %s på %s, frågor om internet skickas till %s", s.Domain, r, strings.Join(upstream, ", ")))
+	return env.deploy(ctx, sc, s, agentapi.Workload{
+		Name: "dns", Service: "dns", HostNetwork: true,
+		Files: map[string]string{"config.json": mustJSON(cfg)},
+	})
+}
+
+func (env *Env) ntp(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	cfg := ntp.Config{Listen: net.JoinHostPort(s.Addr.Router.String(), "123")}
+	sc.Progress(0.3, "startar tidsservern på "+s.Addr.Router.String())
+	return env.deploy(ctx, sc, s, agentapi.Workload{
+		Name: "ntp", Service: "ntp", HostNetwork: true,
+		Files: map[string]string{"config.json": mustJSON(cfg)},
+	})
+}
+
+func (env *Env) dhcp(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	r := s.Addr.Router.String()
+	cfg := dhcp.Config{
+		Interface:  s.LAN,
+		ServerIP:   r,
+		Subnet:     s.Addr.Subnet.String(),
+		RangeStart: s.Addr.RangeStart.String(),
+		RangeEnd:   s.Addr.RangeEnd.String(),
+		Router:     r,
+		DNS:        []string{r},
+		NTP:        []string{r},
+		Domain:     s.Domain,
+	}
+	sc.Progress(0.3, fmt.Sprintf("startar DHCP på %s: delar ut %s–%s", s.LAN, cfg.RangeStart, cfg.RangeEnd))
+	return env.deploy(ctx, sc, s, agentapi.Workload{
+		Name: "dhcp", Service: "dhcp", HostNetwork: true, Data: true, Capabilities: []string{"NET_RAW"},
+		Files: map[string]string{"config.json": mustJSON(cfg)},
+	})
+}
+
+// ldapAdminPort är katalogens admin-API.
+const ldapAdminPort = "7389"
+
+func (env *Env) ldap(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	// Certifikatet utfärdas av dirigentens CA, som också är den enda CA som
+	// admin-API:t litar på för klientcertifikat.
+	ca := env.Hosts.CA()
+	cert, err := ca.IssueKeyPair("ldap."+s.Domain, pki.Server,
+		[]string{"ldap." + s.Domain, s.Host, s.Host + "." + s.Domain, s.Addr.Router.String(), s.HostIP}, 2*365*24*time.Hour)
+	if err != nil {
+		return err
+	}
+	key, err := pki.EncodeKey(cert.PrivateKey.(*ecdsa.PrivateKey))
+	if err != nil {
+		return err
+	}
+	cfg := ldap.Config{Domain: s.Domain}
+	sc.Progress(0.2, "startar katalogen för "+ldap.BaseDN(s.Domain))
+	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+		Name: "ldap", Service: "ldap", HostNetwork: true, Data: true,
+		Files: map[string]string{
+			"config.json": mustJSON(cfg),
+			"tls.crt":     string(pki.EncodeCert(cert.Leaf)),
+			"tls.key":     string(key),
+			"ca.crt":      string(pki.EncodeCert(ca.Cert)),
+		},
+	}); err != nil {
+		return err
+	}
+	url := "https://" + net.JoinHostPort(s.HostIP, ldapAdminPort)
+	sc.Progress(0.6, "väntar på katalogens admin-API på "+url)
+	client := dirclient.New(url, env.Hosts.ClientTLS())
+	deadline := time.Now().Add(time.Minute)
+	for {
+		_, err := client.Users(ctx)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("katalogen svarar inte: %w", err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+	if err := env.Katalog.SetAdminURL(url); err != nil {
+		return err
+	}
+	sc.Progress(1, "katalogen är igång, lägg till användare under Användare")
+	return nil
+}
+
+// summary är sista steget: det sammanfattar vad som byggts.
+func (env *Env) summary(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("Nätet %s är klart. Anslut datorer till %s på %s: de får adress via DHCP (%s–%s), gateway och DNS %s, domän %s.",
+		s.Addr.Subnet, s.LAN, s.Host, s.Addr.RangeStart, s.Addr.RangeEnd, s.Addr.Router, s.Domain))
+	return nil
+}
+
+// deploy startar en arbetslast och kontrollerar att den fortsätter köra.
+func (env *Env) deploy(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
+	if err := env.deployOnly(ctx, sc, s, w); err != nil {
+		return err
+	}
+	sc.Progress(1, w.Name+" kör på "+s.Host)
+	return nil
+}
+
+func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
+	w.Kind = agentapi.Container
+	st, err := s.Client.Apply(ctx, w)
+	if err != nil {
+		return err
+	}
+	// En tjänst med fel i konfigurationen avslutas direkt och startas om av
+	// Podman, så kontrollera en stund att den varken stannat eller startats om.
+	sc.Progress(0.5, w.Name+" startad, kontrollerar att den fortsätter köra")
+	first := st.Restarts
+	for range 4 {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		if st, err = s.Client.Get(ctx, w.Name); err != nil {
+			return err
+		}
+		if st.State != agentapi.Running || st.Restarts > first {
+			return fmt.Errorf("%s startar inte, se loggen på värden (podman logs ec-%s)", w.Name, w.Name)
+		}
+	}
+	return nil
+}
+
+func mustJSON(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}

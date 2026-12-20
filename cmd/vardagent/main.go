@@ -22,6 +22,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/banner"
+	"github.com/clbi/emergencycompany/internal/hostnet"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
@@ -78,7 +79,12 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, socd string, ttys []string)
 	}
 	info := func() agentapi.HostInfo {
 		h, _ := os.Hostname()
-		return agentapi.HostInfo{Hostname: h, Version: version.Version, CPUs: goruntime.NumCPU(), MemoryMB: memoryMB(), Kinds: kinds}
+		ifs, err := hostnet.Default.Interfaces()
+		if err != nil {
+			log.Warn("kan inte lista nätverkskort", "fel", err)
+		}
+		return agentapi.HostInfo{Hostname: h, Version: version.Version, CPUs: goruntime.NumCPU(), MemoryMB: memoryMB(), Kinds: kinds,
+			Interfaces: ifs, Nameservers: hostnet.Default.Nameservers()}
 	}
 
 	tlsDir := filepath.Join(stateDir, "tls")

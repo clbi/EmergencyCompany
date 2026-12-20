@@ -131,3 +131,13 @@ func TestDiscovery(t *testing.T) {
 	}
 	t.Fatalf("hittade inte värden: %+v", d.Hosts(time.Minute))
 }
+
+func TestBroadcastOf(t *testing.T) {
+	for in, want := range map[string]string{"10.20.0.2/24": "10.20.0.255", "192.168.5.33/27": "192.168.5.63", "10.0.0.1/31": "<nil>"} {
+		ip, n, _ := net.ParseCIDR(in)
+		n.IP = ip
+		if got := broadcastOf(n).String(); got != want {
+			t.Errorf("%s: %s, ville ha %s", in, got, want)
+		}
+	}
+}

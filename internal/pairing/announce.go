@@ -10,7 +10,11 @@ import (
 )
 
 // Announce skickar en annons som UDP-broadcast med jämna mellanrum tills ctx
-// avbryts. target är normalt 255.255.255.255:AnnouncePort.
+// avbryts. target är normalt 255.255.255.255:AnnouncePort. En sådan
+// broadcast går bara ut på kortet med standardvägen, så annonsen skickas
+// också till varje korts egen broadcastadress (till exempel 10.20.0.255).
+// Annars hittar dirigenten inte en värd vars väg mot internet går via ett
+// annat kort.
 func Announce(ctx context.Context, target string, a Announcement, interval time.Duration) error {
 	a.Service = AnnounceService
 	b, _ := json.Marshal(a)
@@ -18,7 +22,7 @@ func Announce(ctx context.Context, target string, a Announcement, interval time.
 	if err != nil {
 		return err
 	}
-	conn, err := net.DialUDP("udp4", nil, raddr)
+	conn, err := net.ListenUDP("udp4", nil)
 	if err != nil {
 		return err
 	}
@@ -26,13 +30,62 @@ func Announce(ctx context.Context, target string, a Announcement, interval time.
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		_, _ = conn.Write(b)
+		_, _ = conn.WriteToUDP(b, raddr)
+		if raddr.IP.Equal(net.IPv4bcast) {
+			for _, bc := range directedBroadcasts() {
+				_, _ = conn.WriteToUDP(b, &net.UDPAddr{IP: bc, Port: raddr.Port})
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
 		}
 	}
+}
+
+// directedBroadcasts returnerar broadcastadressen för varje IPv4-nät på
+// kort som är uppe.
+func directedBroadcasts() []net.IP {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	var out []net.IP
+	for _, i := range ifs {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagBroadcast == 0 || i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			n, ok := a.(*net.IPNet)
+			if !ok || n.IP.To4() == nil {
+				continue
+			}
+			if bc := broadcastOf(n); bc != nil {
+				out = append(out, bc)
+			}
+		}
+	}
+	return out
+}
+
+func broadcastOf(n *net.IPNet) net.IP {
+	ip, mask := n.IP.To4(), n.Mask
+	if len(mask) == net.IPv6len {
+		mask = mask[12:]
+	}
+	if ip == nil || len(mask) != net.IPv4len {
+		return nil
+	}
+	if ones, _ := n.Mask.Size(); ones >= 31 {
+		return nil
+	}
+	bc := make(net.IP, net.IPv4len)
+	for k := range bc {
+		bc[k] = ip[k] | ^mask[k]
+	}
+	return bc
 }
 
 // Found är en värd som hittats på nätet.

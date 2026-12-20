@@ -34,7 +34,7 @@ func (f *fakePodman) run(_ context.Context, _ string, args ...string) ([]byte, e
 		if strings.Contains(args[4], labelSpec) {
 			return []byte(c["spec"] + " " + fmt.Sprint(c["status"] == "running")), nil
 		}
-		return []byte("true|" + c["image"] + "|" + c["status"]), nil
+		return []byte("true|" + c["image"] + "|" + c["status"] + "|" + c["restarts"]), nil
 	case "run":
 		var name, spec string
 		for i, a := range args {
