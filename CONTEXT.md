@@ -58,6 +58,10 @@ _Undvik_: MDM, Intune, SCCM.
 **Klientagent**
 Programmet `ec-klient` som körs som Windows-tjänst på varje klient och checkar in hos klienthanteringen.
 
+**Härdning**
+De säkerhetsinställningar som varje maskin får när den deployas: dirigent och värdar via USB-imagen, klienterna via klienthanteringen. Måttet är att CCCP:s profil `baseline` går igenom, med kända avvikelser i ADR 0016.
+_Undvik_: säkerhetsbaslinje, GPO.
+
 **Filserver**
 Tjänsten `filserver` på `filer.<domän>` med en utdelning per grupp i katalogen, en gemensam utdelning och hemkataloger. Användarna loggar in med användarnamn och lösenord från katalogen.
 _Undvik_: NAS, filserver i Samba AD.
