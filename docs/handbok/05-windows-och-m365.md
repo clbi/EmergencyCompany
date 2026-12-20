@@ -23,6 +23,8 @@ Sidan **Microsoft 365** visar tenant, DNS-poster, användare och team och har kn
 
 ## Windows
 
+[![Så installeras och ansluts datorerna](klientflode.svg)](klientflode.svg)
+
 Bakgrund: [ADR 0003](../adr/0003-windows-anslutning.md) och [ADR 0008](../adr/0008-windows-klienter.md).
 
 ### Anslutning
