@@ -271,13 +271,21 @@ func runSamba(ctx context.Context, s *Samba, log *slog.Logger) error {
 		return err
 	}
 	log.Info("samba startad", "pid", cmd.Process.Pid)
+	// De sista raderna följer med felet om samba avslutas.
+	var last []string
 	sc := bufio.NewScanner(out)
 	for sc.Scan() {
 		if line := strings.TrimSpace(sc.Text()); line != "" {
 			log.Debug(line, "källa", "samba")
+			if last = append(last, line); len(last) > 15 {
+				last = last[1:]
+			}
 		}
 	}
-	return cmd.Wait()
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("%w: %s", err, strings.Join(last, " | "))
+	}
+	return nil
 }
 
 // ExecRunner kör kommandon på riktigt. Lösenord på kommandoraden syns inte

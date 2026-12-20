@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/netip"
 	"testing"
 
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -43,5 +44,30 @@ func TestWindowsStepsInPlan(t *testing.T) {
 		if got := addr.Services[n].String(); got != want {
 			t.Errorf("%s: %s, vill ha %s", n, got, want)
 		}
+	}
+}
+
+func TestLDAPWithSambaAD(t *testing.T) {
+	sec, err := openSecrets(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := &Env{Secrets: sec}
+	s := &site{HostIP: "10.20.0.2", Addr: addressPlan{Router: netip.MustParseAddr("10.20.0.1")}}
+	if p, tl := env.ldapListen(s); p != "" || tl != "" || env.ldapSyncClients() != nil {
+		t.Fatalf("utan Samba AD: %q %q %v", p, tl, env.ldapSyncClients())
+	}
+	if _, err := sec.set(secretSambaActive, "1"); err != nil {
+		t.Fatal(err)
+	}
+	// Samba AD har 389 och 636 på sin egen adress, så katalogen får inte
+	// lyssna på alla adresser.
+	p, tl := env.ldapListen(s)
+	if p != "127.0.0.1:389,10.20.0.1:389,10.20.0.2:389" || tl != "127.0.0.1:636,10.20.0.1:636,10.20.0.2:636" {
+		t.Fatalf("%q %q", p, tl)
+	}
+	// Synkklienten är samma namn som Samba AD:s klientcertifikat.
+	if c := env.ldapSyncClients(); len(c) != 1 || c[0] != sambaSyncCert {
+		t.Fatalf("%v", c)
 	}
 }

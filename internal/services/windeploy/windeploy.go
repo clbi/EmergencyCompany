@@ -33,7 +33,7 @@ type Config struct {
 	IP string `json:"ip"`
 	// MediaDir är det uppackade Windows-mediet, standard /media.
 	MediaDir string `json:"mediaDir,omitempty"`
-	// IPXEDir har ipxe.efi och undionly.kpxe, standard /ipxe.
+	// IPXEDir har snponly.efi och undionly.kpxe, standard /ipxe.
 	IPXEDir string `json:"ipxeDir,omitempty"`
 	// Wimboot är wimboot, standard /wimboot.
 	Wimboot string `json:"wimboot,omitempty"`

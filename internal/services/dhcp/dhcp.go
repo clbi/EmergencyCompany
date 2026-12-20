@@ -46,7 +46,8 @@ type NetBoot struct {
 	// Server är TFTP-serverns adress (next-server).
 	Server string `json:"server"`
 	// BIOSFile och UEFIFile hämtas över TFTP av datorns PXE-firmware,
-	// standard undionly.kpxe och ipxe.efi.
+	// standard undionly.kpxe och snponly.efi (Ubuntus ipxe.efi är en länk
+	// till /boot som inte finns i containern).
 	BIOSFile string `json:"biosFile,omitempty"`
 	UEFIFile string `json:"uefiFile,omitempty"`
 	// IPXEScript är skriptet som iPXE hämtar när det väl startat, till
@@ -156,7 +157,7 @@ func NewPool(cfg Config, path string, log *slog.Logger) (*Pool, error) {
 			p.cfg.NetBoot.BIOSFile = "undionly.kpxe"
 		}
 		if nb.UEFIFile == "" {
-			p.cfg.NetBoot.UEFIFile = "ipxe.efi"
+			p.cfg.NetBoot.UEFIFile = "snponly.efi"
 		}
 	}
 	if p.start, err = parse("rangeStart", cfg.RangeStart); err != nil {
