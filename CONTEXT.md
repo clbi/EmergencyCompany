@@ -44,3 +44,20 @@ Valet för hur Windows-maskiner domänansluts: Entra ID (via M365) eller Samba A
 
 **socd**
 Ett separat projekt (Claes) som tar emot loggar och sköter övervakning. Alla tjänster skickar sina loggar dit.
+
+**Windows-media**
+Den uppackade Windows-ISO:n på en värd, som både Windows-VM:ar och nätverksinstallation använder. Teknikern anger var ISO:n finns; den ligger inte på USB-minnet.
+
+**Svarsfil**
+`autounattend.xml` som dirigenten skriver för varje Windows-installation, så att installationen går utan frågor.
+
+**Klienthantering**
+Den egna tjänsten som håller företagets Windows-datorer uppdaterade och ger dem policyer och program.
+_Undvik_: MDM, Intune, SCCM.
+
+**Klientagent**
+Programmet `ec-klient` som körs som Windows-tjänst på varje klient och checkar in hos klienthanteringen.
+
+**M365-tenant**
+Företagets Microsoft 365-miljö (tillval). Skapas och licensieras av en människa; dirigenten konfigurerar domän, användare och Teams via Microsoft Graph med sin egen appregistrering. Användarna kommer från katalogen.
+_Undvik_: Office-kontot, Azure.

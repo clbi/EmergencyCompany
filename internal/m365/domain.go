@@ -116,7 +116,7 @@ func (c *Client) VerificationRecord(ctx context.Context, name string) (DNSRecord
 			return r, nil
 		}
 	}
-	return DNSRecord{}, fmt.Errorf("Microsoft gav ingen TXT-post för att verifiera %s", name)
+	return DNSRecord{}, fmt.Errorf("ingen TXT-post från Microsoft för att verifiera %s", name)
 }
 
 // VerifyDomain ber Microsoft kontrollera verifieringsposten. Den ger false

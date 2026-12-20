@@ -46,9 +46,9 @@ type Error struct {
 
 func (e *Error) Error() string {
 	if e.Message == "" {
-		return fmt.Sprintf("Microsoft Graph svarade %d %s", e.Status, e.Code)
+		return fmt.Sprintf("microsoft graph svarade %d %s", e.Status, e.Code)
 	}
-	return fmt.Sprintf("Microsoft Graph: %s (%d %s)", e.Message, e.Status, e.Code)
+	return fmt.Sprintf("microsoft graph: %s (%d %s)", e.Message, e.Status, e.Code)
 }
 
 // IsNotFound är sant om Graph svarade 404.

@@ -85,7 +85,7 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 	for _, p := range AppPermissions {
 		id, ok := roleIDs[p]
 		if !ok {
-			return nil, fmt.Errorf("Microsoft Graph har ingen behörighet %s", p)
+			return nil, fmt.Errorf("behörigheten %s finns inte i Microsoft Graph", p)
 		}
 		access = append(access, map[string]string{"id": id, "type": "Role"})
 	}

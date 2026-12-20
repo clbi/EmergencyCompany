@@ -12,7 +12,7 @@ Alla egna tjänster byggs in i en statisk Go-binär, `ec-svc`, med ett underkomm
 
 - Konfigurationen skickas av dirigenten i arbetslasten (`Workload.Files`), skrivs av värdagenten och monteras skrivskyddat på `/etc/ec`. Huvudfilen är `/etc/ec/config.json`.
 - Beständig data (till exempel DHCP-leases och katalogen) ligger på `/data` om arbetslasten begär det (`Workload.Data`).
-- Loggar går till socd via `EC_SOCD`, och buffras i `/data/logg` tills socd finns.
+- Tjänsterna loggar till stderr; värdagenten läser containerloggarna och skickar dem till socd (ADR 0009).
 
 Färdiga produkter som Mattermost och Samba AD körs som vanliga containerimages (se #18 för offline-läge).
 

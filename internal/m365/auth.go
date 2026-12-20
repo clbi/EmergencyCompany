@@ -54,10 +54,10 @@ func TenantID(ctx context.Context, hc *http.Client, login, tenant string) (strin
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusNotFound {
-		return "", fmt.Errorf("Microsoft känner inte till tenanten %s", tenant)
+		return "", fmt.Errorf("tenanten %s finns inte hos Microsoft", tenant)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("Microsofts inloggning svarade %s", resp.Status)
+		return "", fmt.Errorf("inloggningen hos Microsoft svarade %s", resp.Status)
 	}
 	var doc struct {
 		Issuer string `json:"issuer"`
@@ -150,7 +150,7 @@ func StartDeviceLogin(ctx context.Context, hc *http.Client, login, tenant, clien
 		return nil, fmt.Errorf("oväntat svar från Microsofts inloggning (%s)", resp.Status)
 	}
 	if resp.StatusCode != http.StatusOK || r.DeviceCode == "" {
-		return nil, fmt.Errorf("Microsoft startade inte inloggningen: %s %s", r.Error, firstLine(r.Description))
+		return nil, fmt.Errorf("kunde inte starta inloggningen hos Microsoft: %s %s", r.Error, firstLine(r.Description))
 	}
 	if r.Interval <= 0 {
 		r.Interval = 5
@@ -183,7 +183,7 @@ func (d *DeviceLogin) Wait(ctx context.Context, sleep func(context.Context, time
 		switch t.Error {
 		case "":
 			if t.AccessToken == "" {
-				return "", errors.New("Microsofts inloggning gav ingen token")
+				return "", errors.New("inloggningen hos Microsoft gav ingen token")
 			}
 			return t.AccessToken, nil
 		case "authorization_pending":

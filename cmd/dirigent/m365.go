@@ -319,7 +319,7 @@ func (env *Env) m365DeviceLogin(ctx context.Context, sc *plan.StepContext, tenan
 				case <-finished:
 					return nil
 				case <-time.After(15 * time.Second):
-					return errors.New("Microsoft har inte bekräftat inloggningen än. Kontrollera att koden är rätt inskriven och försök igen.")
+					return errors.New("inloggningen är inte bekräftad av Microsoft än. Kontrollera att koden är rätt inskriven och försök igen")
 				}
 			},
 		})
@@ -374,7 +374,7 @@ func (env *Env) m365Domain(ctx context.Context, sc *plan.StepContext) error {
 					return err
 				}
 				if !ok {
-					return errors.New("Microsoft hittar inte posten än. DNS-ändringar kan ta en stund; försök igen om några minuter.")
+					return errors.New("posten syns inte hos Microsoft än. DNS-ändringar kan ta en stund; försök igen om några minuter")
 				}
 				return nil
 			},
@@ -526,7 +526,7 @@ func (env *Env) m365Teams(ctx context.Context, sc *plan.StepContext) error {
 func (env *Env) m365SyncUsers(ctx context.Context, progress func(float64, string)) ([]m365.UserResult, error) {
 	st := env.M365.Store.get()
 	if !st.Enabled || !st.Verified {
-		return nil, errors.New("Microsoft 365 är inte färdigt konfigurerat")
+		return nil, errors.New("tillvalet Microsoft 365 är inte färdigt konfigurerat")
 	}
 	c, err := env.m365Client()
 	if err != nil {
@@ -593,7 +593,7 @@ func m365Password() string {
 func (env *Env) m365SyncTeams(ctx context.Context, progress func(float64, string)) ([]m365.TeamResult, error) {
 	st := env.M365.Store.get()
 	if !st.Enabled || st.AdminID == "" {
-		return nil, errors.New("Microsoft 365 är inte färdigt konfigurerat")
+		return nil, errors.New("tillvalet Microsoft 365 är inte färdigt konfigurerat")
 	}
 	c, err := env.m365Client()
 	if err != nil {

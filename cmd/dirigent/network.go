@@ -33,12 +33,12 @@ type addressPlan struct {
 	RangeStart netip.Addr
 	RangeEnd   netip.Addr
 	// Services är egna adresser för webbtjänsterna (id, chatt, valv, vpn,
-	// pki), under DHCP-intervallet. Routern sätter dem på LAN-kortet.
+	// pki, soc), under DHCP-intervallet. Routern sätter dem på LAN-kortet.
 	Services map[string]netip.Addr
 }
 
 // serviceNames är tjänsterna med egen adress, i ordning från .10.
-var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki"}
+var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc"}
 
 // planAddresses räknar fram adresserna i subnet. Routern får första adressen.
 // DHCP delar ut .100–.249 i ett /24 och motsvarande i större nät; i mindre

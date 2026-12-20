@@ -12,6 +12,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/m365"
 	"github.com/clbi/emergencycompany/internal/m365/m365test"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/dns"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/useradmin"
 )
@@ -118,6 +119,23 @@ func TestM365NotChosen(t *testing.T) {
 	}
 	if env.M365.Store.get().Enabled || env.m365Records() != nil {
 		t.Fatal("M365 är påslaget fast teknikern svarade nej")
+	}
+}
+
+// Microsofts poster måste gå att lägga i den interna DNS:en.
+func TestM365RecordsInInternalDNS(t *testing.T) {
+	var recs []dns.Record
+	for _, r := range []m365.DNSRecord{
+		{Name: "contoso.se", Type: "MX", Value: "0 contoso-se.mail.protection.outlook.com.", TTL: 3600},
+		{Name: "contoso.se", Type: "TXT", Value: "v=spf1 include:spf.protection.outlook.com -all", TTL: 3600},
+		{Name: "autodiscover.contoso.se", Type: "CNAME", Value: "autodiscover.outlook.com.", TTL: 3600},
+		{Name: "_sip._tls.contoso.se", Type: "SRV", Value: "100 1 443 sipdir.online.lync.com.", TTL: 3600},
+	} {
+		recs = append(recs, dns.Record{Name: r.Name + ".", Type: r.Type, Value: r.Value, TTL: uint32(r.TTL)})
+	}
+	recs = append(recs, dns.Record{Name: "gw", Type: "A", Value: "10.20.0.1"})
+	if _, err := dns.New(dns.Config{Zones: []dns.Zone{{Name: "contoso.se", Records: recs}}}); err != nil {
+		t.Fatal(err)
 	}
 }
 
