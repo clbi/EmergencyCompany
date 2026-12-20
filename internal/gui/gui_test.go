@@ -105,6 +105,32 @@ func TestGUIFlow(t *testing.T) {
 	if len(steps) != 1 || steps[0].State != plan.Done {
 		t.Fatalf("steg: %+v", steps)
 	}
+
+	// Besvarade frågor syns och kan ändras.
+	r, _ = http.Get(srv.URL + "/api/answers")
+	var answered []plan.Answered
+	_ = json.NewDecoder(r.Body).Decode(&answered)
+	_ = r.Body.Close()
+	if len(answered) != 1 || answered[0].ID != "foretag" || answered[0].Value != "Exempel AB" || answered[0].Blocked != "" {
+		t.Fatalf("besvarade: %+v", answered)
+	}
+	change := func(id string) int {
+		r, err := http.Post(srv.URL+"/api/answers/"+id+"/change", "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Body.Close()
+		return r.StatusCode
+	}
+	if c := change("finns-inte"); c != http.StatusConflict {
+		t.Fatalf("ändra okänd fråga gav %d", c)
+	}
+	if c := change("foretag"); c != http.StatusNoContent {
+		t.Fatalf("ändra gav %d", c)
+	}
+	if s := e.Snapshot()[0]; s.State != plan.Pending {
+		t.Fatalf("steget ska köras om: %+v", s)
+	}
 }
 
 func TestDirectoryMounted(t *testing.T) {

@@ -65,3 +65,10 @@ dl.facts dd { margin:0; }
 .mono, .pw { font-family:ui-monospace, monospace; word-break:break-all; }
 .question .help, .step .msg { white-space:pre-line; }
 @media print { body.m365 #users-card { display:block; } body.m365 #users-card .inline, body.m365 #users-card p { display:none; } }
+.answered { margin-top:1.5rem; }
+.answered summary { cursor:pointer; font-weight:600; }
+.answered li.answer { padding:.5rem 0; border-bottom:1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
+.answered .row { display:flex; justify-content:space-between; gap:1rem; align-items:baseline; margin-bottom:.25rem; }
+.answered .confirm { margin-top:.5rem; display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+.answered .confirm[hidden] { display:none; }
+.answered .confirm p { margin:0; width:100%; font-size:.9rem; }
