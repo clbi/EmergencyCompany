@@ -32,7 +32,7 @@ func TestPickSnapshots(t *testing.T) {
 		s("a", "ldap", -24), s("b", "ldap", 0), s("c", "ldap", 24), // c är natten efter
 		s("d", "filserver", 1), s("e", "sambaad", 0), s("f", "dirigent", 0),
 	}, at)
-	if len(got) != 2 || got["ldap"] != "b" || got["filserver"] != "d" {
+	if len(got) != 3 || got["ldap"] != "b" || got["filserver"] != "d" || got["sambaad"] != "e" {
 		t.Fatalf("%v", got)
 	}
 }
