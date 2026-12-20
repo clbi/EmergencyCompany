@@ -1,0 +1,28 @@
+name: USB-image
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Installera byggverktyg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mkosi systemd-ukify systemd-boot systemd-repart kmod cpio zstd mtools dosfstools e2fsprogs bubblewrap
+      - name: Bygg imagen
+        run: sudo make image
+      - name: Packa
+        run: sudo zstd -T0 -10 out/emergencycompany.raw -o emergencycompany.raw.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emergencycompany-usb
+          path: emergencycompany.raw.zst
+          retention-days: 14

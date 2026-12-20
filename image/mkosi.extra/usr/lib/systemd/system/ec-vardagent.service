@@ -1,0 +1,16 @@
+[Unit]
+Description=EmergencyCompany värdagent
+Wants=network-online.target libvirtd.service
+After=network-online.target libvirtd.service
+
+[Service]
+ExecStart=/usr/local/bin/vardagent -listen :7443 -state-dir /var/lib/emergencycompany/vardagent -container-binary podman -banner-tty /dev/tty1,/dev/ttyS0
+StateDirectory=emergencycompany/vardagent
+# Parningskoden skrivs ut på konsolen.
+StandardOutput=journal+console
+StandardError=journal+console
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

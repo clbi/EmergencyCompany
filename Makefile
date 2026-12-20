@@ -2,7 +2,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/clbi/emergencycompany/internal/version.Version=$(VERSION)
 BIN := bin
 
-.PHONY: all build test lint fmt clean
+.PHONY: all build test lint fmt clean image image-test
 
 all: lint test build
 
@@ -21,3 +21,12 @@ fmt:
 
 clean:
 	rm -rf $(BIN)
+
+# Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
+image: build
+	cd image/initrd && mkosi --force build
+	cd image && mkosi --force build
+
+# Startar imagen i QEMU och installerar den på en tom disk.
+image-test:
+	python3 image/test.py

@@ -1,0 +1,8 @@
+# Live-läget på USB-minnet försöker med DHCP. En installerad maskin får sin
+# nätverksinställning från installationsprogrammet (10-ec.network) som går före.
+[Match]
+Type=ether
+Name=en* eth*
+
+[Network]
+DHCP=yes

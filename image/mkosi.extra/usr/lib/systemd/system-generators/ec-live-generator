@@ -1,0 +1,23 @@
+#!/bin/sh
+# Live-läge på USB-minnet: roten är skrivskyddad, så /var och /tmp läggs i
+# minnet. En installerad maskin har /etc/emergencycompany/roll och berörs inte.
+set -eu
+[ -e /etc/emergencycompany/roll ] && exit 0
+dir="$1"
+for m in var tmp; do
+    cat > "$dir/$m.mount" <<UNIT
+[Unit]
+Description=Live-läge: /$m i minnet
+DefaultDependencies=no
+Conflicts=umount.target
+Before=local-fs.target umount.target
+
+[Mount]
+What=tmpfs
+Where=/$m
+Type=tmpfs
+Options=mode=0755,size=50%
+UNIT
+    mkdir -p "$dir/local-fs.target.requires"
+    ln -sf "../$m.mount" "$dir/local-fs.target.requires/$m.mount"
+done

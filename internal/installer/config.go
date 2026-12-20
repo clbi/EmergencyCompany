@@ -1,0 +1,141 @@
+package installer
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// Role är maskinens roll.
+type Role string
+
+// Roller.
+const (
+	Dirigent Role = "dirigent"
+	Vard     Role = "vard"
+)
+
+// Network är nätverksinställningen för den installerade maskinen.
+type Network struct {
+	DHCP    bool
+	Address netip.Prefix // till exempel 10.20.0.2/24
+	Gateway netip.Addr   // kan vara ogiltig (ingen)
+	DNS     []netip.Addr
+}
+
+// Config är allt som skrivs in på den installerade maskinen.
+type Config struct {
+	Role     Role
+	Hostname string
+	Network  Network
+}
+
+var hostnameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// ValidHostname kontrollerar ett värdnamn.
+func ValidHostname(s string) error {
+	if !hostnameRE.MatchString(s) {
+		return errors.New("värdnamnet får bara innehålla a–z, 0–9 och bindestreck, högst 63 tecken")
+	}
+	return nil
+}
+
+// Validate kontrollerar konfigurationen.
+func (c Config) Validate() error {
+	if c.Role != Dirigent && c.Role != Vard {
+		return fmt.Errorf("okänd roll %q", c.Role)
+	}
+	if err := ValidHostname(c.Hostname); err != nil {
+		return err
+	}
+	if !c.Network.DHCP && !c.Network.Address.IsValid() {
+		return errors.New("statisk adress saknas")
+	}
+	return nil
+}
+
+// Files returnerar filerna som ska skrivas i målets rotfilsystem, med
+// sökvägar relativa till roten.
+func (c Config) Files() map[string]string {
+	files := map[string]string{
+		"etc/hostname":                      c.Hostname + "\n",
+		"etc/emergencycompany/roll":         string(c.Role) + "\n",
+		"etc/fstab":                         "# Skapad av ec-install. Roten monteras skrivbar och växer till hela disken.\n/dev/gpt-auto-root / auto rw,x-systemd.growfs 0 0\n",
+		"etc/repart.d/50-root.conf":         "[Partition]\nType=root\n",
+		"etc/systemd/network/10-ec.network": c.networkFile(),
+	}
+	if c.Role == Vard {
+		// VM:ar ansluts till bryggan br0, som får maskinens adress.
+		files["etc/systemd/network/05-br0.netdev"] = "[NetDev]\nName=br0\nKind=bridge\n"
+		files["etc/systemd/network/06-uplink.network"] = "[Match]\nType=ether\nName=en* eth*\n\n[Network]\nBridge=br0\n"
+	}
+	return files
+}
+
+// Links returnerar symlänkar som ska skapas (sökväg -> mål), för att slå på
+// rollens tjänst.
+func (c Config) Links() map[string]string {
+	svc := "ec-" + string(c.Role) + ".service"
+	if c.Role == Vard {
+		svc = "ec-vardagent.service"
+	}
+	return map[string]string{
+		"etc/systemd/system/multi-user.target.wants/" + svc: "/usr/lib/systemd/system/" + svc,
+	}
+}
+
+func (c Config) networkFile() string {
+	var b strings.Builder
+	b.WriteString("[Match]\n")
+	if c.Role == Vard {
+		b.WriteString("Name=br0\n")
+	} else {
+		b.WriteString("Type=ether\nName=en* eth*\n")
+	}
+	b.WriteString("\n[Network]\n")
+	if c.Network.DHCP {
+		b.WriteString("DHCP=yes\n")
+	} else {
+		fmt.Fprintf(&b, "Address=%s\n", c.Network.Address)
+		if c.Network.Gateway.IsValid() {
+			fmt.Fprintf(&b, "Gateway=%s\n", c.Network.Gateway)
+		}
+		for _, d := range c.Network.DNS {
+			fmt.Fprintf(&b, "DNS=%s\n", d)
+		}
+	}
+	return b.String()
+}
+
+// WriteRoot skriver konfigurationen i ett monterat rotfilsystem.
+func (c Config) WriteRoot(root string) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	for rel, content := range c.Files() {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			return err
+		}
+	}
+	for rel, target := range c.Links() {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		_ = os.Remove(p)
+		if err := os.Symlink(target, p); err != nil {
+			return err
+		}
+	}
+	// Den installerade maskinen ska få ett eget maskin-ID vid första start.
+	_ = os.Remove(filepath.Join(root, "etc/machine-id"))
+	return os.WriteFile(filepath.Join(root, "etc/machine-id"), []byte("uninitialized\n"), 0o444)
+}

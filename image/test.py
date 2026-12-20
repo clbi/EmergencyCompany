@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Startar USB-imagen i QEMU, installerar den som värd på en tom disk och
+kontrollerar att den installerade maskinen startar värdagenten och visar en
+parningskod. Körs med `make image-test` efter `make image`.
+
+Fungerar utan KVM men tar då lång tid.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+IMAGE = os.path.join(ROOT, "out", "emergencycompany.raw")
+OVMF_CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
+OVMF_VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
+TIMEOUT = int(os.environ.get("EC_TEST_TIMEOUT", "1800"))
+
+
+class Console:
+    def __init__(self, args, log):
+        self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        os.set_blocking(self.p.stdout.fileno(), False)
+        self.buf = ""
+        self.log = log
+
+    def expect(self, pattern, timeout=TIMEOUT):
+        deadline = time.time() + timeout
+        rx = re.compile(pattern, re.S)
+        while time.time() < deadline:
+            m = rx.search(self.buf)
+            if m:
+                self.buf = self.buf[m.end():]
+                return m
+            if self.p.poll() is not None:
+                raise SystemExit(f"QEMU avslutades medan vi väntade på {pattern!r}")
+            chunk = self.p.stdout.read(65536)
+            if chunk:
+                text = chunk.decode("utf-8", "replace")
+                self.log.write(text)
+                self.log.flush()
+                self.buf += text
+            else:
+                time.sleep(0.2)
+        raise SystemExit(f"tidsgräns: väntade på {pattern!r}")
+
+    def send(self, line):
+        time.sleep(0.5)
+        self.p.stdin.write((line + "\r").encode())
+        self.p.stdin.flush()
+
+    def stop(self):
+        self.p.kill()
+        self.p.wait()
+
+
+def qemu(vars_file, drives):
+    accel = ["-accel", "kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else ["-accel", "tcg"]
+    return [
+        "qemu-system-x86_64", *accel, "-m", "4096", "-smp", "2", "-machine", "q35",
+        "-drive", f"if=pflash,format=raw,readonly=on,file={OVMF_CODE}",
+        "-drive", f"if=pflash,format=raw,file={vars_file}",
+        "-nic", "user,model=virtio-net-pci",
+        "-display", "none", "-serial", "stdio", "-monitor", "none",
+        *drives,
+    ]
+
+
+def main():
+    if not os.path.exists(IMAGE):
+        sys.exit(f"{IMAGE} saknas, kör `make image` först")
+    tmp = tempfile.mkdtemp(prefix="ec-image-test-")
+    vars_file = os.path.join(tmp, "vars.fd")
+    shutil.copy(OVMF_VARS, vars_file)
+    target = os.path.join(tmp, "target.raw")
+    with open(target, "wb") as f:
+        f.truncate(8 * 1024**3)
+    log = open(os.path.join(tmp, "console.log"), "w")
+    print(f"Konsollogg: {log.name}", flush=True)
+
+    usb = [
+        "-device", "qemu-xhci",
+        "-drive", f"if=none,id=usb,format=raw,snapshot=on,file={IMAGE}",
+        "-device", "usb-storage,drive=usb,removable=on",
+    ]
+    disk = ["-drive", f"if=virtio,format=raw,file={target}"]
+
+    print("1. Startar från USB-minnet", flush=True)
+    c = Console(qemu(vars_file, usb + disk), log)
+    try:
+        c.expect(r"Vilken roll ska maskinen ha\?.*?Välj: ", )
+        c.send("2")  # värd
+        c.expect(r"Vilken disk.*?1\) /dev/vda.*?Välj: ")
+        c.send("1")
+        c.expect(r"Värdnamn \[vard1\]: ")
+        c.send("")
+        c.expect(r"IP-adress\?.*?Välj: ")
+        c.send("2")  # DHCP
+        c.expect(r"Skriv JA för att installera: ")
+        c.send("JA")
+        print("2. Installerar", flush=True)
+        c.expect(r"Installationen är klar")
+    finally:
+        c.stop()
+
+    print("3. Startar den installerade maskinen", flush=True)
+    # En ny maskin har inga startposter i NVRAM; firmware ska hitta disken själv.
+    shutil.copy(OVMF_VARS, vars_file)
+    c = Console(qemu(vars_file, disk), log)
+    try:
+        m = c.expect(r"Ange den här koden i dirigentens webbgränssnitt:\s+(\d{3} \d{3})")
+        print(f"OK: värden startade och visar parningskoden {m.group(1)}", flush=True)
+    finally:
+        c.stop()
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

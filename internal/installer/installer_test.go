@@ -1,0 +1,110 @@
+package installer
+
+import (
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fakeSys(t *testing.T) string {
+	sys := t.TempDir()
+	// sda: USB-minnet med två partitioner, nvme0n1: måldisk, loop0: ska hoppas över.
+	write(t, sys+"/block/sda/size", "15000000\n")
+	write(t, sys+"/block/sda/removable", "1\n")
+	write(t, sys+"/block/sda/sda1/partition", "1\n")
+	write(t, sys+"/block/sda/sda1/start", "2048\n")
+	write(t, sys+"/block/sda/sda1/size", "1048576\n")
+	write(t, sys+"/block/sda/sda2/partition", "2\n")
+	write(t, sys+"/block/sda/sda2/start", "1050624\n")
+	write(t, sys+"/block/sda/sda2/size", "4000000\n")
+	write(t, sys+"/block/nvme0n1/size", "1000215216\n")
+	write(t, sys+"/block/nvme0n1/device/model", "Samsung SSD 980   \n")
+	write(t, sys+"/block/loop0/size", "100\n")
+	if err := os.MkdirAll(sys+"/class/block", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sys+"/block/sda/sda2", sys+"/class/block/sda2"); err != nil {
+		t.Fatal(err)
+	}
+	return sys
+}
+
+func TestDisks(t *testing.T) {
+	sys := fakeSys(t)
+	boot, err := DiskOf(sys, "sda2")
+	if err != nil || boot != "sda" {
+		t.Fatalf("DiskOf: %q %v", boot, err)
+	}
+	disks, err := ListDisks(sys, boot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(disks) != 1 || disks[0].Name != "nvme0n1" || disks[0].Model != "Samsung SSD 980" {
+		t.Fatalf("%+v", disks)
+	}
+	if got := disks[0].String(); !strings.Contains(got, "512.1 GB") {
+		t.Fatalf("storlek: %s", got)
+	}
+	parts, _ := Partitions(sys, "sda")
+	if len(parts) != 2 || UsedBytes(parts) != (1050624+4000000)*512 {
+		t.Fatalf("%+v %d", parts, UsedBytes(parts))
+	}
+	if PartitionDev("nvme0n1", 2) != "/dev/nvme0n1p2" || PartitionDev("sda", 2) != "/dev/sda2" {
+		t.Fatal("PartitionDev")
+	}
+}
+
+func TestWriteRoot(t *testing.T) {
+	root := t.TempDir()
+	cfg := Config{Role: Vard, Hostname: "vard1", Network: Network{
+		Address: netip.MustParsePrefix("10.20.0.5/24"),
+		Gateway: netip.MustParseAddr("10.20.0.1"),
+		DNS:     []netip.Addr{netip.MustParseAddr("10.20.0.1")},
+	}}
+	if err := cfg.WriteRoot(root); err != nil {
+		t.Fatal(err)
+	}
+	read := func(p string) string {
+		b, err := os.ReadFile(filepath.Join(root, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if read("etc/emergencycompany/roll") != "vard\n" || read("etc/hostname") != "vard1\n" {
+		t.Fatal("roll eller värdnamn")
+	}
+	net := read("etc/systemd/network/10-ec.network")
+	for _, want := range []string{"Name=br0", "Address=10.20.0.5/24", "Gateway=10.20.0.1", "DNS=10.20.0.1"} {
+		if !strings.Contains(net, want) {
+			t.Errorf("saknar %q i\n%s", want, net)
+		}
+	}
+	link, err := os.Readlink(filepath.Join(root, "etc/systemd/system/multi-user.target.wants/ec-vardagent.service"))
+	if err != nil || link != "/usr/lib/systemd/system/ec-vardagent.service" {
+		t.Fatalf("tjänsten slogs inte på: %q %v", link, err)
+	}
+	if !strings.Contains(read("etc/fstab"), "x-systemd.growfs") {
+		t.Fatal("fstab")
+	}
+
+	bad := Config{Role: "annat", Hostname: "x"}
+	if err := bad.WriteRoot(t.TempDir()); err == nil {
+		t.Fatal("ogiltig roll godtogs")
+	}
+	if err := ValidHostname("Inte_OK"); err == nil {
+		t.Fatal("ogiltigt värdnamn godtogs")
+	}
+}

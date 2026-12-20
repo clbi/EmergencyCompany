@@ -6,13 +6,16 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/banner"
 	"github.com/clbi/emergencycompany/internal/gui"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logging"
@@ -27,19 +30,20 @@ func main() {
 		listen      = flag.String("listen", ":8080", "adress för webb-GUI:t")
 		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/dirigent", "katalog för tillstånd och loggbuffert")
 		socd        = flag.String("socd", "", "adress till socd för loggexport, till exempel https://socd.intern:4318")
+		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där adressen till GUI:t visas")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *socd); err != nil {
+	if err := run(*listen, *stateDir, *socd, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "dirigent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, socd string) error {
+func run(listen, stateDir, socd string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -69,6 +73,8 @@ func run(listen, stateDir, socd string) error {
 	}
 	eng.WaitForRetry = true
 
+	go showAddress(ctx, listen, ttys)
+
 	srv := &http.Server{Addr: listen, Handler: gui.Handler(eng), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
@@ -90,4 +96,28 @@ func run(listen, stateDir, socd string) error {
 	_ = exp.Flush(shutdown)
 	log.Info("dirigent stängs")
 	return srv.Shutdown(shutdown)
+}
+
+// showAddress visar GUI:ts adress på skärmen, och igen om adresserna ändras
+// (till exempel när DHCP blir klart).
+func showAddress(ctx context.Context, listen string, ttys []string) {
+	_, port, _ := net.SplitHostPort(listen)
+	last := ""
+	for {
+		addrs := banner.Addresses()
+		cur := strings.Join(addrs, ",")
+		if cur != last && len(addrs) > 0 {
+			lines := []string{"EmergencyCompany dirigent är igång.", "Öppna gränssnittet i en webbläsare:", ""}
+			for _, a := range addrs {
+				lines = append(lines, "    http://"+net.JoinHostPort(a, port)+"/")
+			}
+			banner.Write(nil, ttys, banner.Box(lines...))
+			last = cur
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
+		}
+	}
 }
