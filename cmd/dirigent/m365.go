@@ -6,9 +6,13 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -20,6 +24,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/m365"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/idp"
 	"github.com/clbi/emergencycompany/internal/services/vault"
 	"github.com/clbi/emergencycompany/internal/useradmin"
 )
@@ -32,32 +37,44 @@ const (
 	m365PasswordPrefix = "m365.startlosenord."
 	m365Yes            = "Ja"
 	noLicense          = "Ingen licens"
+	// Svaren på frågan m365.passkey.
+	m365PasskeyYes = "Ja, med passkey via företagets inloggning"
+	m365PasskeyNo  = "Nej, med egna lösenord i Microsoft 365"
+	// notInDirectory är en användare som tagits bort ur katalogen men ännu
+	// inte spärrats i tenanten.
+	notInDirectory = "finns inte i katalogen"
 )
 
 // m365State är det dirigenten vet om tenanten. Det sparas i m365.json och
 // visas på GUI:ts M365-sida.
 type m365State struct {
-	Enabled       bool              `json:"enabled"`
-	Tenant        string            `json:"tenant,omitempty"`
-	TenantID      string            `json:"tenantId,omitempty"`
-	ClientID      string            `json:"clientId,omitempty"`
-	AdminID       string            `json:"adminId,omitempty"`
-	AdminUPN      string            `json:"adminUpn,omitempty"`
-	Company       string            `json:"company,omitempty"`
-	Domain        string            `json:"domain,omitempty"`
-	Verified      bool              `json:"verified"`
-	VerifyRecord  *m365.DNSRecord   `json:"verifyRecord,omitempty"`
-	Records       []m365.DNSRecord  `json:"records,omitempty"`
-	SKU           string            `json:"sku,omitempty"`
-	SKUName       string            `json:"skuName,omitempty"`
-	UsageLocation string            `json:"usageLocation,omitempty"`
-	Users         []m365.UserResult `json:"users,omitempty"`
-	Teams         []m365.TeamResult `json:"teams,omitempty"`
-	LastSync      time.Time         `json:"lastSync,omitzero"`
-	Login         *m365LoginPrompt  `json:"login,omitempty"`
-	Syncing       bool              `json:"syncing"`
-	SyncMessage   string            `json:"syncMessage,omitempty"`
-	SyncError     string            `json:"syncError,omitempty"`
+	Enabled       bool             `json:"enabled"`
+	Tenant        string           `json:"tenant,omitempty"`
+	TenantID      string           `json:"tenantId,omitempty"`
+	ClientID      string           `json:"clientId,omitempty"`
+	AdminID       string           `json:"adminId,omitempty"`
+	AdminUPN      string           `json:"adminUpn,omitempty"`
+	Company       string           `json:"company,omitempty"`
+	Domain        string           `json:"domain,omitempty"`
+	Verified      bool             `json:"verified"`
+	VerifyRecord  *m365.DNSRecord  `json:"verifyRecord,omitempty"`
+	Records       []m365.DNSRecord `json:"records,omitempty"`
+	SKU           string           `json:"sku,omitempty"`
+	SKUName       string           `json:"skuName,omitempty"`
+	UsageLocation string           `json:"usageLocation,omitempty"`
+	// Passkey är teknikerns val att användarna loggar in i M365 med sin
+	// passkey via identitetstjänsten. Federated är sant när domänen är
+	// federerad hos Microsoft.
+	Passkey     bool              `json:"passkey"`
+	Federated   bool              `json:"federated"`
+	IdP         string            `json:"idp,omitempty"`
+	Users       []m365.UserResult `json:"users,omitempty"`
+	Teams       []m365.TeamResult `json:"teams,omitempty"`
+	LastSync    time.Time         `json:"lastSync,omitzero"`
+	Login       *m365LoginPrompt  `json:"login,omitempty"`
+	Syncing     bool              `json:"syncing"`
+	SyncMessage string            `json:"syncMessage,omitempty"`
+	SyncError   string            `json:"syncError,omitempty"`
 }
 
 // m365LoginPrompt visas medan dirigenten väntar på administratörens inloggning.
@@ -77,6 +94,9 @@ type m365Env struct {
 	Sleep func(context.Context, time.Duration) error
 	// Directory ersätter katalogen i tester.
 	Directory func() (useradmin.Directory, error)
+	// IdP ersätter identitetstjänstens adress och en klient som litar på
+	// den, i tester.
+	IdP func() (issuer string, hc *http.Client, err error)
 }
 
 func (env *Env) m365Directory() (useradmin.Directory, error) {
@@ -161,6 +181,7 @@ func m365Steps(env *Env) []plan.Step {
 		{ID: "m365doman", Title: "Microsoft 365: domän och e-post", DependsOn: []string{"m365", "dns"}, Run: env.m365Domain},
 		{ID: "m365anvandare", Title: "Microsoft 365: användare och licenser", DependsOn: []string{"m365doman", "ldap", "valv"}, Run: env.m365Users},
 		{ID: "m365team", Title: "Microsoft 365: Teams och SharePoint", DependsOn: []string{"m365anvandare"}, Run: env.m365Teams},
+		{ID: "m365passkey", Title: "Microsoft 365: inloggning med passkey", DependsOn: []string{"m365anvandare", "idp"}, Run: env.m365Federation},
 	}
 }
 
@@ -481,7 +502,20 @@ func (env *Env) m365Users(ctx context.Context, sc *plan.StepContext) error {
 			return fmt.Errorf("licensen %s finns inte längre i tenanten", name)
 		}
 	}
-	if err := env.M365.Store.update(func(st *m365State) { st.SKU, st.SKUName, st.UsageLocation = sku.ID, sku.PartNumber, loc }); err != nil {
+	pk, err := sc.Ask(ctx, plan.Question{
+		ID:     "m365.passkey",
+		Prompt: "Ska användarna logga in i Microsoft 365 med sin passkey?",
+		Help: "Då loggar alla in i Microsoft 365 på samma sätt som i de andra apparna, via företagets inloggning (" + s.issuer() + "), och har inga egna lösenord hos Microsoft. " +
+			"Domänen federeras till identitetstjänsten. Den måste då gå att nå där användarna loggar in i Microsoft 365: på kontoret, eller hemifrån via VPN. " +
+			"Administratören på onmicrosoft.com-domänen loggar alltid in hos Microsoft och kan stänga av federationen om identitetstjänsten inte fungerar.",
+		Choices: []string{m365PasskeyYes, m365PasskeyNo},
+	})
+	if err != nil {
+		return err
+	}
+	if err := env.M365.Store.update(func(st *m365State) {
+		st.SKU, st.SKUName, st.UsageLocation, st.Passkey = sku.ID, sku.PartNumber, loc, pk == m365PasskeyYes
+	}); err != nil {
 		return err
 	}
 	res, err := env.m365SyncUsers(ctx, func(f float64, msg string) { sc.Progress(f, msg) })
@@ -500,7 +534,107 @@ func (env *Env) m365Users(ctx context.Context, sc *plan.StepContext) error {
 	if failed > 0 {
 		return fmt.Errorf("%d av %d användare kunde inte synkas, se sidan Microsoft 365", failed, len(res))
 	}
+	if env.M365.Store.get().Passkey {
+		sc.Progress(1, fmt.Sprintf("%d användare synkade till Microsoft 365, %d nya. De loggar in med sin passkey när domänen är federerad.", len(res), created))
+		return nil
+	}
 	sc.Progress(1, fmt.Sprintf("%d användare synkade till Microsoft 365, %d nya. Startlösenorden finns på sidan Microsoft 365.", len(res), created))
+	return nil
+}
+
+// m365IdP ger identitetstjänstens adress och en klient som litar på den.
+func (env *Env) m365IdP(ctx context.Context, sc *plan.StepContext) (string, *http.Client, error) {
+	if env.M365.IdP != nil {
+		return env.M365.IdP()
+	}
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return "", nil, err
+	}
+	hc, err := env.companyClient(s)
+	return s.issuer(), hc, err
+}
+
+// idpSigningCert läser identitetstjänstens signeringscertifikat ur dess
+// SAML-metadata.
+func idpSigningCert(ctx context.Context, hc *http.Client, issuer string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, issuer+"/saml/metadata", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("identitetstjänsten svarar inte: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("identitetstjänstens metadata: %s", resp.Status)
+	}
+	var md struct {
+		Certs []string `xml:"IDPSSODescriptor>KeyDescriptor>KeyInfo>X509Data>X509Certificate"`
+	}
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&md); err != nil {
+		return nil, fmt.Errorf("identitetstjänstens metadata: %w", err)
+	}
+	if len(md.Certs) == 0 {
+		return nil, errors.New("identitetstjänstens metadata saknar certifikat")
+	}
+	der, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(md.Certs[0]), ""))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := x509.ParseCertificate(der); err != nil {
+		return nil, fmt.Errorf("identitetstjänstens certifikat: %w", err)
+	}
+	return der, nil
+}
+
+// m365Federation federerar företagets domän till identitetstjänsten, så att
+// användarna loggar in i Microsoft 365 med sin passkey (ADR 0011). Svarade
+// teknikern nej tas en tidigare federation bort.
+func (env *Env) m365Federation(ctx context.Context, sc *plan.StepContext) error {
+	if on, err := m365Enabled(ctx, sc); err != nil || !on {
+		sc.Progress(1, "Microsoft 365 används inte.")
+		return err
+	}
+	st := env.M365.Store.get()
+	c, err := env.m365Client()
+	if err != nil {
+		return err
+	}
+	if !st.Passkey {
+		if on, err := c.Federated(ctx, st.Domain); err != nil {
+			return err
+		} else if on {
+			sc.Progress(0.5, "tar bort federationen av "+st.Domain)
+			if err := c.Unfederate(ctx, st.Domain); err != nil {
+				return err
+			}
+		}
+		_ = env.M365.Store.update(func(s *m365State) { s.Federated, s.IdP = false, "" })
+		sc.Progress(1, "Användarna loggar in i Microsoft 365 med egna lösenord.")
+		return nil
+	}
+	issuer, hc, err := env.m365IdP(ctx, sc)
+	if err != nil {
+		return err
+	}
+	sc.Progress(0.2, "hämtar identitetstjänstens signeringscertifikat")
+	cert, err := idpSigningCert(ctx, hc, issuer)
+	if err != nil {
+		return err
+	}
+	sc.Progress(0.5, fmt.Sprintf("federerar %s till %s", st.Domain, issuer))
+	if err := c.Federate(ctx, st.Domain, m365.Federation{
+		DisplayName: st.Company, IssuerURI: idp.SAMLEntityID(issuer), SignInURI: issuer + "/saml/sso",
+		SignOutURI: issuer + "/logout", SigningCert: cert,
+	}); err != nil {
+		return err
+	}
+	if err := env.M365.Store.update(func(s *m365State) { s.Federated, s.IdP = true, issuer }); err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("Användarna loggar in i Microsoft 365 med sin passkey via %s. Det kan ta en stund innan Microsoft börjar skicka dem dit.", issuer))
 	return nil
 }
 
@@ -546,7 +680,7 @@ func (env *Env) m365SyncUsers(ctx context.Context, progress func(float64, string
 	}
 	progress(0.3, fmt.Sprintf("synkar %d användare till Microsoft 365", len(users)))
 	res, err := c.SyncUsers(ctx, users, m365.SyncOptions{
-		Domain: st.Domain, UsageLocation: st.UsageLocation, SKU: st.SKU, NewPassword: m365Password,
+		Domain: st.Domain, UsageLocation: st.UsageLocation, SKU: st.SKU, NewPassword: m365Password, Federated: st.Passkey,
 	})
 	for _, r := range res {
 		if r.Password != "" {
@@ -555,13 +689,37 @@ func (env *Env) m365SyncUsers(ctx context.Context, progress func(float64, string
 			}
 		}
 	}
+	var merged []m365.UserResult
 	if uerr := env.M365.Store.update(func(s *m365State) {
 		s.Users = mergeUsers(s.Users, res)
 		s.LastSync = time.Now()
+		merged = slices.Clone(s.Users)
 	}); uerr != nil {
 		return nil, uerr
 	}
-	return res, err
+	if err != nil {
+		return res, err
+	}
+	// Konton som tagits bort ur katalogen spärras och loggas ut.
+	for _, u := range merged {
+		if u.Action != notInDirectory || u.ID == "" {
+			continue
+		}
+		progress(0.9, "spärrar "+u.UPN+", som inte finns i katalogen")
+		berr := c.Block(ctx, u.ID)
+		_ = env.M365.Store.update(func(s *m365State) {
+			for i := range s.Users {
+				if s.Users[i].UID == u.UID {
+					if berr != nil {
+						s.Users[i].Error = berr.Error()
+					} else {
+						s.Users[i].Action = m365.Blocked
+					}
+				}
+			}
+		})
+	}
+	return res, nil
 }
 
 // mergeUsers lägger nya resultat över gamla, så att en användare som tagits
@@ -570,7 +728,10 @@ func mergeUsers(old, cur []m365.UserResult) []m365.UserResult {
 	out := slices.Clone(cur)
 	for _, o := range old {
 		if !slices.ContainsFunc(cur, func(c m365.UserResult) bool { return c.UID == o.UID }) {
-			o.Action, o.Error = "finns inte i katalogen", ""
+			if o.Action != m365.Blocked && o.Action != m365.Deleted {
+				o.Action = notInDirectory
+			}
+			o.Error = ""
 			out = append(out, o)
 		}
 	}
@@ -610,7 +771,7 @@ func (env *Env) m365SyncTeams(ctx context.Context, progress func(float64, string
 	ids := map[string]string{}
 	var everyone []string
 	for _, u := range st.Users {
-		if u.ID != "" && u.Action != "finns inte i katalogen" {
+		if u.ID != "" && u.Action != notInDirectory && u.Action != m365.Blocked && u.Action != m365.Deleted {
 			ids[u.UID] = u.ID
 			everyone = append(everyone, u.ID)
 		}
@@ -660,7 +821,11 @@ func (env *Env) m365API() http.Handler {
 		}
 		users := make([]user, 0, len(s.Users))
 		for _, u := range s.Users {
-			users = append(users, user{u, env.Secrets.value(m365PasswordPrefix + u.UID)})
+			pw := ""
+			if !s.Passkey {
+				pw = env.Secrets.value(m365PasswordPrefix + u.UID)
+			}
+			users = append(users, user{u, pw})
 		}
 		writeJSONResponse(w, http.StatusOK, struct {
 			m365State
@@ -685,6 +850,40 @@ func (env *Env) m365API() http.Handler {
 		}
 		go env.m365SyncAll()
 		writeJSONResponse(w, http.StatusAccepted, map[string]bool{"started": true})
+	})
+	// Ett spärrat konto (borttaget ur katalogen) kan tas bort i tenanten.
+	// Microsoft behåller det i 30 dagar.
+	mux.HandleFunc("POST /api/m365/anvandare/{uid}/ta-bort", func(w http.ResponseWriter, r *http.Request) {
+		uid := r.PathValue("uid")
+		var id string
+		for _, u := range env.M365.Store.get().Users {
+			if u.UID == uid && u.Action == m365.Blocked {
+				id = u.ID
+			}
+		}
+		if id == "" {
+			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "bara spärrade konton som tagits bort ur katalogen kan tas bort"})
+			return
+		}
+		c, err := env.m365Client()
+		if err == nil {
+			err = c.DeleteUser(r.Context(), id)
+		}
+		if err != nil {
+			writeJSONResponse(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := env.M365.Store.update(func(s *m365State) {
+			for i := range s.Users {
+				if s.Users[i].UID == uid {
+					s.Users[i].Action = m365.Deleted
+				}
+			}
+		}); err != nil {
+			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSONResponse(w, http.StatusOK, map[string]bool{"deleted": true})
 	})
 	return mux
 }

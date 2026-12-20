@@ -63,6 +63,9 @@ type SyncOptions struct {
 	SKU string
 	// NewPassword ger startlösenord för nya användare.
 	NewPassword func() string
+	// Federated betyder att domänen är federerad till identitetstjänsten:
+	// användarna loggar in med passkey och startlösenordet lämnas inte ut.
+	Federated bool
 }
 
 // UserResult är vad SyncUsers gjorde med en användare.
@@ -83,6 +86,12 @@ const (
 	Updated   = "uppdaterad"
 	Unchanged = "oförändrad"
 	Failed    = "misslyckades"
+	// Blocked är en användare som tagits bort ur katalogen: kontot är
+	// spärrat och utloggat men finns kvar, med sin e-post och sina filer.
+	Blocked = "spärrad, borttagen ur katalogen"
+	// Deleted är en användare som tagits bort i tenanten. Microsoft kan
+	// återställa den i 30 dagar.
+	Deleted = "borttagen"
 )
 
 type graphUser struct {
@@ -92,6 +101,7 @@ type graphUser struct {
 	GivenName        string            `json:"givenName"`
 	Surname          string            `json:"surname"`
 	UsageLocation    string            `json:"usageLocation"`
+	ImmutableID      string            `json:"onPremisesImmutableId"`
 	AssignedLicenses []assignedLicense `json:"assignedLicenses"`
 }
 
@@ -131,17 +141,20 @@ func (c *Client) syncUser(ctx context.Context, u User, opt SyncOptions) UserResu
 		r.Action, r.Error = Failed, what+": "+err.Error()
 		return r
 	}
+	// onPremisesImmutableId är användarnamnet: det är vad identitetstjänsten
+	// skickar som NameID när domänen är federerad.
 	want := map[string]any{
-		"accountEnabled": !u.Disabled,
-		"displayName":    u.displayName(),
-		"givenName":      u.GivenName,
-		"surname":        u.Surname,
+		"accountEnabled":        !u.Disabled,
+		"displayName":           u.displayName(),
+		"givenName":             u.GivenName,
+		"surname":               u.Surname,
+		"onPremisesImmutableId": u.UID,
 	}
 	if opt.UsageLocation != "" {
 		want["usageLocation"] = opt.UsageLocation
 	}
 	var g graphUser
-	err := c.Do(ctx, http.MethodGet, "/users/"+url.PathEscape(upn)+"?$select=id,accountEnabled,displayName,givenName,surname,usageLocation,assignedLicenses", nil, &g)
+	err := c.Do(ctx, http.MethodGet, "/users/"+url.PathEscape(upn)+"?$select=id,accountEnabled,displayName,givenName,surname,usageLocation,onPremisesImmutableId,assignedLicenses", nil, &g)
 	switch {
 	case IsNotFound(err):
 		body := map[string]any{
@@ -159,7 +172,9 @@ func (c *Client) syncUser(ctx context.Context, u User, opt SyncOptions) UserResu
 			return fail("skapa", err)
 		}
 		r.Action = Created
-		r.Password = body["passwordProfile"].(map[string]any)["password"].(string)
+		if !opt.Federated {
+			r.Password = body["passwordProfile"].(map[string]any)["password"].(string)
+		}
 	case err != nil:
 		return fail("läs", err)
 	default:
@@ -179,11 +194,20 @@ func (c *Client) syncUser(ctx context.Context, u User, opt SyncOptions) UserResu
 		if opt.UsageLocation != "" && g.UsageLocation != opt.UsageLocation {
 			patch["usageLocation"] = opt.UsageLocation
 		}
+		if g.ImmutableID != u.UID {
+			patch["onPremisesImmutableId"] = u.UID
+		}
 		if len(patch) > 0 {
 			if err := c.Do(ctx, http.MethodPatch, "/users/"+g.ID, patch, nil); err != nil {
 				return fail("uppdatera", err)
 			}
 			r.Action = Updated
+		}
+		// Ett konto som nyss stängts av loggas också ut överallt.
+		if g.AccountEnabled && u.Disabled {
+			if err := c.revokeSessions(ctx, g.ID); err != nil {
+				return fail("logga ut", err)
+			}
 		}
 	}
 	r.ID = g.ID
@@ -205,6 +229,35 @@ func (c *Client) syncUser(ctx context.Context, u User, opt SyncOptions) UserResu
 		r.Licensed = true
 	}
 	return r
+}
+
+func (c *Client) revokeSessions(ctx context.Context, id string) error {
+	return c.Do(ctx, http.MethodPost, "/users/"+url.PathEscape(id)+"/revokeSignInSessions", nil, nil)
+}
+
+// Block spärrar ett konto som tagits bort ur katalogen och loggar ut det
+// från alla enheter. Kontot, licensen, e-posten och filerna finns kvar.
+func (c *Client) Block(ctx context.Context, id string) error {
+	if err := c.Do(ctx, http.MethodPatch, "/users/"+url.PathEscape(id), map[string]any{"accountEnabled": false}, nil); err != nil {
+		if IsNotFound(err) {
+			return nil
+		}
+		return fmt.Errorf("spärra kontot: %w", err)
+	}
+	if err := c.revokeSessions(ctx, id); err != nil {
+		return fmt.Errorf("logga ut kontot: %w", err)
+	}
+	return nil
+}
+
+// DeleteUser tar bort ett konto i tenanten. Microsoft behåller det bland
+// borttagna användare i 30 dagar, då det kan återställas.
+func (c *Client) DeleteUser(ctx context.Context, id string) error {
+	err := c.Do(ctx, http.MethodDelete, "/users/"+url.PathEscape(id), nil, nil)
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 // ValidUsageLocation kontrollerar en landskod som SE.

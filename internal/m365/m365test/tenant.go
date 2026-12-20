@@ -38,6 +38,10 @@ type Tenant struct {
 	TeamRetries  int // antal 404 innan teamet kan skapas
 	Teams        map[string]bool
 	SKUs         []map[string]any
+	// Federation är domänernas federation (internalDomainFederation).
+	Federation map[string]map[string]any
+	Revoked    []string // användare vars sessioner återkallats
+	Deleted    []string // borttagna användare
 }
 
 // New startar en tenant med en verifierad onmicrosoft.com-domän, en
@@ -47,7 +51,8 @@ func New(t testing.TB) *Tenant {
 		Domains: map[string]*m365.Domain{"contoso.onmicrosoft.com": {ID: "contoso.onmicrosoft.com", IsVerified: true, IsDefault: true}},
 		Users:   map[string]map[string]any{"admin@contoso.onmicrosoft.com": {"id": "admin-id", "userPrincipalName": "admin@contoso.onmicrosoft.com"}},
 		Groups:  map[string]map[string]any{}, Members: map[string][]string{}, Teams: map[string]bool{},
-		SKUs: []map[string]any{{"skuId": "sku-bp", "skuPartNumber": "SPB", "consumedUnits": 1, "capabilityStatus": "Enabled", "prepaidUnits": map[string]int{"enabled": 25}}},
+		Federation: map[string]map[string]any{},
+		SKUs:       []map[string]any{{"skuId": "sku-bp", "skuPartNumber": "SPB", "consumedUnits": 1, "capabilityStatus": "Enabled", "prepaidUnits": map[string]int{"enabled": 25}}},
 	}
 	roles := []map[string]string{}
 	for _, p := range append(m365.AppPermissions, "Mail.Send") {
@@ -136,6 +141,16 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if p == "/login.srf" && r.Method == "POST" {
+		upn, mfa, err := f.signIn(r)
+		if err != nil {
+			reply(400, map[string]string{"error": err.Error()})
+			return
+		}
+		reply(200, map[string]any{"upn": upn, "mfa": mfa})
+		return
+	}
+
 	if r.Header.Get("Authorization") == "" {
 		fail(401, "ingen token")
 		return
@@ -217,6 +232,38 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		switch {
+		case len(seg) >= 3 && seg[2] == "federationConfiguration":
+			fed := f.Federation[d.ID]
+			switch {
+			case r.Method == "GET":
+				out := []any{}
+				if fed != nil {
+					out = append(out, fed)
+				}
+				reply(200, map[string]any{"value": out})
+			case r.Method == "POST":
+				if strings.HasSuffix(d.ID, ".onmicrosoft.com") || !d.IsVerified {
+					fail(400, "Domain cannot be federated")
+					return
+				}
+				if fed != nil {
+					fail(409, "Domain is already federated")
+					return
+				}
+				body["id"] = f.id("fed")
+				f.Federation[d.ID] = body
+				reply(201, body)
+			case len(seg) == 4 && fed != nil && fed["id"] == seg[3] && r.Method == "PATCH":
+				for k, v := range body {
+					fed[k] = v
+				}
+				reply(204, nil)
+			case len(seg) == 4 && fed != nil && fed["id"] == seg[3] && r.Method == "DELETE":
+				delete(f.Federation, d.ID)
+				reply(204, nil)
+			default:
+				fail(404, "ingen federation")
+			}
 		case len(seg) == 2 && r.Method == "GET":
 			reply(200, d)
 		case len(seg) == 2 && r.Method == "PATCH":
@@ -272,6 +319,10 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 			fail(400, "för kort lösenord")
 			return
 		}
+		if f.federated(upn) && body["onPremisesImmutableId"] == nil {
+			fail(400, "Property onPremisesImmutableId is required for a user in a federated domain")
+			return
+		}
 		u := map[string]any{"id": f.id("user"), "assignedLicenses": []any{}}
 		for k, v := range body {
 			if k != "passwordProfile" {
@@ -281,14 +332,31 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 		f.Users[upn] = u
 		reply(201, u)
 	case r.Method == "PATCH" && len(seg) == 2 && seg[0] == "users":
-		for _, u := range f.Users {
+		for upn, u := range f.Users {
 			if u["id"] == seg[1] {
+				if v, ok := body["onPremisesImmutableId"]; ok && v != u["onPremisesImmutableId"] && f.federated(upn) {
+					fail(400, "Unable to update immutableId of a user in a federated domain")
+					return
+				}
 				for k, v := range body {
 					u[k] = v
 				}
 			}
 		}
 		reply(204, nil)
+	case r.Method == "POST" && len(seg) == 3 && seg[0] == "users" && seg[2] == "revokeSignInSessions":
+		f.Revoked = append(f.Revoked, seg[1])
+		reply(200, map[string]any{"value": true})
+	case r.Method == "DELETE" && len(seg) == 2 && seg[0] == "users":
+		for upn, u := range f.Users {
+			if u["id"] == seg[1] {
+				delete(f.Users, upn)
+				f.Deleted = append(f.Deleted, seg[1])
+				reply(204, nil)
+				return
+			}
+		}
+		fail(404, "Resource does not exist")
 	case r.Method == "POST" && len(seg) == 3 && seg[0] == "users" && seg[2] == "assignLicense":
 		for _, u := range f.Users {
 			if u["id"] == seg[1] {

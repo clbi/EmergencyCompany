@@ -59,5 +59,5 @@ _Undvik_: MDM, Intune, SCCM.
 Programmet `ec-klient` som körs som Windows-tjänst på varje klient och checkar in hos klienthanteringen.
 
 **M365-tenant**
-Företagets Microsoft 365-miljö (tillval). Skapas och licensieras av en människa; dirigenten konfigurerar domän, användare och Teams via Microsoft Graph med sin egen appregistrering. Användarna kommer från katalogen.
+Företagets Microsoft 365-miljö (tillval). Skapas och licensieras av en människa; dirigenten konfigurerar domän, användare och Teams via Microsoft Graph med sin egen appregistrering. Användarna kommer från katalogen. Företagets domän kan **federeras** till identitetstjänsten, så att användarna loggar in i M365 med sin passkey.
 _Undvik_: Office-kontot, Azure.
