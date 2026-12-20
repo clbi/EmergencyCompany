@@ -13,7 +13,7 @@ docker run --rm -v "$here:/src:ro" -v "$cccp:/cccp:ro" -v "$out:/out" ubuntu:24.
 	set -e
 	export DEBIAN_FRONTEND=noninteractive
 	apt-get update -qq >/dev/null
-	apt-get install -y -qq --no-install-recommends systemd systemd-timesyncd auditd sudo libpam-pwquality nftables podman kmod gawk >/dev/null
+	apt-get install -y -qq --no-install-recommends systemd systemd-timesyncd apparmor auditd sudo libpam-pwquality nftables podman kmod gawk >/dev/null
 	cp -r /src/mkosi.extra/etc/. /etc/
 	cp -r /src/mkosi.extra/usr/share/. /usr/share/
 	sh /src/mkosi.extra/usr/lib/emergencycompany/harda
