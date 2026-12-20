@@ -1,0 +1,6 @@
+Name: Spärr efter felaktiga inloggningar (EmergencyCompany)
+Default: yes
+Priority: 0
+Auth-Type: Primary
+Auth:
+	[default=die]	pam_faillock.so authfail

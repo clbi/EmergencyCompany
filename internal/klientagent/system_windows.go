@@ -142,3 +142,8 @@ func (Windows) InstallSocd(ctx context.Context, exe, dir string, s klientapi.Soc
 	}
 	return nil
 }
+
+// RunScript kör härdningsskriptet med PowerShell (ADR 0016).
+func (Windows) RunScript(ctx context.Context, file string) (string, error) {
+	return runScript(ctx, file)
+}

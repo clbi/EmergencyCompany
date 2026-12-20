@@ -1,0 +1,366 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/backupstatus"
+	"github.com/clbi/emergencycompany/internal/services/backuplager"
+	"github.com/clbi/emergencycompany/internal/version"
+)
+
+// backupWorkloads är arbetslasterna med data som inte går att bygga om
+// (ADR 0014). DHCP-leases och Windows-media tas inte med.
+var backupWorkloads = []string{"ldap", "pki", "idp", "valv", "vpn", "mattermost", "mattermost-db",
+	"filserver", "sambaad", "klient", "socd"}
+
+// dirigentWorkload är dirigentens eget tillstånd i backupen.
+const dirigentWorkload = "dirigent"
+
+// defaultBackupTime är när backupen körs varje natt.
+const defaultBackupTime = "01:00"
+
+// backupRunner tar den nattliga backupen.
+type backupRunner struct {
+	env *Env
+	log *slog.Logger
+	mu  sync.Mutex // en körning i taget
+	// poll är hur ofta värdarnas backup följs.
+	poll time.Duration
+	// selfBackup tar backup av dirigentens tillstånd; byts ut i testerna.
+	selfBackup func(ctx context.Context) backupstatus.Backup
+}
+
+func newBackupRunner(env *Env, log *slog.Logger) *backupRunner {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	r := &backupRunner{env: env, log: log, poll: 30 * time.Second}
+	r.selfBackup = r.backupSelf
+	return r
+}
+
+// enabled är sant när backuplagret är driftsatt.
+func (r *backupRunner) enabled() bool {
+	_, err := os.Stat(filepath.Join(r.env.StateDir, backuplagerFile))
+	return err == nil
+}
+
+// nextBackup är nästa gång klockan hh:mm.
+func nextBackup(now time.Time, at string) time.Time {
+	var hh, mm int
+	if _, err := fmt.Sscanf(at, "%d:%d", &hh, &mm); err != nil {
+		hh, mm = 1, 0
+	}
+	t := time.Date(now.Year(), now.Month(), now.Day(), hh, mm, 0, 0, now.Location())
+	if !t.After(now) {
+		t = t.AddDate(0, 0, 1)
+	}
+	return t
+}
+
+// Run väntar till klockan 01.00 varje natt och tar backup.
+func (r *backupRunner) Run(ctx context.Context) {
+	for {
+		t := time.NewTimer(time.Until(nextBackup(time.Now(), defaultBackupTime)))
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+		if r.enabled() {
+			if err := r.RunOnce(ctx); err != nil {
+				r.log.Warn("nattens backup kunde inte starta", "fel", err)
+			}
+		}
+	}
+}
+
+// RunOnce tar backup av alla värdar och dirigenten nu.
+func (r *backupRunner) RunOnce(ctx context.Context) error {
+	if !r.mu.TryLock() {
+		return errors.New("en backup pågår redan")
+	}
+	defer r.mu.Unlock()
+	env := r.env
+	if !r.enabled() {
+		return errors.New("backuplagret är inte driftsatt än")
+	}
+	req, err := r.request()
+	if err != nil {
+		return err
+	}
+	plan, clients := env.backupPlan(ctx, r.log)
+	if env.Backup != nil {
+		if err := env.Backup.Enable(defaultBackupTime, plan); err != nil {
+			return err
+		}
+	}
+	r.log.Info("backup startar", "värdar", len(clients))
+	var wg sync.WaitGroup
+	for host, c := range clients {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			hreq := req
+			cert, key, err := env.companyClientCertFor(ctx, host)
+			if err != nil {
+				r.failHost(host, plan[host], err)
+				return
+			}
+			hreq.Cert, hreq.Key = cert, key
+			for _, n := range plan[host] {
+				hreq.Workloads = append(hreq.Workloads, agentapi.BackupWorkload{Name: n})
+			}
+			r.runHost(ctx, host, c, hreq)
+		}()
+	}
+	self := r.selfBackup(ctx)
+	r.record(self)
+	wg.Wait()
+	return nil
+}
+
+// backupPlan är vilka arbetslaster som ska med, per värd, och klienterna
+// för värdarna.
+func (env *Env) backupPlan(ctx context.Context, log *slog.Logger) (map[string][]string, map[string]*agentapi.Client) {
+	plan := map[string][]string{dirigentWorkload: {dirigentWorkload}}
+	clients := map[string]*agentapi.Client{}
+	for _, h := range env.Hosts.List() {
+		c, err := env.Hosts.Client(h.Name)
+		if err != nil {
+			log.Warn("värden kan inte nås för backup", "värd", h.Name, "fel", err)
+			continue
+		}
+		list, err := c.List(ctx)
+		if err != nil {
+			log.Warn("värden kan inte nås för backup", "värd", h.Name, "fel", err)
+			continue
+		}
+		var names []string
+		for _, w := range list {
+			if slices.Contains(backupWorkloads, w.Name) {
+				names = append(names, w.Name)
+			}
+		}
+		if len(names) > 0 {
+			slices.Sort(names)
+			plan[h.Name] = names
+			clients[h.Name] = c
+		}
+	}
+	return plan, clients
+}
+
+// request är det som är lika för alla värdar.
+func (r *backupRunner) request() (agentapi.BackupRequest, error) {
+	env := r.env
+	var conn backuplagerConn
+	raw, err := os.ReadFile(filepath.Join(env.StateDir, backuplagerFile))
+	if err == nil {
+		err = json.Unmarshal(raw, &conn)
+	}
+	if err != nil {
+		return agentapi.BackupRequest{}, err
+	}
+	caPEM, _, err := env.companyCA()
+	if err != nil {
+		return agentapi.BackupRequest{}, err
+	}
+	pw, err := env.backupPassword()
+	if err != nil {
+		return agentapi.BackupRequest{}, err
+	}
+	return agentapi.BackupRequest{
+		Repository:  "rest:" + conn.URL + "/" + backuplager.RepoName + "/",
+		Password:    pw,
+		CA:          string(caPEM),
+		PlanVersion: version.Version,
+	}, nil
+}
+
+func (r *backupRunner) record(b backupstatus.Backup) {
+	if r.env.Backup != nil {
+		if err := r.env.Backup.RecordBackup(b); err != nil {
+			r.log.Warn("backupens resultat kunde inte sparas", "fel", err)
+		}
+	}
+}
+
+func (r *backupRunner) failHost(host string, names []string, err error) {
+	r.log.Warn("backup misslyckades", "värd", host, "fel", err)
+	for _, n := range names {
+		r.record(backupstatus.Backup{Host: host, Workload: n, Time: time.Now().UTC(), Error: err.Error()})
+	}
+}
+
+// runHost startar backupen på en värd och väntar tills den är klar.
+func (r *backupRunner) runHost(ctx context.Context, host string, c *agentapi.Client, req agentapi.BackupRequest) {
+	names := make([]string, 0, len(req.Workloads))
+	for _, w := range req.Workloads {
+		names = append(names, w.Name)
+	}
+	st, err := c.StartBackup(ctx, req)
+	if err != nil {
+		r.failHost(host, names, err)
+		return
+	}
+	deadline := time.Now().Add(12 * time.Hour)
+	for st.State == agentapi.BackupRunning {
+		if time.Now().After(deadline) {
+			r.failHost(host, names, errors.New("backupen blev inte klar på tolv timmar"))
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(r.poll):
+		}
+		if s, err := c.Backup(ctx); err == nil {
+			st = s
+		}
+	}
+	seen := map[string]bool{}
+	for _, res := range st.Results {
+		seen[res.Name] = true
+		r.record(backupstatus.Backup{Host: host, Workload: res.Name, Time: res.Finished, OK: res.State == agentapi.BackupDone,
+			Error: res.Detail, Files: res.FilesChanged, Bytes: res.Bytes, Snapshot: res.Snapshot})
+	}
+	for _, n := range names {
+		if !seen[n] {
+			r.record(backupstatus.Backup{Host: host, Workload: n, Time: time.Now().UTC(), Error: "värden rapporterade ingen backup"})
+		}
+	}
+}
+
+// backupSelf tar backup av dirigentens tillstånd med restic mot
+// backuplagret.
+func (r *backupRunner) backupSelf(ctx context.Context) backupstatus.Backup {
+	b := backupstatus.Backup{Host: dirigentWorkload, Workload: dirigentWorkload}
+	err := r.env.withRestic(ctx, func(repo string, env []string, flags []string) error {
+		args := append(append([]string{"-r", repo}, flags...), "--json", "backup", "--host", dirigentWorkload,
+			"--tag", "vard:"+dirigentWorkload, "--tag", "arbetslast:"+dirigentWorkload, "--tag", "plan:"+version.Version,
+			// Loggbufferten är stor och finns redan i socd.
+			"--exclude", filepath.Join(r.env.StateDir, "logg"), r.env.StateDir)
+		cmd := exec.CommandContext(ctx, "restic", args...)
+		cmd.Env = append(os.Environ(), env...)
+		out, err := cmd.Output()
+		if err != nil {
+			msg := ""
+			var ee *exec.ExitError
+			if errors.As(err, &ee) {
+				msg = strings.TrimSpace(string(ee.Stderr))
+			}
+			return fmt.Errorf("restic backup: %v: %s", err, msg)
+		}
+		// Sista raden är sammanfattningen.
+		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+		var sum struct {
+			FilesNew, FilesChanged int64
+			DataAdded              int64
+			SnapshotID             string
+		}
+		_ = json.Unmarshal([]byte(lines[len(lines)-1]), &struct {
+			FilesNew     *int64  `json:"files_new"`
+			FilesChanged *int64  `json:"files_changed"`
+			DataAdded    *int64  `json:"data_added"`
+			SnapshotID   *string `json:"snapshot_id"`
+		}{&sum.FilesNew, &sum.FilesChanged, &sum.DataAdded, &sum.SnapshotID})
+		b.Files, b.Bytes, b.Snapshot = sum.FilesNew+sum.FilesChanged, sum.DataAdded, sum.SnapshotID
+		return nil
+	})
+	b.Time = time.Now().UTC()
+	if err != nil {
+		b.Error = err.Error()
+		r.log.Warn("backup misslyckades", "arbetslast", dirigentWorkload, "fel", err)
+	} else {
+		b.OK = true
+		r.log.Info("backup klar", "arbetslast", dirigentWorkload, "filer_andrade", b.Files, "byte", b.Bytes)
+	}
+	return b
+}
+
+// withRestic ger förrådets adress, miljö och flaggor för restic mot
+// backuplagret med dirigentens klientcertifikat.
+func (env *Env) withRestic(ctx context.Context, f func(repo string, environ, flags []string) error) error {
+	var conn backuplagerConn
+	raw, err := os.ReadFile(filepath.Join(env.StateDir, backuplagerFile))
+	if err == nil {
+		err = json.Unmarshal(raw, &conn)
+	}
+	if err != nil {
+		return err
+	}
+	caPEM, _, err := env.companyCA()
+	if err != nil {
+		return err
+	}
+	pw, err := env.backupPassword()
+	if err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp("", "ec-restic-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	files := map[string]string{
+		"ca.crt":     string(caPEM),
+		"klient.pem": env.Secrets.value("socd.klient.dirigent.crt") + "\n" + env.Secrets.value("socd.klient.dirigent.key"),
+		"losenord":   pw + "\n",
+	}
+	for n, v := range files {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(v), 0o600); err != nil {
+			return err
+		}
+	}
+	// Backuplagrets certifikat gäller även dess IP-adress, så dirigenten
+	// behöver inte företagets DNS.
+	repo := "rest:" + conn.URL + "/" + backuplager.RepoName + "/"
+	return f(repo, []string{"RESTIC_PASSWORD_FILE=" + filepath.Join(dir, "losenord")},
+		[]string{"--cacert", filepath.Join(dir, "ca.crt"), "--tls-client-cert", filepath.Join(dir, "klient.pem"), "--no-cache"})
+}
+
+// companyClientCertFor är värdens klientcertifikat från företagets PKI,
+// samma som för socd. Det skapades i socd-steget.
+func (env *Env) companyClientCertFor(_ context.Context, host string) (string, string, error) {
+	c, k := env.Secrets.value("socd.klient."+host+".crt"), env.Secrets.value("socd.klient."+host+".key")
+	if c == "" || k == "" {
+		return "", "", fmt.Errorf("värden %s har inget klientcertifikat från företagets PKI än", host)
+	}
+	return c, k, nil
+}
+
+// backupNowAPI startar en backup direkt från sidan Backup.
+func (r *backupRunner) backupNowAPI() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !r.enabled() {
+			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "backuplagret är inte driftsatt än"})
+			return
+		}
+		if !r.mu.TryLock() {
+			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "en backup pågår redan"})
+			return
+		}
+		r.mu.Unlock()
+		go func() {
+			if err := r.RunOnce(context.WithoutCancel(context.Background())); err != nil {
+				r.log.Warn("backupen kunde inte starta", "fel", err)
+			}
+		}()
+		writeJSONResponse(w, http.StatusAccepted, map[string]string{"state": "startad"})
+	})
+}

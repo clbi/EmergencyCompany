@@ -139,3 +139,10 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+
+// Restore återställer en arbetslasts data från en ögonblicksbild.
+func (c *Client) Restore(ctx context.Context, req RestoreRequest) (RestoreResult, error) {
+	var r RestoreResult
+	err := c.do(ctx, http.MethodPost, "/v1/restore", req, &r)
+	return r, err
+}

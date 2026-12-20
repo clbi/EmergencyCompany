@@ -23,6 +23,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/services/klient/harda"
 	pkisvc "github.com/clbi/emergencycompany/internal/services/pki"
 )
 
@@ -45,6 +46,9 @@ type Server struct {
 	CompanyCA []byte
 	// BuiltinDir har ec-klient.exe och socd-agent.exe.
 	BuiltinDir string
+	// UnixDir har ec-klient-<os>-<arch> och socd-agent-<os>-<arch> för Mac
+	// och Linux (ADR 0015).
+	UnixDir string
 	// PackageDir har uppladdade paket.
 	PackageDir string
 	// Socd är var datorerna ska skicka loggar, eller nil.
@@ -169,6 +173,33 @@ func (s *Server) PublicHandler() *http.ServeMux {
 	mux.HandleFunc("GET /agent/"+AgentFile, func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, filepath.Join(s.BuiltinDir, AgentFile))
 	})
+	mux.HandleFunc("GET /agent/{file}", func(w http.ResponseWriter, r *http.Request) {
+		f := r.PathValue("file")
+		if !validUnixAgent.MatchString(f) || !strings.HasPrefix(f, "ec-klient-") {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, filepath.Join(s.UnixDir, f))
+	})
+	mux.HandleFunc("GET /install.sh", func(w http.ResponseWriter, _ *http.Request) {
+		b, err := s.InstallScript()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write(b)
+	})
+	mux.HandleFunc("GET /foretaget.mobileconfig", func(w http.ResponseWriter, _ *http.Request) {
+		b, err := s.MobileConfig()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-apple-aspen-config")
+		w.Header().Set("Content-Disposition", `attachment; filename="foretaget.mobileconfig"`)
+		_, _ = w.Write(b)
+	})
 	return mux
 }
 
@@ -187,6 +218,8 @@ func (s *Server) Handler() http.Handler {
 		p := filepath.Join(s.PackageDir, name)
 		if name == SocdAgentFile {
 			p = filepath.Join(s.BuiltinDir, SocdAgentFile)
+		} else if validUnixAgent.MatchString(name) && strings.HasPrefix(name, "socd-agent-") {
+			p = filepath.Join(s.UnixDir, name)
 		}
 		http.ServeFile(w, r, p)
 	}))
@@ -277,16 +310,39 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 	for _, e := range rep.Errors {
 		s.log().Warn("fel på dator", "namn", c.Hostname, "fel", e)
 	}
-	var socd *klientapi.Socd
-	if s.Socd != nil {
-		if sum, err := s.fileHash(filepath.Join(s.BuiltinDir, SocdAgentFile)); err == nil {
-			sd := *s.Socd
-			sd.AgentURL = strings.TrimRight(s.BaseURL, "/") + "/v1/paket/" + SocdAgentFile
-			sd.AgentSHA256 = sum
-			socd = &sd
-		}
+	if h := rep.Hardening; h != nil && h.Error != "" {
+		s.log().Warn("härdningen misslyckades på dator", "namn", c.Hostname, "fel", h.Error)
 	}
-	writeJSON(w, http.StatusOK, Instructions(s.Store.Policy(), s.BaseURL, s.packages(), socd))
+	platform := klientapi.PlatformOf(rep)
+	var in klientapi.Instructions
+	switch {
+	case platform == klientapi.Windows:
+		in = Instructions(s.Store.Policy(), s.BaseURL, s.packages(), s.socdFor(s.BuiltinDir, SocdAgentFile))
+	case (platform != klientapi.Darwin && platform != klientapi.Linux) || (rep.Arch != "amd64" && rep.Arch != "arm64"):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "okänd plattform " + platform + "/" + rep.Arch})
+		return
+	default:
+		socd := s.socdFor(s.UnixDir, "socd-agent-"+platform+"-"+rep.Arch)
+		in = UnixInstructions(s.Store.Policy(), s.Store.Environment(), platform, string(s.CompanyCA), s.BaseURL, s.packages(), socd)
+	}
+	in.Hardening = harda.For(platform)
+	writeJSON(w, http.StatusOK, in)
+}
+
+// socdFor ger var socd-agenten ska skicka loggar och var programmet finns,
+// eller nil om socd eller programmet saknas.
+func (s *Server) socdFor(dir, file string) *klientapi.Socd {
+	if s.Socd == nil {
+		return nil
+	}
+	sum, err := s.fileHash(filepath.Join(dir, file))
+	if err != nil {
+		return nil
+	}
+	sd := *s.Socd
+	sd.AgentURL = strings.TrimRight(s.BaseURL, "/") + "/v1/paket/" + file
+	sd.AgentSHA256 = sum
+	return &sd
 }
 
 func (s *Server) socdCert(w http.ResponseWriter, r *http.Request, c klientapi.Client) {
@@ -348,9 +404,28 @@ func (s *Server) AdminHandler() http.Handler {
 		s.log().Info("ny policy för klienterna", "paket", len(p.Packages), "registervärden", len(p.Registry))
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.HandleFunc("GET /v1/miljo", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, s.Store.Environment())
+	})
+	mux.HandleFunc("PUT /v1/miljo", func(w http.ResponseWriter, r *http.Request) {
+		var e klientapi.Environment
+		if !decode(w, r, &e) {
+			return
+		}
+		if err := ValidateEnvironment(e); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := s.Store.SetEnvironment(e); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		s.log().Info("nätet för Mac och Linux ändrat", "wifi", e.Wifi != nil, "utdelningar", len(e.Shares), "länkar", len(e.Links))
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("PUT /v1/paket/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if !validPkg.MatchString(name) || name == SocdAgentFile {
+		if !validPkg.MatchString(name) || name == SocdAgentFile || validUnixAgent.MatchString(name) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltigt paketnamn"})
 			return
 		}

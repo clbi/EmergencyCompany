@@ -100,6 +100,9 @@ func TestWriteRoot(t *testing.T) {
 	if err != nil || link != "/usr/lib/systemd/system/ec-vardagent.service" {
 		t.Fatalf("tjänsten slogs inte på: %q %v", link, err)
 	}
+	if !strings.Contains(read("etc/fstab"), "/dev/shm tmpfs rw,nosuid,nodev,noexec") {
+		t.Fatal("fstab saknar härdad /dev/shm")
+	}
 	if !strings.Contains(read("etc/fstab"), "x-systemd.growfs") {
 		t.Fatal("fstab")
 	}
@@ -107,6 +110,12 @@ func TestWriteRoot(t *testing.T) {
 		t.Fatal("kiosken ska bara slås på för dirigenten")
 	}
 	d := Config{Role: Dirigent, Hostname: "dirigent"}
+	if d.Links()["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"] != "/usr/lib/systemd/system/ec-brandvagg.service" {
+		t.Fatalf("brandväggen slogs inte på för dirigenten: %v", d.Links())
+	}
+	if _, ok := cfg.Links()["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"]; ok {
+		t.Fatal("dirigentens brandvägg ska inte slås på för värdar")
+	}
 	if d.Links()["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"] != "/usr/lib/systemd/system/ec-kiosk.service" {
 		t.Fatalf("kiosken slogs inte på för dirigenten: %v", d.Links())
 	}

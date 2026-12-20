@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/clbi/emergencycompany/internal/backupdisk"
 	"log/slog"
 	"net/http"
 	"os"
@@ -128,7 +129,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: vardagent.Handler(rt, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
+		Handler: vardagent.Handler(rt, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
 			err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 			if err == nil {
 				go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()

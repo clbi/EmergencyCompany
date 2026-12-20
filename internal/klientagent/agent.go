@@ -1,7 +1,8 @@
 // Package klientagent är klientagenten (ec-klient) som körs som tjänst på
-// företagets Windows-datorer: den registrerar sig hos klienthanteringen,
-// checkar in och ställer in datorn enligt svaret (se ADR 0008). Det
-// systemberoende ligger bakom System, så att logiken kan testas på Linux.
+// företagets Windows-, Mac- och Linux-datorer: den registrerar sig hos
+// klienthanteringen, checkar in och ställer in datorn enligt svaret (se ADR
+// 0008 och ADR 0015). Det systemberoende ligger bakom System, så att logiken
+// kan testas på Linux.
 package klientagent
 
 import (
@@ -21,7 +22,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -43,6 +46,13 @@ type System interface {
 	SocdInstalled() bool
 	// InstallSocd installerar socd-agenten med certifikaten i dir.
 	InstallSocd(ctx context.Context, exe, dir string, s klientapi.Socd) error
+}
+
+// Configurer är det Mac och Linux har utöver System: företagets CA,
+// uppdateringar, Wi-Fi, utdelningar och bokmärken (ADR 0015). Den ger ett
+// fel per sak som inte gick.
+type Configurer interface {
+	Configure(ctx context.Context, in klientapi.Instructions) []error
 }
 
 // Config sparas i agentens katalog av install.
@@ -71,6 +81,8 @@ const (
 	ConfigFile = "agent.json"
 	keyFile    = "agent.key"
 	certFile   = "agent.crt"
+	// CAFile är företagets CA, som install sparar och agenten litar på.
+	CAFile = "foretags-ca.crt"
 )
 
 // SaveConfig skriver konfigurationen, som install gör.
@@ -92,8 +104,27 @@ func (a *Agent) load() error {
 
 func (a *Agent) url(p string) string { return strings.TrimRight(a.cfg.Server, "/") + p }
 
+// rootCAs är RootCAs, eller systemets CA:er och företagets CA från install.
+func (a *Agent) rootCAs() *x509.CertPool {
+	if a.RootCAs != nil {
+		return a.RootCAs
+	}
+	b, err := os.ReadFile(filepath.Join(a.Dir, CAFile))
+	if err != nil {
+		return nil
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	if !pool.AppendCertsFromPEM(b) {
+		return nil
+	}
+	return pool
+}
+
 func (a *Agent) httpClient(cert *tls.Certificate) *http.Client {
-	tc := &tls.Config{RootCAs: a.RootCAs, MinVersion: tls.VersionTLS12}
+	tc := &tls.Config{RootCAs: a.rootCAs(), MinVersion: tls.VersionTLS12}
 	if cert != nil {
 		tc.Certificates = []tls.Certificate{*cert}
 	}
@@ -200,10 +231,17 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 		return 0, err
 	}
 	rep := a.Sys.Report()
+	if rep.Platform == "" {
+		rep.Platform = runtime.GOOS
+	}
+	if rep.Arch == "" {
+		rep.Arch = runtime.GOARCH
+	}
 	rep.AgentVersion = a.Version
 	rep.Socd = a.Sys.SocdInstalled()
 	rep.Packages = a.packageResults
 	rep.Errors = a.errors
+	rep.Hardening = a.lastHardening()
 	var in klientapi.Instructions
 	if err := a.post(ctx, a.client, "/v1/checkin", rep, &in); err != nil {
 		return 0, fmt.Errorf("incheckning: %w", err)
@@ -241,6 +279,12 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 		results = append(results, res)
 	}
 	a.packageResults = results
+	if c, ok := a.Sys.(Configurer); ok {
+		for _, err := range c.Configure(ctx, in) {
+			a.fail("%v", err)
+		}
+	}
+	a.harden(ctx, in.Hardening)
 	if in.Socd != nil && !a.Sys.SocdInstalled() {
 		if err := a.installSocd(ctx, *in.Socd); err != nil {
 			a.fail("socd-agent: %v", err)
@@ -339,6 +383,9 @@ func (a *Agent) installSocd(ctx context.Context, s klientapi.Socd) error {
 		}
 	}
 	exe := filepath.Join(dir, "socd-agent.exe")
+	if name := path.Base(s.AgentURL); !strings.HasSuffix(name, ".exe") && name != "." && name != "/" {
+		exe = filepath.Join(dir, name)
+	}
 	if err := a.download(ctx, s.AgentURL, s.AgentSHA256, exe); err != nil {
 		return err
 	}
@@ -364,4 +411,3 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 	}
 }
-

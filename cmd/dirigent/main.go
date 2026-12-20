@@ -100,6 +100,8 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 		CCCP: cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)}
 
 	go env.watchBackuplager(ctx)
+	backups := newBackupRunner(env, log)
+	go backups.Run(ctx)
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {
@@ -139,6 +141,11 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	exportAPI := auth.Wrap(env.exportAPI(func() string { return eng.Answers()["foretag.doman"] }))
 	mux.Handle("/api/export", exportAPI)
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
+	mux.Handle("/api/backup/diskar", auth.Wrap(env.backupDisksAPI()))
+	mux.Handle("POST /api/backup/nu", auth.Wrap(backups.backupNowAPI()))
+	restoreAPI := auth.Wrap(backups.restoreAPI())
+	mux.Handle("GET /api/backup/ogonblicksbilder", restoreAPI)
+	mux.Handle("POST /api/backup/aterstall", restoreAPI)
 	mux.Handle("/api/export/", exportAPI)
 	computersAPI := auth.Wrap(env.computersAPI(ctx))
 	mux.Handle("/api/datorer", computersAPI)

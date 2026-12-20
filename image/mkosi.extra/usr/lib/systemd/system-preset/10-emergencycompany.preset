@@ -2,6 +2,7 @@
 disable ec-dirigent.service
 disable ec-vardagent.service
 disable ec-kiosk.service
+disable ec-brandvagg.service
 enable ec-install@.service tty1 ttyS0
 # libvirt används bara lokalt av värdagenten; TLS- och TCP-uttagen kräver
 # certifikat och ska vara avstängda.

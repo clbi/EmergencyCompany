@@ -65,6 +65,8 @@ type Backup struct {
 
 	mu     sync.Mutex
 	status agentapi.BackupStatus
+	// restoring är sant medan en återställning pågår (se Restore).
+	restoring bool
 }
 
 // Status returnerar tillståndet för den senaste backupen.
@@ -82,7 +84,7 @@ func (b *Backup) Start(ctx context.Context, req agentapi.BackupRequest) (agentap
 		return agentapi.BackupStatus{}, err
 	}
 	b.mu.Lock()
-	if b.status.State == agentapi.BackupRunning {
+	if b.status.State == agentapi.BackupRunning || b.restoring {
 		b.mu.Unlock()
 		return agentapi.BackupStatus{}, ErrBusy
 	}

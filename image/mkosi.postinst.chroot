@@ -6,8 +6,11 @@ rm -f /etc/systemd/system-generators/systemd-gpt-auto-generator
 systemctl enable systemd-networkd.service systemd-resolved.service systemd-timesyncd.service
 # Se även /usr/lib/systemd/system-preset/10-emergencycompany.preset.
 systemctl enable ec-install@tty1.service ec-install@ttyS0.service
-systemctl disable ec-dirigent.service ec-vardagent.service ec-kiosk.service libvirtd-tls.socket libvirtd-tcp.socket
+systemctl disable ec-dirigent.service ec-vardagent.service ec-kiosk.service ec-brandvagg.service libvirtd-tls.socket libvirtd-tcp.socket
 ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+
+# Härdning enligt ADR 0016 (CCCP:s profil baseline).
+/usr/lib/emergencycompany/harda
 
 # Rotkatalog för de inbyggda tjänsterna (ADR 0005): ec-svc och CA-certifikat,
 # som värdagenten kör med `podman run --rootfs`.
@@ -29,6 +32,9 @@ install -m 0755 /usr/local/bin/restic "$r/restic"
 # Klientagenten och socd-agent för Windows, som klienthanteringen delar ut.
 install -d -m 0755 "$r/windows"
 install -m 0644 /usr/local/bin/windows/ec-klient.exe /usr/local/bin/windows/socd-agent.exe "$r/windows/"
+# Klientagenten och socd-agent för Mac och Linux (ADR 0015).
+install -d -m 0755 "$r/klienter"
+install -m 0644 /usr/local/bin/klienter/* "$r/klienter/"
 # wimboot för nätverksinstallationen; windeploy får den inmonterad.
 install -m 0644 /usr/local/bin/windows/wimboot /usr/lib/emergencycompany/wimboot
 cp /etc/ssl/certs/ca-certificates.crt "$r/etc/ssl/certs/"
