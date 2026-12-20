@@ -22,6 +22,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/version"
 )
 
 // hostNotes är vad som hänt med värdar som parats från sidan Datorer.
@@ -59,9 +60,18 @@ type hostView struct {
 	Note      string                    `json:"note,omitempty"`
 }
 
+// conductorView är dirigenten själv på sidan Datorer (ADR 0020).
+type conductorView struct {
+	Version string                `json:"version"`
+	Updates agentapi.UpdateStatus `json:"updates"`
+	// Maintenance är nästa underhållsfönster, då omstarter görs.
+	Maintenance time.Time `json:"maintenance"`
+}
+
 // computersView är allt sidan Datorer visar.
 type computersView struct {
-	Hosts []hostView `json:"hosts"`
+	Conductor conductorView `json:"conductor"`
+	Hosts     []hostView    `json:"hosts"`
 	// Candidates är värdar som annonserar sig på nätet men inte är parade.
 	Candidates []pairing.Found `json:"candidates"`
 	// Clients är datorerna i klienthanteringen. ClientsNote säger varför
@@ -76,6 +86,10 @@ func (env *Env) stepDone(id string) bool { return env.StepDone != nil && env.Ste
 // tidsgräns, så att en avstängd värd inte gör sidan långsam.
 func (env *Env) computers(ctx context.Context) computersView {
 	v := computersView{Hosts: []hostView{}, Candidates: []pairing.Found{}, Clients: []klientapi.Client{}}
+	v.Conductor = conductorView{Version: version.Version, Maintenance: nextMaintenance(time.Now())}
+	if env.LocalUpdates != nil {
+		v.Conductor.Updates = env.LocalUpdates()
+	}
 	hs := env.Hosts.List()
 	v.Hosts = make([]hostView, len(hs))
 	var wg sync.WaitGroup

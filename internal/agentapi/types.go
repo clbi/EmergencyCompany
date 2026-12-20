@@ -130,6 +130,23 @@ type HostInfo struct {
 	Interfaces []Interface `json:"interfaces,omitempty"`
 	// Nameservers är värdens DNS-servrar (till exempel från internetleverantören).
 	Nameservers []string `json:"nameservers,omitempty"`
+	// Updates är värdens säkerhetsuppdateringar (ADR 0020).
+	Updates *UpdateStatus `json:"updates,omitempty"`
+}
+
+// UpdateStatus är en maskins säkerhetsuppdateringar (ADR 0020).
+type UpdateStatus struct {
+	// Apt är falskt på en maskin som installerats från en image utan apt;
+	// den uppdateras bara med ett nytt USB-minne.
+	Apt bool `json:"apt"`
+	// LastUpgrade är när unattended-upgrades senast kördes, och LastRefresh
+	// när paketlistorna senast hämtades.
+	LastUpgrade time.Time `json:"lastUpgrade,omitzero"`
+	LastRefresh time.Time `json:"lastRefresh,omitzero"`
+	// RebootRequired betyder att ett uppdaterat paket kräver omstart, som
+	// dirigenten gör i underhållsfönstret. RebootPackages är paketen.
+	RebootRequired bool     `json:"rebootRequired,omitempty"`
+	RebootPackages []string `json:"rebootPackages,omitempty"`
 }
 
 // Interface är ett nätverkskort på värden.

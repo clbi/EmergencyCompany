@@ -28,6 +28,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/media"
+	"github.com/clbi/emergencycompany/internal/osupdate"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/runtime"
@@ -88,8 +89,9 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 		if err != nil {
 			log.Warn("kan inte lista nätverkskort", "fel", err)
 		}
+		upd := osupdate.Read("/")
 		return agentapi.HostInfo{Hostname: h, Version: version.Version, CPUs: goruntime.NumCPU(), MemoryMB: memoryMB(), Kinds: kinds,
-			Interfaces: ifs, Nameservers: hostnet.Default.Nameservers()}
+			Interfaces: ifs, Nameservers: hostnet.Default.Nameservers(), Updates: &upd}
 	}
 
 	tlsDir := filepath.Join(stateDir, "tls")
@@ -129,7 +131,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: vardagent.Handler(rt, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
+		Handler: vardagent.Handler(rt, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithReboot(osupdate.Reboot), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
 			err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 			if err == nil {
 				go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()

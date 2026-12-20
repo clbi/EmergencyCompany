@@ -108,3 +108,7 @@ Det lösenord på 24 ord som krypterar backuperna. Visas en gång vid uppbyggnad
 
 **Återställning**
 Att läsa tillbaka backup: en mapp på filservern, en tjänsts data, eller hela företaget när dirigenten installeras från USB-minnet.
+
+**Underhållsfönster**
+Söndagar 05.00, då dirigenten startar om det som behöver startas om efter uppdateringar: en maskin eller tjänst i taget, routervärden sist bland värdarna och dirigenten allra sist (ADR 0020). Säkerhetsuppdateringarna installeras varje natt 04.00.
+_Undvik_: servicefönster, patchfönster.

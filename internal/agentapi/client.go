@@ -54,6 +54,11 @@ func (c *Client) List(ctx context.Context) ([]WorkloadStatus, error) {
 	return out, c.do(ctx, http.MethodGet, "/v1/workloads", nil, &out)
 }
 
+// Reboot startar om värden (POST /v1/reboot), i underhållsfönstret (ADR 0020).
+func (c *Client) Reboot(ctx context.Context) error {
+	return c.do(ctx, http.MethodPost, "/v1/reboot", nil, nil)
+}
+
 // SetLogging talar om för värden var den ska skicka sina loggar.
 func (c *Client) SetLogging(ctx context.Context, l Logging) error {
 	return c.do(ctx, http.MethodPut, "/v1/logging", l, nil)

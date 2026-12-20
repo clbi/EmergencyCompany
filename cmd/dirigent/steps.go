@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/cccpscan"
 	"github.com/clbi/emergencycompany/internal/hosts"
@@ -48,6 +49,9 @@ type Env struct {
 	// Restart startar om dirigenten (efter att tillståndet lästs tillbaka
 	// från backup). Tom betyder att inget händer.
 	Restart func()
+	// LocalUpdates ger dirigentens egna säkerhetsuppdateringar (ADR 0020).
+	// Nil i tester.
+	LocalUpdates func() agentapi.UpdateStatus
 	// restoring är backupdisken som delas ut till värdarna medan hela
 	// företaget återställs.
 	restoring restorer

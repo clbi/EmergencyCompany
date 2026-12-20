@@ -40,6 +40,21 @@ func WithLogging(set func(agentapi.Logging) error) Option {
 	}
 }
 
+// WithReboot tar emot POST /v1/reboot, som dirigenten använder i
+// underhållsfönstret när en uppdatering kräver omstart (ADR 0020).
+func WithReboot(reboot func(context.Context) error) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		mux.HandleFunc("POST /v1/reboot", func(w http.ResponseWriter, r *http.Request) {
+			log.Warn("startar om på begäran av dirigenten")
+			if err := reboot(r.Context()); err != nil {
+				writeJSON(w, http.StatusInternalServerError, agentapi.Error{Message: "kan inte starta om: " + err.Error()})
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+}
+
 // WithCCCP tar emot PUT /v1/cccp, var värden ska skicka sina CCCP-rapporter.
 func WithCCCP(set func(agentapi.CCCP) error) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
