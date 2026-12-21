@@ -185,7 +185,7 @@ def setup():
     step("loggar in i dirigentens GUI med koden från skärmen")
     gui_code = None
     for _ in range(30):
-        m = re.search(r"Kod för att logga in:\s+(\d{4}) (\d{4})", open(f"{W}/dirigent.log").read())
+        m = re.search(r"Code to sign in:\s+(\d{4}) (\d{4})", open(f"{W}/dirigent.log").read())
         if m:
             gui_code = m.group(1) + m.group(2)
             break
