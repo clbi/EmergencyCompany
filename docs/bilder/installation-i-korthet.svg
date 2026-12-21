@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="390" viewBox="0 0 1000 390" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+<title>EmergencyCompany – från USB-minne till fungerande företag</title>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>
+<style>
+.h{font-size:22px;font-weight:700;fill:#0f172a}.sub{font-size:13px;fill:#475569}
+.n{font-size:20px;font-weight:700;fill:#fff}.t{font-size:15px;font-weight:700;fill:#0f172a}.s{font-size:12.5px;fill:#475569}
+.tid{font-size:12px;font-weight:700}
+</style></defs>
+<rect width="1000" height="390" fill="#fff"/>
+<text x="30" y="40" class="h">Från USB-minne till fungerande företag</text>
+<text x="30" y="62" class="sub">Teknikern svarar på frågor i GUI:t. Allt annat bygger dirigenten själv, steg för steg, med flera steg igång samtidigt.</text>
+<path d="M60,128 L940,128" stroke="#cbd5e1" stroke-width="4"/>
+<g>
+<!-- 1 -->
+<circle cx="110" cy="128" r="26" fill="#7c3aed"/><text x="110" y="135" text-anchor="middle" class="n">1</text>
+<text x="110" y="98" text-anchor="middle" class="tid" fill="#7c3aed">I FÖRVÄG</text>
+<rect x="25" y="170" width="170" height="190" rx="12" fill="#f5f3ff"/>
+<text x="40" y="196" class="t">Förbered</text>
+<text x="40" y="220" class="s">ec-export tar ut</text><text x="40" y="237" class="s">användare, grupper,</text><text x="40" y="254" class="s">DNS och DHCP ur den</text><text x="40" y="271" class="s">gamla miljön.</text>
+<text x="40" y="298" class="s">Skriv imagen till</text><text x="40" y="315" class="s">USB-minnet.</text>
+<!-- 2 -->
+<circle cx="305" cy="128" r="26" fill="#2563eb"/><text x="305" y="135" text-anchor="middle" class="n">2</text>
+<text x="305" y="98" text-anchor="middle" class="tid" fill="#2563eb">PÅ PLATS</text>
+<rect x="220" y="170" width="170" height="190" rx="12" fill="#eff6ff"/>
+<text x="235" y="196" class="t">Boota två maskiner</text>
+<text x="235" y="220" class="s">Samma USB-minne.</text><text x="235" y="237" class="s">Välj roll Värd på den</text><text x="235" y="254" class="s">ena, Dirigent på den</text><text x="235" y="271" class="s">andra. En egen switch.</text>
+<text x="235" y="298" class="s">Para ihop med koden</text><text x="235" y="315" class="s">på värdens skärm.</text>
+<!-- 3 -->
+<circle cx="500" cy="128" r="26" fill="#0891b2"/><text x="500" y="135" text-anchor="middle" class="n">3</text>
+<text x="500" y="98" text-anchor="middle" class="tid" fill="#0891b2">GUI:T FRÅGAR</text>
+<rect x="415" y="170" width="170" height="190" rx="12" fill="#ecfeff"/>
+<text x="430" y="196" class="t">Svara på frågor</text>
+<text x="430" y="220" class="s">Företagsnamn, domän,</text><text x="430" y="237" class="s">IP-nät, Microsoft 365</text><text x="430" y="254" class="s">eller inte, Wi-Fi-namn.</text>
+<text x="430" y="281" class="s">Eller: återställ allt</text><text x="430" y="298" class="s">från backupdisken</text><text x="430" y="315" class="s">med 24 ord.</text>
+<!-- 4 -->
+<circle cx="695" cy="128" r="26" fill="#059669"/><text x="695" y="135" text-anchor="middle" class="n">4</text>
+<text x="695" y="98" text-anchor="middle" class="tid" fill="#059669">AUTOMATISKT</text>
+<rect x="610" y="170" width="170" height="190" rx="12" fill="#ecfdf5"/>
+<text x="625" y="196" class="t">Planen bygger</text>
+<text x="625" y="220" class="s">Nät och katalog,</text><text x="625" y="237" class="s">inloggning, valv, chatt,</text><text x="625" y="254" class="s">VPN, socd, backup,</text><text x="625" y="271" class="s">filserver, M365 och</text><text x="625" y="288" class="s">Windows-, Mac- och</text><text x="625" y="305" class="s">Linux-datorer. Allt</text><text x="625" y="322" class="s">härdat från start.</text>
+<!-- 5 -->
+<circle cx="890" cy="128" r="26" fill="#16a34a"/><text x="890" y="135" text-anchor="middle" class="n">✓</text>
+<text x="890" y="98" text-anchor="middle" class="tid" fill="#16a34a">LÄMNA ÖVER</text>
+<rect x="805" y="170" width="170" height="190" rx="12" fill="#f0fdf4"/>
+<text x="820" y="196" class="t">Företaget är igång</text>
+<text x="820" y="220" class="s">Alla steg gröna.</text><text x="820" y="237" class="s">Användarna loggar in</text><text x="820" y="254" class="s">med passkey. Nyckeln</text><text x="820" y="271" class="s">till backupen går till</text><text x="820" y="288" class="s">ledningen.</text>
+</g>
+<path d="M195,265 L218,265" stroke="#94a3b8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M390,265 L413,265" stroke="#94a3b8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M585,265 L608,265" stroke="#94a3b8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M780,265 L803,265" stroke="#94a3b8" stroke-width="2" marker-end="url(#a)"/>
+</svg>
