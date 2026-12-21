@@ -507,7 +507,7 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	endpoint, err := sc.Ask(ctx, plan.Question{
-		ID:      "vpn.adress",
+		ID:      "vpn.address",
 		Prompt:  "Which address reaches the VPN from the internet?",
 		Help:    fmt.Sprintf("The company's public IP address or a name that points to it. The firewall lets UDP %d through to the router.", vpnPort),
 		Default: wanAddress(s),

@@ -29,7 +29,7 @@ var (
 func schemaRoot() map[string]any {
 	schemaOnce.Do(func() {
 		if err := json.Unmarshal(Schema, &schemaDoc); err != nil {
-			panic("foretaget.schema.json: " + err.Error())
+			panic("company.schema.json: " + err.Error())
 		}
 	})
 	return schemaDoc

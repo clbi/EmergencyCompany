@@ -22,9 +22,9 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/addresses"
 )
 
-// movable is a service that foretaget.yaml can place on any host (ADR 0024).
+// movable is a service that company.yaml can place on any host (ADR 0024).
 type movable struct {
-	// name is the service's name under varder[].tjanster and the ID of the
+	// name is the service's name under hosts[].services and the ID of the
 	// plan step that deploys it.
 	name string
 	// address is the service's own address.
@@ -91,19 +91,19 @@ func addPlacementReads(steps []plan.Step) []plan.Step {
 	for i := range steps {
 		id := steps[i].ID
 		if _, ok := movableNamed(id); ok {
-			steps[i].Reads = append(steps[i].Reads, "plats."+id)
+			steps[i].Reads = append(steps[i].Reads, "placement."+id)
 		}
 		if svc, ok := rereaders[id]; ok {
-			steps[i].Reads = append(steps[i].Reads, "plats."+svc)
+			steps[i].Reads = append(steps[i].Reads, "placement."+svc)
 		}
 		if id == "router" {
-			steps[i].Reads = append(steps[i].Reads, "plats")
+			steps[i].Reads = append(steps[i].Reads, "placement")
 		}
 	}
 	return steps
 }
 
-// placedHost is the host foretaget.yaml places the step's service on, or
+// placedHost is the host company.yaml places the step's service on, or
 // empty for the router.
 func (env *Env) placedHost(ctx context.Context, step string) string {
 	svc := step
@@ -313,7 +313,7 @@ func (env *Env) moveHere(ctx context.Context, sc *plan.StepContext, s *conductor
 	}
 	list, err := c.List(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("%s runs on %s, which does not answer, so its data cannot be moved to %s: %w. Start %s again, or put the service back on %s in foretaget.yaml",
+		return nil, fmt.Errorf("%s runs on %s, which does not answer, so its data cannot be moved to %s: %w. Start %s again, or put the service back on %s in company.yaml",
 			w.Name, from, s.Host, err, from, from)
 	}
 	if !hasWorkload(list, w.Name) {

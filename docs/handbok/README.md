@@ -22,7 +22,7 @@ The addresses in the network are in the [network map](natverkskarta.svg), and ho
 6. [Checking the result](06-kontroll.md): checklist before you hand over
 7. [Alerts in socd](07-larm.md): what the alerts mean and what you do
 8. [Troubleshooting](08-felsokning.md)
-9. [The environment as code](09-miljon-som-kod.md): foretaget.yaml, the Git server, pull requests and deviations
+9. [The environment as code](09-miljon-som-kod.md): company.yaml, the Git server, pull requests and deviations
 
 ## The short version
 
@@ -31,7 +31,7 @@ The addresses in the network are in the [network map](natverkskarta.svg), and ho
 3. Decide the IP network before you install, for example `10.20.0.0/24`. The host gets `.2`, the conductor `.3`, the router becomes `.1`.
 4. Boot the host from the USB stick, choose **Host**, static address `10.20.0.2/24`, choose the LAN card. Restart without the USB stick.
 5. Boot the conductor, choose **Conductor**, static address `10.20.0.3/24`, gateway and DNS `10.20.0.1`. Restart without the USB stick.
-6. The GUI is shown on the conductor's screen. Load the export package on the **Export package** page first, then answer the questions under **Plan**. Answer `natverk.subnat` with the same network you installed with.
+6. The GUI is shown on the conductor's screen. Load the export package on the **Export package** page first, then answer the questions under **Plan**. Answer `network.subnet` with the same network you installed with.
 7. Enter the pairing code from the host's screen when the conductor asks for it.
 8. Add the users under **Users** once the directory is running, and yourself in the group `admins`.
 9. Go through the [checklist](06-kontroll.md) and hand over the vault, socd and the initial passwords.

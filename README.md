@@ -129,7 +129,7 @@ People who work remotely get the phone profile first and reach the services thro
 1. **The first evening:** prepare the backup disks and print the recovery key (24 words). Make sure the box *left to configure* on the Plan page is empty.
 2. **The first week:** follow the alerts in socd, onboard the rest, swap the backup disk and take one off site.
 3. **While the ordinary systems are restored:** keep the two environments apart. Files from the old one are only brought in after they have been checked, and never programs.
-4. **Moving back** is planned as an ordinary move and done by hand; there is no automatic migration back. Copy the files from the file server, save what is needed from the chat and the vault, and point the email (MX) back if it was moved. The list of users is in `foretaget.yaml` in the environment repo.
+4. **Moving back** is planned as an ordinary move and done by hand; there is no automatic migration back. Copy the files from the file server, save what is needed from the chat and the vault, and point the email (MX) back if it was moved. The list of users is in `company.yaml` in the environment repo.
 5. **Close it down:** take a last backup and lock it in, turn off the VPN and the port forwarding, remove the phone profiles and reinstall or reset the computers. Then erase the machines.
 6. **Prepare again:** write a new USB stick, run a new export and note what took time.
 

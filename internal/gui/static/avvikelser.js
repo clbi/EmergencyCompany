@@ -61,7 +61,7 @@ async function load() {
       el("td", {}, el("strong", {}, a.titel), el("div", { class: "help" }, a.detalj || "")),
       el("td", { class: "actions" }, fix, take)));
   }
-  if (!d.lista.length) tb.append(el("tr", {}, el("td", { colspan: 3, class: "help" }, "No deviations. The environment matches foretaget.yaml.")));
+  if (!d.lista.length) tb.append(el("tr", {}, el("td", { colspan: 3, class: "help" }, "No deviations. The environment matches company.yaml.")));
 }
 
 $("kontrollera").addEventListener("click", async (ev) => {

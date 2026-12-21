@@ -21,7 +21,7 @@ const Branch = "main"
 // readme comes along in every commit so that whoever clones the repo knows what it is.
 const readme = `# The environment repo
 
-This is the company's desired environment in ` + "`foretaget.yaml`" + ` (ADR 0022 in EmergencyCompany).
+This is the company's desired environment in ` + "`company.yaml`" + ` (ADR 0022 in EmergencyCompany).
 
 - Changes in the conductor's GUI become commits here, with the administrator as author.
 - If you want to change something yourself: make a branch and a pull request. The conductor tries
@@ -31,7 +31,7 @@ This is the company's desired environment in ` + "`foretaget.yaml`" + ` (ADR 002
 `
 
 // Repo is the environment repo: a git repo without a working directory, where every commit has
-// foretaget.yaml. Commits are made with git's low-level commands, so nothing can
+// company.yaml. Commits are made with git's low-level commands, so nothing can
 // be left half-finished in a working directory.
 type Repo struct {
 	Dir string
@@ -108,7 +108,11 @@ func (r *Repo) Read(ctx context.Context, rev string) ([]byte, error) {
 	}
 	out, err := r.git(ctx, nil, nil, "cat-file", "blob", rev+":"+FileName)
 	if err != nil {
-		return nil, fmt.Errorf("%s is missing in %s: %w", FileName, rev, err)
+		// Commits from before the format got English keys have the old name.
+		var oerr error
+		if out, oerr = r.git(ctx, nil, nil, "cat-file", "blob", rev+":"+OldFileName); oerr != nil {
+			return nil, fmt.Errorf("%s is missing in %s: %w", FileName, rev, err)
+		}
 	}
 	return []byte(out), nil
 }
@@ -122,7 +126,7 @@ func (r *Repo) Load(ctx context.Context, rev string) (*Description, error) {
 	return Parse(b)
 }
 
-// Commit writes content as foretaget.yaml in a new commit on top of parent
+// Commit writes content as company.yaml in a new commit on top of parent
 // (empty for the first) and moves ref there, if ref still points to
 // parent. It gives the new commit's hash.
 func (r *Repo) Commit(ctx context.Context, ref, parent string, content []byte, who Author, msg string, when time.Time) (string, error) {
@@ -180,12 +184,12 @@ func (r *Repo) Log(ctx context.Context, rev string, n int) ([]Commit, error) {
 	return cs, nil
 }
 
-// Show gives the diff that commit introduced in foretaget.yaml.
+// Show gives the diff that commit introduced in company.yaml.
 func (r *Repo) Show(ctx context.Context, commit string) (string, error) {
 	if _, err := r.Head(ctx, commit); err != nil {
 		return "", err
 	}
-	return r.git(ctx, nil, nil, "show", "--format=", "--no-color", "--first-parent", commit, "--", FileName)
+	return r.git(ctx, nil, nil, "show", "--format=", "--no-color", "--first-parent", commit, "--", FileName, OldFileName)
 }
 
 // Reconciled is the reference to the version that the conductor last reconciled
@@ -210,7 +214,7 @@ func (r *Repo) SetExported(ctx context.Context, base string, content []byte, whe
 // ErrConflict means that a change could not be made on top of the changes that
 // have come to main since, because the same item (a field, a user, a
 // DNS record) has been changed on both sides.
-var ErrConflict = errors.New("the change clashes with another change in foretaget.yaml")
+var ErrConflict = errors.New("the change clashes with another change in company.yaml")
 
 // CommitOnto makes a commit with content on top of base and brings it into ref.
 // If ref has moved past base the change is redone on top of ref with a

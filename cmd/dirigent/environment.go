@@ -28,7 +28,7 @@ const envDir = "miljo.git"
 // conductorAuthor is the author of changes the plan makes itself.
 var conductorAuthor = company.Author{Name: "Conductor", Email: "dirigenten@emergencycompany.invalid"}
 
-// envStore keeps foretaget.yaml in the environment repo in step with the
+// envStore keeps company.yaml in the environment repo in step with the
 // conductor's state. Every change in the GUI becomes a commit with the
 // signed-in person as author (ADR 0022).
 type envStore struct {
@@ -56,7 +56,7 @@ type envStore struct {
 	checkNow   chan struct{}
 	checks     []check // replaces the checks in tests
 	dnsServer  string  // replaces the company's DNS in tests
-	// usbFile replaces reading foretaget.yaml from the USB stick in tests.
+	// usbFile replaces reading company.yaml from the USB stick in tests.
 	usbFile func(context.Context) ([]byte, error)
 }
 
@@ -174,7 +174,7 @@ func (env *Env) removeVPNDevices(ctx context.Context, old, cur *company.Descript
 	return nil
 }
 
-// Sync writes the conductor's state to foretaget.yaml and makes a commit if
+// Sync writes the conductor's state to company.yaml and makes a commit if
 // anything changed. It gives the commit's hash, or the current one if nothing
 // changed.
 //

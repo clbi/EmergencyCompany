@@ -28,7 +28,7 @@ func remainingEnv(t *testing.T) (*Env, *fakeDirectory, map[string]string, map[st
 	if err != nil {
 		t.Fatal(err)
 	}
-	answers := map[string]string{"foretag.namn": "Contoso AB", "foretag.doman": "contoso.se", "natverk.subnat": "10.20.0.0/24"}
+	answers := map[string]string{"company.name": "Contoso AB", "company.domain": "contoso.se", "network.subnet": "10.20.0.0/24"}
 	done := map[string]bool{}
 	env := &Env{StateDir: stateDir, Hosts: reg, Directory: &directory{fake: dir}, M365: &m365tenant.Capability{Store: ms},
 		Plan: &fakePlan{answers: answers, done: done}}
@@ -92,7 +92,7 @@ func TestRemainingFollowsThePlan(t *testing.T) {
 
 	// Only what the company chose is listed.
 	done["macochlinux"], done["windowsmedia"] = true, true
-	answers["wifi.ssid"], answers["windows.hamta"], answers["windows.media"] = noWifi, dlOwn, skipMedia
+	answers["wifi.ssid"], answers["windows.download"], answers["windows.media"] = noWifi, dlOwn, skipMedia
 	got = getRemaining(t, h)
 	if _, ok := got["wifi"]; ok {
 		t.Error("Wi-Fi is listed although the company has none")
@@ -138,7 +138,7 @@ func TestRemainingMarks(t *testing.T) {
 func TestRemainingM365(t *testing.T) {
 	env, _, answers, done := remainingEnv(t)
 	done["m365doman"], done["m365anvandare"] = true, true
-	answers["m365.dnsposter"] = m365tenant.DNSLater
+	answers["m365.dnsrecords"] = m365tenant.DNSLater
 	h := env.remainingAPI()
 	if got := getRemaining(t, h); len(got) != 0 {
 		t.Fatalf("M365 is not used: %+v", got)
@@ -150,7 +150,7 @@ func TestRemainingM365(t *testing.T) {
 			t.Errorf("%s is missing: %+v", id, got)
 		}
 	}
-	answers["m365.dnsposter"] = "The records are added"
+	answers["m365.dnsrecords"] = "The records are added"
 	_ = env.M365.Store.Update(func(s *m365tenant.State) { s.SKU, s.Passkey = "sku", true })
 	if got := getRemaining(t, h); len(got) != 0 {
 		t.Fatalf("everything is done: %+v", got)

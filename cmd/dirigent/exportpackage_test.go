@@ -41,7 +41,7 @@ func testBundle() *export.Bundle {
 func TestExportAnswers(t *testing.T) {
 	a := exportAnswers(testBundle())
 	// The network is suggested from the installation's addresses, not from the package (#97).
-	if a["foretag.namn"] != "Contoso AB" || a["foretag.doman"] != "contoso.se" || a["natverk.subnat"] != "" {
+	if a["company.name"] != "Contoso AB" || a["company.domain"] != "contoso.se" || a["network.subnet"] != "" {
 		t.Fatalf("suggestion: %v", a)
 	}
 	// 10.20.0.0/16 and 10.30.0.0/24 are taken in the old network.

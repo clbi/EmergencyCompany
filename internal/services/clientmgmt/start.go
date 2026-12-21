@@ -91,7 +91,7 @@ li { margin:.35rem 0; } code { overflow-wrap:anywhere; } .note { opacity:.75; fo
 <p>Install the company certificate on your own phone or computer, so that the company's pages open without warnings. The company's managed computers already have it.</p>
 
 <details{{if eq .Platform "ios"}} open{{end}}><summary>iPhone and iPad</summary>
-<p><a class="button" href="/foretaget.mobileconfig">Download the profile</a></p>
+<p><a class="button" href="/company.mobileconfig">Download the profile</a></p>
 <ol>
 <li>Open this page in Safari, tap the button and choose Allow.</li>
 <li>Open Settings and tap Profile Downloaded, then Install. The phone says that the profile is not signed, which is expected.</li>
@@ -114,7 +114,7 @@ li { margin:.35rem 0; } code { overflow-wrap:anywhere; } .note { opacity:.75; fo
 </ol></details>
 
 <details{{if eq .Platform "mac"}} open{{end}}><summary>Mac</summary>
-<p><a class="button" href="/foretaget.mobileconfig">Download the profile</a></p>
+<p><a class="button" href="/company.mobileconfig">Download the profile</a></p>
 <ol>
 <li>Open the downloaded file.</li>
 <li>Open System Settings &gt; General &gt; Device Management, choose the profile and Install.</li>

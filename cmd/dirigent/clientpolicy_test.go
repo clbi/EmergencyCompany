@@ -23,7 +23,7 @@ func commitFile(t *testing.T, ms *envStore, yaml string) {
 	}
 }
 
-// Client management's policy comes from klienter in foretaget.yaml, and
+// Client management's policy comes from clients in company.yaml, and
 // client management's default applies without it.
 func TestClientPolicyFromFile(t *testing.T) {
 	ctx := context.Background()

@@ -58,8 +58,8 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	old := filepath.Join(tmp, "gammal")
 	_ = os.MkdirAll(filepath.Join(old, "pki"), 0o755)
 	secrets, _ := json.Marshal(map[string]string{"backup.losenord": key, "valv.nyckel": "hemligt"})
-	oldPlan, _ := json.Marshal(plan.Saved{Answers: map[string]string{"foretag.namn": "Företaget AB", "foretag.doman": "foretaget.se",
-		"natverk.subnat": "10.20.0.0/24", "natverk.lan": "eth1", "vard.val": "gammal-vard", "windows.vmvard": "gammal-vard"}})
+	oldPlan, _ := json.Marshal(plan.Saved{Answers: map[string]string{"company.name": "Företaget AB", "company.domain": "foretaget.se",
+		"network.subnet": "10.20.0.0/24", "network.lan": "eth1", "host.choice": "gammal-vard", "windows.vmHost": "gammal-vard"}})
 	for n, c := range map[string]string{"hemligheter.json": string(secrets), companyCAFile: "CA", "katalog.json": "{}",
 		"hosts.json": `{"gammal-vard":{}}`, "plan.json": string(oldPlan), "pki/ca.crt": "dirigent-ca"} {
 		if err := os.WriteFile(filepath.Join(old, n), []byte(c), 0o600); err != nil {
@@ -119,29 +119,29 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 				continue
 			}
 			switch q.ID {
-			case "start.val":
+			case "start.choice":
 				_ = e.Answer(q.ID, startRestore)
-			case "start.kalla":
+			case "start.source":
 				if cloud {
 					_ = e.Answer(q.ID, startFromCloud)
 				} else {
 					_ = e.Answer(q.ID, startFromDisk)
 				}
-			case "start.moln.hink":
+			case "start.cloud.bucket":
 				if err := e.Answer(q.ID, "just-a-name"); err == nil {
 					t.Error("a bucket without an address was accepted")
 				}
 				_ = e.Answer(q.ID, "https://s3.exempel.se/foretaget-backup/")
 			case "start.moln.nyckel", "start.moln.hemlighet":
 				_ = e.Answer(q.ID, "key")
-			case "start.disk", "start.natet":
+			case "start.disk", "start.network":
 				_ = e.Answer(q.ID, q.Choices[0])
-			case "start.nyckel":
+			case "start.key":
 				if err := e.Answer(q.ID, "wrong key"); err == nil {
 					t.Error("a wrong key was accepted")
 				}
 				_ = e.Answer(q.ID, strings.ToUpper(key))
-			case "start.tidpunkt":
+			case "start.time":
 				_ = e.Answer(q.ID, q.Choices[0])
 			}
 		}
@@ -164,10 +164,10 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 		t.Fatal("the old hosts were read back")
 	}
 	saved, _ := plan.FileStore{Path: filepath.Join(env.StateDir, "plan.json")}.Load()
-	if saved.Answers["foretag.namn"] != "Företaget AB" || saved.Answers["natverk.subnat"] != "10.20.0.0/24" || saved.Answers["start.val"] != startRestore {
+	if saved.Answers["company.name"] != "Företaget AB" || saved.Answers["network.subnet"] != "10.20.0.0/24" || saved.Answers["start.choice"] != startRestore {
 		t.Fatalf("svar: %v", saved.Answers)
 	}
-	for _, k := range []string{"natverk.lan", "vard.val", "windows.vmvard"} {
+	for _, k := range []string{"network.lan", "host.choice", "windows.vmHost"} {
 		if _, ok := saved.Answers[k]; ok {
 			t.Fatalf("%s came along: %v", k, saved.Answers)
 		}

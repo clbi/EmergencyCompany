@@ -12,7 +12,7 @@ The plan's steps are idempotent, and an answer can be changed with `plan.ChangeA
 
 ### The company description
 
-- The whole desired environment is described in one file, `foretaget.yaml`. It contains:
+- The whole desired environment is described in one file, `company.yaml`. It contains:
   - the company (name and domain)
   - the network (LAN, WAN and the services' addresses)
   - the hosts and which services run where
@@ -24,7 +24,7 @@ The plan's steps are idempotent, and an answer can be changed with `plan.ChangeA
   - M365
   - backup schedule and backup disks
   - the options that are on
-- The file has a field `version: 1` and a JSON Schema in the repo (`docs/foretaget.schema.json`), so that an editor can help and the conductor can reject errors before anything runs.
+- The file has a field `version: 1` and a JSON Schema in the repo (`docs/company.schema.json`), so that an editor can help and the conductor can reject errors before anything runs.
 - **No secrets.** Passwords, keys and the recovery key stay in the conductor's vault and the backup. The file only refers to them by name (`hemlighet: m365.app`). The users' passwords and passkeys are never in the file.
 - The plan's questions, the CSV import and the export package ([ADR 0012](0012-exportpaket.md)) become ways of filling in the file. The plan only asks the questions the file doesn't already answer.
 
@@ -38,7 +38,7 @@ The plan's steps are idempotent, and an answer can be changed with `plan.ChangeA
 
 ### Changes in the GUI become commits
 
-- Everything in the GUI that changes the desired environment writes to `foretaget.yaml` and makes a commit on `main`. The author is the signed-in administrator, and the message describes the change ("Lägg till användaren anna i ekonomi", "Add the user anna to ekonomi"). This also applies to the answers to the plan's questions.
+- Everything in the GUI that changes the desired environment writes to `company.yaml` and makes a commit on `main`. The author is the signed-in administrator, and the message describes the change ("Lägg till användaren anna i ekonomi", "Add the user anna to ekonomi"). This also applies to the answers to the plan's questions.
 - The GUI always reads from the file, so the GUI and the repo can't show different things.
 - If `main` has changed since the conductor read it, the conductor first fetches the new changes and redoes its change on top. If that isn't possible, because the same line has been changed, the change is rejected in the GUI with a message about what clashed.
 - If the Git server is down the conductor makes its commits in the local copy and pushes them when it is up again. The GUI shows that the repo is out of sync.
@@ -62,8 +62,8 @@ The plan's steps are idempotent, and an answer can be changed with `plan.ChangeA
 
 ### Rebuilding from the file
 
-- The conductor can be installed with a `foretaget.yaml` instead of the technician answering questions. The file can come from a USB stick, an export package or the environment repo in a backup. The plan then only asks about what is missing from the file, for example secrets that don't come from the backup.
-- The test of the whole restore in QEMU (`image/e2e`) gets a case that builds the environment from a `foretaget.yaml`. The case checks that a new reconciliation afterwards changes nothing.
+- The conductor can be installed with a `company.yaml` instead of the technician answering questions. The file can come from a USB stick, an export package or the environment repo in a backup. The plan then only asks about what is missing from the file, for example secrets that don't come from the backup.
+- The test of the whole restore in QEMU (`image/e2e`) gets a case that builds the environment from a `company.yaml`. The case checks that a new reconciliation afterwards changes nothing.
 
 ## Consequences
 
@@ -73,3 +73,7 @@ The plan's steps are idempotent, and an answer can be changed with `plan.ChangeA
 - The conductor's state files remain for what isn't desired environment: the steps' state, secrets, the hosts' certificates and the backup's status.
 - The Git server is one more service to keep up to date, with the same routine as socd and CCCP ([ADR 0021](0021-uppdateringar-i-drift.md)).
 - Whoever can merge to `main` can change the whole company's IT. The group `admins` must therefore be kept small, and all merges are logged in socd.
+
+## Addendum 2026-12-21: English keys
+
+The file was renamed from `foretaget.yaml` to `company.yaml`, and its keys became English (format version 2), as everything else in the code. A version 1 file (Swedish keys) is upgraded when it is read, from an old commit, a USB stick or an export package, and the next commit writes it as `company.yaml`. The plan's question IDs became English too; saved plans are translated when they are loaded. The Forgejo org and repo (`foretaget/miljo`) keep their names so that existing clones keep working.
