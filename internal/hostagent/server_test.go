@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/hostbackup"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/runtime"
-	"github.com/clbi/emergencycompany/internal/hostbackup"
 )
 
 type fakeRuntime struct {

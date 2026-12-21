@@ -27,23 +27,23 @@ var Schema []byte
 
 // Description is the whole desired environment.
 type Description struct {
-	Version   int       `yaml:"version" json:"version"`
-	Company   Company   `yaml:"foretag" json:"foretag"`
-	Network   Network   `yaml:"natverk,omitempty" json:"natverk,omitzero"`
-	DNS       DNS       `yaml:"dns,omitempty" json:"dns,omitzero"`
+	Version  int      `yaml:"version" json:"version"`
+	Company  Company  `yaml:"foretag" json:"foretag"`
+	Network  Network  `yaml:"natverk,omitempty" json:"natverk,omitzero"`
+	DNS      DNS      `yaml:"dns,omitempty" json:"dns,omitzero"`
 	Firewall Firewall `yaml:"brandvagg,omitempty" json:"brandvagg,omitzero"`
-	VPN       VPN       `yaml:"vpn,omitempty" json:"vpn,omitzero"`
-	Wifi      Wifi      `yaml:"wifi,omitempty" json:"wifi,omitzero"`
-	Windows   Windows   `yaml:"windows,omitempty" json:"windows,omitzero"`
-	M365      M365      `yaml:"m365,omitempty" json:"m365,omitzero"`
-	Backup    Backup    `yaml:"backup,omitempty" json:"backup,omitzero"`
+	VPN      VPN      `yaml:"vpn,omitempty" json:"vpn,omitzero"`
+	Wifi     Wifi     `yaml:"wifi,omitempty" json:"wifi,omitzero"`
+	Windows  Windows  `yaml:"windows,omitempty" json:"windows,omitzero"`
+	M365     M365     `yaml:"m365,omitempty" json:"m365,omitzero"`
+	Backup   Backup   `yaml:"backup,omitempty" json:"backup,omitzero"`
 	// Clients is client management's policy for the company's computers.
 	// Without it client management keeps its default: automatic updates at 03:00.
 	Clients *ClientPolicy `yaml:"klienter,omitempty" json:"klienter,omitempty"`
 	// Hosts are the paired hosts and the services on them.
-	Hosts    []Host      `yaml:"varder,omitempty" json:"varder,omitempty"`
-	Groups   []Group     `yaml:"grupper,omitempty" json:"grupper,omitempty"`
-	Users []User `yaml:"anvandare,omitempty" json:"anvandare,omitempty"`
+	Hosts  []Host  `yaml:"varder,omitempty" json:"varder,omitempty"`
+	Groups []Group `yaml:"grupper,omitempty" json:"grupper,omitempty"`
+	Users  []User  `yaml:"anvandare,omitempty" json:"anvandare,omitempty"`
 	// Secrets are the names of the secrets in the conductor's vault. The values
 	// are never in the file.
 	Secrets []string `yaml:"hemligheter,omitempty" json:"hemligheter,omitempty"`
@@ -51,7 +51,7 @@ type Description struct {
 
 // Company is the company's name and domain.
 type Company struct {
-	Name  string `yaml:"namn,omitempty" json:"namn,omitempty"`
+	Name   string `yaml:"namn,omitempty" json:"namn,omitempty"`
 	Domain string `yaml:"doman,omitempty" json:"doman,omitempty"`
 }
 
@@ -71,7 +71,7 @@ type DNS struct {
 // fully qualified if it ends with a dot.
 type DNSPost struct {
 	Name  string `yaml:"namn" json:"namn"`
-	Type   string `yaml:"typ" json:"typ"`
+	Type  string `yaml:"typ" json:"typ"`
 	Value string `yaml:"varde" json:"varde"`
 	TTL   int    `yaml:"ttl,omitempty" json:"ttl,omitempty"`
 }
@@ -115,18 +115,18 @@ type Wifi struct {
 
 // Windows is how the Windows computers are joined and how many run as VMs.
 type Windows struct {
-	Join string `yaml:"anslutning,omitempty" json:"anslutning,omitempty"`
-	VMCount    string `yaml:"vmantal,omitempty" json:"vmantal,omitempty"`
+	Join    string `yaml:"anslutning,omitempty" json:"anslutning,omitempty"`
+	VMCount string `yaml:"vmantal,omitempty" json:"vmantal,omitempty"`
 	// Download is where the Windows installation media comes from.
 	Download string `yaml:"hamta,omitempty" json:"hamta,omitempty"`
 }
 
 // M365 is the Microsoft 365 option.
 type M365 struct {
-	Choice    string `yaml:"val,omitempty" json:"val,omitempty"`
-	Tenant string `yaml:"tenant,omitempty" json:"tenant,omitempty"`
+	Choice  string `yaml:"val,omitempty" json:"val,omitempty"`
+	Tenant  string `yaml:"tenant,omitempty" json:"tenant,omitempty"`
 	License string `yaml:"licens,omitempty" json:"licens,omitempty"`
-	Country   string `yaml:"land,omitempty" json:"land,omitempty"`
+	Country string `yaml:"land,omitempty" json:"land,omitempty"`
 	// Passkey is whether the users sign in to Microsoft 365 with their
 	// passkey (the domain is federated to the identity service, ADR 0011).
 	Passkey string `yaml:"passkey,omitempty" json:"passkey,omitempty"`
@@ -134,9 +134,9 @@ type M365 struct {
 
 // Backup is the backup's schedule, cloud copy and disks.
 type Backup struct {
-	Time string `yaml:"klockslag,omitempty" json:"klockslag,omitempty"`
-	Cloud      string `yaml:"moln,omitempty" json:"moln,omitempty"`
-	Bucket      string `yaml:"hink,omitempty" json:"hink,omitempty"`
+	Time   string `yaml:"klockslag,omitempty" json:"klockslag,omitempty"`
+	Cloud  string `yaml:"moln,omitempty" json:"moln,omitempty"`
+	Bucket string `yaml:"hink,omitempty" json:"hink,omitempty"`
 	// Disks are the labels of the backup disks that have been prepared. The
 	// conductor writes the list; the disks themselves are prepared on the
 	// Backup page, since that needs the disk in the backup host.
@@ -214,7 +214,7 @@ func (f *Description) Placement() map[string]string {
 // Host is a paired host.
 type Host struct {
 	Name     string   `yaml:"namn" json:"namn"`
-	Address   string   `yaml:"adress,omitempty" json:"adress,omitempty"`
+	Address  string   `yaml:"adress,omitempty" json:"adress,omitempty"`
 	Services []string `yaml:"tjanster,omitempty" json:"tjanster,omitempty"`
 }
 
@@ -228,12 +228,12 @@ type Group struct {
 // User is a user in the directory. Passwords and passkeys are never
 // in the file.
 type User struct {
-	Username string   `yaml:"anvandarnamn" json:"anvandarnamn"`
-	GivenName      string   `yaml:"fornamn,omitempty" json:"fornamn,omitempty"`
-	Surname    string   `yaml:"efternamn,omitempty" json:"efternamn,omitempty"`
+	Username    string   `yaml:"anvandarnamn" json:"anvandarnamn"`
+	GivenName   string   `yaml:"fornamn,omitempty" json:"fornamn,omitempty"`
+	Surname     string   `yaml:"efternamn,omitempty" json:"efternamn,omitempty"`
 	DisplayName string   `yaml:"visningsnamn,omitempty" json:"visningsnamn,omitempty"`
-	Email        string   `yaml:"epost,omitempty" json:"epost,omitempty"`
-	Disabled     bool     `yaml:"avstangd,omitempty" json:"avstangd,omitempty"`
+	Email       string   `yaml:"epost,omitempty" json:"epost,omitempty"`
+	Disabled    bool     `yaml:"avstangd,omitempty" json:"avstangd,omitempty"`
 	Groups      []string `yaml:"grupper,omitempty" json:"grupper,omitempty"`
 }
 
@@ -246,7 +246,7 @@ type Field struct {
 	// Fixed means that the field cannot be changed in a running environment without
 	// reinstalling.
 	Fixed bool
-	ref  func(*Description) *string
+	ref   func(*Description) *string
 }
 
 // Get gives the field's value in f.

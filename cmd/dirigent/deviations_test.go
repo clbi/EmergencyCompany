@@ -15,12 +15,12 @@ import (
 	mdns "github.com/miekg/dns"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/hostagent"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
-	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
-	"github.com/clbi/emergencycompany/internal/hostagent"
 )
 
 // routerRuntime is the router host: the firewall puts in its rules when it

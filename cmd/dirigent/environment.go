@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
 	"github.com/clbi/emergencycompany/internal/httpjson"
-	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/vpn"
 )
@@ -44,7 +44,7 @@ type envStore struct {
 	// kick wakes the reconciliation when main has changed.
 	kick chan struct{}
 	// poll is how often the reconciliation checks whether the steps are done.
-	poll time.Duration
+	poll  time.Duration
 	recon reconciliations
 	// kickRemote wakes the sync with the git server.
 	kickRemote chan struct{}
@@ -52,10 +52,10 @@ type envStore struct {
 	// apiClient replaces the client for the git server's API in tests.
 	apiClient *http.Client
 	// Avvikelser (#153).
-	deviations     deviationState
-	checkNow  chan struct{}
-	checks    []check // replaces the checks in tests
-	dnsServer string     // replaces the company's DNS in tests
+	deviations deviationState
+	checkNow   chan struct{}
+	checks     []check // replaces the checks in tests
+	dnsServer  string  // replaces the company's DNS in tests
 	// usbFile replaces reading foretaget.yaml from the USB stick in tests.
 	usbFile func(context.Context) ([]byte, error)
 }

@@ -34,7 +34,7 @@ func (env *Env) fileServerStep(ctx context.Context, sc *plan.StepContext) error 
 	ip := s.Svc(conductor.SvcFiles)
 	cfg := fileserver.Config{
 		IP:          ip,
-		Directory:     "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort),
+		Directory:   "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort),
 		Workgroup:   workgroup(s.Domain),
 		NetBIOSName: "FILER",
 	}

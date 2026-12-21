@@ -18,7 +18,7 @@ type Role string
 // Roles.
 const (
 	Conductor Role = "dirigent"
-	Host     Role = "vard"
+	Host      Role = "vard"
 	// ConductorAndHost is both roles on the same machine (ADR 0023), for
 	// small companies with a single server.
 	ConductorAndHost Role = role.SammaMaskin

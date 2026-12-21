@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/hostagent"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
-	"github.com/clbi/emergencycompany/internal/hostagent"
 )
 
 const testLsblk = `{"blockdevices":[

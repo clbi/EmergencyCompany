@@ -21,10 +21,10 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/hostbackup"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/backupstore"
-	"github.com/clbi/emergencycompany/internal/hostbackup"
 )
 
 // Restore the whole company from a backup disk when the conductor is

@@ -39,24 +39,24 @@ func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
 
 type options struct {
-	out       string
-	encrypt   bool
-	ad        bool
-	adServer  string
-	adUser    string
-	adBase    string
-	adTLS     string
-	adInsec   bool
-	adNoDNS   bool
-	entra     bool
-	tenant    string
-	dhcpXML   string
-	dhcpSrv   string
-	axfr      multi
-	company   string
+	out         string
+	encrypt     bool
+	ad          bool
+	adServer    string
+	adUser      string
+	adBase      string
+	adTLS       string
+	adInsec     bool
+	adNoDNS     bool
+	entra       bool
+	tenant      string
+	dhcpXML     string
+	dhcpSrv     string
+	axfr        multi
+	company     string
 	companyFile string
-	showVers  bool
-	overwrite bool
+	showVers    bool
+	overwrite   bool
 }
 
 func main() {

@@ -16,14 +16,14 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
-	"github.com/clbi/emergencycompany/internal/conductor"
-	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/company"
+	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/hostagent"
+	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/services/addresses"
-	"github.com/clbi/emergencycompany/internal/hostagent"
 )
 
 // moveHost is a host agent with workloads, backup, restore and data purge.

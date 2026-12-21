@@ -22,10 +22,10 @@ import (
 	mdns "github.com/miekg/dns"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
 	"github.com/clbi/emergencycompany/internal/httpjson"
-	"github.com/clbi/emergencycompany/internal/company"
 )
 
 // Deviations (ADR 0022): checks that compare the real state with
@@ -41,22 +41,22 @@ var firewallTables = []string{"inet ec_firewall", "ip ec_nat"}
 
 // deviation is something in the environment that does not match the file.
 type deviation struct {
-	ID       string    `json:"id"`
-	Check string    `json:"kontroll"`
-	Title    string    `json:"titel"`
-	Detail   string    `json:"detalj,omitempty"`
-	CanTakeIn  bool      `json:"kanTaIn"`
-	Found   time.Time `json:"hittad"`
-	fix    func(ctx context.Context) error
-	takeIn     func(f *company.Description)
+	ID        string    `json:"id"`
+	Check     string    `json:"kontroll"`
+	Title     string    `json:"titel"`
+	Detail    string    `json:"detalj,omitempty"`
+	CanTakeIn bool      `json:"kanTaIn"`
+	Found     time.Time `json:"hittad"`
+	fix       func(ctx context.Context) error
+	takeIn    func(f *company.Description)
 }
 
 // deviationState is the checks' state.
 type deviationState struct {
 	mu     sync.Mutex
-	list  map[string]*deviation
-	last time.Time
-	errs    []string
+	list   map[string]*deviation
+	last   time.Time
+	errs   []string
 	baseFW map[string]string // host -> the firewall's fingerprint
 }
 

@@ -46,13 +46,13 @@ type Author struct {
 
 // Commit is a version of the file.
 type Commit struct {
-	Hash       string    `json:"hash"`
-	Author string    `json:"forfattare"`
-	Email      string    `json:"epost,omitempty"`
-	Time        time.Time `json:"tid"`
-	Subject     string    `json:"rubrik"`
+	Hash    string    `json:"hash"`
+	Author  string    `json:"forfattare"`
+	Email   string    `json:"epost,omitempty"`
+	Time    time.Time `json:"tid"`
+	Subject string    `json:"rubrik"`
 	Message string    `json:"meddelande,omitempty"`
-	Parents  []string  `json:"foraldrar,omitempty"`
+	Parents []string  `json:"foraldrar,omitempty"`
 }
 
 // ErrEmpty means that the repo has no commit yet.

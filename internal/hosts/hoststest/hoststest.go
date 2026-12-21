@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/hostagent"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/runtime"
-	"github.com/clbi/emergencycompany/internal/hostagent"
 )
 
 // Pair runs a host agent with rt and opts in this process and pairs it in reg

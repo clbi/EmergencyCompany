@@ -26,10 +26,10 @@ type review struct {
 	// State is the commit status's state: success or failure.
 	State       string
 	Description string
-	Changes   []company.Change
-	Steps        []string
+	Changes     []company.Change
+	Steps       []string
 	Fixed       []company.Change
-	Errors         string
+	Errors      string
 }
 
 // review tries the file in commit against the schema and compares it with base: what

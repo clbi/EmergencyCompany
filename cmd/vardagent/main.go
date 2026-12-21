@@ -22,6 +22,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/banner"
 	"github.com/clbi/emergencycompany/internal/cccpscan"
+	"github.com/clbi/emergencycompany/internal/hostagent"
+	"github.com/clbi/emergencycompany/internal/hostbackup"
 	"github.com/clbi/emergencycompany/internal/hostfw"
 	"github.com/clbi/emergencycompany/internal/hostnet"
 	"github.com/clbi/emergencycompany/internal/hostusage"
@@ -34,8 +36,6 @@ import (
 	"github.com/clbi/emergencycompany/internal/programupdate"
 	"github.com/clbi/emergencycompany/internal/role"
 	"github.com/clbi/emergencycompany/internal/runtime"
-	"github.com/clbi/emergencycompany/internal/hostagent"
-	"github.com/clbi/emergencycompany/internal/hostbackup"
 	"github.com/clbi/emergencycompany/internal/version"
 )
 

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
-	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/hostagent"
+	"github.com/clbi/emergencycompany/internal/pki"
 )
 
 func freeAddr(t *testing.T) string {

@@ -20,8 +20,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/company"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 )
 
 // startFileName is the file read from the USB stick's EFI partition, the one

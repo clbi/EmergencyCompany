@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
 	"github.com/clbi/emergencycompany/internal/httpjson"
-	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/plan"
 )
 
@@ -26,29 +26,29 @@ type reconciler interface {
 
 // The reconciliation's states.
 const (
-	reconRunning        = "running"
-	reconDone       = "done"
-	reconFailed = "failed"
-	reconRejected    = "rejected"
-	reconReplaced     = "superseded"
+	reconRunning  = "running"
+	reconDone     = "done"
+	reconFailed   = "failed"
+	reconRejected = "rejected"
+	reconReplaced = "superseded"
 )
 
 // reconciliation is a reconciliation against a version of foretaget.yaml.
 type reconciliation struct {
-	Commit     string          `json:"commit"`
-	Subject     string          `json:"rubrik"`
-	Author string          `json:"forfattare"`
-	Start      time.Time       `json:"start"`
-	End       time.Time       `json:"slut,omitzero"`
-	Changes  []company.Change `json:"andringar"`
-	Steps       []string        `json:"steg"`
-	State  string          `json:"tillstand"`
-	Errors        string          `json:"fel,omitempty"`
+	Commit  string           `json:"commit"`
+	Subject string           `json:"rubrik"`
+	Author  string           `json:"forfattare"`
+	Start   time.Time        `json:"start"`
+	End     time.Time        `json:"slut,omitzero"`
+	Changes []company.Change `json:"andringar"`
+	Steps   []string         `json:"steg"`
+	State   string           `json:"tillstand"`
+	Errors  string           `json:"fel,omitempty"`
 }
 
 // reconciliations are the latest reconciliations, newest first.
 type reconciliations struct {
-	mu    sync.Mutex
+	mu   sync.Mutex
 	list []*reconciliation
 	// alerted is the commit whose error has already been logged, so the same
 	// error does not raise an alert every minute.

@@ -22,7 +22,7 @@ import (
 type Env struct {
 	Hosts     *hosts.Registry
 	Discovery *pairing.Discovery
-	Directory   *directory
+	Directory *directory
 	Secrets   *secretStore
 	StateDir  string
 	// GUIURLs gives the addresses the conductor's GUI is reached on, for OIDC returns.

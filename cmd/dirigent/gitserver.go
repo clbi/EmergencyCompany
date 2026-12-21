@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
-	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/company"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/gitserver"
 	"github.com/clbi/emergencycompany/internal/services/vault"
@@ -29,8 +29,8 @@ import (
 
 // The environment repo on the git server (ADR 0022).
 const (
-	gitOrg      = "foretaget"
-	gitRepo     = "miljo"
+	gitOrg        = "foretaget"
+	gitRepo       = "miljo"
 	gitRemoteFile = "miljo-fjarr.json"
 	// gitStatusContext is the name of the conductor's commit status (#152). It
 	// is required by the protection of main, so it keeps its Swedish name.
@@ -57,10 +57,10 @@ type remoteFile struct {
 
 // remoteState is how it went the last time the repo was kept in step with the git server.
 type remoteState struct {
-	mu      sync.Mutex
-	Web     string    `json:"web,omitempty"`
-	Last  time.Time `json:"senast,omitzero"`
-	Errors     string    `json:"fel,omitempty"`
+	mu        sync.Mutex
+	Web       string    `json:"web,omitempty"`
+	Last      time.Time `json:"senast,omitzero"`
+	Errors    string    `json:"fel,omitempty"`
 	Before    bool      `json:"fore"` // local commits not sent yet
 	Conflicts []string  `json:"krockar,omitempty"`
 }
