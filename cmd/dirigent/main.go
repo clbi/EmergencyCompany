@@ -131,6 +131,16 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 		return false
 	}
 
+	// Företagsbeskrivningen foretaget.yaml i miljörepot (ADR 0022).
+	// Utan git (till exempel i en utvecklingsmiljö) går dirigenten ändå.
+	mstore, err := openMiljo(env, log)
+	if err != nil {
+		log.Error("miljörepot kan inte öppnas; ändringar sparas inte som commits", "fel", err)
+	} else {
+		env.Miljo = mstore
+		go mstore.Watch(ctx, eng)
+	}
+
 	auth, err := guiauth.New(stateDir, log)
 	if err != nil {
 		return err
@@ -161,6 +171,9 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	mux.Handle("GET /api/backup/ogonblicksbilder", restoreAPI)
 	mux.Handle("POST /api/backup/aterstall", restoreAPI)
 	mux.Handle("/api/export/", exportAPI)
+	miljoAPI := auth.Wrap(mstore.api())
+	mux.Handle("/api/miljo", miljoAPI)
+	mux.Handle("/api/miljo/", miljoAPI)
 	computersAPI := auth.Wrap(env.computersAPI(ctx))
 	mux.Handle("/api/datorer", computersAPI)
 	mux.Handle("/api/datorer/", computersAPI)
@@ -168,7 +181,8 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 		Directory: kat.Directory,
 		Domain:    func() string { return eng.Answers()["foretag.doman"] },
 	}))))
-	handler := mux
+	// Varje lyckad ändring i GUI:t blir en commit i miljörepot.
+	handler := mstore.middleware(auth.User, mux)
 	srv := &http.Server{Addr: listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Miljön – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html">Datorer</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html" aria-current="page">Miljön</a> <span id="me"></span></nav>
+  <h1>Miljön som kod</h1>
+  <div id="status" class="conn" aria-live="polite"></div>
+</header>
+<main>
+  <section class="card">
+    <h2>Historik</h2>
+    <p class="help">Varje ändring i GUI:t blir en commit i miljörepot, med den som var inloggad som författare. Planens egna ändringar står på Dirigenten.</p>
+    <table id="historik"><thead><tr><th>När</th><th>Vem</th><th>Ändring</th><th></th></tr></thead><tbody></tbody></table>
+    <pre id="diff" class="log" hidden></pre>
+  </section>
+  <section class="card">
+    <h2>foretaget.yaml</h2>
+    <p class="help">Hela företagets önskade miljö, utan hemligheter. <span id="head" class="mono"></span></p>
+    <p id="fel" class="err" hidden></p>
+    <pre id="fil" class="log"></pre>
+  </section>
+</main>
+<script src="miljo.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
