@@ -12,8 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -59,19 +61,12 @@ func ParseCode(s string) (Code, error) {
 // Send sends a package. The receiver is recognised by its certificate, so no
 // CA has to be installed on the collector's computer.
 func (c Code) Send(ctx context.Context, name string, data []byte) error {
-	tc := &tls.Config{MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, //nolint:gosec // the certificate itself is compared below
-		VerifyConnection: func(s tls.ConnectionState) error {
-			if len(s.PeerCertificates) == 0 || Fingerprint(s.PeerCertificates[0]) != c.Fingerprint {
-				return errors.New("the receiver has another certificate than the one in the code")
-			}
-			return nil
-		}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, "https://"+c.Addr+"/v1/packages/"+name, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
-	res, err := (&http.Client{Transport: &http.Transport{TLSClientConfig: tc, DisableKeepAlives: true, Proxy: http.ProxyFromEnvironment},
+	res, err := (&http.Client{Transport: &http.Transport{TLSClientConfig: pinned(c.Fingerprint), DisableKeepAlives: true, Proxy: http.ProxyFromEnvironment},
 		Timeout: 30 * time.Minute}).Do(req)
 	if err != nil {
 		return err
@@ -82,6 +77,67 @@ func (c Code) Send(ctx context.Context, name string, data []byte) error {
 		return fmt.Errorf("the receiver answered %s: %s", res.Status, strings.TrimSpace(string(msg)))
 	}
 	return nil
+}
+
+// pinned accepts only the certificate with the fingerprint.
+func pinned(fingerprint string) *tls.Config {
+	return &tls.Config{MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, //nolint:gosec // the certificate itself is compared below
+		VerifyConnection: func(s tls.ConnectionState) error {
+			if len(s.PeerCertificates) == 0 || Fingerprint(s.PeerCertificates[0]) != fingerprint {
+				return errors.New("the receiver has another certificate than the one in the code")
+			}
+			return nil
+		}}
+}
+
+// Admin is the conductor's way to the received packages.
+type Admin struct {
+	// Addr is host:port in the company network.
+	Addr string
+	// Fingerprint is the receiver's certificate, as in Code.
+	Fingerprint string
+	// Certificates has the conductor's client certificate.
+	Certificates []tls.Certificate
+}
+
+// List gives the received packages, newest first.
+func (a Admin) List(ctx context.Context) ([]Package, error) {
+	b, err := a.get(ctx, "", 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	var list []Package
+	return list, json.Unmarshal(b, &list)
+}
+
+// Get fetches a package.
+func (a Admin) Get(ctx context.Context, name string) ([]byte, error) {
+	return a.get(ctx, "/"+url.PathEscape(name), maxSealed)
+}
+
+func (a Admin) get(ctx context.Context, path string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+a.Addr+"/v1/packages"+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	tc := pinned(a.Fingerprint)
+	tc.Certificates = a.Certificates
+	res, err := (&http.Client{Transport: &http.Transport{TLSClientConfig: tc, DisableKeepAlives: true}}).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode == http.StatusNotFound {
+		return nil, fs.ErrNotExist
+	}
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("the receiver answered %s", res.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err == nil && int64(len(b)) > limit {
+		err = errors.New("the answer from the receiver is too large")
+	}
+	return b, err
 }
 
 // Fingerprint is the certificate's SHA-256 in hex.

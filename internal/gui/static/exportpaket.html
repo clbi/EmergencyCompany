@@ -24,6 +24,30 @@
     <div class="err" role="alert" id="upload-err"></div>
   </section>
 
+  <section class="card" id="collected">
+    <h2>Packages from the scheduled collection</h2>
+    <p class="help"><code>ec-export</code> can collect every day on a computer in the company and put the packages on USB sticks or send them to the receiver below. The passphrase is the one chosen when the collection was set up.</p>
+    <form id="load-collected">
+      <table id="packages"><thead><tr><th>Collected</th><th>From</th><th>Size</th><th></th></tr></thead><tbody></tbody></table>
+      <p id="collected-pass-row" hidden><input type="password" id="collected-pass" placeholder="passphrase" aria-label="Passphrase for the collected packages" autocomplete="off"></p>
+    </form>
+    <div class="err" role="alert" id="collected-err"></div>
+
+    <h3>Receiver on the internet side</h3>
+    <p class="help">Takes in packages from a collector in another network, for example the ordinary network that this environment stands by for. It only goes one way: the collector can hand in new packages, but not read, change or remove any. Turning it on or off restarts the firewall, which breaks connections to the internet for a few seconds.</p>
+    <form id="receiver" class="inline">
+      <input type="text" id="receiver-addr" aria-label="Address that reaches the router from the internet" placeholder="203.0.113.7 or a name" spellcheck="false">
+      <button type="submit" id="receiver-save"></button>
+      <button type="button" class="danger" id="receiver-off" hidden>Turn off</button>
+    </form>
+    <p class="help" id="receiver-status" role="status"></p>
+    <div id="receiver-code" hidden>
+      <label for="code">Code for the collector. Paste it in step 5 of the guide in <code>ec-export</code>. Anyone who has it can hand in packages, but not read them.</label>
+      <textarea id="code" rows="4" readonly spellcheck="false"></textarea>
+      <div class="actions"><button type="button" id="copy-code">Copy</button></div>
+    </div>
+  </section>
+
   <div id="content" hidden>
     <section class="card">
       <h2>The package</h2>

@@ -43,6 +43,9 @@ const (
 	maxPerDay = 5
 )
 
+// maxSealed is the largest package: MaxSize before it is encrypted.
+const maxSealed = export.MaxSize + 1<<10
+
 // Config is the service's config.json.
 type Config struct {
 	// Listen is where collectors hand in packages, reachable from the internet.
@@ -189,8 +192,7 @@ func (s *store) collectorHandler(tokenHash string) http.Handler {
 			http.Error(w, "invalid name", http.StatusBadRequest)
 			return
 		}
-		// The package may be up to MaxSize before it is encrypted.
-		err := s.put(name, http.MaxBytesReader(w, r.Body, export.MaxSize+1<<10))
+		err := s.put(name, http.MaxBytesReader(w, r.Body, maxSealed))
 		var tooLarge *http.MaxBytesError
 		switch {
 		case err == nil:

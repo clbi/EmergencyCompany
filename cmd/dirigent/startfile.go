@@ -129,41 +129,59 @@ func (m *envStore) importStartFile(ctx context.Context) {
 // espType is the EFI system partition's GPT type.
 const espType = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 
-// readESPFile reads foretaget.yaml from the EFI partition. The installation
-// copies the whole USB stick to the disk, so the file put on the stick is
-// also on the installed machine's EFI partition.
+// readESPFile reads foretaget.yaml from the EFI partition.
 func readESPFile(ctx context.Context) ([]byte, error) {
+	var data []byte
+	found := false
+	err := withESP(ctx, func(dir string) (bool, error) {
+		b, err := readSmall(filepath.Join(dir, startFileName))
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		data, found = b, true
+		return true, err
+	})
+	if err == nil && !found {
+		err = fs.ErrNotExist
+	}
+	return data, err
+}
+
+// withESP calls f with each EFI partition's directory until f is done. The
+// installation copies the whole USB stick to the disk, so a file put on the
+// stick is also on the installed machine's EFI partition.
+func withESP(ctx context.Context, f func(dir string) (done bool, err error)) error {
 	out, err := exec.CommandContext(ctx, "lsblk", "-nlo", "PATH,PARTTYPE,MOUNTPOINT").Output()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, line := range strings.Split(string(out), "\n") {
-		f := strings.Fields(line)
-		if len(f) < 2 || !strings.EqualFold(f[1], espType) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || !strings.EqualFold(fields[1], espType) {
 			continue
 		}
-		if len(f) >= 3 {
-			if b, err := readSmall(filepath.Join(f[2], startFileName)); !errors.Is(err, fs.ErrNotExist) {
-				return b, err
+		if len(fields) >= 3 {
+			if done, err := f(fields[2]); done || err != nil {
+				return err
 			}
 			continue
 		}
 		mnt, err := os.MkdirTemp("", "ec-esp-*")
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if err := exec.CommandContext(ctx, "mount", "-o", "ro", f[0], mnt).Run(); err != nil {
+		if err := exec.CommandContext(ctx, "mount", "-o", "ro", fields[0], mnt).Run(); err != nil {
 			_ = os.Remove(mnt)
 			continue
 		}
-		b, rerr := readSmall(filepath.Join(mnt, startFileName))
+		done, err := f(mnt)
 		_ = exec.CommandContext(context.WithoutCancel(ctx), "umount", mnt).Run()
 		_ = os.Remove(mnt)
-		if !errors.Is(rerr, fs.ErrNotExist) {
-			return b, rerr
+		if done || err != nil {
+			return err
 		}
 	}
-	return nil, fs.ErrNotExist
+	return nil
 }
 
 // maxFile is the largest foretaget.yaml read in.

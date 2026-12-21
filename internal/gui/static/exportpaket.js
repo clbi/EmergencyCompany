@@ -136,3 +136,60 @@ $("doc-add").addEventListener("submit", async (ev) => {
   if (file && await docs("?" + new URLSearchParams({ kind: $("doc-kind").value, name: file.name }), { method: "POST", body: file })) $("doc-file").value = "";
 });
 loadDocs();
+
+// Packages from the scheduled collection
+let collectedTimer;
+async function collected(path = "", options = {}) {
+  $("collected-err").textContent = "";
+  try {
+    const r = await fetch("api/intake" + path, options);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    return data;
+  } catch (e) { $("collected-err").textContent = e.message; return null; }
+}
+
+function size(n) { return n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + " kB" : (n / 1e6).toFixed(1) + " MB"; }
+
+function renderCollected(s) {
+  rows($("packages"), s.packages, (p) => {
+    const btn = el("button", { type: "button", onclick: async () => {
+      btn.disabled = true;
+      const data = await collected("/" + p.from + "/" + encodeURIComponent(p.name),
+        { method: "POST", headers: { "X-Losenfras": encodeURIComponent($("collected-pass").value) } });
+      btn.disabled = false;
+      if (!data) { $("collected-pass").focus(); return; }
+      $("collected-pass").value = "";
+      render(data);
+      await loadDocs();
+    } }, "Load");
+    return [new Date(p.time).toLocaleString("en-GB"), p.from === "stick" ? "the USB stick" : "the receiver", size(p.size), btn];
+  }, "No collected packages.");
+  $("collected-pass-row").hidden = !s.packages.length;
+  if (document.activeElement !== $("receiver-addr")) $("receiver-addr").value = s.address;
+  $("receiver-save").textContent = s.on ? "Change address" : "Turn on";
+  $("receiver-off").hidden = !s.on;
+  $("receiver-status").textContent = !s.on ? "Off. Nothing is open to the internet for it."
+    : s.waiting || `On. The firewall lets TCP ${s.port} in to it. If the router is behind another firewall, forward the port to it there.`;
+  $("receiver-code").hidden = !s.on;
+  $("code").value = s.code || "";
+  clearTimeout(collectedTimer);
+  if (s.waiting) collectedTimer = setTimeout(loadCollected, 5000);
+}
+async function loadCollected() { const s = await collected(); if (s) renderCollected(s); }
+
+async function setReceiver(on) {
+  const s = await collected("", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on, address: $("receiver-addr").value }) });
+  if (s) { $("receiver-addr").blur(); renderCollected(s); }
+}
+$("load-collected").addEventListener("submit", (ev) => ev.preventDefault());
+$("receiver").addEventListener("submit", (ev) => { ev.preventDefault(); setReceiver(true); });
+$("receiver-off").addEventListener("click", () => setReceiver(false));
+$("copy-code").addEventListener("click", async () => {
+  // The GUI is on http, where the clipboard API does not exist.
+  $("code").select();
+  if (navigator.clipboard) await navigator.clipboard.writeText($("code").value); else document.execCommand("copy");
+  $("copy-code").textContent = "Copied";
+  setTimeout(() => { $("copy-code").textContent = "Copy"; }, 2000);
+});
+loadCollected();

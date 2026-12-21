@@ -166,7 +166,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, append(append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...), appsSteps(env)...)...)
+	}, append(append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...), append(appsSteps(env), intakeSteps(env)...)...)...)
 	return addPlacementReads(withWindows(env, steps))
 }
 

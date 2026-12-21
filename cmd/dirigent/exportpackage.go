@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -342,42 +341,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 			httpjson.Write(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
 			return
 		}
-		// The passphrase may contain åäö and is therefore sent URL-encoded.
-		pass, err := url.PathUnescape(r.Header.Get("X-Losenfras"))
-		if err != nil {
-			pass = r.Header.Get("X-Losenfras")
-		}
-		b, err := export.Read(data, pass)
-		if errors.Is(err, export.ErrPassphrase) {
-			httpjson.Write(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
-			return
-		}
-		if err != nil {
-			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
-		}
-		// A foretaget.yaml in the package becomes the desired environment (ADR 0022).
-		if b.Company != "" && env.Env != nil {
-			who := conductorAuthor
-			if user != nil {
-				who = env.Env.author(user(r))
-			}
-			if _, err := env.Env.importFile(r.Context(), []byte(b.Company), "the export package", who); err != nil {
-				httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-				return
-			}
-		}
-		// The documents are kept apart: they stay when the package is removed.
-		if err := env.Documents.add(b.Documents); err != nil {
-			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		b.Documents = nil
-		if err := env.Export.set(b); err != nil {
-			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		httpjson.Write(w, http.StatusOK, env.exportSummary(domain()))
+		env.loadExport(w, r, data, domain, user)
 	})
 	mux.HandleFunc("DELETE /api/export", func(w http.ResponseWriter, _ *http.Request) {
 		if err := env.Export.set(nil); err != nil {

@@ -248,6 +248,10 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		LANAddress: netip.PrefixFrom(s.Addr.Router, s.Addr.Subnet.Bits()).String(),
 		// The VPN (WireGuard) is the only thing reached from the internet.
 		OpenPorts: []firewall.Port{{Proto: "udp", Port: vpnPort}}}
+	// And the receiver for collected packages, when it is turned on (ADR 0029).
+	if env.intakeSetting().On {
+		cfg.OpenPorts = append(cfg.OpenPorts, firewall.Port{Proto: "tcp", Port: intakePort})
+	}
 	// Own openings from foretaget.yaml (ADR 0022).
 	if f := env.desired(ctx); f != nil {
 		for _, p := range f.Firewall.Open {
@@ -261,13 +265,18 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	sc.Progress(0.3, fmt.Sprintf("starting the firewall: %s to the internet, %s (%s) to the company network", cfg.WAN, cfg.LAN, cfg.LANAddress))
-	return env.deploy(ctx, sc, s, agentapi.Workload{
+	if err := env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "brandvagg", Service: "firewall",
 		HostNetwork: true, IPForward: true, Capabilities: []string{"NET_ADMIN"},
 		// The router does not accept anything itself; the VPN opens its port.
 		Inbound: &agentapi.Inbound{},
 		Files:   map[string]string{"config.json": conductor.MustJSON(cfg)},
-	})
+	}); err != nil {
+		return err
+	}
+	// The rules the plan has just set up are the correct ones.
+	env.Env.forgetFirewall()
+	return nil
 }
 
 func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {

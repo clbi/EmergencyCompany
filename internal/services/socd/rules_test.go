@@ -129,6 +129,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 	rec("dirigent", "WARN", "deviation", map[string]any{"check": "firewall", "id": "brandvaggen/router", "description": "The firewall on router has been changed past the conductor", "component": "dirigent"})
 	rec("dirigent", "ERROR", "reconciliation failed", map[string]any{"commit": "0123456789ab", "error": "foretag.doman cannot be changed", "component": "dirigent"})
 	rec("dirigent", "ERROR", "foretaget.yaml on the USB stick could not be read in", map[string]any{"error": "invalid file", "component": "dirigent"})
+	rec("dirigent", "ERROR", "no collected package has arrived", map[string]any{"since": "2026-12-15T02:00:00Z", "component": "dirigent"})
 	for range 3 {
 		rec("ec-backuplager", "WARN", "denied client", map[string]any{"from": "10.20.0.66:4444", "component": "backuplager"})
 	}
@@ -173,6 +174,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"A change in the conductor's GUI collided with a change on the git server",
 		"Deviation from foretaget.yaml: brandvaggen/router",
 		"foretaget.yaml on the USB stick could not be read in",
+		"The scheduled collection does not reach the receiver",
 	}
 	var alerts string
 	deadline := time.Now().Add(15 * time.Second)

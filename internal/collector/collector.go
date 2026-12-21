@@ -16,8 +16,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/docstore"
@@ -31,8 +33,11 @@ const (
 	statusFile = "status.json"
 	// PackagePrefix is the start of the packages' names.
 	PackagePrefix = "emergencycompany-export-"
-	// keepFiles is how many packages are kept on a USB stick or in a folder.
+	// keepFiles is how many packages are kept in a folder.
 	keepFiles = 5
+	// keepOnStick is fewer: the partition is small and is also copied to the
+	// disk of the machines that are installed from the stick.
+	keepOnStick = 2
 )
 
 // Config is what the guide has set up. It contains secrets and is only
@@ -270,6 +275,7 @@ func (c *Collector) Run(ctx context.Context) (Status, error) {
 		last := filepath.Join(c.Dir, "last-"+src.name+".json")
 		got, err := c.Read(ctx, src.name, cfg)
 		if err == nil {
+			got.Manifest.Created = st.Started
 			err = writeJSON(last, got)
 		}
 		if err == nil {
@@ -314,7 +320,7 @@ func (c *Collector) Run(ctx context.Context) (Status, error) {
 		put("usb", detail, err)
 	}
 	if f := cfg.Targets.Folder; f != "" {
-		put("folder", f, toFolder(f, st.Package, data))
+		put("folder", f, toFolder(f, st.Package, data, keepFiles))
 	}
 	if s := cfg.Targets.S3; s != nil {
 		put("s3", s.Bucket, s.send(ctx, c.http, st.Package, data, c.now()))
@@ -340,7 +346,7 @@ func (c *Collector) toSticks(name string, data []byte) (string, error) {
 	}
 	var errs []error
 	for _, d := range dirs {
-		if err := toFolder(d, name, data); err != nil {
+		if err := toFolder(d, name, data, keepOnStick); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", d, err))
 		}
 	}
@@ -348,8 +354,42 @@ func (c *Collector) toSticks(name string, data []byte) (string, error) {
 }
 
 // toFolder writes the package and then removes the oldest ones, so that
-// there is always a complete package.
-func toFolder(dir, name string, data []byte) error {
+// there is always a complete package. When the package does not fit, the
+// oldest one makes room if there is another.
+func toFolder(dir, name string, data []byte, keep int) error {
+	err := writePackage(dir, name, data)
+	for isFull(err) {
+		old, lerr := Packages(dir)
+		if lerr != nil || len(old) < 2 {
+			return err
+		}
+		if rerr := os.Remove(filepath.Join(dir, old[0])); rerr != nil {
+			return err
+		}
+		err = writePackage(dir, name, data)
+	}
+	if err != nil {
+		return err
+	}
+	old, err := Packages(dir)
+	if err != nil {
+		return err
+	}
+	for _, o := range old[:max(0, len(old)-keep)] {
+		if err := os.Remove(filepath.Join(dir, o)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// isFull says whether the disk is full.
+func isFull(err error) bool {
+	const windowsDiskFull = syscall.Errno(112)
+	return errors.Is(err, syscall.ENOSPC) || (runtime.GOOS == "windows" && errors.Is(err, windowsDiskFull))
+}
+
+func writePackage(dir, name string, data []byte) error {
 	tmp := filepath.Join(dir, name+".tmp")
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -367,19 +407,7 @@ func toFolder(dir, name string, data []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
-		return err
-	}
-	old, err := Packages(dir)
-	if err != nil {
-		return err
-	}
-	for _, o := range old[:max(0, len(old)-keepFiles)] {
-		if err := os.Remove(filepath.Join(dir, o)); err != nil {
-			return err
-		}
-	}
-	return nil
+	return os.Rename(tmp, filepath.Join(dir, name))
 }
 
 var packageRE = regexp.MustCompile(`^` + PackagePrefix + `\d{8}-\d{6}\.ecx$`)
@@ -399,6 +427,11 @@ func Packages(dir string) ([]string, error) {
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// PackageTime is when a package was made, according to its name.
+func PackageTime(name string) (time.Time, error) {
+	return time.Parse(PackagePrefix+"20060102-150405.ecx", name)
 }
 
 // MarkerFile is in the root of the visible partition of an EmergencyCompany

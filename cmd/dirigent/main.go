@@ -145,6 +145,8 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	eng.WaitForRetry = true
 	env.Plan = eng
 	go docs.run(ctx, env.syncDocuments)
+	packages := newCollected(env, log)
+	go packages.Run(ctx)
 
 	// The company description foretaget.yaml in the environment repo (ADR 0022).
 	// Without git (for example in a development environment) the conductor still works.
@@ -191,6 +193,9 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	mux.Handle("/api/phones/", auth.Wrap(env.Phones.API()))
 	exportAPI := auth.Wrap(env.exportAPI(func() string { return env.savedAnswer(conductor.QDomain) }, auth.User))
 	mux.Handle("/api/export", exportAPI)
+	intakeAPI := auth.Wrap(packages.api(func() string { return env.savedAnswer(conductor.QDomain) }, auth.User))
+	mux.Handle("/api/intake", intakeAPI)
+	mux.Handle("/api/intake/", intakeAPI)
 	documentsAPI := auth.Wrap(docs.api())
 	mux.Handle("/api/documents", documentsAPI)
 	mux.Handle("/api/documents/", documentsAPI)
