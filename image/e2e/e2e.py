@@ -94,6 +94,7 @@ ANSWERS = {
     "natverk.subnat": "10.20.0.0/24",
     "m365.val": "Nej",
     # Windows-installationen testas för sig; här bara att planen klarar sig utan.
+    "windows.hamta": "Nej, jag anger ISO:n själv",
     "windows.media": "hoppa över",
     "wifi.ssid": "Exempel",
 }

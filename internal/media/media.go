@@ -39,6 +39,10 @@ type Store struct {
 	Extract Extractor
 	Client  *http.Client
 	Log     *slog.Logger
+	// EvalPage och Microsoft byts ut i tester; tomma betyder Microsofts
+	// riktiga adresser.
+	EvalPage  string
+	Microsoft Microsoft
 
 	mu     sync.Mutex
 	status map[string]*agentapi.MediaStatus
@@ -104,7 +108,7 @@ func (s *Store) Prepare(ctx context.Context, name string, req agentapi.MediaRequ
 		return agentapi.MediaStatus{}, fmt.Errorf("ogiltigt namn %q", name)
 	}
 	src := strings.TrimSpace(req.Source)
-	if !strings.HasPrefix(src, "https://") && !strings.HasPrefix(src, "/") {
+	if !strings.HasPrefix(src, "https://") && !strings.HasPrefix(src, "/") && !IsMicrosoftSource(src) {
 		return agentapi.MediaStatus{}, errors.New("ange en https-länk eller en sökväg på värden")
 	}
 	if req.SHA256 != "" {
@@ -132,10 +136,18 @@ func (s *Store) prepare(ctx context.Context, name, src, sum string) error {
 	if err := os.MkdirAll(s.root(), 0o755); err != nil {
 		return err
 	}
-	iso := src
-	if strings.HasPrefix(src, "https://") {
+	iso, link := src, src
+	if IsMicrosoftSource(src) {
+		s.set(name, func(m *agentapi.MediaStatus) { m.Detail = "hämtar nedladdningslänken från Microsoft" })
+		u, err := s.resolve(ctx, src)
+		if err != nil {
+			return fmt.Errorf("Microsoft gav ingen nedladdningslänk: %w", err)
+		}
+		link = u
+	}
+	if strings.HasPrefix(link, "https://") {
 		iso = filepath.Join(s.root(), name+".iso")
-		if err := s.download(ctx, name, src, iso); err != nil {
+		if err := s.download(ctx, name, link, iso); err != nil {
 			return err
 		}
 	} else if _, err := os.Stat(src); err != nil {
