@@ -130,7 +130,7 @@ async function signedIn(page, url) {
       check(true, 'socd: signed in with the password from the vault');
       // The host and the conductor send logs every ten seconds.
       await page.waitForTimeout(15000);
-      const want = ['dirigent', 'vardagent', 'ec-dns', 'ec-dhcp', 'ec-idp', 'ec-valv', 'ec-radius', 'ec-vpn', 'ec-mattermost', 'ec-mattermost-db'];
+      const want = ['dirigent', 'vardagent', 'ec-dns', 'ec-dhcp', 'ec-idp', 'ec-valv', 'ec-radius', 'ec-vpn', 'ec-mattermost', 'ec-mattermost-db', 'ec-app-demo'];
       for (const app of want) {
         await page.goto(`https://soc.${domain}/search?app=${encodeURIComponent(app)}&since=24h0m0s`);
         const h = await page.locator('.card-head h2').first().textContent().catch(() => '');
