@@ -1,0 +1,31 @@
+# Grundregler för EmergencyCompany: uppdateringarna i drift (ADR 0021).
+# Dirigenten loggar när en maskin inte fått säkerhetsuppdateringar på tre
+# dygn (högst en gång per dygn och maskin) och när en omstart i
+# underhållsfönstret inte gick igenom.
+id: ec-ingen-sakerhetsuppdatering
+title: "{{server}} har inte fått säkerhetsuppdateringar på tre dygn"
+description: >-
+  unattended-upgrades har inte installerat säkerhetsuppdateringar på maskinen
+  på över tre dygn. Oftast saknar den internet eller når inte Ubuntus arkiv
+  genom routervärden. Läget står på dirigentens sida Datorer; på maskinen
+  visar /var/log/unattended-upgrades/ vad som hänt.
+severity: medium
+tags: [uppdateringar]
+where:
+  app: dirigent
+regex:
+  message: '^ingen säkerhetsuppdatering(?: .*)? värd=(?P<server>\S+)'
+---
+id: ec-omstart-misslyckades
+title: "Omstarten av {{server}} i underhållsfönstret misslyckades"
+description: >-
+  Dirigenten startade om maskinen efter säkerhetsuppdateringar, men den kom
+  inte tillbaka eller gick inte att starta om. Underhållet avbröts så att inga
+  fler maskiner startas om. Kontrollera maskinen på plats; felet står i
+  loggraden.
+severity: high
+tags: [uppdateringar]
+where:
+  app: dirigent
+regex:
+  message: '^omstart misslyckades(?: .*)? värd=(?P<server>\S+)'

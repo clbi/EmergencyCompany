@@ -87,6 +87,27 @@ function workloadRow(h, w) {
   return [row, logRow];
 }
 
+// Säkerhetsuppdateringarna på dirigent och värdar (ADR 0021).
+function updatesFacts(u, maintenance) {
+  if (!u) return [];
+  if (!u.apt) return [el("dt", {}, "Uppdateringar"), el("dd", { class: "err" }, "installerad från ett äldre USB-minne utan apt; installera om för att få säkerhetsuppdateringar")];
+  const old = !u.lastUpgrade || Date.now() - new Date(u.lastUpgrade) > 72 * 3600000;
+  const out = [el("dt", {}, "Uppdateringar"), el("dd", { class: old ? "err" : "" }, "säkerhetsuppdateringar " + (u.lastUpgrade ? when(u.lastUpgrade) : "aldrig installerade") + (old ? " (för gammalt, kontrollera internetanslutningen)" : ""))];
+  if (u.rebootRequired) {
+    const at = maintenance ? new Date(maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
+    out.push(el("dt", {}, "Omstart"), el("dd", {}, `väntar, görs ${at}` + (u.rebootPackages && u.rebootPackages.length ? ` (${u.rebootPackages.join(", ")})` : "")));
+  }
+  return out;
+}
+
+function renderConductor(c) {
+  $("conductor").replaceChildren(el("dl", { class: "facts" },
+    el("dt", {}, "Version"), el("dd", {}, c.version || "–"),
+    ...updatesFacts(c.updates, c.maintenance)));
+}
+
+let maintenanceAt = null;
+
 function renderHosts(hosts) {
   const root = $("hosts");
   root.replaceChildren();
@@ -102,6 +123,7 @@ function renderHosts(hosts) {
     if (h.info) {
       facts.append(el("dt", {}, "Maskin"), el("dd", {}, `${h.info.cpus} CPU, ${Math.round(h.info.memoryMB / 1024)} GB minne, kan köra ${(h.info.kinds || []).map((k) => k === "vm" ? "VM:ar" : "containrar").join(" och ")}`));
       facts.append(el("dt", {}, "Version"), el("dd", {}, h.info.version || "–"));
+      facts.append(...updatesFacts(h.info.updates, maintenanceAt));
     }
     if (h.online && h.error) facts.append(el("dt", {}, "Fel"), el("dd", { class: "err" }, h.error));
     if (h.note) facts.append(el("dt", {}, "Senaste"), el("dd", {}, h.note));
@@ -195,6 +217,8 @@ async function load() {
     const r = await fetch("api/datorer");
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const v = await r.json();
+    maintenanceAt = v.conductor && v.conductor.maintenance;
+    if (v.conductor) renderConductor(v.conductor);
     renderHosts(v.hosts);
     renderCandidates(v.candidates);
     renderClients(v.clients, v.clientsNote);

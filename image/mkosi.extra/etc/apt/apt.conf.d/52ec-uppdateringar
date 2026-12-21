@@ -1,0 +1,19 @@
+// Säkerhetsuppdateringar på dirigent och värdar (ADR 0021). Varje natt
+// 04.00 (se apt-daily-upgrade.timer.d). Omstarter sköts av dirigenten i
+// underhållsfönstret söndagar 05.00, inte av unattended-upgrades.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Download-Upgradeable-Packages "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+Unattended-Upgrade::Allowed-Origins {
+	"${distro_id}:${distro_codename}-security";
+	"${distro_id}ESMApps:${distro_codename}-apps-security";
+	"${distro_id}ESM:${distro_codename}-infra-security";
+};
+// Kärnan startas från en UKI med vår egen initrd och kommer med releasen.
+Unattended-Upgrade::Package-Blacklist {
+	"linux-";
+};
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Unattended-Upgrade::SyslogEnable "true";

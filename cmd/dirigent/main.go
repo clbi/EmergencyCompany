@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/banner"
 	"github.com/clbi/emergencycompany/internal/cccpscan"
@@ -23,6 +24,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
+	"github.com/clbi/emergencycompany/internal/osupdate"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/useradmin"
@@ -99,6 +101,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs,
 		CCCP: cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)}
 
+	env.LocalUpdates = func() agentapi.UpdateStatus { return osupdate.Read("/") }
 	env.Restart = func() {
 		// systemd startar dirigenten igen (Restart=always).
 		log.Info("dirigenten startar om efter återställning från backup")
@@ -107,6 +110,8 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	go env.watchBackuplager(ctx)
 	backups := newBackupRunner(env, log)
 	go backups.Run(ctx)
+	// Omstarter efter säkerhetsuppdateringar söndagar 05.00 (ADR 0021).
+	go newMaintenance(env, log).Run(ctx)
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
 	if err != nil {

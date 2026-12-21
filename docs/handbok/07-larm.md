@@ -23,6 +23,8 @@ Egna regler läggs i `/data/rules/` bredvid grundreglerna och lämnas orörda vi
 | hög | **Många misslyckade inloggningar i socd från {adress}** | Någon gissar lösenordet till socd. |
 | hög | **En tjänst kunde inte startas på {värd}** | Se planen och [Felsökning](08-felsokning.md). |
 | hög | **SSH-bruteforce mot {värd}** / **Ny lokal användare på {värd}** | Ska inte hända på en värd. Utred som intrång. |
+| hög | **Omstarten av {värd} i underhållsfönstret misslyckades** | Maskinen kom inte tillbaka efter omstarten söndag 05.00, och underhållet avbröts. Kontrollera maskinen på plats; välj den förra posten i startmenyn om den nya inte startar. |
+| medel | **{värd} har inte fått säkerhetsuppdateringar på tre dygn** | Oftast saknas internet. Se sidan Datorer och `/var/log/unattended-upgrades/` på maskinen. |
 | medel | **{användare} försökte logga in i dirigenten utan att vara administratör** | Ofarligt om det var en nyfiken användare. |
 | medel | **Ny SSH-inloggning** / **Fel lösenord till sudo på {värd}** | Kontrollera vem som var inne. |
 | medel | **Gruppen {grupp} togs bort** | Kontrollera att det var avsiktligt; utdelningen på filservern försvinner också. |
