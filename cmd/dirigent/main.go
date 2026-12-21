@@ -165,6 +165,14 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		mstore.CheckSoon()
 	}
 
+	if pem, err := os.ReadFile(filepath.Join(stateDir, companyCAFile)); err == nil {
+		if changed, err := trustSystemCA(ctx, pem); err != nil {
+			log.Warn("the conductor's machine could not trust the company CA", "error", err)
+		} else if changed {
+			log.Info("the conductor's machine now trusts the company CA")
+		}
+	}
+
 	auth, err := guiauth.New(stateDir, log)
 	if err != nil {
 		return err
