@@ -22,6 +22,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -327,7 +328,7 @@ func (env *Env) pickHost(ctx context.Context, sc *plan.StepContext, questionID, 
 func (env *Env) computersAPI(ctx context.Context) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/datorer", func(w http.ResponseWriter, r *http.Request) {
-		writeJSONResponse(w, http.StatusOK, env.computers(r.Context()))
+		httpjson.Write(w, http.StatusOK, env.computers(r.Context()))
 	})
 	mux.HandleFunc("POST /api/datorer/vardar", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -335,36 +336,36 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 			Code string `json:"code"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 			return
 		}
 		name, err := env.pairWith(r.Context(), body.Addr, body.Code)
 		if err != nil {
-			writeJSONResponse(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 			return
 		}
 		env.hostNotes.set(name, "paired, waiting for the host agent to start")
 		go env.afterPair(ctx, name)
-		writeJSONResponse(w, http.StatusCreated, map[string]string{"name": name})
+		httpjson.Write(w, http.StatusCreated, map[string]string{"name": name})
 	})
 	// The administrator password and BitLocker key for a computer (ADR 0016).
 	mux.HandleFunc("GET /api/datorer/klienter/{id}/hemligheter", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if !validClientID.MatchString(id) {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid computer"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid computer"})
 			return
 		}
 		var sec []klientapi.Escrow
 		if err := env.klientGet(r.Context(), "/v1/klienter/"+id+"/hemligheter", &sec); err != nil {
-			writeJSONResponse(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, sec)
+		httpjson.Write(w, http.StatusOK, sec)
 	})
 	mux.HandleFunc("GET /api/datorer/vardar/{host}/tjanster/{name}/logg", func(w http.ResponseWriter, r *http.Request) {
 		c, err := env.Hosts.Client(r.PathValue("host"))
 		if err != nil {
-			writeJSONResponse(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
 		lines, _ := strconv.Atoi(r.URL.Query().Get("rader"))
@@ -375,10 +376,10 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 		defer cancel()
 		text, err := c.Logs(lctx, r.PathValue("name"), lines)
 		if err != nil {
-			writeJSONResponse(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, map[string]string{"text": text})
+		httpjson.Write(w, http.StatusOK, map[string]string{"text": text})
 	})
 	return mux
 }
