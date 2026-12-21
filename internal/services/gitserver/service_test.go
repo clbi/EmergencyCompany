@@ -3,6 +3,7 @@ package gitserver
 import (
 	"context"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -80,5 +81,24 @@ func TestAppIni(t *testing.T) {
 		if !strings.Contains(ini, want) {
 			t.Errorf("saknar %q:\n%s", want, ini)
 		}
+	}
+}
+
+func TestTraversable(t *testing.T) {
+	root := t.TempDir()
+	data := filepath.Join(root, "data")
+	work := filepath.Join(data, "forgejo")
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := traversable(work); err != nil {
+		t.Fatal(err)
+	}
+	fi, _ := os.Stat(data)
+	if fi.Mode().Perm() != 0o711 {
+		t.Errorf("/data har %o, vill ha 711", fi.Mode().Perm())
 	}
 }
