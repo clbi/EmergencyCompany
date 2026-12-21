@@ -1,5 +1,5 @@
-// Package runtime kör arbetslaster på en värd: containrar via Podman (eller
-// Docker, som har samma kommandorad) och VM:ar via libvirt.
+// Package runtime runs workloads on a host: containers via Podman (or
+// Docker, which has the same command line) and VMs via libvirt.
 package runtime
 
 import (
@@ -17,15 +17,15 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// Prefix sätts före alla namn så att värdagenten bara rör sina egna arbetslaster.
+// Prefix is put before all names so that the host agent only touches its own workloads.
 const Prefix = "ec-"
 
-// ErrNotFound betyder att arbetslasten inte finns.
+// ErrNotFound means that the workload does not exist.
 var ErrNotFound = errors.New("the workload does not exist")
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
-// ValidateName kontrollerar ett arbetslastnamn.
+// ValidateName checks a workload name.
 func ValidateName(name string) error {
 	if !validName.MatchString(name) {
 		return fmt.Errorf("invalid name %q: use a–z, 0–9 and hyphens", name)
@@ -33,7 +33,7 @@ func ValidateName(name string) error {
 	return nil
 }
 
-// Runtime kör en sorts arbetslast.
+// Runtime runs one kind of workload.
 type Runtime interface {
 	Apply(ctx context.Context, w agentapi.Workload) (agentapi.WorkloadStatus, error)
 	Get(ctx context.Context, name string) (agentapi.WorkloadStatus, error)
@@ -41,28 +41,28 @@ type Runtime interface {
 	Remove(ctx context.Context, name string) error
 }
 
-// Restarter är en runtime som kan skapa om en arbetslast med nyaste
-// avbilden (ADR 0021).
+// Restarter is a runtime that can recreate a workload with the newest
+// image (ADR 0021).
 type Restarter interface {
 	Restart(ctx context.Context, name string) (agentapi.WorkloadStatus, error)
 }
 
-// LogReader är en runtime som kan visa en arbetslasts senaste loggrader.
+// LogReader is a runtime that can show a workload's latest log lines.
 type LogReader interface {
 	Logs(ctx context.Context, name string, lines int) (string, error)
 }
 
-// ErrNoLogs betyder att arbetslasten inte har någon logg att visa (till
-// exempel en VM, vars logg finns i dess egen konsol).
+// ErrNoLogs means that the workload has no log to show (for
+// example a VM, whose log is in its own console).
 var ErrNoLogs = errors.New("the workload has no log on the host")
 
-// MaxLogLines är det största antalet rader Logs visar.
+// MaxLogLines is the largest number of lines Logs shows.
 const MaxLogLines = 500
 
-// Runner kör ett kommando och returnerar stdout. Utbytbar i tester.
+// Runner runs a command and returns stdout. Replaceable in tests.
 type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)
 
-// Exec kör kommandon på riktigt.
+// Exec runs commands for real.
 func Exec(ctx context.Context, name string, args ...string) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)
@@ -77,15 +77,15 @@ func Exec(ctx context.Context, name string, args ...string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-// specHash ger en kort hash av specifikationen, som sparas som etikett så att
-// en ändrad specifikation gör att containern skapas om.
+// specHash gives a short hash of the specification, which is saved as a label so that
+// a changed specification makes the container be recreated.
 func specHash(w agentapi.Workload) string {
 	b, _ := json.Marshal(w)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }
 
-// Multi skickar vidare till rätt runtime beroende på typ.
+// Multi passes on to the right runtime depending on the kind.
 type Multi map[agentapi.Kind]Runtime
 
 func (m Multi) pick(k agentapi.Kind) (Runtime, error) {
@@ -101,7 +101,7 @@ func (m Multi) Apply(ctx context.Context, w agentapi.Workload) (agentapi.Workloa
 	if err := ValidateName(w.Name); err != nil {
 		return agentapi.WorkloadStatus{}, err
 	}
-	// Ett namn får bara finnas i en runtime.
+	// A name may only exist in one runtime.
 	for k, r := range m {
 		if k == w.Kind {
 			continue
@@ -142,7 +142,7 @@ func (m Multi) List(ctx context.Context) ([]agentapi.WorkloadStatus, error) {
 	return out, nil
 }
 
-// Logs ger arbetslastens senaste loggrader, om dess runtime har loggar.
+// Logs gives the workload's latest log lines, if its runtime has logs.
 func (m Multi) Logs(ctx context.Context, name string, lines int) (string, error) {
 	for _, r := range m {
 		if _, err := r.Get(ctx, name); err != nil {
@@ -157,7 +157,7 @@ func (m Multi) Logs(ctx context.Context, name string, lines int) (string, error)
 	return "", ErrNotFound
 }
 
-// Restart implementerar Restarter för de runtimes som kan.
+// Restart implements Restarter for the runtimes that can.
 func (m Multi) Restart(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
 	for _, r := range m {
 		if _, err := r.Get(ctx, name); err != nil {

@@ -1,8 +1,8 @@
 package runtime
 
-// Uppdateringar av containrarna i drift (ADR 0021): avbilderna hämtas på
-// nytt med samma tagg, och dirigenten startar om de containrar som har en
-// nyare avbild eller en nyare ec-svc i underhållsfönstret.
+// Updates of the containers in operation (ADR 0021): the images are fetched
+// again with the same tag, and the conductor restarts the containers that have a
+// newer image or a newer ec-svc in the maintenance window.
 
 import (
 	"context"
@@ -19,8 +19,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// specFile är arbetslastens senaste specifikation, som Restart skapar om
-// containern med. Den kan innehålla lösenord och läses bara av root.
+// specFile is the workload's latest specification, which Restart recreates
+// the container with. It can contain passwords and is only read by root.
 const specFile = "arbetslast.json"
 
 func (c *Containers) saveSpec(w agentapi.Workload) error {
@@ -48,9 +48,9 @@ func (c *Containers) loadSpec(name string) (agentapi.Workload, error) {
 	return w, json.Unmarshal(b, &w)
 }
 
-// Pull hämtar avbilderna som arbetslasterna använder på nytt, med samma
-// tagg (till exempel postgres:16-alpine får nästa 16.x). Den ger de
-// avbilder som ändrats. Utan internet misslyckas den och inget ändras.
+// Pull fetches the images that the workloads use again, with the same
+// tag (for example postgres:16-alpine gets the next 16.x). It gives the
+// images that changed. Without internet it fails and nothing changes.
 func (c *Containers) Pull(ctx context.Context) ([]string, error) {
 	list, err := c.List(ctx)
 	if err != nil {
@@ -82,8 +82,8 @@ func (c *Containers) imageID(ctx context.Context, ref string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// Pending ger de arbetslaster som behöver startas om för att få en nyare
-// avbild eller en nyare ec-svc än den de startade med.
+// Pending gives the workloads that need to be restarted to get a newer
+// image or a newer ec-svc than the one they started with.
 func (c *Containers) Pending(ctx context.Context) ([]string, error) {
 	list, err := c.List(ctx)
 	if err != nil {
@@ -124,15 +124,15 @@ func (c *Containers) Pending(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// Restart skapar om containern med dess senaste specifikation, så att den
-// får den nyaste avbilden och ec-svc. Data på /data ligger kvar.
+// Restart recreates the container with its latest specification, so that it
+// gets the newest image and ec-svc. Data in /data remains.
 func (c *Containers) Restart(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
 	w, err := c.loadSpec(name)
 	if err != nil {
 		if _, gerr := c.Get(ctx, name); gerr != nil {
 			return agentapi.WorkloadStatus{}, gerr
 		}
-		// Skapad av en äldre värdagent: starta bara om.
+		// Created by an older host agent: just restart.
 		if _, err := c.run(ctx, "restart", Prefix+name); err != nil {
 			return agentapi.WorkloadStatus{}, err
 		}

@@ -16,7 +16,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// fakePodman simulerar de podman-kommandon som Containers använder.
+// fakePodman simulates the podman commands that Containers uses.
 type fakePodman struct {
 	mu    sync.Mutex
 	calls []string
@@ -90,10 +90,10 @@ func TestContainersApplyIsIdempotent(t *testing.T) {
 		}
 	}
 	if f.count("run") != 1 {
-		t.Fatalf("containern skapades %d gånger", f.count("run"))
+		t.Fatalf("the container was created %d times", f.count("run"))
 	}
 
-	// Stoppad container startas igen utan att skapas om.
+	// A stopped container is started again without being recreated.
 	f.ctr["ec-dns"]["status"] = "exited"
 	if _, err := c.Apply(ctx, w); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestContainersApplyIsIdempotent(t *testing.T) {
 		t.Fatalf("anrop: %v", f.calls)
 	}
 
-	// Ändrad specifikation skapar om containern.
+	// A changed specification recreates the container.
 	w.Image = "ec/dns:2"
 	if _, err := c.Apply(ctx, w); err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestContainersApplyIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := c.Remove(ctx, "dns"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("väntade ErrNotFound, fick %v", err)
+		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 }
 
@@ -143,19 +143,19 @@ func TestRunArgs(t *testing.T) {
 	}, "h"), " ")
 	for _, want := range []string{"-v /d/dns/etc:/etc/ec:ro", "-v /d/dns/data:/data", "--read-only --rootfs /r /ec-svc dns -v"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("saknar %q i %s", want, got)
+			t.Errorf("missing %q in %s", want, got)
 		}
 	}
 
-	// Tjänst i en egen avbild: ec-svc monteras in och blir entrypoint.
+	// Service in its own image: ec-svc is mounted in and becomes the entrypoint.
 	got = strings.Join(c.runArgs(agentapi.Workload{
 		Name: "filserver", Image: "ghcr.io/x/samba", Service: "filserver", Data: true,
 	}, "h"), " ")
 	if want := "-v /d/filserver/data:/data -v /r/ec-svc:/ec-svc:ro --entrypoint /ec-svc ghcr.io/x/samba filserver"; !strings.HasSuffix(got, want) {
-		t.Errorf("\nfick  %s\nville sluta med %s", got, want)
+		t.Errorf("\ngot  %s\nwanted it to end with %s", got, want)
 	}
 	if strings.Contains(got, "--rootfs") || strings.Contains(got, "--read-only") {
-		t.Errorf("avbilden ska inte köras med --rootfs: %s", got)
+		t.Errorf("the image should not run with --rootfs: %s", got)
 	}
 }
 
@@ -175,19 +175,19 @@ func TestNetworkPortIPAndOwner(t *testing.T) {
 	if _, err := c.Apply(context.Background(), w); err != nil {
 		t.Fatal(err)
 	}
-	if f.count("network") != 1 { // "network exists" lyckas i den falska podman, så inget create
+	if f.count("network") != 1 { // "network exists" succeeds in the fake podman, so no create
 		t.Fatalf("network-anrop: %d", f.count("network"))
 	}
 	for _, bad := range []agentapi.Workload{
 		{Name: "a", Image: "x", Network: "ec", HostNetwork: true},
-		{Name: "a", Image: "x", Network: "Ogiltigt Nät"},
-		{Name: "a", Image: "x", Ports: []agentapi.Port{{HostIP: "inte-ip", Host: 1, Container: 1}}},
+		{Name: "a", Image: "x", Network: "Invalid Net"},
+		{Name: "a", Image: "x", Ports: []agentapi.Port{{HostIP: "not-ip", Host: 1, Container: 1}}},
 		{Name: "a", Image: "x", Owner: -1},
-		{Name: "a", Image: "x", Hosts: map[string]string{"id.exempel.se": "inte-ip"}},
+		{Name: "a", Image: "x", Hosts: map[string]string{"id.exempel.se": "not-ip"}},
 		{Name: "a", Image: "x", Devices: []string{"/etc/passwd"}},
 	} {
 		if validate(bad) == nil {
-			t.Errorf("%+v godtogs", bad)
+			t.Errorf("%+v was accepted", bad)
 		}
 	}
 	if os.Geteuid() == 0 {
@@ -199,7 +199,7 @@ func TestNetworkPortIPAndOwner(t *testing.T) {
 		for _, p := range []string{"etc", "etc/tls.key", "data"} {
 			st, _ := os.Stat(filepath.Join(c.DataRoot, "chatt", p))
 			if st.Sys().(*syscall.Stat_t).Uid != 2000 {
-				t.Errorf("%s ägs inte av 2000", p)
+				t.Errorf("%s is not owned by 2000", p)
 			}
 		}
 	}
@@ -216,7 +216,7 @@ func TestValidateWorkload(t *testing.T) {
 	}
 	for _, w := range bad {
 		if validate(w) == nil {
-			t.Errorf("godtogs: %+v", w)
+			t.Errorf("accepted: %+v", w)
 		}
 	}
 	if err := validate(agentapi.Workload{Name: "a", Service: "dns", Files: map[string]string{"config.json": "{}"}}); err != nil {
@@ -235,15 +235,15 @@ func TestPrepareWritesFiles(t *testing.T) {
 		t.Fatalf("%q %v", b, err)
 	}
 	if st, err := os.Stat(c.DataRoot + "/ldap/data"); err != nil || !st.IsDir() {
-		t.Fatal("datakatalog saknas")
+		t.Fatal("data directory missing")
 	}
-	// En ny version utan filer tar bort de gamla.
+	// A new version without files removes the old ones.
 	w.Files = nil
 	if err := c.prepare(w); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(c.DataRoot + "/ldap/etc/config.json"); !os.IsNotExist(err) {
-		t.Fatal("gamla filer låg kvar")
+		t.Fatal("old files remained")
 	}
 }
 
@@ -251,7 +251,7 @@ func TestVMInstallArgs(t *testing.T) {
 	got := strings.Join(installArgs(agentapi.Workload{Name: "win1", Image: "/var/lib/ec/win1.qcow2", MemoryMB: 8192, CPUs: 4}, "qemu:///system", "/var/lib/ec/win1.qcow2", ""), " ")
 	for _, want := range []string{"--name ec-win1", "--memory 8192", "--vcpus 4", "path=/var/lib/ec/win1.qcow2,format=qcow2", "bridge=br0", "--import", "--noautoconsole"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("saknar %q i %s", want, got)
+			t.Errorf("missing %q in %s", want, got)
 		}
 	}
 }
@@ -268,16 +268,16 @@ func TestWindowsVMInstall(t *testing.T) {
 		switch {
 		case name == "virsh" && args[2] == "domstate":
 			if !exists {
-				return nil, errors.New("finns inte")
+				return nil, errors.New("does not exist")
 			}
 			return []byte("running\n"), nil
 		case name == "virt-install":
 			exists = true
 		case name == "xorriso":
-			// Svarsfilen ska ligga i katalogen som blir skivan.
+			// The answer file should be in the directory that becomes the disc.
 			b, err := os.ReadFile(filepath.Join(args[len(args)-1], "autounattend.xml"))
 			if err != nil || string(b) != "<unattend/>" {
-				t.Errorf("svarsfilen saknas: %v", err)
+				t.Errorf("the answer file is missing: %v", err)
 			}
 		}
 		return nil, nil
@@ -300,29 +300,29 @@ func TestWindowsVMInstall(t *testing.T) {
 		"send-key ec-pc-0001 KEY_ENTER",
 	} {
 		if !strings.Contains(all, want) {
-			t.Errorf("saknar %q i\n%s", want, all)
+			t.Errorf("missing %q in\n%s", want, all)
 		}
 	}
 	if strings.Contains(all, "--import") {
-		t.Error("installation från ISO ska inte använda --import")
+		t.Error("installation from ISO should not use --import")
 	}
 	mu.Lock()
 	exists = false
 	mu.Unlock()
 	if _, err := v.Apply(context.Background(), agentapi.Workload{Name: "x", Kind: agentapi.VM}); err == nil {
-		t.Error("VM utan disk godtogs")
+		t.Error("VM without disk was accepted")
 	}
 }
 
-// TestContainersIntegration kör mot en riktig podman eller docker om
-// EC_TEST_CONTAINER_BINARY är satt, till exempel till "podman".
+// TestContainersIntegration runs against a real podman or docker if
+// EC_TEST_CONTAINER_BINARY is set, for example to "podman".
 func TestContainersIntegration(t *testing.T) {
 	bin := os.Getenv("EC_TEST_CONTAINER_BINARY")
 	if bin == "" {
-		t.Skip("EC_TEST_CONTAINER_BINARY är inte satt")
+		t.Skip("EC_TEST_CONTAINER_BINARY is not set")
 	}
 	if _, err := exec.LookPath(bin); err != nil {
-		t.Skip(bin + " finns inte")
+		t.Skip(bin + " does not exist")
 	}
 	c := &Containers{Binary: bin}
 	ctx := context.Background()
@@ -340,12 +340,12 @@ func TestContainersIntegration(t *testing.T) {
 	}
 }
 
-// TestServiceIntegration kör en inbyggd tjänst med podman --rootfs om
-// EC_TEST_SERVICE_ROOTFS pekar på en rotkatalog med ec-svc.
+// TestServiceIntegration runs a built-in service with podman --rootfs if
+// EC_TEST_SERVICE_ROOTFS points to a root directory with ec-svc.
 func TestServiceIntegration(t *testing.T) {
 	rootfs := os.Getenv("EC_TEST_SERVICE_ROOTFS")
 	if rootfs == "" {
-		t.Skip("EC_TEST_SERVICE_ROOTFS är inte satt")
+		t.Skip("EC_TEST_SERVICE_ROOTFS is not set")
 	}
 	c := &Containers{Binary: "podman", ServiceRootfs: rootfs, DataRoot: t.TempDir()}
 	ctx := context.Background()
@@ -355,14 +355,14 @@ func TestServiceIntegration(t *testing.T) {
 	if _, err := c.Apply(ctx, w); err != nil {
 		t.Fatal(err)
 	}
-	// `ec-svc version` skriver versionen på stderr och avslutar.
+	// `ec-svc version` writes the version on stderr and exits.
 	var out []byte
 	for i := 0; i < 50 && len(strings.TrimSpace(string(out))) == 0; i++ {
 		out, _ = exec.Command("podman", "logs", Prefix+w.Name).CombinedOutput()
 		time.Sleep(100 * time.Millisecond)
 	}
 	if len(strings.TrimSpace(string(out))) == 0 {
-		t.Fatal("tjänsten skrev ingenting")
+		t.Fatal("the service wrote nothing")
 	}
 }
 
@@ -371,7 +371,7 @@ func TestIPForwardEnabledBeforeStart(t *testing.T) {
 	enabled := 0
 	c := &Containers{Run: f.run, DataRoot: t.TempDir(), EnableForwarding: func() error {
 		if f.count("run") != 0 {
-			t.Error("forwarding slogs på efter att containern startat")
+			t.Error("forwarding was turned on after the container started")
 		}
 		enabled++
 		return nil
@@ -381,7 +381,7 @@ func TestIPForwardEnabledBeforeStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if enabled != 1 {
-		t.Fatalf("forwarding slogs på %d gånger", enabled)
+		t.Fatalf("forwarding was turned on %d times", enabled)
 	}
 	w.IPForward = false
 	w.Name = "annan"
@@ -408,7 +408,7 @@ func TestImageLoadedFromImageDir(t *testing.T) {
 			return nil, errors.New("no such container")
 		case args[0] == "image" && args[1] == "exists":
 			if !loaded[args[2]] {
-				return nil, errors.New("saknas")
+				return nil, errors.New("missing")
 			}
 		case args[0] == "load":
 			loaded[ref] = true
@@ -420,17 +420,17 @@ func TestImageLoadedFromImageDir(t *testing.T) {
 	_, _ = c.Apply(ctx, agentapi.Workload{Name: "db", Kind: agentapi.Container, Image: ref})
 	want := "load -i " + filepath.Join(dir, ArchiveName(ref))
 	if !strings.Contains(strings.Join(calls, "\n"), want) {
-		t.Fatalf("avbilden lästes inte in: %q", calls)
+		t.Fatalf("the image was not loaded: %q", calls)
 	}
 
-	// En avbild som redan finns läses inte in igen, och en avbild utan arkiv
-	// lämnas åt `run` att hämta.
+	// An image that already exists is not loaded again, and an image without an archive
+	// is left for `run` to fetch.
 	calls = nil
 	_, _ = c.Apply(ctx, agentapi.Workload{Name: "db", Kind: agentapi.Container, Image: ref})
 	_, _ = c.Apply(ctx, agentapi.Workload{Name: "x", Kind: agentapi.Container, Image: "docker.io/library/annat:1"})
 	for _, call := range calls {
 		if strings.HasPrefix(call, "load") {
-			t.Fatalf("onödig inläsning: %q", calls)
+			t.Fatalf("unnecessary load: %q", calls)
 		}
 	}
 }
@@ -445,13 +445,13 @@ func TestContainerLogs(t *testing.T) {
 	if err != nil || out != "logs --tail 500 ec-dns" {
 		t.Fatalf("logs: %q %v", out, err)
 	}
-	if _, err := c.Logs(context.Background(), "saknas", 10); !errors.Is(err, ErrNotFound) {
+	if _, err := c.Logs(context.Background(), "missing", 10); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("saknad container: %v", err)
 	}
 }
 
-// Två arbetslaster som startas samtidigt kan båda försöka skapa nätet; den
-// som kommer sist får "already exists" och ska ändå starta (hittat med
+// Two workloads started at the same time can both try to create the network; the
+// one that comes last gets "already exists" and should start anyway (found with
 // image/e2e).
 func TestContainersApplyNetworkCreatedConcurrently(t *testing.T) {
 	f := &fakePodman{ctr: map[string]map[string]string{}}
@@ -476,6 +476,6 @@ func TestContainersApplyNetworkCreatedConcurrently(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if exists != 2 {
-		t.Fatalf("network exists anropades %d gånger, vill ha 2", exists)
+		t.Fatalf("network exists was called %d times, want 2", exists)
 	}
 }

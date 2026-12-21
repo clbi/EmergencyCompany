@@ -7,15 +7,15 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// Firewall är värdens brandvägg (hostfw), som ska veta vilka portar
-// arbetslasterna behöver (ADR 0016).
+// Firewall is the host's firewall (hostfw), which should know which ports
+// the workloads need (ADR 0016).
 type Firewall interface {
 	Set(ctx context.Context, w agentapi.Workload) error
 	Remove(ctx context.Context, name string) error
 }
 
-// Firewalled håller värdens brandvägg i takt med arbetslasterna. Portarna
-// öppnas innan arbetslasten startas och stängs när den tas bort.
+// Firewalled keeps the host's firewall in step with the workloads. The ports
+// are opened before the workload is started and closed when it is removed.
 type Firewalled struct {
 	Runtime
 	FW Firewall
@@ -37,7 +37,7 @@ func (f Firewalled) Remove(ctx context.Context, name string) error {
 	return f.FW.Remove(ctx, name)
 }
 
-// Logs skickar vidare till den inre runtimen.
+// Logs passes on to the inner runtime.
 func (f Firewalled) Logs(ctx context.Context, name string, lines int) (string, error) {
 	lr, ok := f.Runtime.(LogReader)
 	if !ok {
