@@ -57,7 +57,7 @@ const (
 func phase3Steps(env *Env) []plan.Step {
 	return []plan.Step{
 		{ID: "pki", Title: "Company certificates (PKI)", DependsOn: []string{"dns"}, Run: env.pkiStep},
-		{ID: "idp", Title: "Sign-in service with passkeys", DependsOn: []string{"pki", "ldap"}, Run: env.idpStep},
+		{ID: "idp", Title: "Sign-in service with passkeys", DependsOn: []string{"pki", "ldap"}, Reads: []string{"signIn"}, Run: env.idpStep},
 		{ID: "valv", Title: "Secrets vault", DependsOn: []string{"idp"}, Run: env.vaultStep},
 		{ID: "radius", Title: "Wi-Fi sign-in (RADIUS)", DependsOn: []string{"valv"}, Run: env.radiusStep},
 		{ID: "vpn", Title: "VPN (WireGuard)", DependsOn: []string{"idp"}, Run: env.vpnStep},
@@ -301,6 +301,11 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		cfg.Clients = append(cfg.Clients, idp.Client{ID: a.id, Name: a.name, SecretSHA256: idp.HashSecret(sec),
 			RedirectURIs: a.redirects, GitLab: a.gitlab, Groups: a.groups})
 	}
+	own, err := env.appClients(ctx, s.Domain)
+	if err != nil {
+		return err
+	}
+	cfg.Clients = append(cfg.Clients, own...)
 	sc.Progress(0.4, "starting the sign-in service on "+s.Issuer())
 	if _, err := env.deployService(ctx, sc, s, conductor.Service{
 		Name: conductor.SvcID, What: "the sign-in service", CA: conductor.HostsCA, Health: "/.well-known/openid-configuration",

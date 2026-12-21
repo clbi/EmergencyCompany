@@ -247,6 +247,20 @@ func TestPrepareWritesFiles(t *testing.T) {
 	}
 }
 
+// An app may run as any user, and has to be able to read the company CA.
+func TestPrepareAppFiles(t *testing.T) {
+	c := &Containers{DataRoot: t.TempDir()}
+	for name, want := range map[string]os.FileMode{"app-wiki": 0o644, "vault": 0o600} {
+		if err := c.prepare(agentapi.Workload{Name: name, Files: map[string]string{"ca.crt": "CA"}}); err != nil {
+			t.Fatal(err)
+		}
+		fi, err := os.Stat(filepath.Join(c.DataRoot, name, "etc", "ca.crt"))
+		if err != nil || fi.Mode().Perm() != want {
+			t.Errorf("%s: %v %v, want %v", name, fi.Mode(), err, want)
+		}
+	}
+}
+
 func TestVMInstallArgs(t *testing.T) {
 	got := strings.Join(installArgs(agentapi.Workload{Name: "win1", Image: "/var/lib/ec/win1.qcow2", MemoryMB: 8192, CPUs: 4}, "qemu:///system", "/var/lib/ec/win1.qcow2", ""), " ")
 	for _, want := range []string{"--name ec-win1", "--memory 8192", "--vcpus 4", "path=/var/lib/ec/win1.qcow2,format=qcow2", "bridge=br0", "--import", "--noautoconsole"} {

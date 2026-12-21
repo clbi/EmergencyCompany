@@ -56,6 +56,8 @@ When the change is merged the conductor backs the service up on the old host, st
 
 ### The company's own apps
 
+**ProWiki** and **TootitHR** are ready-made: open the page **Apps**, give the first administrator's e-mail address under "Ready-made apps" and press **Add**. The conductor adds the app, its database, the passwords and the sign-in. After a few minutes the app is at `https://wiki.<domain>` or `https://hr.<domain>`, and everyone signs in with their company account. Everyone who signs in needs an e-mail address on the page Users.
+
 Any container image can run in the environment. Fill in the form on the page **Apps**, or list the app under `apps`:
 
 ```yaml
@@ -69,7 +71,6 @@ apps:
   - name: orders-db
     image: docker.io/library/postgres:17
     data: /var/lib/postgresql/data
-    env: {PGDATA: /var/lib/postgresql/data/pgdata}
     secrets: {POSTGRES_PASSWORD: orders.db}
 ```
 
@@ -80,6 +81,7 @@ The conductor starts the apps and answers at `https://orders.<domain>` with a ce
 - **A new version**: change the tag in `image`. If the tag stays the same (`:latest`), the image is downloaded at night and the app restarts in the maintenance window on Sunday at 05:00; **Update now** does it at once.
 - **Another host**: set `host`. The data moves along through the backup.
 - **An image that does not run as root** needs `owner`, the user's number, to be allowed to write in `data`.
+- **Sign-in with the company account**, for apps that support OpenID Connect: `signIn: {redirects: [/oauth2/callback]}`, with the path the app's documentation gives. The issuer is `https://id.<domain>`, the client ID `app-<name>`, and the client secret is the secret `<name>.sign-in`, which the conductor makes; give it to the app under `secrets`. The app has to trust the company CA, which it finds in `/etc/ec/ca.crt`.
 - **Other ports** than the web go under `ports`, for example `[{port: 1883}]`. They are opened in the company network, not on the internet.
 - **Removed**: the app stops at once. Its data stays on the host for 30 days, and then only in the backup.
 

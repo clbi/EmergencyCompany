@@ -55,18 +55,20 @@ func TestApps(t *testing.T) {
 func TestAppsInvalid(t *testing.T) {
 	app := func(s string) string { return exempel + "hosts: [{name: vard1}]\napps:\n  - {" + s + "}\n" }
 	for name, c := range map[string]struct{ y, want string }{
-		"no registry":     {app("name: wiki, image: 'wiki:1'"), "image"},
-		"privileged":      {app("name: wiki, image: ghcr.io/a/b, privileged: true"), "privileged"},
-		"bad name":        {app("name: Wiki_1, image: ghcr.io/a/b"), "name"},
-		"reserved name":   {app("name: git, image: ghcr.io/a/b"), "used by the environment"},
-		"DNS record":      {app("name: intranat, image: ghcr.io/a/b, port: 80"), "DNS record"},
-		"host's name":     {app("name: vard1, image: ghcr.io/a/b, port: 80"), "host has the same name"},
-		"reserved port":   {app("name: wiki, image: ghcr.io/a/b, ports: [{port: 443}]"), "tcp/443"},
-		"data over /etc":  {app("name: wiki, image: ghcr.io/a/b, data: /etc"), "/etc"},
-		"data with ..":    {app("name: wiki, image: ghcr.io/a/b, data: /var/../etc"), "data"},
-		"bad variable":    {app("name: wiki, image: ghcr.io/a/b, env: {'A B': x}"), "A B"},
-		"env and secrets": {app("name: wiki, image: ghcr.io/a/b, env: {A: x}, secrets: {A: y}"), "both"},
-		"twice":           {app("name: wiki, image: ghcr.io/a/b") + "  - {name: wiki, image: ghcr.io/a/c}\n", "twice"},
+		"no registry":       {app("name: wiki, image: 'wiki:1'"), "image"},
+		"privileged":        {app("name: wiki, image: ghcr.io/a/b, privileged: true"), "privileged"},
+		"bad name":          {app("name: Wiki_1, image: ghcr.io/a/b"), "name"},
+		"reserved name":     {app("name: git, image: ghcr.io/a/b"), "used by the environment"},
+		"DNS record":        {app("name: intranat, image: ghcr.io/a/b, port: 80"), "DNS record"},
+		"host's name":       {app("name: vard1, image: ghcr.io/a/b, port: 80"), "host has the same name"},
+		"reserved port":     {app("name: wiki, image: ghcr.io/a/b, ports: [{port: 443}]"), "tcp/443"},
+		"data over /etc":    {app("name: wiki, image: ghcr.io/a/b, data: /etc"), "/etc"},
+		"data with ..":      {app("name: wiki, image: ghcr.io/a/b, data: /var/../etc"), "data"},
+		"bad variable":      {app("name: wiki, image: ghcr.io/a/b, env: {'A B': x}"), "A B"},
+		"env and secrets":   {app("name: wiki, image: ghcr.io/a/b, env: {A: x}, secrets: {A: y}"), "both"},
+		"sign-in, no port":  {app("name: wiki, image: ghcr.io/a/b, signIn: {redirects: [/cb]}"), "signIn needs port"},
+		"sign-in elsewhere": {app("name: wiki, image: ghcr.io/a/b, port: 80, signIn: {redirects: ['https://evil.example/cb']}"), "redirects"},
+		"twice":             {app("name: wiki, image: ghcr.io/a/b") + "  - {name: wiki, image: ghcr.io/a/c}\n", "twice"},
 		"same port": {app("name: a, image: ghcr.io/a/b, ports: [{port: 9000}]") +
 			"  - {name: b, image: ghcr.io/a/b, ports: [{port: 9000}]}\n", "already used"},
 	} {
@@ -112,5 +114,27 @@ func TestAppsDiffAndMerge(t *testing.T) {
 	theirs.Apps[slices.IndexFunc(theirs.Apps, func(a App) bool { return a.Name == "wiki" })].Port = 9090
 	if _, err := Merge(base, ours, theirs); err == nil || !strings.Contains(err.Error(), "apps.wiki") {
 		t.Fatalf("both changed wiki: %v", err)
+	}
+}
+
+// Only a change of the sign-in touches the identity service.
+func TestAppSignInDiff(t *testing.T) {
+	paths := func(a, b []App) (out []string) {
+		for _, c := range diffApps(a, b) {
+			out = append(out, c.Path)
+		}
+		return out
+	}
+	with := App{Name: "wiki", Image: "ghcr.io/a/b:1", Port: 80, SignIn: &AppSignIn{Redirects: []string{"/cb"}}}
+	newer := with
+	newer.Image = "ghcr.io/a/b:2"
+	if p := paths(nil, []App{with}); !slices.Equal(p, []string{"apps.wiki", "signIn.wiki"}) {
+		t.Errorf("added: %v", p)
+	}
+	if p := paths([]App{with}, []App{newer}); !slices.Equal(p, []string{"apps.wiki"}) {
+		t.Errorf("new image: %v", p)
+	}
+	if p := paths([]App{with}, nil); !slices.Equal(p, []string{"apps.wiki", "signIn.wiki"}) {
+		t.Errorf("removed: %v", p)
 	}
 }
