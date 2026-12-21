@@ -13,27 +13,27 @@ import (
 	"time"
 )
 
-// Källor som värden själv hittar nedladdningslänken till hos Microsoft, i
-// stället för en länk eller sökväg från teknikern.
+// Sources for which the host itself finds the download link at Microsoft,
+// instead of a link or path from the technician.
 const (
-	// SourceWindows11Eval är Windows 11 Enterprise Evaluation från
-	// Microsofts Evaluation Center: engelska (Storbritannien), 64 bitar.
-	// Den fungerar i 90 dagar och behöver ingen produktnyckel.
+	// SourceWindows11Eval is Windows 11 Enterprise Evaluation from
+	// Microsoft's Evaluation Center: English (United Kingdom), 64-bit.
+	// It works for 90 days and needs no product key.
 	SourceWindows11Eval = "microsoft:windows11-enterprise-eval"
-	// SourceWindows11 är vanlig engelsk Windows 11 (Home/Pro/Education), 64
-	// bitar, från Microsofts nedladdningssida. Datorerna behöver licens.
+	// SourceWindows11 is ordinary English Windows 11 (Home/Pro/Education), 64-bit,
+	// from Microsoft's download page. The computers need a licence.
 	SourceWindows11 = "microsoft:windows11"
 )
 
-// EvalCenterPage är sidan med länkarna till Windows 11 Enterprise Evaluation.
+// EvalCenterPage is the page with the links to Windows 11 Enterprise Evaluation.
 const EvalCenterPage = "https://www.microsoft.com/en-us/evalcenter/download-windows-11-enterprise"
 
-// evalFallback är länken till engelsk (GB) Enterprise Evaluation när
-// sidan inte kan läsas. Microsoft byter länk vid nya versioner, så sidan
-// läses först.
+// evalFallback is the link to English (GB) Enterprise Evaluation when
+// the page cannot be read. Microsoft changes the link with new versions, so the page
+// is read first.
 const evalFallback = "https://go.microsoft.com/fwlink/?LinkId=2382700&clcid=0x409&culture=en-us&country=us"
 
-// IsMicrosoftSource säger om src är en källa som värden själv slår upp hos
+// IsMicrosoftSource says whether src is a source that the host itself looks up at
 // Microsoft.
 func IsMicrosoftSource(src string) bool {
 	return src == SourceWindows11Eval || src == SourceWindows11
@@ -44,7 +44,7 @@ var (
 	attr      = regexp.MustCompile(`(?is)\b(aria-label|href)\s*=\s*"([^"]*)"`)
 )
 
-// resolve ger nedladdningslänken för en Microsoft-källa.
+// resolve gives the download link for a Microsoft source.
 func (s *Store) resolve(ctx context.Context, src string) (string, error) {
 	switch src {
 	case SourceWindows11Eval:
@@ -60,8 +60,8 @@ func (s *Store) resolve(ctx context.Context, src string) (string, error) {
 	return "", fmt.Errorf("unknown source %q", src)
 }
 
-// evalLink läser Evaluation Center och plockar ut länken till Windows 11
-// Enterprise (inte LTSC), 64 bitar, engelska (GB).
+// evalLink reads the Evaluation Center and picks out the link to Windows 11
+// Enterprise (not LTSC), 64-bit, English (GB).
 func (s *Store) evalLink(ctx context.Context, page string) (string, error) {
 	if page == "" {
 		page = EvalCenterPage
@@ -89,8 +89,8 @@ func (s *Store) evalLink(ctx context.Context, page string) (string, error) {
 	return EvalLinkFromPage(string(b))
 }
 
-// EvalLinkFromPage hittar länken till engelsk (GB) Windows 11 Enterprise
-// Evaluation, 64 bitar, i Evaluation Centers HTML.
+// EvalLinkFromPage finds the link to English (GB) Windows 11 Enterprise
+// Evaluation, 64-bit, in the Evaluation Center's HTML.
 func EvalLinkFromPage(page string) (string, error) {
 	for _, tag := range anchorTag.FindAllString(page, -1) {
 		var label, href string

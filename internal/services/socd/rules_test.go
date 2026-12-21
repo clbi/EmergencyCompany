@@ -20,38 +20,38 @@ import (
 func TestInstallRules(t *testing.T) {
 	dir := t.TempDir()
 	stale := filepath.Join(dir, RulesDir, "gammal.yml")
-	own := filepath.Join(dir, "egen.yml")
+	own := filepath.Join(dir, "own.yml")
 	_ = os.MkdirAll(filepath.Dir(stale), 0o750)
 	_ = os.WriteFile(stale, []byte("id: gammal"), 0o640)
-	_ = os.WriteFile(own, []byte("id: egen"), 0o640)
+	_ = os.WriteFile(own, []byte("id: own"), 0o640)
 	if err := InstallRules(dir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
-		t.Fatal("gammal grundregel låg kvar")
+		t.Fatal("an old base rule remained")
 	}
 	if _, err := os.Stat(own); err != nil {
-		t.Fatal("egen regel togs bort")
+		t.Fatal("own rule was removed")
 	}
 	if _, err := os.Stat(filepath.Join(dir, RulesDir, "inloggning.yml")); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// TestRulesWithRealSocd skickar loggrader som tjänsterna skriver dem till en
-// riktig socd med grundreglerna och kontrollerar vilka larm som kommer.
-// Kräver EC_SOCD_BIN (make socd).
+// TestRulesWithRealSocd sends log lines as the services write them to a
+// real socd with the base rules and checks which alerts come.
+// Requires EC_SOCD_BIN (make socd).
 func TestRulesWithRealSocd(t *testing.T) {
 	bin := os.Getenv("EC_SOCD_BIN")
 	if bin == "" {
-		t.Skip("EC_SOCD_BIN är inte satt")
+		t.Skip("EC_SOCD_BIN is not set")
 	}
 	dir := t.TempDir()
 	if err := InstallRules(filepath.Join(dir, "rules")); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := exec.Command(bin, "rules", "check", "-rules", filepath.Join(dir, "rules")).CombinedOutput(); err != nil {
-		t.Fatalf("reglerna är ogiltiga: %v\n%s", err, out)
+		t.Fatalf("the rules are invalid: %v\n%s", err, out)
 	}
 
 	ca, _ := pki.NewCA("Test CA")
@@ -132,7 +132,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 	for range 3 {
 		rec("ec-backuplager", "WARN", "denied client", map[string]any{"from": "10.20.0.66:4444", "component": "backuplager"})
 	}
-	// socd behöver en stund för att starta.
+	// socd needs a while to start.
 	for i := 0; ; i++ {
 		err := exp.Flush(context.Background())
 		if err == nil {
@@ -189,13 +189,13 @@ func TestRulesWithRealSocd(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("larm saknas:\n%s\nsocd:\n%s", alerts, out.String())
+			t.Fatalf("alerts missing:\n%s\nsocd:\n%s", alerts, out.String())
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	for _, bad := range []string{"cecilia", "david", "gustav", "Password spray", "idp on", "The backup of idp"} {
 		if strings.Contains(alerts, bad) {
-			t.Errorf("larm som inte borde komma (%s):\n%s", bad, alerts)
+			t.Errorf("alerts that should not come (%s):\n%s", bad, alerts)
 		}
 	}
 	t.Log("\n" + alerts)

@@ -11,8 +11,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// Utdrag ur Evaluation Center (december 2026): LTSC står före vanlig
-// Enterprise och ska inte väljas.
+// Excerpt from the Evaluation Center (December 2026): LTSC comes before ordinary
+// Enterprise and should not be chosen.
 const evalPage = `<div class=" link-group ">
 <a data-bi-cn="64-bit edition" class="cta" data-target="https://go.microsoft.com/fwlink/?linkid=2289033&amp;clcid=0x409&amp;culture=en-us&amp;country=us" aria-label="Download Windows 11 Enterprise ISO LTSC 64-bit (en-GB)" target="_blank" href="https://go.microsoft.com/fwlink/?linkid=2289033&clcid=0x409&culture=en-us&country=us">
 <a data-bi-cn="64-bit edition" class="cta" aria-label="64-bit edition: Download Windows 11 Enterprise ISO 64-bit (en-US)" href="https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&culture=en-us&country=us">
@@ -28,10 +28,10 @@ func TestEvalLinkFromPage(t *testing.T) {
 		t.Fatalf("fick %s", got)
 	}
 	if _, err := EvalLinkFromPage(strings.ReplaceAll(evalPage, "go.microsoft.com", "evil.example")); err == nil {
-		t.Fatal("länk utanför microsoft.com godtogs")
+		t.Fatal("a link outside microsoft.com was accepted")
 	}
 	if _, err := EvalLinkFromPage("<html></html>"); err == nil {
-		t.Fatal("tom sida godtogs")
+		t.Fatal("an empty page was accepted")
 	}
 }
 
@@ -45,8 +45,8 @@ func TestEvalFallback(t *testing.T) {
 	}
 }
 
-// fakeMicrosoft låtsas vara Microsofts nedladdningsflöde och kontrollerar
-// att stegen kommer i rätt ordning med samma session.
+// fakeMicrosoft pretends to be Microsoft's download flow and checks
+// that the steps come in the right order with the same session.
 func fakeMicrosoft(t *testing.T, blocked bool) (*httptest.Server, *[]string) {
 	var seen []string
 	session := ""
@@ -78,7 +78,7 @@ func fakeMicrosoft(t *testing.T, blocked bool) (*httptest.Server, *[]string) {
 			_, _ = w.Write([]byte(`{"Skus":[{"Id":"100","Language":"English"},{"Id":"200","Language":"English International"},{"Id":"300","Language":"Swedish"}]}`))
 		case "/api/GetProductDownloadLinksBySku":
 			if q.Get("sessionID") != session || q.Get("SKU") != "200" || r.Referer() != msReferer {
-				t.Errorf("länkar: %v %s", q, r.Referer())
+				t.Errorf("links: %v %s", q, r.Referer())
 			}
 			if blocked {
 				_, _ = w.Write([]byte(`{"Errors":[{"Key":"ErrorSettings.SentinelReject","Value":"Sentinel marked this request as rejected.","Type":9}]}`))
@@ -110,7 +110,7 @@ func TestWindows11Download(t *testing.T) {
 	}
 	want := "/sida /tags /ovdf/mdt.js /ovdf/ /api/getskuinformationbyproductedition /api/GetProductDownloadLinksBySku /Win11_EnglishInternational_x64.iso"
 	if got := strings.Join(*seen, " "); got != want {
-		t.Fatalf("anrop:\n%s\nväntade:\n%s", got, want)
+		t.Fatalf("calls:\n%s\nexpected:\n%s", got, want)
 	}
 }
 
