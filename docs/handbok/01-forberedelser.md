@@ -34,7 +34,7 @@ Siffrorna gäller ett företag med upp till ungefär 50 användare. Hela återst
 
 **USB-minnet.** Imagen är 4,9 GB okomprimerad, så ett minne på 8 GB räcker. USB 3 gör installationen märkbart snabbare. Ett andra USB-minne på minst 8 GB behövs för Windows 11-ISO:n om maskinerna inte har internet.
 
-**Dirigenten** kör bara GUI:t, planen och den nattliga backupen. En vanlig bärbar dator räcker. Om hela företaget ska återställas från molnkopian hämtas en natts backup till dirigentens disk först, så disken måste då rymma hela backupen (ungefär lika mycket som värdarnas data).
+**Dirigenten** kör bara GUI:t och planen och styr den nattliga backupen. En vanlig bärbar dator räcker. Om hela företaget ska återställas från molnkopian hämtas en natts backup till dirigentens disk först, så disken måste då rymma hela backupen (ungefär lika mycket som värdarnas data).
 
 **Värden** (den första blir router) kör alla tjänster: DNS, DHCP, katalog, inloggning, PKI, valv, RADIUS, VPN, socd, chatt med Postgres, CCCP, filserver och Samba AD. Fler värdar som paras senare behöver samma minimum men bara ett nätverkskort.
 
