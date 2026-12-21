@@ -16,7 +16,7 @@ function Reg([string]$sokvag, [string]$namn, $varde, [string]$typ = 'DWord') {
 }
 
 # Registry values ----------------------------------------------------------
-Steg 'register' {
+Steg 'registry' {
     $lsa = 'SYSTEM\CurrentControlSet\Control\Lsa'
     Reg $lsa LimitBlankPasswordUse 1
     Reg $lsa RestrictAnonymousSAM 1
@@ -124,7 +124,7 @@ Steg 'register' {
 }
 
 # Account policy and user rights ------------------------------------------
-Steg 'kontopolicy' {
+Steg 'account-policy' {
     $inf = Join-Path $env:TEMP 'ec-harda.inf'
     $db = Join-Path $env:TEMP 'ec-harda.sdb'
     @'
@@ -160,8 +160,8 @@ Revision=1
     Remove-Item $inf, $db -Force -ErrorAction SilentlyContinue
 }
 
-# Granskning --------------------------------------------------------------
-Steg 'granskning' {
+# Auditing ----------------------------------------------------------------
+Steg 'audit' {
     $poster = @(
         @('{0CCE923F-69AE-11D9-BED3-505054503030}', 'sf'), # Credential Validation
         @('{0CCE9237-69AE-11D9-BED3-505054503030}', 's'),  # Security Group Management
@@ -192,7 +192,7 @@ Steg 'granskning' {
 }
 
 # Firewall and Defender -----------------------------------------------------
-Steg 'brandvägg' {
+Steg 'firewall' {
     Set-Service -Name mpssvc -StartupType Automatic
     Set-NetFirewallProfile -Profile Domain, Private, Public -Enabled True -DefaultInboundAction Block -DefaultOutboundAction Allow -LogBlocked True
 }
@@ -207,15 +207,15 @@ Steg 'defender' {
     }
 }
 
-# Funktioner och tjänster -------------------------------------------------
-Steg 'funktioner' {
+# Features and services -----------------------------------------------------
+Steg 'features' {
     foreach ($f in 'SMB1Protocol', 'SMB1Protocol-Client', 'SMB1Protocol-Server', 'MicrosoftWindowsPowerShellV2Root', 'MicrosoftWindowsPowerShellV2', 'TelnetClient', 'TFTP') {
         $x = Get-WindowsOptionalFeature -Online -FeatureName $f -ErrorAction SilentlyContinue
         if ($x -and $x.State -eq 'Enabled') { Disable-WindowsOptionalFeature -Online -FeatureName $f -NoRestart | Out-Null }
     }
 }
 
-Steg 'tjänster' {
+Steg 'services' {
     foreach ($s in 'RemoteRegistry', 'SNMP') {
         if (Get-Service -Name $s -ErrorAction SilentlyContinue) {
             Stop-Service -Name $s -Force -ErrorAction SilentlyContinue
