@@ -144,3 +144,8 @@ avbilder:
 # Startar imagen i QEMU och installerar den på en tom disk.
 image-test:
 	python3 image/test.py
+
+# Hela återställningen: dirigent och värd i QEMU, hela planen och kontroller
+# från en klient (kräver root och KVM). Se image/e2e/e2e.py.
+image-e2e:
+	python3 image/e2e/e2e.py

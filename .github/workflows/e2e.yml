@@ -1,0 +1,56 @@
+name: Hela återställningen
+
+# Startar USB-imagen i QEMU som dirigent och värd, kör hela planen och
+# kontrollerar resultatet från en klient (image/e2e/e2e.py). Tar runt en
+# timme, så det körs varje natt, manuellt och på PR:er som rör testet.
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "image/e2e/**"
+      - ".github/workflows/e2e.yml"
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installera verktyg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mkosi systemd-ukify systemd-boot systemd-repart kmod cpio zstd mtools dosfstools e2fsprogs bubblewrap skopeo \
+            qemu-system-x86 ovmf dnsmasq-base busybox ldap-utils eapoltest wireguard-tools libnss3-tools iptables
+          npm install -g playwright@1.49
+          sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npx -y playwright@1.49 install --with-deps chromium
+          ls -l /dev/kvm
+      - name: Bygg imagen
+        run: sudo env "PATH=$PATH" make image
+      - name: Kör hela återställningen
+        run: sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers EC_E2E_DIR=/tmp/ec-e2e python3 image/e2e/e2e.py
+      - name: Spara loggar och skärmbilder
+        if: always()
+        run: sudo chmod -R a+rX /tmp/ec-e2e || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-loggar
+          path: |
+            /tmp/ec-e2e/*.log
+            /tmp/ec-e2e/*.txt
+            /tmp/ec-e2e/*.json
+            /tmp/ec-e2e/tjanster/
+            /tmp/ec-e2e/bilder/
+          retention-days: 14
