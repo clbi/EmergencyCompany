@@ -1,8 +1,8 @@
 package main
 
-// Mac och Linux (ADR 0015): dirigenten berättar för klienthanteringen om
-// företagets Wi-Fi, utdelningar och tjänster, och visar kommandot som
-// ansluter en dator.
+// Mac and Linux (ADR 0015): the conductor tells client management about the
+// company's Wi-Fi, shares and services, and shows the command that
+// connects a computer.
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/klient"
 )
 
-// noWifi är svaret när företaget inte har något Wi-Fi.
+// noWifi is the answer when the company has no Wi-Fi.
 const noWifi = "none"
 
 func unixSteps(env *Env, fileServer bool) []plan.Step {
@@ -37,10 +37,10 @@ func unixSteps(env *Env, fileServer bool) []plan.Step {
 	}
 }
 
-// unixEnvironment är det Mac- och Linux-datorerna får veta om nätet.
+// unixEnvironment is what the Mac and Linux computers learn about the network.
 func unixEnvironment(s *site, ssid string, fileServer bool) klientapi.Environment {
 	e := klientapi.Environment{Links: []klientapi.Link{
-		{Name: "Inloggning och passkeys", URL: "https://" + s.name("id")},
+		{Name: "Sign-in and passkeys", URL: "https://" + s.name("id")},
 		{Name: "Chatt", URL: "https://" + s.name("chatt")},
 		{Name: "Valv", URL: "https://" + s.name("valv")},
 		{Name: "VPN", URL: "https://" + s.name("vpn")},
@@ -57,8 +57,8 @@ func unixEnvironment(s *site, ssid string, fileServer bool) klientapi.Environmen
 	return e
 }
 
-// installCommand är kommandot som ansluter en Mac eller Linux-dator. Det
-// kontrollerar skriptet mot kontrollsumman innan det körs.
+// installCommand is the command that connects a Mac or Linux computer. It
+// checks the script against the checksum before it runs.
 func installCommand(host, sum string) string {
 	return fmt.Sprintf(`curl -fsSo ec.sh http://%s/install.sh && echo "%s  ec.sh" | shasum -a 256 -c && sudo sh ec.sh`, host, sum)
 }
@@ -106,7 +106,7 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusNoContent {
 			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-			return fmt.Errorf("klienthanteringen svarade %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+			return fmt.Errorf("client management answered %s: %s", resp.Status, strings.TrimSpace(string(msg)))
 		}
 		return nil
 	}); err != nil {

@@ -94,7 +94,7 @@ func TestAdmitBackupHost(t *testing.T) {
 	c, _ := reg.Client("vard1")
 	s := &site{Host: "vard1", Client: c}
 	if err := env.admitBackupHost(context.Background(), s); err != nil || len(rt.applied) != 0 {
-		t.Fatalf("oförändrad klientlista startade om backuplagret: %v %d", err, len(rt.applied))
+		t.Fatalf("unchanged client list restarted the backup store: %v %d", err, len(rt.applied))
 	}
 	time.Sleep(10 * time.Millisecond)
 	_ = reg.Add("vard2", "127.0.0.1", 1, "fp2")

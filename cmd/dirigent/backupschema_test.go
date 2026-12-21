@@ -43,7 +43,7 @@ func (f *fakeBackuper) Status() agentapi.BackupStatus {
 	now := time.Now().UTC()
 	return agentapi.BackupStatus{State: agentapi.BackupFailed, Results: []agentapi.WorkloadBackup{
 		{Name: "ldap", State: agentapi.BackupDone, FilesChanged: 3, Bytes: 100, Snapshot: "abc", Finished: now},
-		{Name: "socd", State: agentapi.BackupFailed, Detail: "ingen backupdisk", Finished: now},
+		{Name: "socd", State: agentapi.BackupFailed, Detail: "no backup disk", Finished: now},
 	}}
 }
 
@@ -74,7 +74,7 @@ func TestBackupRunHost(t *testing.T) {
 	r.runHost(context.Background(), "vard1", c, agentapi.BackupRequest{Repository: "rest:https://x/foretag/",
 		Workloads: []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "socd"}, {Name: "valv"}}})
 	if fb.req.Repository != "rest:https://x/foretag/" || len(fb.req.Workloads) != 3 {
-		t.Fatalf("begäran: %+v", fb.req)
+		t.Fatalf("request: %+v", fb.req)
 	}
 	got := map[string]*backupstatus.Workload{}
 	for _, w := range bs.Get().Workloads {
@@ -83,11 +83,11 @@ func TestBackupRunHost(t *testing.T) {
 	if w := got["ldap"]; w.LastOK.IsZero() || w.LastFiles != 3 || w.LastBytes != 100 {
 		t.Fatalf("ldap: %+v", w)
 	}
-	if w := got["socd"]; !w.LastOK.IsZero() || w.LastError != "ingen backupdisk" {
+	if w := got["socd"]; !w.LastOK.IsZero() || w.LastError != "no backup disk" {
 		t.Fatalf("socd: %+v", w)
 	}
 	if w := got["valv"]; w.LastError == "" {
-		t.Fatalf("valv saknades men räknades inte som misslyckad: %+v", w)
+		t.Fatalf("vault was missing but not counted as failed: %+v", w)
 	}
 }
 
@@ -98,7 +98,7 @@ type fakeRestorer struct {
 
 func (f *fakeRestorer) Restore(_ context.Context, req agentapi.RestoreRequest) (agentapi.RestoreResult, error) {
 	f.got = req
-	return agentapi.RestoreResult{Target: "/data/utdelningar/ekonomi/återställt-x/Avtal"}, nil
+	return agentapi.RestoreResult{Target: "/data/utdelningar/ekonomi/restored-x/Avtal"}, nil
 }
 
 func TestBackupRestore(t *testing.T) {
@@ -133,10 +133,10 @@ func TestBackupRestore(t *testing.T) {
 	}
 	g := fr.got
 	if g.Repository != "rest:https://10.0.0.20:443/foretag/" || g.Password != "apa bil" || g.Cert != "C" || g.Workload != "filserver" || g.Path != "utdelningar/ekonomi/Avtal" {
-		t.Fatalf("begäran: %+v", g)
+		t.Fatalf("request: %+v", g)
 	}
 	if _, err := r.restore(context.Background(), restoreRequest{Host: "dirigent", Workload: "dirigent", Snapshot: "abcdef12"}); err == nil {
-		t.Fatal("dirigenten återställdes från sidan")
+		t.Fatal("the conductor was restored from the page")
 	}
 }
 
@@ -165,7 +165,7 @@ func TestScheduleAPI(t *testing.T) {
 		return w.Code
 	}
 	if c := post(`{"time":"02:30"}`); c != 400 {
-		t.Fatalf("02:30 godtogs: %d", c)
+		t.Fatalf("02:30 was accepted: %d", c)
 	}
 	if c := post(`{"time":"22:15"}`); c != 200 || r.schedule() != "22:15" {
 		t.Fatalf("%d %s", c, r.schedule())
@@ -173,6 +173,6 @@ func TestScheduleAPI(t *testing.T) {
 	select {
 	case <-r.rescheduled:
 	default:
-		t.Fatal("Run väcktes inte")
+		t.Fatal("Run was not woken")
 	}
 }

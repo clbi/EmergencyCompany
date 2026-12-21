@@ -10,10 +10,10 @@ import (
 	"sync"
 )
 
-// secretStore är hemligheter som planen skapar (lösenord för tjänstekonton,
-// klienthemligheter, certifikat). De sparas i dirigentens tillståndskatalog
-// så att stegen kan köras om utan att allt byts, och läggs också i valvet
-// när det är igång.
+// secretStore holds secrets the plan creates (passwords for service accounts,
+// client secrets, certificates). They are saved in the conductor's state directory
+// so that the steps can be run again without everything being replaced, and are also put in the vault
+// when it is running.
 type secretStore struct {
 	path string
 	mu   sync.Mutex
@@ -32,7 +32,7 @@ func openSecrets(stateDir string) (*secretStore, error) {
 	return s, json.Unmarshal(b, &s.m)
 }
 
-// get returnerar hemligheten name, eller skapar den med gen.
+// get returns the secret name, or creates it with gen.
 func (s *secretStore) get(name string, gen func() (string, error)) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -54,7 +54,7 @@ func (s *secretStore) get(name string, gen func() (string, error)) (string, erro
 	return v, os.Rename(s.path+".tmp", s.path)
 }
 
-// set sparar värdet, och ersätter ett tidigare.
+// set saves the value, and replaces an earlier one.
 func (s *secretStore) set(name, v string) (string, error) {
 	s.mu.Lock()
 	delete(s.m, name)
@@ -62,7 +62,7 @@ func (s *secretStore) set(name, v string) (string, error) {
 	return s.get(name, func() (string, error) { return v, nil })
 }
 
-// names är alla sparade namn, sorterade.
+// names are all saved names, sorted.
 func (s *secretStore) names() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

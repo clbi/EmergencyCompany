@@ -20,15 +20,15 @@ import (
 	"github.com/clbi/emergencycompany/internal/release"
 )
 
-// rebootHostFake är en värd som startar om: efter Reboot svarar den inte
-// för downPolls frågor och väntar sedan inte längre på omstart.
+// rebootHostFake is a host that restarts: after Reboot it does not answer
+// for downPolls queries and then no longer waits for a restart.
 type rebootHostFake struct {
 	mu        sync.Mutex
 	name      string
 	required  bool
-	backup    []string // backupens läge för varje fråga, sist gäller sedan
+	backup    []string // the backup's state for each query, the last one then holds
 	downPolls int
-	never     bool // kommer aldrig tillbaka
+	never     bool // never comes back
 	rebooted  bool
 	order     *[]string
 }
@@ -38,26 +38,26 @@ func (f *rebootHostFake) Info(context.Context) (agentapi.HostInfo, error) {
 	defer f.mu.Unlock()
 	if f.rebooted && (f.never || f.downPolls > 0) {
 		f.downPolls--
-		return agentapi.HostInfo{}, errors.New("svarar inte")
+		return agentapi.HostInfo{}, errors.New("does not answer")
 	}
 	return agentapi.HostInfo{Hostname: f.name, Updates: &agentapi.UpdateStatus{Apt: true, RebootRequired: f.required && !f.rebooted,
 		RebootPackages: []string{"libc6"}}}, nil
 }
 
 func (f *rebootHostFake) Restart(context.Context, string) (agentapi.WorkloadStatus, error) {
-	return agentapi.WorkloadStatus{}, errors.New("ska inte startas om")
+	return agentapi.WorkloadStatus{}, errors.New("should not be restarted")
 }
 
 func (f *rebootHostFake) Get(context.Context, string) (agentapi.WorkloadStatus, error) {
-	return agentapi.WorkloadStatus{}, errors.New("finns inte")
+	return agentapi.WorkloadStatus{}, errors.New("does not exist")
 }
 
 func (f *rebootHostFake) InstallProgram(context.Context, []byte, []byte, string) (agentapi.ProgramResult, error) {
-	return agentapi.ProgramResult{}, errors.New("ska inte uppdateras")
+	return agentapi.ProgramResult{}, errors.New("should not be updated")
 }
 
 func (f *rebootHostFake) InstallKernel(context.Context, []byte, []byte, string) (agentapi.KernelResult, error) {
-	return agentapi.KernelResult{}, errors.New("ska inte få kärnan")
+	return agentapi.KernelResult{}, errors.New("should not get the kernel")
 }
 
 func (f *rebootHostFake) Backup(context.Context) (agentapi.BackupStatus, error) {
@@ -77,7 +77,7 @@ func (f *rebootHostFake) Reboot(context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.backup != nil && f.backup[0] == agentapi.BackupRunning {
-		return errors.New("omstart under backup")
+		return errors.New("restart during backup")
 	}
 	f.rebooted = true
 	*f.order = append(*f.order, f.name)
@@ -121,13 +121,13 @@ func TestMaintenanceStopsWhenHostDoesNotReturn(t *testing.T) {
 	v2 := &rebootHostFake{name: "vard2", required: true, never: true, order: &order}
 	m, buf := testMaintenance([]namedHost{{"router", true, router}, {"vard2", false, v2}}, agentapi.UpdateStatus{Apt: true, RebootRequired: true}, &order)
 	if err := m.RunOnce(context.Background()); err == nil {
-		t.Fatal("underhållet skulle avbrytas")
+		t.Fatal("the maintenance should be aborted")
 	}
 	if got := strings.Join(order, ","); got != "vard2" {
-		t.Fatalf("ordning %s: routern och dirigenten ska inte startas om", got)
+		t.Fatalf("order %s: the router and the conductor should not be restarted", got)
 	}
 	if !strings.Contains(buf.String(), `msg="restart failed" host=vard2`) {
-		t.Fatalf("loggen saknar raden som socd larmar på:\n%s", buf)
+		t.Fatalf("the log lacks the line socd alerts on:\n%s", buf)
 	}
 }
 
@@ -137,10 +137,10 @@ func TestMaintenanceWaitsForBackup(t *testing.T) {
 	m, _ := testMaintenance([]namedHost{{"vard2", false, v}}, agentapi.UpdateStatus{Apt: true}, &order)
 	m.backupWait = 20 * time.Millisecond
 	if err := m.RunOnce(context.Background()); err == nil || !strings.Contains(err.Error(), "backup") {
-		t.Fatalf("fel %v, vill ha att backupen håller tillbaka omstarten", err)
+		t.Fatalf("error %v, want the backup to hold back the restart", err)
 	}
 	if len(order) != 0 {
-		t.Fatalf("startade om under backup: %v", order)
+		t.Fatalf("restarted during backup: %v", order)
 	}
 }
 
@@ -154,15 +154,15 @@ func TestCheckStale(t *testing.T) {
 	m.CheckStale(context.Background())
 	m.CheckStale(context.Background())
 	if n := strings.Count(buf.String(), `msg="no security update"`); n != 1 {
-		t.Fatalf("%d larm, vill ha 1 (vard2, en gång per dygn):\n%s", n, buf)
+		t.Fatalf("%d alerts, want 1 (vard2, once a day):\n%s", n, buf)
 	}
 	if !strings.Contains(buf.String(), "host=vard2") {
-		t.Fatalf("larmet gäller fel värd:\n%s", buf)
+		t.Fatalf("the alert concerns the wrong host:\n%s", buf)
 	}
 	now = now.Add(25 * time.Hour)
 	m.CheckStale(context.Background())
 	if n := strings.Count(buf.String(), `msg="no security update"`); n != 2 {
-		t.Fatalf("%d larm efter ett dygn, vill ha 2", n)
+		t.Fatalf("%d alerts after a day, want 2", n)
 	}
 }
 
@@ -170,7 +170,7 @@ type staleHost struct {
 	s         agentapi.UpdateStatus
 	restarted []string
 	version   string
-	// broken: den nya versionen startar inte.
+	// broken: the new version does not start.
 	broken    bool
 	installed []string
 }
@@ -183,7 +183,7 @@ func (h *staleHost) InstallProgram(_ context.Context, _, _ []byte, _ string) (ag
 	h.installed = append(h.installed, "v2026.12.21")
 	if !h.broken {
 		h.version = "v2026.12.21"
-		// Den nya ec-svc gör att tjänsterna väntar på omstart.
+		// The new ec-svc makes the services wait for a restart.
 		h.s.PendingWorkloads = []string{"dns", "dhcp"}
 	}
 	return agentapi.ProgramResult{Version: "v2026.12.21"}, nil
@@ -200,8 +200,8 @@ func TestMaintenanceInstallsPrograms(t *testing.T) {
 		return programuppdatering.Bundle{}, rel, true
 	}
 	var self []string
-	m.installSelf = func(context.Context, programuppdatering.Bundle) error { self = append(self, "installerad"); return nil }
-	m.restartSelf = func() { self = append(self, "omstartad") }
+	m.installSelf = func(context.Context, programuppdatering.Bundle) error { self = append(self, "installed"); return nil }
+	m.restartSelf = func() { self = append(self, "restarted") }
 	if err := m.RunOnce(context.Background()); err != nil {
 		t.Fatalf("%v\n%s", err, buf)
 	}
@@ -209,13 +209,13 @@ func TestMaintenanceInstallsPrograms(t *testing.T) {
 		t.Fatalf("installerat: router %v, vard2 %v, vard3 %v", router.installed, v2.installed, uptodate.installed)
 	}
 	if got := strings.Join(router.restarted, ","); got != "dns,dhcp" {
-		t.Fatalf("tjänsterna startades inte om med ny ec-svc: %s", got)
+		t.Fatalf("the services were not restarted with the new ec-svc: %s", got)
 	}
-	if strings.Join(self, ",") != "installerad,omstartad" {
-		t.Fatalf("dirigenten: %v", self)
+	if strings.Join(self, ",") != "installed,restarted" {
+		t.Fatalf("conductor: %v", self)
 	}
 
-	// En värd som inte kommer upp med den nya versionen stoppar resten.
+	// A host that does not come up with the new version stops the rest.
 	router = &staleHost{version: "v2026.12.14", s: agentapi.UpdateStatus{Apt: true}}
 	v2 = &staleHost{version: "v2026.12.14", broken: true, s: agentapi.UpdateStatus{Apt: true}}
 	self = nil
@@ -223,26 +223,26 @@ func TestMaintenanceInstallsPrograms(t *testing.T) {
 	m.program = func() (programuppdatering.Bundle, *release.Manifest, bool) {
 		return programuppdatering.Bundle{}, rel, true
 	}
-	m.installSelf = func(context.Context, programuppdatering.Bundle) error { self = append(self, "installerad"); return nil }
+	m.installSelf = func(context.Context, programuppdatering.Bundle) error { self = append(self, "installed"); return nil }
 	m.down, m.up = 10*time.Millisecond, 10*time.Millisecond
 	if err := m.RunOnce(context.Background()); err == nil {
-		t.Fatal("underhållet skulle avbrytas")
+		t.Fatal("the maintenance should be aborted")
 	}
 	if len(router.installed) != 0 || len(self) != 0 {
-		t.Fatalf("routern %v eller dirigenten %v uppdaterades trots felet", router.installed, self)
+		t.Fatalf("the router %v or the conductor %v was updated despite the error", router.installed, self)
 	}
 	if !strings.Contains(buf.String(), `msg="update failed" host=vard2 workload=vardagent`) {
-		t.Fatalf("larmet saknas:\n%s", buf)
+		t.Fatalf("the alert is missing:\n%s", buf)
 	}
 }
 func (h *staleHost) InstallKernel(context.Context, []byte, []byte, string) (agentapi.KernelResult, error) {
-	return agentapi.KernelResult{}, errors.New("ska inte få kärnan")
+	return agentapi.KernelResult{}, errors.New("should not get the kernel")
 }
 
 func (h *staleHost) Backup(context.Context) (agentapi.BackupStatus, error) {
 	return agentapi.BackupStatus{}, nil
 }
-func (h *staleHost) Reboot(context.Context) error { return errors.New("ska inte startas om") }
+func (h *staleHost) Reboot(context.Context) error { return errors.New("should not be restarted") }
 func (h *staleHost) Restart(_ context.Context, name string) (agentapi.WorkloadStatus, error) {
 	h.restarted = append(h.restarted, name)
 	if name == "trasig" {
@@ -263,17 +263,17 @@ func TestMaintenanceRestartsWorkloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := strings.Join(h.restarted, ","); got != "chatt-db,trasig,dns" {
-		t.Fatalf("omstartade %s", got)
+		t.Fatalf("restarted %s", got)
 	}
 	if n := strings.Count(buf.String(), `msg="update failed"`); n != 1 || !strings.Contains(buf.String(), "workload=trasig") {
-		t.Fatalf("larmet för tjänsten som inte startar:\n%s", buf)
+		t.Fatalf("the alert for the service that does not start:\n%s", buf)
 	}
 }
 
 func TestNextMaintenance(t *testing.T) {
 	loc := time.FixedZone("CET", 3600)
 	for _, c := range []struct{ now, want string }{
-		{"2026-12-20 04:59", "2026-12-20 05:00"}, // söndag före fönstret
+		{"2026-12-20 04:59", "2026-12-20 05:00"}, // Sunday before the window
 		{"2026-12-20 05:00", "2026-12-27 05:00"},
 		{"2026-12-16 12:00", "2026-12-20 05:00"}, // onsdag
 	} {
@@ -284,8 +284,8 @@ func TestNextMaintenance(t *testing.T) {
 	}
 }
 
-// kernelHost är en värd som får en ny kärna och startar om med den, eller
-// med den förra om bad är satt (systemd-boot går tillbaka).
+// kernelHost is a host that gets a new kernel and restarts with it, or
+// with the previous one if bad is set (systemd-boot falls back).
 type kernelHost struct {
 	mu        sync.Mutex
 	name      string
@@ -302,14 +302,14 @@ func (h *kernelHost) Info(context.Context) (agentapi.HostInfo, error) {
 	defer h.mu.Unlock()
 	if h.down > 0 {
 		h.down--
-		return agentapi.HostInfo{}, errors.New("svarar inte")
+		return agentapi.HostInfo{}, errors.New("does not answer")
 	}
 	s := h.s
 	return agentapi.HostInfo{Hostname: h.name, Version: h.version, Updates: &s}, nil
 }
 
 func (h *kernelHost) InstallProgram(context.Context, []byte, []byte, string) (agentapi.ProgramResult, error) {
-	return agentapi.ProgramResult{}, errors.New("ska inte få programmen")
+	return agentapi.ProgramResult{}, errors.New("should not get the programs")
 }
 
 func (h *kernelHost) InstallKernel(_ context.Context, _, _ []byte, kernel string) (agentapi.KernelResult, error) {
@@ -323,7 +323,7 @@ func (h *kernelHost) InstallKernel(_ context.Context, _, _ []byte, kernel string
 	h.s.KernelInstalled = kver
 	h.s.RebootRequired = true
 	h.s.RebootPackages = []string{"linux-ec-" + kver}
-	*h.order = append(*h.order, h.name+" kärna")
+	*h.order = append(*h.order, h.name+" kernel")
 	return agentapi.KernelResult{Kernel: kver}, nil
 }
 
@@ -336,7 +336,7 @@ func (h *kernelHost) Reboot(context.Context) error {
 	if !h.bad {
 		h.s.Kernel = h.s.KernelInstalled
 	}
-	*h.order = append(*h.order, h.name+" omstart")
+	*h.order = append(*h.order, h.name+" reboot")
 	return nil
 }
 
@@ -344,13 +344,13 @@ func (h *kernelHost) Backup(context.Context) (agentapi.BackupStatus, error) {
 	return agentapi.BackupStatus{}, nil
 }
 func (h *kernelHost) Restart(context.Context, string) (agentapi.WorkloadStatus, error) {
-	return agentapi.WorkloadStatus{}, errors.New("ska inte startas om")
+	return agentapi.WorkloadStatus{}, errors.New("should not be restarted")
 }
 func (h *kernelHost) Get(context.Context, string) (agentapi.WorkloadStatus, error) {
-	return agentapi.WorkloadStatus{}, errors.New("finns inte")
+	return agentapi.WorkloadStatus{}, errors.New("does not exist")
 }
 
-// kernelArtifact skriver en KernelArtifact med kärnan kver.
+// kernelArtifact writes a KernelArtifact with the kernel kver.
 func kernelArtifact(t *testing.T, kver string) string {
 	t.Helper()
 	var tb bytes.Buffer
@@ -391,11 +391,11 @@ func TestMaintenanceInstallsKernel(t *testing.T) {
 		m.local = func() agentapi.UpdateStatus { return local }
 		m.installSelf = func(context.Context, programuppdatering.Bundle) error { return programuppdatering.ErrNotNewer }
 		m.installSelfKernel = func(_ context.Context, b programuppdatering.Bundle) (string, error) {
-			self = append(self, "kärna")
+			self = append(self, "kernel")
 			local.KernelInstalled, local.RebootRequired = kver, true
 			return kver, nil
 		}
-		m.restartSelf = func() { self = append(self, "omstartad") }
+		m.restartSelf = func() { self = append(self, "restarted") }
 		return m, buf, &order, router, v2, done, &self
 	}
 
@@ -403,34 +403,34 @@ func TestMaintenanceInstallsKernel(t *testing.T) {
 	if err := m.RunOnce(context.Background()); err != nil {
 		t.Fatalf("%v\n%s", err, buf)
 	}
-	want := "vard2 kärna,vard2 omstart,router kärna,router omstart,dirigent"
+	want := "vard2 kernel,vard2 reboot,router kernel,router reboot,dirigent"
 	if got := strings.Join(*order, ","); got != want {
 		t.Fatalf("ordning %s, vill ha %s\n%s", got, want, buf)
 	}
 	if done.installed != 0 || router.s.Kernel != kver {
-		t.Fatalf("vard3 fick kärnan %d gånger, routern kör %s", done.installed, router.s.Kernel)
+		t.Fatalf("vard3 got the kernel %d times, the router runs %s", done.installed, router.s.Kernel)
 	}
-	if strings.Join(*self, ",") != "kärna" {
-		t.Fatalf("dirigenten: %v (ska starta om, inte bara starta om programmet)", *self)
+	if strings.Join(*self, ",") != "kernel" {
+		t.Fatalf("conductor: %v (should reboot, not just restart the program)", *self)
 	}
 
-	// En kärna som inte startar stoppar underhållet och larmar.
+	// A kernel that does not start stops the maintenance and alerts.
 	m, buf, order, router, _, _, self = setup(true)
 	if err := m.RunOnce(context.Background()); err == nil {
-		t.Fatalf("underhållet skulle avbrytas\n%s", buf)
+		t.Fatalf("the maintenance should be aborted\n%s", buf)
 	}
 	if router.installed != 0 || len(*self) != 0 {
-		t.Fatalf("routern (%d) eller dirigenten (%v) fick kärnan trots felet", router.installed, *self)
+		t.Fatalf("the router (%d) or the conductor (%v) got the kernel despite the error", router.installed, *self)
 	}
 	if !strings.Contains(buf.String(), `msg="update failed" host=vard2 workload=kernel`) {
-		t.Fatalf("larmet saknas:\n%s", buf)
+		t.Fatalf("the alert is missing:\n%s", buf)
 	}
-	// Den trasiga kärnan installeras inte igen, men larmas en gång per dygn.
+	// The broken kernel is not installed again, but is alerted once a day.
 	buf.Reset()
 	*order = nil
 	m.CheckStale(context.Background())
 	m.CheckStale(context.Background())
 	if n := strings.Count(buf.String(), `workload=kernel`); n != 1 {
-		t.Fatalf("%d larm om kärnan, vill ha 1:\n%s", n, buf)
+		t.Fatalf("%d alerts about the kernel, want 1:\n%s", n, buf)
 	}
 }

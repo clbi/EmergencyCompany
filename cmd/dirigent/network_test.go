@@ -23,7 +23,7 @@ func TestPlanAddresses(t *testing.T) {
 			t.Errorf("%s: %+v", c.in, p)
 		}
 	}
-	// I ett /27 delar DHCP ut den övre delen, ovanför tjänsternas adresser.
+	// In a /27 DHCP hands out the upper part, above the services' addresses.
 	p, err := planAddresses("192.168.5.32/27")
 	if err != nil {
 		t.Fatal(err)
@@ -33,12 +33,12 @@ func TestPlanAddresses(t *testing.T) {
 	}
 	for n, a := range p.Services {
 		if a.Compare(p.RangeStart) >= 0 {
-			t.Errorf("%s (%s) ligger i DHCP-intervallet från %s", n, a, p.RangeStart)
+			t.Errorf("%s (%s) is in the DHCP range from %s", n, a, p.RangeStart)
 		}
 	}
 	for _, bad := range []string{"", "10.20.0.0", "8.8.8.0/24", "10.0.0.0/8", "10.20.0.0/29", "fd00::/64"} {
 		if _, err := planAddresses(bad); err == nil {
-			t.Errorf("%q godtogs", bad)
+			t.Errorf("%q was accepted", bad)
 		}
 	}
 }
@@ -52,12 +52,12 @@ func TestGuessPorts(t *testing.T) {
 	if lan, wan := guessPorts(ifs, "10.20.0.2"); lan != "br0" || wan != "enp2s0" {
 		t.Fatalf("lan=%s wan=%s", lan, wan)
 	}
-	// Ingen standardväg: första övriga kortet blir WAN.
+	// No default route: the first other card becomes WAN.
 	ifs[1].DefaultRoute = false
 	if lan, wan := guessPorts(ifs, "10.20.0.2"); lan != "br0" || wan != "enp2s0" {
 		t.Fatalf("lan=%s wan=%s", lan, wan)
 	}
-	// Dirigenten når värden på ett okänt kort.
+	// The conductor reaches the host on an unknown card.
 	if lan, wan := guessPorts(ifs, "10.9.9.9"); lan == wan || lan == "" || wan == "" {
 		t.Fatalf("lan=%s wan=%s", lan, wan)
 	}

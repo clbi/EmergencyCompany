@@ -12,9 +12,9 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 )
 
-// pairHost väntar på att en värd dyker upp på nätet och parar ihop den med
-// koden som teknikern läser av på värdens skärm. Steget är klart direkt om en
-// värd redan är parad.
+// pairHost waits for a host to appear on the network and pairs it using
+// the code the technician reads on the host's screen. The step is done at once if a
+// host is already paired.
 func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 	if h, ok := env.Hosts.Primary(); ok {
 		sc.Progress(1, fmt.Sprintf("paired with %s. More hosts are added on the Computers page.", h.Name))
@@ -74,7 +74,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 
-	// Vänta tills värdagentens API svarar.
+	// Wait until the host agent's API answers.
 	sc.Progress(0.8, "waiting for the host agent to start")
 	c, err := env.Hosts.Client(target.Hostname)
 	if err != nil {
@@ -96,8 +96,8 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 	}
 }
 
-// pairWith parar ihop värden som lyssnar på addr (värd:port för parning)
-// med koden från dess skärm och sparar den. Den returnerar värdens namn.
+// pairWith pairs the host listening on addr (host:port for pairing)
+// with the code from its screen and saves it. It returns the host's name.
 func (env *Env) pairWith(ctx context.Context, addr, code string) (string, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {

@@ -86,7 +86,6 @@ func (m *miljoStore) current(ctx context.Context) (*miljo.Foretaget, string, err
 // The directory is only included when katalog is true, that is after a
 // change in the GUI. Otherwise the file applies for the users, and a change
 // past the conductor becomes a deviation instead of being taken in silently.
-//
 func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog bool) *miljo.Foretaget {
 	f := base.Kopia()
 	if m.env.Answers != nil {

@@ -41,7 +41,7 @@ func (p *presetEngine) Preset(a map[string]string) { p.preset = a }
 func TestStartfilFranUSB(t *testing.T) {
 	ctx := context.Background()
 	env, ms, _, answers := miljoEnv(t)
-	// En ny installation: planen har inte frågat något än.
+	// A new installation: the plan has not asked anything yet.
 	for k := range answers {
 		delete(answers, k)
 	}
@@ -53,10 +53,10 @@ func TestStartfilFranUSB(t *testing.T) {
 	ms.importStartfil(ctx)
 	f, head, err := ms.current(ctx)
 	if err != nil || head == "" {
-		t.Fatalf("ingen commit: %v", err)
+		t.Fatalf("no commit: %v", err)
 	}
 	if f.Foretag.Doman != "fabrikam.se" || len(f.Anvandare) != 1 || len(f.DNS.Poster) != 1 {
-		t.Fatalf("filen = %+v", f)
+		t.Fatalf("file = %+v", f)
 	}
 	if log, _ := ms.repo.Log(ctx, head, 1); len(log) != 1 || log[0].Rubrik != "Load foretaget.yaml from the USB stick" {
 		t.Errorf("logg = %+v", log)
@@ -64,18 +64,18 @@ func TestStartfilFranUSB(t *testing.T) {
 	if eng.preset["foretag.doman"] != "fabrikam.se" || eng.preset["natverk.subnat"] != "10.30.0.0/24" {
 		t.Errorf("planen fick %v", eng.preset)
 	}
-	// Avstämningen tar filen som den är: inget körs om.
+	// Reconciliation takes the file as it is: nothing runs again.
 	ms.reconcileOnce(ctx)
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != head || len(eng.changes) != 0 {
-		t.Errorf("avstämd %s, ändringar %v", last, eng.changes)
+		t.Errorf("reconciled %s, changes %v", last, eng.changes)
 	}
 
-	// Samma fil läses inte in igen vid nästa start.
+	// The same file is not read in again at the next start.
 	ms.importStartfil(ctx)
 	if h, _ := ms.repo.Head(ctx, miljo.Gren); h != head {
-		t.Error("samma fil lästes in igen")
+		t.Error("the same file was read in again")
 	}
-	// Ingen fil på minnet är inget fel.
+	// No file on the stick is no error.
 	ms.usbFil = func(context.Context) ([]byte, error) { return nil, fs.ErrNotExist }
 	ms.importStartfil(ctx)
 	_ = env
@@ -87,7 +87,7 @@ func TestStartfilEfterPlanensStart(t *testing.T) {
 	delete(answers, "foretag.doman")
 	eng := &presetEngine{}
 	ms.eng = eng
-	// Repot finns redan, skapat från dirigentens tillstånd.
+	// The repo already exists, created from the conductor's state.
 	c1, err := ms.Sync(ctx, dirigentenForfattare)
 	if err != nil {
 		t.Fatal(err)
@@ -102,22 +102,22 @@ func TestStartfilEfterPlanensStart(t *testing.T) {
 	}
 	f, head, _ := ms.current(ctx)
 	if head == c1 || f.Foretag.Namn != "Fabrikam AB" || f.Foretag.Doman != "fabrikam.se" {
-		t.Fatalf("filen = %+v", f.Foretag)
+		t.Fatalf("file = %+v", f.Foretag)
 	}
-	// Svaren som planen redan har men filen saknar behålls.
+	// Answers the plan already has but the file lacks are kept.
 	if _, ok := eng.preset["vard.kod"]; ok {
-		t.Error("vard.kod ska inte stå i filen")
+		t.Error("vard.kod should not be in the file")
 	}
-	// Domänen var inte satt, så den får sättas utan ny installation.
+	// The domain was not set, so it may be set without a new installation.
 	ms.reconcileOnce(ctx)
 	if len(eng.changes) != 1 || eng.changes[0].Answers["foretag.doman"] != "fabrikam.se" {
-		t.Fatalf("ändringar = %+v", eng.changes)
+		t.Fatalf("changes = %+v", eng.changes)
 	}
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != head {
-		t.Errorf("avstämd %s, main %s", last, head)
+		t.Errorf("reconciled %s, main %s", last, head)
 	}
 
-	// En domän som redan är satt kräver en ny installation.
+	// A domain that is already set requires a new installation.
 	answers["foretag.doman"] = "contoso.se"
 	rec = httptest.NewRecorder()
 	ms.api(func(*http.Request) string { return "tekniker" }).ServeHTTP(rec,
@@ -125,12 +125,12 @@ func TestStartfilEfterPlanensStart(t *testing.T) {
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "new installation") {
 		t.Errorf("krock: %d %s", rec.Code, rec.Body)
 	}
-	// En ogiltig fil avvisas.
+	// An invalid file is rejected.
 	rec = httptest.NewRecorder()
 	ms.api(func(*http.Request) string { return "tekniker" }).ServeHTTP(rec,
 		httptest.NewRequest(http.MethodPost, "/api/miljo/fil", strings.NewReader("version: 1\nokant: ja\n")))
 	if rec.Code != http.StatusBadRequest {
-		t.Errorf("ogiltig fil: %d %s", rec.Code, rec.Body)
+		t.Errorf("invalid file: %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -152,9 +152,9 @@ func TestPlanCommits(t *testing.T) {
 	b, _ = f.Marshal()
 	c3, _ := ms.repo.Commit(ctx, miljo.Gren, c2, b, tekniker, "c", ms.now())
 	if !ms.planCommits(ctx, c1, c2) {
-		t.Error("planens commit ska inte avbryta avstämningen")
+		t.Error("the plan's commit should not abort reconciliation")
 	}
 	if ms.planCommits(ctx, c1, c3) || ms.planCommits(ctx, c2, c3) {
-		t.Error("en teknikers commit ska avbryta avstämningen")
+		t.Error("a technician's commit should abort reconciliation")
 	}
 }

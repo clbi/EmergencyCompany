@@ -29,7 +29,7 @@ The computer or phone must trust the company CA (`https://pki.<domain>/ca.crt`),
 `https://valv.<domain>` is the staff's place for shared passwords. The conductor adds:
 
 - *RADIUS för Wi-Fi-accesspunkterna*: the secret for the access points
-- *socd (loggar och larm)*: the password for socd
+- *socd (logs and alerts)*: the password for socd
 - *CCCP-servern (reservkonto)*: the account `admin` in CCCP, in case the sign-in service doesn't work
 
 The conductor also stores the services' own secrets in the vault under `tjanster/`, among them Windows' local administrator and Samba AD's administrator. Members of the group `admins` see them on the vault's page under **Tjänsternas lösenord** (The services' passwords). They can be shown and copied but not changed there, and each viewing raises an alert in socd (*{användare} visade tjänstelösenordet …*, "{user} viewed the service password …"). Vaults started before this change show them after the step Hemlighetsvalv (secrets vault) has been rerun.
