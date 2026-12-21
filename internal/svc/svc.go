@@ -1,7 +1,7 @@
-// Package svc är ramverket för EmergencyCompanys egna tjänster. Alla tjänster
-// byggs in i en binär, ec-svc, och startas med tjänstens namn som första
-// argument. Värdagenten kör dem i en container med konfigurationen i /etc/ec
-// och beständig data i /data (se ADR 0005).
+// Package svc is the framework for EmergencyCompany's own services. All services
+// are built into one binary, ec-svc, and started with the service's name as the first
+// argument. The host agent runs them in a container with the configuration in /etc/ec
+// and persistent data in /data (see ADR 0005).
 package svc
 
 import (
@@ -23,20 +23,20 @@ import (
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
-// Sökvägar i tjänstens container.
+// Paths in the service's container.
 const (
 	ConfigDir = "/etc/ec"
 	DataDir   = "/data"
 )
 
-// Service är en tjänst.
+// Service is a service.
 type Service struct {
 	Name        string
 	Description string
 	Run         func(ctx context.Context, env *Env) error
 }
 
-// Env är det en tjänst får när den startar.
+// Env is what a service gets when it starts.
 type Env struct {
 	Log       *slog.Logger
 	ConfigDir string
@@ -44,26 +44,26 @@ type Env struct {
 	Args      []string
 }
 
-// Config läser /etc/ec/config.json till v och avvisar okända fält.
+// Config reads /etc/ec/config.json into v and rejects unknown fields.
 func (e *Env) Config(v any) error {
 	b, err := os.ReadFile(filepath.Join(e.ConfigDir, "config.json"))
 	if err != nil {
-		return fmt.Errorf("läs konfiguration: %w", err)
+		return fmt.Errorf("read configuration: %w", err)
 	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
-		return fmt.Errorf("ogiltig konfiguration: %w", err)
+		return fmt.Errorf("invalid configuration: %w", err)
 	}
 	return nil
 }
 
-// File läser en annan fil i /etc/ec, till exempel ett certifikat.
+// File reads another file in /etc/ec, for example a certificate.
 func (e *Env) File(name string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(e.ConfigDir, name))
 }
 
-// Main kör tjänsten som anges i os.Args[1] och avslutar processen.
+// Main runs the service given in os.Args[1] and exits the process.
 func Main(services []Service) {
 	os.Exit(run(os.Args[1:], services, os.Stderr))
 }
@@ -83,7 +83,7 @@ func run(args []string, services []Service, stderr io.Writer) int {
 	}
 	s, ok := byName[args[0]]
 	if !ok {
-		_, _ = fmt.Fprintf(stderr, "okänd tjänst %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "unknown service %q\n", args[0])
 		usage(stderr, services)
 		return 2
 	}
@@ -92,8 +92,8 @@ func run(args []string, services []Service, stderr io.Writer) int {
 	defer stop()
 
 	env := &Env{ConfigDir: dirFromEnv("EC_CONFIG_DIR", ConfigDir), DataDir: dirFromEnv("EC_DATA_DIR", DataDir), Args: args[1:]}
-	// Tjänsterna loggar JSON till stderr. Värdagenten läser containerns
-	// logg och skickar den vidare till socd (ADR 0004).
+	// The services log JSON to stderr. The host agent reads the container's
+	// log and forwards it to socd (ADR 0004).
 	env.Log = logging.New(logging.Options{Component: s.Name, Output: stderr})
 	env.Log.Info("the service is starting", "version", version.Version)
 
@@ -107,7 +107,7 @@ func run(args []string, services []Service, stderr io.Writer) int {
 }
 
 func usage(w io.Writer, services []Service) {
-	_, _ = fmt.Fprintln(w, "användning: ec-svc <tjänst> [argument]")
+	_, _ = fmt.Fprintln(w, "usage: ec-svc <service> [arguments]")
 	sorted := append([]Service(nil), services...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
 	for _, s := range sorted {
@@ -123,7 +123,7 @@ func dirFromEnv(key, def string) string {
 	return def
 }
 
-// Exists säger om en fil finns.
+// Exists says whether a file exists.
 func Exists(path string) bool {
 	_, err := os.Stat(path)
 	return !errors.Is(err, fs.ErrNotExist)

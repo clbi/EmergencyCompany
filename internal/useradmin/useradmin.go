@@ -1,6 +1,6 @@
-// Package useradmin är GUI:ts API för användare och grupper. Det skickar
-// vidare till katalogens admin-API och sköter det som hör hemma i
-// dirigenten: lösenordsgenerering och CSV-import.
+// Package useradmin is the GUI's API for users and groups. It forwards
+// to the directory's admin API and handles what belongs in the
+// conductor: password generation and CSV import.
 package useradmin
 
 import (
@@ -18,10 +18,10 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
-// ErrNotInstalled betyder att katalogen inte är driftsatt än.
+// ErrNotInstalled means that the directory is not deployed yet.
 var ErrNotInstalled = errors.New("the directory is not installed yet, wait until the plan's directory step is done")
 
-// Directory är det API:t behöver av katalogen; *dirclient.Client uppfyller det.
+// Directory is what the API needs from the directory; *dirclient.Client satisfies it.
 type Directory interface {
 	Users(ctx context.Context) ([]ldap.User, error)
 	PutUser(ctx context.Context, u ldap.User) (ldap.User, error)
@@ -34,9 +34,9 @@ type Directory interface {
 
 // Config styr API:t.
 type Config struct {
-	// Directory returnerar katalogen eller ErrNotInstalled.
+	// Directory returns the directory or ErrNotInstalled.
 	Directory func() (Directory, error)
-	// Domain returnerar företagets domän, för att föreslå e-postadresser.
+	// Domain returns the company's domain, to suggest email addresses.
 	Domain func() string
 }
 
@@ -72,7 +72,7 @@ func Handler(c Config) http.Handler {
 	h("PUT /api/katalog/users/{uid}", func(ctx context.Context, d Directory, r *http.Request) (any, error) {
 		var body struct {
 			ldap.User
-			// NewPassword ber dirigenten generera ett startlösenord.
+			// NewPassword asks the conductor to generate a starting password.
 			NewPassword bool `json:"newPassword"`
 		}
 		if err := decode(r, &body); err != nil {
@@ -146,7 +146,7 @@ type userResult struct {
 	Password string `json:"password,omitempty"`
 }
 
-// markExisting lägger till ett fel på rader vars användarnamn redan finns.
+// markExisting adds an error to rows whose username already exists.
 func markExisting(rows []csvimport.Row, existing []ldap.User) {
 	have := map[string]bool{}
 	for _, u := range existing {
@@ -159,7 +159,7 @@ func markExisting(rows []csvimport.Row, existing []ldap.User) {
 	}
 }
 
-// ImportResult är utfallet för en rad.
+// ImportResult is the outcome for a row.
 type ImportResult struct {
 	Line     int    `json:"line"`
 	UID      string `json:"uid"`
@@ -168,8 +168,8 @@ type ImportResult struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// Import skapar användarna i rows med genererade lösenord och lägger dem i
-// sina grupper. Grupper som inte finns skapas. Rader med fel hoppas över.
+// Import creates the users in rows with generated passwords and puts them in
+// their groups. Groups that do not exist are created. Rows with errors are skipped.
 func Import(ctx context.Context, d Directory, rows []csvimport.Row) ([]ImportResult, error) {
 	existing, err := d.Users(ctx)
 	if err != nil {
@@ -238,11 +238,11 @@ func setNewPassword(ctx context.Context, d Directory, uid string) (string, error
 	return pw, nil
 }
 
-// alphabet saknar tecken som är lätta att förväxla (0/o, 1/l/i).
+// alphabet lacks characters that are easy to confuse (0/o, 1/l/i).
 const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
 
-// GeneratePassword ger ett slumpat lösenord som är lätt att läsa upp och
-// skriva av, till exempel "k7dm-wq3p-xa9t" (ungefär 59 bitar).
+// GeneratePassword returns a random password that is easy to read out and
+// copy, for example "k7dm-wq3p-xa9t" (about 59 bits).
 func GeneratePassword() string {
 	var b strings.Builder
 	for i := range 12 {
@@ -251,7 +251,7 @@ func GeneratePassword() string {
 		}
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
 		if err != nil {
-			panic(err) // crypto/rand fallerar inte på Linux
+			panic(err) // crypto/rand does not fail on Linux
 		}
 		b.WriteByte(alphabet[n.Int64()])
 	}
