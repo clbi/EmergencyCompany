@@ -23,16 +23,16 @@ import (
 	"github.com/clbi/emergencycompany/internal/pki"
 )
 
-// MaxAttempts är antalet felaktiga koder innan värden byter kod.
+// MaxAttempts is the number of wrong codes before the host changes code.
 const MaxAttempts = 5
 
-// Host är värdens sida av parningen.
+// Host is the host's side of the pairing.
 type Host struct {
-	// Dir är katalogen där ca.crt, vard.crt och vard.key sparas.
+	// Dir is the directory where ca.crt, vard.crt and vard.key are saved.
 	Dir      string
 	Hostname string
 	Log      *slog.Logger
-	// OnCode anropas med koden som ska visas för teknikern, även när den byts.
+	// OnCode is called with the code to show to the technician, also when it changes.
 	OnCode func(code string)
 
 	mu       sync.Mutex
@@ -44,7 +44,7 @@ type Host struct {
 	done     chan struct{}
 }
 
-// Paired säger om värden redan har certifikat från en dirigent.
+// Paired says whether the host already has certificates from a conductor.
 func Paired(dir string) bool {
 	for _, f := range []string{"ca.crt", "vard.crt", "vard.key"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
@@ -62,7 +62,7 @@ func (h *Host) newCode() {
 	}
 }
 
-// Run lyssnar på addr tills värden är parad eller ctx avbryts.
+// Run listens on addr until the host is paired or ctx is cancelled.
 func (h *Host) Run(ctx context.Context, addr string) error {
 	if h.Log == nil {
 		h.Log = slog.New(slog.DiscardHandler)
@@ -144,7 +144,7 @@ func (h *Host) complete(w http.ResponseWriter, r *http.Request) {
 	default:
 	}
 	if h.nonce == "" || c.Nonce != h.nonce || !macEqual(c.MAC, mac(h.code, "dirigent", h.nonce, h.csrPEM, c.CA, c.Cert)) {
-		h.nonce = "" // varje nonce får bara användas en gång
+		h.nonce = "" // each nonce may only be used once
 		h.attempts++
 		h.Log.Warn("wrong pairing code", "from", r.RemoteAddr, "attempts", h.attempts)
 		if h.attempts >= MaxAttempts {
@@ -172,7 +172,7 @@ func (h *Host) save(c Complete) error {
 	if err != nil {
 		return err
 	}
-	// Certifikatet måste vara utfärdat av CA:n och höra till vår nyckel.
+	// The certificate must be issued by the CA and belong to our key.
 	if _, err := cert.Verify(x509.VerifyOptions{Roots: (&pki.CA{Cert: ca}).Pool(), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); err != nil {
 		return errors.New("the certificate is not issued by the CA")
 	}

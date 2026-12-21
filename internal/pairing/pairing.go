@@ -1,12 +1,12 @@
-// Package pairing parar ihop en värd med en dirigent.
+// Package pairing pairs a host with a conductor.
 //
-// En oparad värd visar en sexsiffrig kod på sin skärm, annonserar sig på det
-// lokala nätet och lyssnar på en parningsport. Teknikern skriver in koden i
-// dirigentens GUI. Dirigenten hämtar värdens certifikatbegäran, signerar den
-// med sin CA och skickar tillbaka certifikatet tillsammans med CA:n. Båda
-// sidor bevisar att de känner till koden med HMAC över allt som utväxlats, så
-// varken en falsk dirigent eller en falsk värd kan ta sig in. Transporten är
-// TLS med ett tillfälligt certifikat; äktheten kommer från koden.
+// An unpaired host shows a six-digit code on its screen, announces itself on the
+// local network and listens on a pairing port. The technician enters the code in
+// the conductor's GUI. The conductor fetches the host's certificate request, signs it
+// with its CA and sends back the certificate together with the CA. Both
+// sides prove that they know the code with HMAC over everything exchanged, so
+// neither a fake conductor nor a fake host can get in. The transport is
+// TLS with a temporary certificate; authenticity comes from the code.
 package pairing
 
 import (
@@ -18,47 +18,47 @@ import (
 	"math/big"
 )
 
-// Portar som används vid parning.
+// Ports used for pairing.
 const (
-	// PairPort är värdens parningsport (TCP).
+	// PairPort is the host's pairing port (TCP).
 	PairPort = 7444
-	// AnnouncePort är porten där värdar annonserar sig (UDP-broadcast).
+	// AnnouncePort is the port where hosts announce themselves (UDP broadcast).
 	AnnouncePort = 7445
-	// APIPort är värdagentens API-port efter parning.
+	// APIPort is the host agent's API port after pairing.
 	APIPort = 7443
 )
 
-// Hello är värdens svar på GET /pair/hello.
+// Hello is the host's answer to GET /pair/hello.
 type Hello struct {
 	Hostname string `json:"hostname"`
 	Nonce    string `json:"nonce"`
 	CSR      string `json:"csr"` // PEM
 }
 
-// Complete skickas av dirigenten i POST /pair/complete.
+// Complete is sent by the conductor in POST /pair/complete.
 type Complete struct {
 	Nonce string `json:"nonce"`
 	CA    string `json:"ca"`   // PEM
-	Cert  string `json:"cert"` // PEM, värdens servercertifikat
+	Cert  string `json:"cert"` // PEM, the host's server certificate
 	MAC   string `json:"mac"`  // HMAC(kod, "dirigent"|nonce|csr|ca|cert)
 }
 
-// Completed är värdens svar på en lyckad parning.
+// Completed is the host's answer to a successful pairing.
 type Completed struct {
 	MAC string `json:"mac"` // HMAC(kod, "vard"|nonce|cert)
 }
 
-// Announcement skickas som UDP-broadcast av oparade värdar.
+// Announcement is sent as UDP broadcast by unpaired hosts.
 type Announcement struct {
 	Service  string `json:"service"` // alltid "emergencycompany-vard"
 	Hostname string `json:"hostname"`
 	Port     int    `json:"port"`
 }
 
-// AnnounceService identifierar annonser från värdar.
+// AnnounceService identifies announcements from hosts.
 const AnnounceService = "emergencycompany-vard"
 
-// NewCode skapar en slumpmässig sexsiffrig kod.
+// NewCode creates a random six-digit code.
 func NewCode() string {
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
@@ -70,7 +70,7 @@ func NewCode() string {
 func mac(code string, parts ...string) string {
 	h := hmac.New(sha256.New, []byte(code))
 	for _, p := range parts {
-		// Längdprefix så att gränserna mellan delarna inte kan flyttas.
+		// Length prefix so that the boundaries between the parts cannot be moved.
 		_, _ = fmt.Fprintf(h, "%d:%s|", len(p), p)
 	}
 	return hex.EncodeToString(h.Sum(nil))
