@@ -156,7 +156,7 @@ func (env *Env) remaining(ctx context.Context) []remainingItem {
 	out = append(out, computers...)
 	if env.stepDone("pki") {
 		out = append(out, remainingItem{ID: "company-ca", Title: "Install the company CA on phones and other devices",
-			Help:  "Without it they get certificate warnings on the company's pages. Computers in client management get it by themselves. " +
+			Help: "Without it they get certificate warnings on the company's pages. Computers in client management get it by themselves. " +
 				"A phone profile from the Users page has it, together with the Wi-Fi and the VPN.",
 			Links: []remainingLink{{"Users", "users.html"}, {"Download the certificate", "foretags-ca.crt"}}})
 	}
