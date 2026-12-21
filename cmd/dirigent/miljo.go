@@ -16,6 +16,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/vpn"
@@ -339,47 +340,47 @@ func (m *miljoStore) api(user func(*http.Request) string) http.Handler {
 	mux := http.NewServeMux()
 	if m == nil {
 		mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
-			writeJSONResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "the environment repo is not available (is git missing?)"})
+			httpjson.Write(w, http.StatusServiceUnavailable, map[string]string{"error": "the environment repo is not available (is git missing?)"})
 		})
 		return mux
 	}
 	mux.HandleFunc("GET /api/miljo", func(w http.ResponseWriter, r *http.Request) {
 		head, err := m.repo.Head(r.Context(), miljo.Gren)
 		if errors.Is(err, miljo.ErrTomt) {
-			writeJSONResponse(w, http.StatusOK, map[string]any{"fil": "", "head": ""})
+			httpjson.Write(w, http.StatusOK, map[string]any{"fil": "", "head": ""})
 			return
 		}
 		b, err := m.repo.Read(r.Context(), head)
 		if err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		out := map[string]any{"fil": string(b), "head": head, "giltig": true}
 		if _, err := miljo.Parse(b); err != nil {
 			out["giltig"], out["fel"] = false, err.Error()
 		}
-		writeJSONResponse(w, http.StatusOK, out)
+		httpjson.Write(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("GET /api/miljo/historik", func(w http.ResponseWriter, r *http.Request) {
 		log, err := m.repo.Log(r.Context(), miljo.Gren, 100)
 		if err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, nonNil(log))
+		httpjson.Write(w, http.StatusOK, nonNil(log))
 	})
 	mux.HandleFunc("GET /api/miljo/historik/{hash}", func(w http.ResponseWriter, r *http.Request) {
 		h := r.PathValue("hash")
 		if !commitRE.MatchString(h) {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid commit"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid commit"})
 			return
 		}
 		d, err := m.repo.Show(r.Context(), h)
 		if err != nil {
-			writeJSONResponse(w, http.StatusNotFound, map[string]string{"error": "the commit does not exist"})
+			httpjson.Write(w, http.StatusNotFound, map[string]string{"error": "the commit does not exist"})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, map[string]string{"hash": h, "diff": d})
+		httpjson.Write(w, http.StatusOK, map[string]string{"hash": h, "diff": d})
 	})
 	m.avstamningAPI(mux, user)
 	m.avvikelserAPI(mux, user)

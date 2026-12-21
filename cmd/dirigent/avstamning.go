@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
 )
@@ -392,7 +393,7 @@ func (m *miljoStore) avstamningAPI(mux *http.ServeMux, user func(*http.Request) 
 	mux.HandleFunc("GET /api/miljo/avstamningar", func(w http.ResponseWriter, r *http.Request) {
 		head, _ := m.repo.Head(r.Context(), miljo.Gren)
 		last, _ := m.repo.Head(r.Context(), miljo.Avstamd)
-		writeJSONResponse(w, http.StatusOK, map[string]any{"main": head, "avstamd": last, "lista": m.avst.snapshot(),
+		httpjson.Write(w, http.StatusOK, map[string]any{"main": head, "avstamd": last, "lista": m.avst.snapshot(),
 			"gitserver": m.remote.snapshot()})
 	})
 	mux.HandleFunc("POST /api/miljo/backa", func(w http.ResponseWriter, r *http.Request) {
@@ -400,15 +401,15 @@ func (m *miljoStore) avstamningAPI(mux *http.ServeMux, user func(*http.Request) 
 			Commit string `json:"commit"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil || !commitRE.MatchString(body.Commit) {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid commit"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid commit"})
 			return
 		}
 		c, err := m.backa(r.Context(), body.Commit, m.author(user(r)))
 		if err != nil {
-			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusConflict, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, map[string]string{"commit": c})
+		httpjson.Write(w, http.StatusOK, map[string]string{"commit": c})
 	})
 	mux.HandleFunc("POST /api/miljo/avstam", func(w http.ResponseWriter, _ *http.Request) {
 		m.Kick()

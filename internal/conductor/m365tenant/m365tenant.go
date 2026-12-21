@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/m365"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/idp"
@@ -896,80 +897,120 @@ func (cp *Capability) SyncTeams(ctx context.Context, progress func(float64, stri
 	return out, nil
 }
 
-// API is the GUI's API for the M365 page.
+// PageUser is a user on the M365 page, with the initial password while the
+// users sign in with passwords.
+type PageUser struct {
+	m365.UserResult
+	Password string `json:"password,omitempty"`
+}
+
+// Page is what the M365 page shows.
+type Page struct {
+	State
+	Users []PageUser `json:"users"`
+}
+
+// Page gives the M365 page's state.
+func (cp *Capability) Page() Page {
+	s := cp.Store.Get()
+	users := make([]PageUser, 0, len(s.Users))
+	for _, u := range s.Users {
+		pw := ""
+		if !s.Passkey {
+			pw = cp.Deps.SecretValue(passwordPrefix + u.UID)
+		}
+		users = append(users, PageUser{u, pw})
+	}
+	return Page{s, users}
+}
+
+// ErrNotReady is returned when a sync cannot start: Microsoft 365 is not set
+// up, or a sync is already running.
+var ErrNotReady = errors.New("Microsoft 365 is not ready to sync, or a sync is already running")
+
+// ErrNotBlocked is returned when an account that is not blocked is to be deleted.
+var ErrNotBlocked = errors.New("only blocked accounts that have been removed from the directory can be deleted")
+
+// StartSync starts syncing users and teams in the background.
+func (cp *Capability) StartSync() error {
+	started := false
+	if err := cp.Store.Update(func(s *State) {
+		if s.Syncing || !s.Enabled || !s.Verified || s.AdminID == "" {
+			return
+		}
+		s.Syncing, s.SyncError, s.SyncMessage, started = true, "", "starting", true
+	}); err != nil {
+		return err
+	}
+	if !started {
+		return ErrNotReady
+	}
+	go cp.syncAll()
+	return nil
+}
+
+// DeleteBlocked deletes a blocked account (removed from the directory) in the
+// tenant. Microsoft keeps it for 30 days.
+func (cp *Capability) DeleteBlocked(ctx context.Context, uid string) error {
+	var id string
+	for _, u := range cp.Store.Get().Users {
+		if u.UID == uid && u.Action == m365.Blocked {
+			id = u.ID
+		}
+	}
+	if id == "" {
+		return ErrNotBlocked
+	}
+	c, err := cp.Client()
+	if err != nil {
+		return &graphError{err}
+	}
+	if err := c.DeleteUser(ctx, id); err != nil {
+		return &graphError{err}
+	}
+	return cp.Store.Update(func(s *State) {
+		for i := range s.Users {
+			if s.Users[i].UID == uid {
+				s.Users[i].Action = m365.Deleted
+			}
+		}
+	})
+}
+
+// graphError is an error from Microsoft Graph.
+type graphError struct{ err error }
+
+func (e *graphError) Error() string { return e.err.Error() }
+func (e *graphError) Unwrap() error { return e.err }
+
+// API is the GUI's API for the M365 page. It only translates HTTP.
 func (cp *Capability) API() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/m365", func(w http.ResponseWriter, _ *http.Request) {
-		s := cp.Store.Get()
-		type user struct {
-			m365.UserResult
-			Password string `json:"password,omitempty"`
-		}
-		users := make([]user, 0, len(s.Users))
-		for _, u := range s.Users {
-			pw := ""
-			if !s.Passkey {
-				pw = cp.Deps.SecretValue(passwordPrefix + u.UID)
-			}
-			users = append(users, user{u, pw})
-		}
-		writeJSON(w, http.StatusOK, struct {
-			State
-			Users []user `json:"users"`
-		}{s, users})
+		httpjson.Write(w, http.StatusOK, cp.Page())
 	})
 	mux.HandleFunc("POST /api/m365/synk", func(w http.ResponseWriter, _ *http.Request) {
-		started := false
-		err := cp.Store.Update(func(s *State) {
-			if s.Syncing || !s.Enabled || !s.Verified || s.AdminID == "" {
-				return
-			}
-			s.Syncing, s.SyncError, s.SyncMessage, started = true, "", "starting", true
-		})
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
+		switch err := cp.StartSync(); {
+		case errors.Is(err, ErrNotReady):
+			httpjson.Error(w, http.StatusConflict, err)
+		case err != nil:
+			httpjson.Error(w, http.StatusInternalServerError, err)
+		default:
+			httpjson.Write(w, http.StatusAccepted, map[string]bool{"started": true})
 		}
-		if !started {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "Microsoft 365 is not ready to sync, or a sync is already running"})
-			return
-		}
-		go cp.syncAll()
-		writeJSON(w, http.StatusAccepted, map[string]bool{"started": true})
 	})
-	// A blocked account (removed from the directory) can be deleted in the tenant.
-	// Microsoft keeps it for 30 days.
 	mux.HandleFunc("POST /api/m365/anvandare/{uid}/ta-bort", func(w http.ResponseWriter, r *http.Request) {
-		uid := r.PathValue("uid")
-		var id string
-		for _, u := range cp.Store.Get().Users {
-			if u.UID == uid && u.Action == m365.Blocked {
-				id = u.ID
-			}
+		var ge *graphError
+		switch err := cp.DeleteBlocked(r.Context(), r.PathValue("uid")); {
+		case errors.Is(err, ErrNotBlocked):
+			httpjson.Error(w, http.StatusConflict, err)
+		case errors.As(err, &ge):
+			httpjson.Error(w, http.StatusBadGateway, err)
+		case err != nil:
+			httpjson.Error(w, http.StatusInternalServerError, err)
+		default:
+			httpjson.Write(w, http.StatusOK, map[string]bool{"deleted": true})
 		}
-		if id == "" {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "only blocked accounts that have been removed from the directory can be deleted"})
-			return
-		}
-		c, err := cp.Client()
-		if err == nil {
-			err = c.DeleteUser(r.Context(), id)
-		}
-		if err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
-			return
-		}
-		if err := cp.Store.Update(func(s *State) {
-			for i := range s.Users {
-				if s.Users[i].UID == uid {
-					s.Users[i].Action = m365.Deleted
-				}
-			}
-		}); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 	})
 	return mux
 }
@@ -991,11 +1032,4 @@ func (cp *Capability) syncAll() {
 			s.SyncError = err.Error()
 		}
 	})
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
 }

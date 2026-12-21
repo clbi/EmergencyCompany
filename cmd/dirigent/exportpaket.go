@@ -21,6 +21,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/export"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/services/dns"
 )
 
@@ -316,10 +317,10 @@ func (env *Env) exportSummary(domain string) exportSummary {
 func (env *Env) exportAPI(domain func() string, user func(*http.Request) string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/export", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSONResponse(w, http.StatusOK, env.exportSummary(domain()))
+		httpjson.Write(w, http.StatusOK, env.exportSummary(domain()))
 	})
 	mux.HandleFunc("GET /api/export/forslag", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSONResponse(w, http.StatusOK, exportAnswers(env.Export.get()))
+		httpjson.Write(w, http.StatusOK, exportAnswers(env.Export.get()))
 	})
 	mux.HandleFunc("GET /api/export/anvandare.csv", func(w http.ResponseWriter, r *http.Request) {
 		b := env.Export.get()
@@ -329,7 +330,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 		}
 		data, err := export.UsersCSV(b)
 		if err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -338,7 +339,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 	mux.HandleFunc("POST /api/export", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, export.MaxSize))
 		if err != nil {
-			writeJSONResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
+			httpjson.Write(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
 			return
 		}
 		// The passphrase may contain åäö and is therefore sent URL-encoded.
@@ -348,11 +349,11 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 		}
 		b, err := export.Read(data, pass)
 		if errors.Is(err, export.ErrPassphrase) {
-			writeJSONResponse(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 			return
 		}
 		if err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
 		// A foretaget.yaml in the package becomes the desired environment (ADR 0022).
@@ -362,19 +363,19 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 				who = env.Miljo.author(user(r))
 			}
 			if _, err := env.Miljo.lasIn(r.Context(), []byte(b.Foretaget), "the export package", who); err != nil {
-				writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}
 		}
 		if err := env.Export.set(b); err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, env.exportSummary(domain()))
+		httpjson.Write(w, http.StatusOK, env.exportSummary(domain()))
 	})
 	mux.HandleFunc("DELETE /api/export", func(w http.ResponseWriter, _ *http.Request) {
 		if err := env.Export.set(nil); err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

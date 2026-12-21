@@ -24,6 +24,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/miljo"
 )
 
@@ -598,7 +599,7 @@ func (m *miljoStore) avvikelserAPI(mux *http.ServeMux, user func(*http.Request) 
 		m.drift.mu.Unlock()
 		slices.SortFunc(list, func(a, b avvikelse) int { return strings.Compare(a.ID, b.ID) })
 		out["lista"] = list
-		writeJSONResponse(w, http.StatusOK, out)
+		httpjson.Write(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("POST /api/miljo/avvikelser/kontrollera", func(w http.ResponseWriter, r *http.Request) {
 		m.checkAvvikelser(r.Context())
@@ -610,11 +611,11 @@ func (m *miljoStore) avvikelserAPI(mux *http.ServeMux, user func(*http.Request) 
 				ID string `json:"id"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil || body.ID == "" {
-				writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+				httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 				return
 			}
 			if err := fn(r, body.ID); err != nil {
-				writeJSONResponse(w, http.StatusConflict, map[string]string{"error": err.Error()})
+				httpjson.Write(w, http.StatusConflict, map[string]string{"error": err.Error()})
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)

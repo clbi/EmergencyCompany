@@ -23,6 +23,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
@@ -357,7 +358,7 @@ func (env *Env) remainingAPI() http.Handler {
 	mux.HandleFunc("GET /api/remaining", func(w http.ResponseWriter, r *http.Request) {
 		marked, err := marks.get()
 		if err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		items := env.remaining(r.Context())
@@ -366,23 +367,23 @@ func (env *Env) remainingAPI() http.Handler {
 				items[i].Done, items[i].Marked = true, true
 			}
 		}
-		writeJSONResponse(w, http.StatusOK, items)
+		httpjson.Write(w, http.StatusOK, items)
 	})
 	mux.HandleFunc("PUT /api/remaining/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Done bool `json:"done"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 			return
 		}
 		id := r.PathValue("id")
 		if !slices.ContainsFunc(env.remaining(r.Context()), func(it remainingItem) bool { return it.ID == id }) {
-			writeJSONResponse(w, http.StatusNotFound, map[string]string{"error": "it is no longer in the list"})
+			httpjson.Write(w, http.StatusNotFound, map[string]string{"error": "it is no longer in the list"})
 			return
 		}
 		if err := marks.set(id, body.Done); err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
