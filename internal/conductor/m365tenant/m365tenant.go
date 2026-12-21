@@ -42,6 +42,8 @@ const (
 	// The answers to the question m365.passkey.
 	PasskeyYes = "Yes, with a passkey via the company sign-in"
 	PasskeyNo  = "No, with their own passwords in Microsoft 365"
+	// DNSLater is the answer to m365.dnsposter when the records are not added yet.
+	DNSLater = "I will do it later"
 	// NotInDirectory is a user who has been removed from the directory but not
 	// yet blocked in the tenant.
 	NotInDirectory = "not in the directory"
@@ -516,7 +518,7 @@ func (cp *Capability) domain(ctx context.Context, sc *plan.StepContext) error {
 		Prompt: fmt.Sprintf("Add Microsoft's DNS records for %s at your DNS provider", s.Domain),
 		Help: "These records are needed for email to reach Microsoft 365 and for Windows to find Entra ID. The internal DNS already has them. The records are also on the Microsoft 365 page.\n\n" +
 			strings.Join(lines, "\n") + "\n\nIf the domain already has MX or SPF records for an old email service, they should be replaced.",
-		Choices: []string{"The records are added", "I will do it later"},
+		Choices: []string{"The records are added", DNSLater},
 	}); err != nil {
 		return err
 	}
