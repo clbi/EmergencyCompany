@@ -10,8 +10,8 @@ main { padding:1.5rem 2rem; max-width:60rem; }
 .conn.down { color:var(--fail); }
 #steps { list-style:none; padding:0; margin:0; display:grid; gap:.5rem; }
 .step { background:var(--card); border-radius:.5rem; padding:.75rem 1rem; border-left:.3rem solid var(--muted); }
-.step.kör { border-color:var(--run); } .step.klart { border-color:var(--ok); }
-.step.misslyckat { border-color:var(--fail); } .step.väntar-på-svar { border-color:var(--ask); }
+.step.running { border-color:var(--run); } .step.done { border-color:var(--ok); }
+.step.failed { border-color:var(--fail); } .step.waiting-for-answer { border-color:var(--ask); }
 .step .row { display:flex; justify-content:space-between; gap:1rem; align-items:baseline; }
 .step .title { font-weight:600; }
 .step .state { font-size:.85rem; color:var(--muted); }

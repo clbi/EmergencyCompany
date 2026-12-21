@@ -39,7 +39,7 @@ const startfilKvitto = "startfil.json"
 func (m *miljoStore) lasIn(ctx context.Context, data []byte, kalla string, who miljo.Forfattare) (string, error) {
 	f, err := miljo.Parse(data)
 	if err != nil {
-		return "", fmt.Errorf("foretaget.yaml från %s: %w", kalla, err)
+		return "", fmt.Errorf("foretaget.yaml from %s: %w", kalla, err)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -54,7 +54,7 @@ func (m *miljoStore) lasIn(ctx context.Context, data []byte, kalla string, who m
 	for _, fl := range miljo.Svar {
 		v := fl.Get(f)
 		if fl.Fast && v != "" && answers[fl.Fraga] != "" && answers[fl.Fraga] != v {
-			return "", fmt.Errorf("%s är redan %q i den här miljön och kan inte bli %q utan en ny installation", fl.Sokvag, answers[fl.Fraga], v)
+			return "", fmt.Errorf("%s is already %q in this environment and cannot become %q without a new installation", fl.Sokvag, answers[fl.Fraga], v)
 		}
 	}
 	next := f.Kopia()
@@ -74,7 +74,7 @@ func (m *miljoStore) lasIn(ctx context.Context, data []byte, kalla string, who m
 	if head != "" && miljo.Lika(cur, next) {
 		return head, nil
 	}
-	msg := "Läs in foretaget.yaml från " + kalla
+	msg := "Load foretaget.yaml from " + kalla
 	if changes := miljo.Diff(cur, next); len(changes) > 0 {
 		msg += "\n\n" + strings.TrimSpace(miljo.Meddelande(changes))
 	}
@@ -117,7 +117,7 @@ func (m *miljoStore) importStartfil(ctx context.Context) {
 	if b, err := os.ReadFile(kvitto); err == nil && json.Unmarshal(b, &k) == nil && k.SHA256 == id {
 		return
 	}
-	if _, err := m.lasIn(ctx, data, "USB-minnet", dirigentenForfattare); err != nil {
+	if _, err := m.lasIn(ctx, data, "the USB stick", dirigentenForfattare); err != nil {
 		// Felet larmas i socd; filen läses inte in igen förrän den ändrats.
 		m.log.Error("foretaget.yaml på USB-minnet kunde inte läsas in", "fel", err)
 	}
@@ -179,7 +179,7 @@ func readSmall(path string) ([]byte, error) {
 	defer func() { _ = fh.Close() }()
 	b, err := io.ReadAll(io.LimitReader(fh, maxFil+1))
 	if err == nil && len(b) > maxFil {
-		err = errors.New("filen är för stor")
+		err = errors.New("the file is too large")
 	}
 	return b, err
 }
@@ -189,10 +189,10 @@ func (m *miljoStore) lasInAPI(mux *http.ServeMux, user func(*http.Request) strin
 	mux.HandleFunc("POST /api/miljo/fil", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFil))
 		if err != nil {
-			writeJSONResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "filen är för stor"})
+			writeJSONResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
 			return
 		}
-		c, err := m.lasIn(r.Context(), data, "GUI:t", m.author(user(r)))
+		c, err := m.lasIn(r.Context(), data, "the GUI", m.author(user(r)))
 		if err != nil {
 			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return

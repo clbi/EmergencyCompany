@@ -121,12 +121,12 @@ func (env *Env) computers(ctx context.Context) computersView {
 			defer cancel()
 			info, err := c.Info(hctx)
 			if err != nil {
-				hv.Error = "värden svarar inte: " + err.Error()
+				hv.Error = "the host is not responding: " + err.Error()
 				return
 			}
 			hv.Online, hv.Info = true, &info
 			if wl, err := c.List(hctx); err != nil {
-				hv.Error = "kan inte lista tjänsterna: " + err.Error()
+				hv.Error = "cannot list the services: " + err.Error()
 			} else {
 				sort.Slice(wl, func(i, j int) bool { return wl[i].Name < wl[j].Name })
 				hv.Workloads = append(hv.Workloads, wl...)
@@ -148,7 +148,7 @@ func (env *Env) computers(ctx context.Context) computersView {
 	}
 
 	if !env.stepDone("klienthantering") {
-		v.ClientsNote = "Datorerna visas här när steget Windows: klienthantering är klart."
+		v.ClientsNote = "The computers show up here when the step Windows: client management is done."
 	} else if clients, err := env.clients(ctx); err != nil {
 		v.ClientsNote = err.Error()
 	} else {
@@ -183,7 +183,7 @@ func (env *Env) klientGet(ctx context.Context, path string, out any) error {
 	req, _ := http.NewRequestWithContext(cctx, http.MethodGet, "https://"+net.JoinHostPort(s.name("klient"), klientAdminPort)+path, nil)
 	resp, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("klienthanteringen svarar inte: %w", err)
+		return fmt.Errorf("client management is not responding: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
@@ -212,11 +212,11 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 		_, err := c.Info(ictx)
 		return err
 	}); err != nil {
-		env.hostNotes.set(host, "värdagenten svarar inte efter parningen: "+err.Error())
+		env.hostNotes.set(host, "the host agent is not responding after the pairing: "+err.Error())
 		return
 	}
 	if !env.stepDone("socd") {
-		env.hostNotes.set(host, "parad. Loggarna kopplas till socd när steget Loggning och larm körs.")
+		env.hostNotes.set(host, "paired. The logs are connected to socd when the step Logging and alerts runs.")
 		return
 	}
 	s, err := env.savedSite(ctx, false)
@@ -224,16 +224,16 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 		err = env.hostLogging(ctx, s, host)
 	}
 	if err != nil {
-		env.hostNotes.set(host, "parad, men loggarna kunde inte kopplas till socd: "+err.Error()+". Kör om steget Loggning och larm.")
+		env.hostNotes.set(host, "paired, but the logs could not be connected to socd: "+err.Error()+". Run the step Logging and alerts again.")
 		return
 	}
 	// CCCP-granskningen kopplas in om CCCP-servern finns (ADR 0017).
 	extra := ""
 	if env.stepDone("cccp") {
 		if err := env.hostCCCP(ctx, s, host); err != nil {
-			extra = "CCCP-granskningen kunde inte kopplas in: " + err.Error() + ". Kör om steget Efterlevnad och sårbarheter."
+			extra = "the CCCP audit could not be connected: " + err.Error() + ". Run the step Compliance and vulnerabilities again."
 		} else {
-			extra = "Den granskar sig själv och skickar rapporten till CCCP-servern."
+			extra = "It audits itself and sends the report to the CCCP server."
 		}
 	}
 	note := func(n string) string {
@@ -244,13 +244,13 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 	}
 	if env.stepDone("backuplager") {
 		if err := env.admitBackupHost(ctx, s); err != nil {
-			env.hostNotes.set(host, note("parad och skickar sina loggar till socd, men backuplagret kunde inte släppa in den: "+err.Error()+". Kör om steget Backuplager."))
+			env.hostNotes.set(host, note("paired and sending its logs to socd, but the backup store could not let it in: "+err.Error()+". Run the step Backup store again."))
 			return
 		}
-		env.hostNotes.set(host, note("parad, skickar sina loggar till socd och tas med i nattens backup"))
+		env.hostNotes.set(host, note("paired, sending its logs to socd and included in the nightly backup"))
 		return
 	}
-	env.hostNotes.set(host, note("parad och skickar sina loggar till socd"))
+	env.hostNotes.set(host, note("paired and sending its logs to socd"))
 }
 
 // pickHost frågar vilken värd ett steg ska köra på när fler än en är parad,
@@ -259,7 +259,7 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 func (env *Env) pickHost(ctx context.Context, sc *plan.StepContext, questionID, prompt string) (string, *agentapi.Client, error) {
 	hs := env.Hosts.List()
 	if len(hs) == 0 {
-		return "", nil, errors.New("ingen värd är parad")
+		return "", nil, errors.New("no host is paired")
 	}
 	name := hs[0].Name
 	if len(hs) > 1 {
@@ -274,13 +274,13 @@ func (env *Env) pickHost(ctx context.Context, sc *plan.StepContext, questionID, 
 			byLabel[labels[i]] = h.Name
 		}
 		choice, err := sc.Ask(ctx, plan.Question{ID: questionID, Prompt: prompt, Choices: labels, Default: labels[0],
-			Help: "Värdarna och deras tjänster syns på sidan Datorer."})
+			Help: "The hosts and their services are shown on the Computers page."})
 		if err != nil {
 			return "", nil, err
 		}
 		var ok bool
 		if name, ok = byLabel[choice]; !ok {
-			return "", nil, fmt.Errorf("värden %q finns inte längre", choice)
+			return "", nil, fmt.Errorf("the host %q no longer exists", choice)
 		}
 	}
 	c, err := env.Hosts.Client(name)
@@ -299,7 +299,7 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 			Code string `json:"code"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ogiltig begäran"})
+			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 			return
 		}
 		name, err := env.pairWith(r.Context(), body.Addr, body.Code)
@@ -307,7 +307,7 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 			writeJSONResponse(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 			return
 		}
-		env.hostNotes.set(name, "parad, väntar på att värdagenten startar")
+		env.hostNotes.set(name, "paired, waiting for the host agent to start")
 		go env.afterPair(ctx, name)
 		writeJSONResponse(w, http.StatusCreated, map[string]string{"name": name})
 	})
@@ -315,7 +315,7 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 	mux.HandleFunc("GET /api/datorer/klienter/{id}/hemligheter", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if !validClientID.MatchString(id) {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ogiltig dator"})
+			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid computer"})
 			return
 		}
 		var sec []klientapi.Escrow

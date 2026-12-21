@@ -82,17 +82,27 @@ type UserResult struct {
 
 // Åtgärder i UserResult.
 const (
-	Created   = "skapad"
-	Updated   = "uppdaterad"
-	Unchanged = "oförändrad"
-	Failed    = "misslyckades"
+	Created   = "created"
+	Updated   = "updated"
+	Unchanged = "unchanged"
+	Failed    = "failed"
 	// Blocked är en användare som tagits bort ur katalogen: kontot är
 	// spärrat och utloggat men finns kvar, med sin e-post och sina filer.
-	Blocked = "spärrad, borttagen ur katalogen"
+	Blocked = "blocked, removed from the directory"
 	// Deleted är en användare som tagits bort i tenanten. Microsoft kan
 	// återställa den i 30 dagar.
-	Deleted = "borttagen"
+	Deleted = "deleted"
 )
+
+// LegacyActions översätter åtgärder som en äldre dirigent sparade på svenska.
+var LegacyActions = map[string]string{
+	"skapad":                          Created,
+	"uppdaterad":                      Updated,
+	"oförändrad":                      Unchanged,
+	"misslyckades":                    Failed,
+	"spärrad, borttagen ur katalogen": Blocked,
+	"borttagen":                       Deleted,
+}
 
 type graphUser struct {
 	ID               string            `json:"id"`
@@ -242,7 +252,7 @@ func (c *Client) Block(ctx context.Context, id string) error {
 		if IsNotFound(err) {
 			return nil
 		}
-		return fmt.Errorf("spärra kontot: %w", err)
+		return fmt.Errorf("block the account: %w", err)
 	}
 	if err := c.revokeSessions(ctx, id); err != nil {
 		return fmt.Errorf("logga ut kontot: %w", err)
@@ -263,7 +273,7 @@ func (c *Client) DeleteUser(ctx context.Context, id string) error {
 // ValidUsageLocation kontrollerar en landskod som SE.
 func ValidUsageLocation(s string) error {
 	if len(s) != 2 || strings.ToUpper(s) != s || strings.ContainsFunc(s, func(r rune) bool { return r < 'A' || r > 'Z' }) {
-		return fmt.Errorf("ange en landskod med två stora bokstäver, till exempel SE")
+		return fmt.Errorf("enter a country code with two capital letters, for example SE")
 	}
 	return nil
 }

@@ -47,17 +47,17 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 		} `json:"value"`
 	}
 	if err := c.Do(ctx, http.MethodGet, "/organization?$select=id", nil, &org); err != nil {
-		return nil, fmt.Errorf("läs tenanten: %w", err)
+		return nil, fmt.Errorf("read the tenant: %w", err)
 	}
 	if len(org.Value) == 0 {
-		return nil, errors.New("hittar ingen organisation i tenanten")
+		return nil, errors.New("found no organisation in the tenant")
 	}
 	var me struct {
 		ID  string `json:"id"`
 		UPN string `json:"userPrincipalName"`
 	}
 	if err := c.Do(ctx, http.MethodGet, "/me?$select=id,userPrincipalName", nil, &me); err != nil {
-		return nil, fmt.Errorf("läs den inloggade administratören: %w", err)
+		return nil, fmt.Errorf("read the signed-in administrator: %w", err)
 	}
 
 	type appRole struct {
@@ -74,7 +74,7 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 		return nil, fmt.Errorf("hitta Microsoft Graph i tenanten: %w", err)
 	}
 	if len(graphSPs) == 0 {
-		return nil, errors.New("hittar inte Microsoft Graph i tenanten")
+		return nil, errors.New("cannot find Microsoft Graph in the tenant")
 	}
 	graph := graphSPs[0]
 	roleIDs := map[string]string{}
@@ -85,7 +85,7 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 	for _, p := range AppPermissions {
 		id, ok := roleIDs[p]
 		if !ok {
-			return nil, fmt.Errorf("behörigheten %s finns inte i Microsoft Graph", p)
+			return nil, fmt.Errorf("the permission %s does not exist in Microsoft Graph", p)
 		}
 		access = append(access, map[string]string{"id": id, "type": "Role"})
 	}
@@ -103,15 +103,15 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 	if len(apps) > 0 {
 		app = apps[0]
 		if err := c.Do(ctx, http.MethodPatch, "/applications/"+app.ID, map[string]any{"requiredResourceAccess": required}, nil); err != nil {
-			return nil, fmt.Errorf("uppdatera appregistreringen: %w", err)
+			return nil, fmt.Errorf("update the app registration: %w", err)
 		}
 	} else if err := c.Do(ctx, http.MethodPost, "/applications", map[string]any{
 		"displayName":            name,
 		"signInAudience":         "AzureADMyOrg",
 		"requiredResourceAccess": required,
-		"notes":                  "Skapad av EmergencyCompany-dirigenten för att konfigurera tenanten.",
+		"notes":                  "Created by the EmergencyCompany conductor to configure the tenant.",
 	}, &app); err != nil {
-		return nil, fmt.Errorf("skapa appregistreringen: %w", err)
+		return nil, fmt.Errorf("create the app registration: %w", err)
 	}
 
 	sps, err := list[sp](ctx, c, "/servicePrincipals?"+filter("appId eq "+odataString(app.AppID))+"&$select=id,appId")
@@ -122,7 +122,7 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 	if len(sps) > 0 {
 		own = sps[0]
 	} else if err := c.Do(ctx, http.MethodPost, "/servicePrincipals", map[string]string{"appId": app.AppID}, &own); err != nil {
-		return nil, fmt.Errorf("skapa tjänstekontot för appen: %w", err)
+		return nil, fmt.Errorf("create the app's service principal: %w", err)
 	}
 
 	type assignment struct {
@@ -141,7 +141,7 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 		if err := c.Do(ctx, http.MethodPost, "/servicePrincipals/"+graph.ID+"/appRoleAssignedTo", map[string]string{
 			"principalId": own.ID, "resourceId": graph.ID, "appRoleId": id,
 		}, nil); err != nil {
-			return nil, fmt.Errorf("ge appen behörigheten %s: %w", p, err)
+			return nil, fmt.Errorf("grant the app the permission %s: %w", p, err)
 		}
 	}
 
@@ -154,7 +154,7 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 			"endDateTime": time.Now().UTC().AddDate(2, 0, 0).Format(time.RFC3339),
 		},
 	}, &pw); err != nil {
-		return nil, fmt.Errorf("skapa klienthemlighet: %w", err)
+		return nil, fmt.Errorf("create client secret: %w", err)
 	}
 	return &Setup{
 		App:     AppCredentials{TenantID: org.Value[0].ID, ClientID: app.AppID, Secret: pw.SecretText},
@@ -172,7 +172,7 @@ func WaitReady(ctx context.Context, c *Client, timeout time.Duration) error {
 			return nil
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
-			return fmt.Errorf("appen kommer inte åt tenanten: %w", err)
+			return fmt.Errorf("the app cannot access the tenant: %w", err)
 		}
 		if err := c.sleep(ctx, 10*time.Second); err != nil {
 			return err

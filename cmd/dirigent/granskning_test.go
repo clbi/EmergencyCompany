@@ -107,10 +107,10 @@ func TestReviewPR(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := fake.statuses[ok]
-	if st["state"] != "success" || st["context"] != "dirigenten" || st["description"] != "Katalogens användare och grupper körs om" {
+	if st["state"] != "success" || st["context"] != "dirigenten" || st["description"] != "Directory users and groups run again" {
 		t.Errorf("status = %v", st)
 	}
-	if c := fake.comments[1]; !strings.Contains(c, "Lägg till användaren bo i ekonomi") || !strings.Contains(c, "- Katalogens användare och grupper") {
+	if c := fake.comments[1]; !strings.Contains(c, "Add the user bo to ekonomi") || !strings.Contains(c, "- Directory users and groups") {
 		t.Errorf("kommentar:\n%s", c)
 	}
 
@@ -119,27 +119,27 @@ func TestReviewPR(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = fake.statuses[bad]
-	if st["state"] != "failure" || !strings.Contains(st["description"], "foretag.doman kan inte ändras utan att installera om") {
+	if st["state"] != "failure" || !strings.Contains(st["description"], "foretag.doman cannot be changed without reinstalling") {
 		t.Errorf("status = %v", st)
 	}
 	// Kommentaren uppdateras i stället för att en ny skrivs.
-	if len(fake.comments) != 1 || !strings.Contains(fake.comments[1], "Kan inte ändras utan att installera om") {
+	if len(fake.comments) != 1 || !strings.Contains(fake.comments[1], "Cannot be changed without reinstalling") {
 		t.Errorf("kommentarer = %v", fake.comments)
 	}
 
 	// En ogiltig fil får rött status med var felet är.
 	g := ms.granska(ctx, c1, c1)
-	if g.State != "success" || g.Description != "Inget ändras i miljön" {
+	if g.State != "success" || g.Description != "Nothing changes in the environment" {
 		t.Errorf("oförändrad = %+v", g)
 	}
 	cInvalid := commitOnBranch([]byte("version: 1\nforetag: {}\nskrivare: []\n"))
 	if err := ms.reviewPR(ctx, prBody(cInvalid)); err != nil {
 		t.Fatal(err)
 	}
-	if st := fake.statuses[cInvalid]; st["state"] != "failure" || st["description"] != "foretaget.yaml är ogiltig" {
+	if st := fake.statuses[cInvalid]; st["state"] != "failure" || st["description"] != "foretaget.yaml is invalid" {
 		t.Errorf("status = %v", st)
 	}
-	if !strings.Contains(fake.comments[1], "skrivare: okänt fält") {
+	if !strings.Contains(fake.comments[1], "skrivare: unknown field") {
 		t.Errorf("kommentar:\n%s", fake.comments[1])
 	}
 }

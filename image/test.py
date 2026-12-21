@@ -118,7 +118,7 @@ def main():
         mon = os.path.join(tmp, "monitor.sock")
         c = Console(qemu(vars_file, disk, f"unix:{mon},server=on,wait=off"), log)
         try:
-            c.expect(r"Kod för att logga in:\s+\d{4} \d{4}")
+            c.expect(r"Code to sign in:\s+\d{4} \d{4}")
             print("OK: dirigenten startade och visar adress och kod", flush=True)
             # Kiosken behöver en stund utan KVM.
             time.sleep(int(os.environ.get("EC_TEST_KIOSK_WAIT", "240")))

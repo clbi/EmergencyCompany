@@ -49,7 +49,7 @@ func Handler(e Engine, directory http.Handler) http.Handler {
 			Value      string `json:"value"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
-			writeError(w, http.StatusBadRequest, "ogiltig begäran")
+			writeError(w, http.StatusBadRequest, "invalid request")
 			return
 		}
 		if err := e.Answer(body.QuestionID, body.Value); err != nil {
@@ -81,7 +81,7 @@ func Handler(e Engine, directory http.Handler) http.Handler {
 func events(w http.ResponseWriter, r *http.Request, e Engine) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "strömning stöds inte")
+		writeError(w, http.StatusInternalServerError, "streaming is not supported")
 		return
 	}
 	ch, unsub := e.Subscribe()

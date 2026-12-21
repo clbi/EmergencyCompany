@@ -71,14 +71,14 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	if img == "" {
 		img = mattermost.DefaultDBImage
 	}
-	sc.Progress(0.1, "startar CCCP-serverns databas")
+	sc.Progress(0.1, "starting the CCCP server database")
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: cccpDB, Kind: agentapi.Container, Image: img, Network: "ec", Data: true, Owner: postgresUID,
 		Env: map[string]string{"POSTGRES_USER": "cccp", "POSTGRES_PASSWORD": dbpw, "POSTGRES_DB": "cccp", "PGDATA": "/data/pgdata"},
 	}); err != nil {
 		return err
 	}
-	sc.Progress(0.3, "startar CCCP-servern på "+ip)
+	sc.Progress(0.3, "starting the CCCP server on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "cccp", Kind: agentapi.Container, Service: "cccp", Network: "ec", Data: true, Hosts: s.hosts("id"),
 		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: 8443}},
@@ -90,7 +90,7 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sc.Progress(0.5, "väntar på att CCCP-servern svarar")
+	sc.Progress(0.5, "waiting for the CCCP server to respond")
 	if err := waitFor(ctx, 3*time.Minute, func() error {
 		resp, err := hc.Get("https://" + s.name("cccp") + "/healthz")
 		if err != nil {
@@ -102,7 +102,7 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 		return nil
 	}); err != nil {
-		return withLog(ctx, s.Client, "cccp", fmt.Errorf("CCCP-servern svarar inte: %w", err))
+		return withLog(ctx, s.Client, "cccp", fmt.Errorf("the CCCP server is not responding: %w", err))
 	}
 	if err := env.vaultPut(ctx, s, "delat/cccp", vault.Entry{Title: "CCCP-servern (reservkonto)", Username: "admin", Value: adminpw,
 		URL: "https://" + s.name("cccp"), Note: "Logga in med passkey via inloggningstjänsten (gruppen " + adminGroup + "). Kontot admin är en reserv om inloggningstjänsten inte fungerar.",
@@ -110,7 +110,7 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 
-	sc.Progress(0.7, "dirigenten och värdarna skickar sina rapporter")
+	sc.Progress(0.7, "the conductor and the hosts are sending their reports")
 	set := env.cccpSettings(s, string(caPEM), token)
 	var failed []string
 	if env.CCCP != nil {
@@ -124,9 +124,9 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 	}
 	if len(failed) > 0 {
-		return fmt.Errorf("CCCP-servern är igång, men alla maskiner kunde inte kopplas in: %v", failed)
+		return fmt.Errorf("the CCCP server is running, but not all machines could be connected: %v", failed)
 	}
-	sc.Progress(1, fmt.Sprintf("CCCP-servern är igång på https://%s; logga in med passkey (gruppen %s). Dirigenten och %d värd(ar) granskar sig själva varje dygn och skickar rapport och SBOM dit. Klienterna gör samma sak via klienthanteringen.",
+	sc.Progress(1, fmt.Sprintf("the CCCP server is running at https://%s; sign in with a passkey (the group %s). The conductor and %d host(s) audit themselves every day and send the report and SBOM there. The clients do the same through client management.",
 		s.name("cccp"), adminGroup, len(env.Hosts.List())))
 	return nil
 }
@@ -159,7 +159,7 @@ func (env *Env) hostCCCP(ctx context.Context, s *site, host string) error {
 	}
 	set := env.cccpSettings(s, string(caPEM), token)
 	if err := c.SetCCCP(ctx, agentapi.CCCP{Server: set.Server, Token: set.Token, CA: set.CA, Address: set.Address}); err != nil {
-		return fmt.Errorf("värden %s: %w", host, err)
+		return fmt.Errorf("the host %s: %w", host, err)
 	}
 	return nil
 }

@@ -127,7 +127,7 @@ func TestExportAPI(t *testing.T) {
 	// Dirigenten installerad i 10.20.0.0/24, som ingår i det gamla 10.20.0.0/16.
 	env.LocalAddrs = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.3/24")} }
 	sum = env.exportSummary("")
-	if len(sum.NetWarnings) != 1 || !strings.Contains(sum.NetWarnings[0], "Dirigenten") || !strings.Contains(sum.NetWarnings[0], "10.40.0.0/24") {
+	if len(sum.NetWarnings) != 1 || !strings.Contains(sum.NetWarnings[0], "The conductor") || !strings.Contains(sum.NetWarnings[0], "10.40.0.0/24") {
 		t.Fatalf("varning: %v", sum.NetWarnings)
 	}
 	if w := do("GET", "/api/export/anvandare.csv", nil, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Anna;Svensson;anna;anna@contoso.se;ekonomi") {

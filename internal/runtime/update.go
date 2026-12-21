@@ -67,7 +67,7 @@ func (c *Containers) Pull(ctx context.Context) ([]string, error) {
 	for _, ref := range sortedKeys(refs) {
 		before, _ := c.imageID(ctx, ref)
 		if _, err := c.run(ctx, "pull", "-q", ref); err != nil {
-			errs = append(errs, fmt.Errorf("hämta %s: %w", ref, err))
+			errs = append(errs, fmt.Errorf("download %s: %w", ref, err))
 			continue
 		}
 		if after, err := c.imageID(ctx, ref); err == nil && after != before {

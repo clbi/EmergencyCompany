@@ -10,7 +10,10 @@ Phase 4 is to install Windows machines automatically, both as VMs on a host and 
 
 ### Installation media
 
-- The plan asks for a Windows 11 ISO: an https link (for example the time-limited link from Microsoft's download page) or a path on the host (for example a second USB stick).
+- The plan first asks whether the host should download Windows 11 from Microsoft itself (added December 2026):
+  - ordinary Windows 11 in English (English International, en-GB), as Claes chose: the host gets a link from Microsoft's download page with the same calls as the page and the Fido script (vlscppe, ov-df, software-download-connector). The flow is undocumented and can stop working when Microsoft changes it; it is only tested against a fake server.
+  - Windows 11 Enterprise Evaluation (English, en-GB): the link is read from the Evaluation Center, with a known fwlink as fallback. The answer file picks image 1 and leaves out the product key. It stops working after 90 days and is an emergency solution.
+- If the download fails, or the technician chooses to provide the ISO, the plan asks for a Windows 11 ISO: an https link (for example the time-limited link from Microsoft's download page) or a path on the host (for example a second USB stick).
 - The host agent fetches the ISO and unpacks it with `7z` (which reads UDF) to `/var/lib/emergencycompany/media/<name>`. The unpacked directory is used by both VMs and network boot.
 - The product key is an optional answer. Without a key, Microsoft's generic installation key for Pro is used, and the machine is activated later.
 

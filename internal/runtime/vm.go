@@ -57,19 +57,19 @@ func (v *VMs) virsh(ctx context.Context, args ...string) ([]byte, error) {
 
 func validateVM(w agentapi.Workload) error {
 	if w.Image == "" && w.DiskGB <= 0 {
-		return fmt.Errorf("disk (image) eller diskGB saknas för VM")
+		return fmt.Errorf("disk (image) or diskGB is missing for the VM")
 	}
 	if w.InstallISO != "" && !filepath.IsAbs(w.InstallISO) {
-		return fmt.Errorf("installISO måste vara en absolut sökväg")
+		return fmt.Errorf("installISO must be an absolute path")
 	}
 	if w.MAC != "" {
 		if _, err := net.ParseMAC(w.MAC); err != nil {
-			return fmt.Errorf("ogiltig MAC-adress %q", w.MAC)
+			return fmt.Errorf("invalid MAC address %q", w.MAC)
 		}
 	}
 	for name := range w.InstallFiles {
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
-			return fmt.Errorf("ogiltigt filnamn %q", name)
+			return fmt.Errorf("invalid file name %q", name)
 		}
 	}
 	return nil
@@ -106,7 +106,7 @@ func (v *VMs) Apply(ctx context.Context, w agentapi.Workload) (agentapi.Workload
 	if len(w.InstallFiles) > 0 {
 		var err error
 		if extra, err = v.filesISO(ctx, w); err != nil {
-			return agentapi.WorkloadStatus{}, fmt.Errorf("skiva med svarsfil: %w", err)
+			return agentapi.WorkloadStatus{}, fmt.Errorf("disc with answer file: %w", err)
 		}
 	}
 	if _, err := v.run(ctx, "virt-install", installArgs(w, v.uri(), disk, extra)...); err != nil {

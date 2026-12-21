@@ -1,23 +1,23 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Avvikelser – EmergencyCompany</title>
+<title>Deviations – EmergencyCompany</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html">Datorer</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Miljön</a> <a href="avvikelser.html" aria-current="page">Avvikelser</a> <span id="me"></span></nav>
-  <h1>Avvikelser</h1>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html" aria-current="page">Deviations</a> <span id="me"></span></nav>
+  <h1>Deviations</h1>
   <div id="status" class="conn" aria-live="polite"></div>
 </header>
 <main>
   <section class="card">
-    <p class="help">Dirigenten jämför varje timme och efter varje avstämning det verkliga läget med foretaget.yaml: katalogen, brandväggen på routervärden, företagets DNS-poster och att tjänsterna kör. Dirigenten rättar aldrig själv. <strong>Rätta</strong> gör miljön som filen. <strong>Ta in i repot</strong> skriver det verkliga läget i filen som en commit, där det går.</p>
-    <div class="inline"><button type="button" id="kontrollera">Kontrollera nu</button> <span id="senast" class="help"></span></div>
+    <p class="help">Every hour and after every reconciliation the conductor compares the actual state with foretaget.yaml: the directory, the firewall on the router host, the company's DNS records and that the services are running. The conductor never fixes anything by itself. <strong>Fix</strong> makes the environment match the file. <strong>Take into repo</strong> writes the actual state into the file as a commit, where possible.</p>
+    <div class="inline"><button type="button" id="kontrollera">Check now</button> <span id="senast" class="help"></span></div>
     <p id="kfel" class="err" hidden></p>
-    <table id="avvikelser"><thead><tr><th>Hittad</th><th>Avvikelse</th><th></th></tr></thead><tbody></tbody></table>
+    <table id="avvikelser"><thead><tr><th>Found</th><th>Deviation</th><th></th></tr></thead><tbody></tbody></table>
   </section>
 </main>
 <script src="avvikelser.js"></script>

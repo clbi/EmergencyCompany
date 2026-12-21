@@ -79,7 +79,7 @@ func (r *backupRunner) restoreAPI() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/backup/ogonblicksbilder", func(w http.ResponseWriter, req *http.Request) {
 		if !r.enabled() {
-			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "backuplagret är inte driftsatt än"})
+			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "the backup store is not deployed yet"})
 			return
 		}
 		list, err := r.env.snapshots(req.Context())
@@ -92,7 +92,7 @@ func (r *backupRunner) restoreAPI() http.Handler {
 	mux.HandleFunc("POST /api/backup/aterstall", func(w http.ResponseWriter, req *http.Request) {
 		var rr restoreRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4<<10)).Decode(&rr); err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ogiltig begäran"})
+			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 			return
 		}
 		res, err := r.restore(req.Context(), rr)
@@ -108,10 +108,10 @@ func (r *backupRunner) restoreAPI() http.Handler {
 // restore ber värden återställa en arbetslast.
 func (r *backupRunner) restore(ctx context.Context, rr restoreRequest) (agentapi.RestoreResult, error) {
 	if rr.Host == dirigentWorkload {
-		return agentapi.RestoreResult{}, errors.New("dirigentens tillstånd återställs när dirigenten installeras från USB-minnet (Återställ från backup)")
+		return agentapi.RestoreResult{}, errors.New("the conductor's state is restored when the conductor is installed from the USB stick (Restore from backup)")
 	}
 	if !r.enabled() {
-		return agentapi.RestoreResult{}, errors.New("backuplagret är inte driftsatt än")
+		return agentapi.RestoreResult{}, errors.New("the backup store is not deployed yet")
 	}
 	c, err := r.env.Hosts.Client(rr.Host)
 	if err != nil {

@@ -105,7 +105,7 @@ func nonNil[T any](s []T) []T {
 
 // ErrPassphrase betyder att paketet är krypterat och lösenfrasen saknas
 // eller är fel.
-var ErrPassphrase = errors.New("exportpaketet är krypterat: fel eller saknad lösenfras")
+var ErrPassphrase = errors.New("the export package is encrypted: wrong or missing passphrase")
 
 // Read läser ett paket som Write skrivit.
 func Read(data []byte, passphrase string) (*Bundle, error) {
@@ -120,7 +120,7 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 	}
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return nil, errors.New("filen är inget exportpaket (varken zip eller krypterat paket)")
+		return nil, errors.New("the file is not an export package (neither zip nor encrypted package)")
 	}
 	files := map[string]*zip.File{}
 	for _, f := range zr.File {
@@ -143,7 +143,7 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 	}
 	b := &Bundle{}
 	if _, ok := files[fileManifest]; !ok {
-		return nil, errors.New("filen är inget exportpaket: manifest.json saknas")
+		return nil, errors.New("the file is not an export package: manifest.json is missing")
 	}
 	for _, f := range []struct {
 		name string
@@ -170,10 +170,10 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 		b.Foretaget = string(data)
 	}
 	if b.Manifest.Format != Format {
-		return nil, errors.New("filen är inget exportpaket från ec-export")
+		return nil, errors.New("the file is not an export package from ec-export")
 	}
 	if b.Manifest.Version > Version {
-		return nil, fmt.Errorf("exportpaketet har version %d, dirigenten förstår bara till och med version %d", b.Manifest.Version, Version)
+		return nil, fmt.Errorf("the export package has version %d, the conductor only understands up to version %d", b.Manifest.Version, Version)
 	}
 	return b, nil
 }
@@ -269,7 +269,7 @@ func Encrypt(data []byte, passphrase string) ([]byte, error) {
 // Decrypt dekrypterar ett paket som Encrypt skrivit.
 func Decrypt(data []byte, passphrase string) ([]byte, error) {
 	if !IsEncrypted(data) || len(data) < len(encMagic)+saltLen+12 {
-		return nil, errors.New("inget krypterat exportpaket")
+		return nil, errors.New("not an encrypted export package")
 	}
 	rest := data[len(encMagic):]
 	gcm, err := gcmFor(passphrase, rest[:saltLen])

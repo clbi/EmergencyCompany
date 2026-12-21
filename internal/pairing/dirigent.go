@@ -17,7 +17,7 @@ import (
 )
 
 // ErrWrongCode betyder att koden inte stämde.
-var ErrWrongCode = errors.New("fel kod")
+var ErrWrongCode = errors.New("wrong code")
 
 // Result är en lyckad parning.
 type Result struct {
@@ -48,7 +48,7 @@ func PairAs(ctx context.Context, ca *pki.CA, addr, code string, names []string) 
 	}
 	blk, _ := pem.Decode([]byte(hello.CSR))
 	if blk == nil {
-		return Result{}, errors.New("värden skickade ingen certifikatbegäran")
+		return Result{}, errors.New("the host sent no certificate request")
 	}
 	csr, err := x509.ParseCertificateRequest(blk.Bytes)
 	if err != nil {
@@ -72,7 +72,7 @@ func PairAs(ctx context.Context, ca *pki.CA, addr, code string, names []string) 
 		return Result{}, err
 	}
 	if !macEqual(done.MAC, mac(code, "vard", hello.Nonce, certPEM)) {
-		return Result{}, errors.New("värden kunde inte bevisa att den känner till koden")
+		return Result{}, errors.New("the host could not prove that it knows the code")
 	}
 	return Result{Hostname: hello.Hostname, Fingerprint: pki.Fingerprint(cert)}, nil
 }
@@ -91,7 +91,7 @@ func call(ctx context.Context, cl *http.Client, method, url string, in, out any)
 	}
 	resp, err := cl.Do(req)
 	if err != nil {
-		return fmt.Errorf("kunde inte nå värden: %w", err)
+		return fmt.Errorf("could not reach the host: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {

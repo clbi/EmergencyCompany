@@ -30,12 +30,12 @@ async function load() {
     [users, groups] = await Promise.all([api("GET", "users"), api("GET", "groups")]);
   } catch (e) {
     $("main").hidden = true;
-    $("status").textContent = e.status === 503 ? e.message : "Kunde inte hämta katalogen: " + e.message;
+    $("status").textContent = e.status === 503 ? e.message : "Could not get the directory: " + e.message;
     $("status").className = "conn down";
     setTimeout(load, 5000);
     return;
   }
-  $("status").textContent = `${users.length} användare, ${groups.length} grupper`;
+  $("status").textContent = `${users.length} users, ${groups.length} groups`;
   $("status").className = "conn";
   $("main").hidden = false;
   render();
@@ -46,32 +46,32 @@ const groupsOf = (uid) => groups.filter((g) => (g.members || []).includes(uid)).
 function render() {
   $("users").tBodies[0].replaceChildren(...users.map((u) => el("tr", { class: u.disabled ? "disabled" : "" },
     el("td", {}, u.uid),
-    el("td", {}, [u.givenName, u.surname].join(" ") + (u.disabled ? " (inaktiverad)" : "")),
+    el("td", {}, [u.givenName, u.surname].join(" ") + (u.disabled ? " (disabled)" : "")),
     el("td", {}, u.mail || ""),
     el("td", {}, groupsOf(u.uid).join(", ")),
     el("td", { class: "actions" },
-      el("button", { onclick: () => edit(u) }, "Ändra"),
-      el("button", { onclick: () => newPassword(u.uid) }, "Nytt lösenord"),
-      confirmButton("Ta bort", async () => { await api("DELETE", "users/" + encodeURIComponent(u.uid)); await load(); })))));
-  if (!users.length) $("users").tBodies[0].append(el("tr", {}, el("td", { colspan: 5, class: "help" }, "Inga användare än.")));
+      el("button", { onclick: () => edit(u) }, "Edit"),
+      el("button", { onclick: () => newPassword(u.uid) }, "New password"),
+      confirmButton("Delete", async () => { await api("DELETE", "users/" + encodeURIComponent(u.uid)); await load(); })))));
+  if (!users.length) $("users").tBodies[0].append(el("tr", {}, el("td", { colspan: 5, class: "help" }, "No users yet.")));
 
   $("groups").replaceChildren(...groups.map((g) => el("li", {},
     el("strong", {}, g.cn), g.description ? " – " + g.description : "",
-    el("span", { class: "help" }, ` (${(g.members || []).length} medlemmar)`), " ",
-    confirmButton("Ta bort", async () => { await api("DELETE", "groups/" + encodeURIComponent(g.cn)); await load(); }))));
+    el("span", { class: "help" }, ` (${(g.members || []).length} members)`), " ",
+    confirmButton("Delete", async () => { await api("DELETE", "groups/" + encodeURIComponent(g.cn)); await load(); }))));
 
   const chosen = editing ? groupsOf(editing.uid) : [...$("user-groups").querySelectorAll("input:checked")].map((i) => i.value);
-  $("user-groups").replaceChildren(el("legend", {}, "Grupper"), ...(groups.length ? groups.map((g) =>
+  $("user-groups").replaceChildren(el("legend", {}, "Groups"), ...(groups.length ? groups.map((g) =>
     el("label", { class: "check" }, el("input", { type: "checkbox", value: g.cn, checked: chosen.includes(g.cn) }), " " + g.cn))
-    : [el("span", { class: "help" }, "Skapa grupper nedan.")]));
+    : [el("span", { class: "help" }, "Create groups below.")]));
 }
 
-// Knapp som kräver ett andra klick för att bekräfta.
+// A button that needs a second click to confirm.
 function confirmButton(label, action) {
   const b = el("button", { class: "danger" }, label);
   let armed = false;
   b.addEventListener("click", async () => {
-    if (!armed) { armed = true; b.textContent = "Bekräfta"; return; }
+    if (!armed) { armed = true; b.textContent = "Confirm"; return; }
     b.disabled = true;
     try { await action(); } catch (e) { b.disabled = false; armed = false; b.textContent = label; alertErr(e); }
   });
@@ -84,20 +84,20 @@ function alertErr(e) { $("status").textContent = e.message; $("status").classNam
 function showSecret(rows) {
   const box = $("secret");
   box.replaceChildren(
-    el("h2", {}, rows.length === 1 ? "Startlösenord" : "Startlösenord för importerade användare"),
-    el("p", {}, "Lösenorden visas bara nu. Skriv ut, ladda ner eller lämna över dem innan du stänger rutan."),
+    el("h2", {}, rows.length === 1 ? "Initial password" : "Initial passwords for imported users"),
+    el("p", {}, "The passwords are shown only now. Print, download or hand them over before you close this box."),
     el("table", {}, el("tbody", {}, ...rows.map((r) => el("tr", {}, el("td", {}, r.uid), el("td", { class: "pw" }, r.password))))),
     el("div", { class: "actions" },
-      el("button", { onclick: () => download(rows) }, "Ladda ner CSV"),
-      el("button", { onclick: () => window.print() }, "Skriv ut"),
-      el("button", { class: "primary", onclick: () => { box.hidden = true; box.replaceChildren(); } }, "Jag har sparat lösenorden")));
+      el("button", { onclick: () => download(rows) }, "Download CSV"),
+      el("button", { onclick: () => window.print() }, "Print"),
+      el("button", { class: "primary", onclick: () => { box.hidden = true; box.replaceChildren(); } }, "I have saved the passwords")));
   box.hidden = false;
   box.scrollIntoView({ block: "start" });
 }
 
 function download(rows) {
-  const lines = ["användarnamn;lösenord", ...rows.map((r) => `${r.uid};${r.password}`)];
-  const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" })), download: "startlosenord.csv" });
+  const lines = ["username;password", ...rows.map((r) => `${r.uid};${r.password}`)];
+  const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" })), download: "initial-passwords.csv" });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -113,8 +113,8 @@ function edit(u) {
   for (const k of ["givenName", "surname", "uid", "mail"]) f.elements[k].value = u[k] || "";
   f.elements.disabled.checked = !!u.disabled;
   f.elements.uid.readOnly = true;
-  $("form-title").textContent = "Ändra " + u.uid;
-  $("save").textContent = "Spara";
+  $("form-title").textContent = "Edit " + u.uid;
+  $("save").textContent = "Save";
   $("cancel").hidden = false;
   render();
   f.elements.givenName.focus();
@@ -126,14 +126,14 @@ function resetForm() {
   f.reset();
   f.elements.uid.readOnly = false;
   delete f.elements.uid.dataset.touched;
-  $("form-title").textContent = "Ny användare";
-  $("save").textContent = "Skapa och generera lösenord";
+  $("form-title").textContent = "New user";
+  $("save").textContent = "Create and generate password";
   $("cancel").hidden = true;
   $("user-err").textContent = "";
   render();
 }
 
-// Föreslå användarnamn som förnamn.efternamn tills teknikern skriver eget.
+// Suggest firstname.lastname as username until the technician types one.
 function suggestUID() {
   const f = $("user-form");
   if (editing || f.elements.uid.dataset.touched) return;
@@ -180,10 +180,10 @@ async function previewCSV() {
   if (file) await preview(await file.text());
 }
 
-// Exportpaketet från ec-export har användarna i samma CSV-format.
+// The export package from ec-export has the users in the same CSV format.
 async function previewExport() {
   const r = await fetch("api/export/anvandare.csv");
-  if (!r.ok) { $("import-err").textContent = "Inget exportpaket är inläst"; return; }
+  if (!r.ok) { $("import-err").textContent = "No export package is loaded"; return; }
   $("csv").value = "";
   await preview(await r.text());
 }
@@ -196,15 +196,15 @@ async function preview(text) {
   } catch (e) { $("import-err").textContent = e.message; return; }
   const ok = previewRows.filter((r) => !(r.errors && r.errors.length));
   $("preview").replaceChildren(
-    el("table", {}, el("thead", {}, el("tr", {}, ...["Rad", "Användarnamn", "Namn", "E-post", "Grupper", "Status"].map((h) => el("th", {}, h)))),
+    el("table", {}, el("thead", {}, el("tr", {}, ...["Line", "Username", "Name", "Email", "Groups", "Status"].map((h) => el("th", {}, h)))),
       el("tbody", {}, ...previewRows.map((r) => el("tr", { class: r.errors && r.errors.length ? "bad" : "" },
         el("td", {}, String(r.line)), el("td", {}, r.uid + (r.generatedUid ? " *" : "")), el("td", {}, `${r.givenName} ${r.surname}`),
         el("td", {}, r.mail || ""), el("td", {}, (r.groups || []).join(", ")),
         el("td", {}, r.errors && r.errors.length ? r.errors.join("; ") : "OK"))))),
-    previewRows.some((r) => r.generatedUid) ? el("p", { class: "help" }, "* användarnamnet är föreslaget utifrån namnet.") : null,
+    previewRows.some((r) => r.generatedUid) ? el("p", { class: "help" }, "* the username is suggested from the name.") : null,
     el("div", { class: "actions" },
-      el("button", { class: "primary", disabled: !ok.length, onclick: runImport }, `Importera ${ok.length} av ${previewRows.length} användare`),
-      el("button", { onclick: () => { $("csv").value = ""; $("preview").replaceChildren(); } }, "Avbryt")));
+      el("button", { class: "primary", disabled: !ok.length, onclick: runImport }, `Import ${ok.length} of ${previewRows.length} users`),
+      el("button", { onclick: () => { $("csv").value = ""; $("preview").replaceChildren(); } }, "Cancel")));
 }
 
 async function runImport(ev) {
@@ -213,8 +213,8 @@ async function runImport(ev) {
     const res = await api("POST", "import", previewRows);
     const done = res.filter((r) => r.password);
     const failed = res.filter((r) => r.error);
-    $("preview").replaceChildren(el("p", {}, `${done.length} användare skapade.`),
-      failed.length ? el("ul", { class: "err" }, ...failed.map((r) => el("li", {}, `Rad ${r.line} (${r.uid || r.name}): ${r.error}`))) : null);
+    $("preview").replaceChildren(el("p", {}, `${done.length} users created.`),
+      failed.length ? el("ul", { class: "err" }, ...failed.map((r) => el("li", {}, `Line ${r.line} (${r.uid || r.name}): ${r.error}`))) : null);
     $("csv").value = "";
     if (done.length) showSecret(done);
     await load();
@@ -232,6 +232,6 @@ $("from-export").addEventListener("click", previewExport);
 fetch("api/export").then((r) => (r.ok ? r.json() : {})).then((s) => {
   if (!s.loaded) return;
   $("from-export").hidden = false;
-  $("from-export").textContent = `Hämta ${s.importable} användare från exportpaketet`;
+  $("from-export").textContent = `Get ${s.importable} users from the export package`;
 }).catch(() => {});
 load();

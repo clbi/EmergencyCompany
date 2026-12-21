@@ -152,7 +152,9 @@ func TestMaintenanceSammaMaskin(t *testing.T) {
 	m, buf = testMaintenance([]namedHost{{"server", true, local}}, agentapi.UpdateStatus{Apt: true}, &order)
 	m.localHost = "server"
 	rel := &release.Manifest{Version: "v2026.12.21"}
-	m.program = func() (programuppdatering.Bundle, *release.Manifest, bool) { return programuppdatering.Bundle{}, rel, true }
+	m.program = func() (programuppdatering.Bundle, *release.Manifest, bool) {
+		return programuppdatering.Bundle{}, rel, true
+	}
 	var self []string
 	m.installSelf = func(context.Context, programuppdatering.Bundle) error { self = append(self, "installerad"); return nil }
 	m.restartSelf = func() { self = append(self, "omstartad") }

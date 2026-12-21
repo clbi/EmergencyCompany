@@ -141,7 +141,7 @@ func TestMerge(t *testing.T) {
 	if len(a.Users) != 6 {
 		t.Fatalf("%d användare", len(a.Users))
 	}
-	if r := Report(a); !strings.Contains(r, "Exempel AB") || !strings.Contains(r, "SAMLA IN FÖR HAND") {
+	if r := Report(a); !strings.Contains(r, "Exempel AB") || !strings.Contains(r, "COLLECT BY HAND") {
 		t.Fatal(r)
 	}
 }

@@ -14,7 +14,7 @@ An image built locally does not look for newer versions, since it lacks the rele
 
 ## Releases
 
-The Release workflow builds the image every night if `main` has changed, and otherwise once a week so that Ubuntu's security updates and new container images are included. Each release on the [releases page](https://github.com/clbi/EmergencyCompany/releases) has the image in parts (`emergencycompany.raw.zst.00`, `.01` …), the programs (`ec-program-linux-amd64.tar.zst`) and a version file (`manifest.json`) signed with the release key. See [ADR 0019](../docs/adr/0019-uppdateringar.md).
+The Release workflow builds the image every night if `main` has changed, and otherwise once a week so that Ubuntu's security updates and new container images are included. Each release on the [releases page](https://github.com/clbi/EmergencyCompany/releases) has the image in parts (`emergencycompany.raw.zst.00`, `.01` …), the programs (`ec-program-linux-amd64.tar.zst`), `ec-usb` for Linux, macOS and Windows and a version file (`manifest.json`) signed with the release key. See [ADR 0019](../docs/adr/0019-uppdateringar.md).
 
 ### The release key
 
@@ -28,10 +28,25 @@ Don't change the key unnecessarily: USB sticks with the old key then stop fetchi
 
 ## Writing to a USB stick
 
+The latest release, from any computer:
+
+**Linux or macOS**, in a terminal:
+
 ```sh
-# the latest release
-cat emergencycompany.raw.zst.* | zstd -d | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
-# or your own build
+curl -fsSL https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.sh | sh
+```
+
+**Windows**, in PowerShell (Windows asks for administrator rights, and the program continues in a new window):
+
+```powershell
+irm https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.ps1 | iex
+```
+
+The one-liners download `ec-usb` for the computer's system from the latest release ([scripts/usb.sh](../scripts/usb.sh), [scripts/usb.ps1](../scripts/usb.ps1)) and run it as root or administrator. `ec-usb` lists the USB disks (lsblk, diskutil or Get-Disk; never the system disk), asks which one to use and for confirmation, verifies `manifest.json` with the built-in release key and streams the parts through zstd straight to the disk, checking every part and the whole image. The first MiB, with the partition table, is written last, so an interrupted or corrupt write leaves a stick that does not boot. `ec-usb -disk /dev/sdX` skips the menu.
+
+Your own build:
+
+```sh
 sudo dd if=out/emergencycompany.raw of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 

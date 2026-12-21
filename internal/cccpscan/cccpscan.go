@@ -49,14 +49,14 @@ type Settings struct {
 func (s Settings) Validate() error {
 	u, err := url.Parse(s.Server)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return fmt.Errorf("CCCP-servern måste vara en https-adress, fick %q", s.Server)
+		return fmt.Errorf("the CCCP server must be an https address, got %q", s.Server)
 	}
 	if len(s.Token) < 24 {
-		return errors.New("registreringstoken måste vara minst 24 tecken")
+		return errors.New("the registration token must be at least 24 characters")
 	}
 	if s.Address != "" {
 		if _, err := netip.ParseAddr(s.Address); err != nil {
-			return fmt.Errorf("ogiltig adress %q", s.Address)
+			return fmt.Errorf("invalid address %q", s.Address)
 		}
 	}
 	return nil
@@ -331,7 +331,7 @@ func (r *Runner) Scan(ctx context.Context) Status {
 func (r *Runner) scan(ctx context.Context, s Settings) error {
 	tool := filepath.Join(r.StateDir, toolDir)
 	if _, err := os.Stat(tool); err != nil {
-		return errors.New("CCCP-verktyget är inte installerat")
+		return errors.New("the CCCP tool is not installed")
 	}
 	timeout := r.Timeout
 	if timeout <= 0 {
@@ -371,9 +371,9 @@ func (r *Runner) scan(ctx context.Context, s Settings) error {
 	case errors.As(err, &ee) && ee.ExitCode() == exitFindings:
 		return nil
 	case errors.As(err, &ee) && ee.ExitCode() == exitUploadFailed:
-		return fmt.Errorf("rapporten kom inte fram till %s: %s", s.Server, lastLines(out, 3))
+		return fmt.Errorf("the report did not reach %s: %s", s.Server, lastLines(out, 3))
 	case ctx.Err() != nil:
-		return fmt.Errorf("skanningen tog för lång tid: %w", ctx.Err())
+		return fmt.Errorf("the scan took too long: %w", ctx.Err())
 	default:
 		return fmt.Errorf("skanningen misslyckades (%v): %s", err, lastLines(out, 3))
 	}
@@ -455,7 +455,7 @@ func unzip(src, dst string) error {
 		}
 		clean := path.Clean(name)
 		if path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") || strings.Contains(clean, `\`) {
-			return fmt.Errorf("ogiltigt namn i arkivet: %q", f.Name)
+			return fmt.Errorf("invalid name in the archive: %q", f.Name)
 		}
 		if !f.Mode().IsRegular() {
 			continue // länkar och annat behövs inte

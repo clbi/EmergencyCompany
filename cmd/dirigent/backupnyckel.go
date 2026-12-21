@@ -27,7 +27,7 @@ const backupKeyWords = 24
 // newBackupKey är en ny återställningsnyckel: 24 slumpade ord.
 func newBackupKey() (string, error) {
 	if len(backupWords) != 256 {
-		return "", fmt.Errorf("ordlistan har %d ord, inte 256", len(backupWords))
+		return "", fmt.Errorf("the word list has %d words, not 256", len(backupWords))
 	}
 	w := make([]string, backupKeyWords)
 	for i := range w {
@@ -46,7 +46,7 @@ func normalizeBackupKey(s string) (string, error) {
 	s = strings.NewReplacer("å", "a", "ä", "a", "ö", "o", "Å", "a", "Ä", "a", "Ö", "o").Replace(strings.ToLower(s))
 	f := strings.Fields(s)
 	if len(f) != backupKeyWords {
-		return "", fmt.Errorf("återställningsnyckeln ska ha %d ord, inte %d", backupKeyWords, len(f))
+		return "", fmt.Errorf("the recovery key must have %d words, not %d", backupKeyWords, len(f))
 	}
 	for _, w := range f {
 		ok := false
@@ -57,7 +57,7 @@ func normalizeBackupKey(s string) (string, error) {
 			}
 		}
 		if !ok {
-			return "", fmt.Errorf("%q finns inte i ordlistan; kontrollera stavningen", w)
+			return "", fmt.Errorf("%q is not in the word list; check the spelling", w)
 		}
 	}
 	return strings.Join(f, " "), nil
@@ -83,7 +83,7 @@ func formatBackupKey(key string) string {
 	return b.String()
 }
 
-const backupKeyConfirmed = "Jag har skrivit ut nyckeln"
+const backupKeyConfirmed = "I have printed the key"
 
 // backupKeyStep skapar återställningsnyckeln, visar den en gång och lägger
 // den i valvet.
@@ -98,8 +98,8 @@ func (env *Env) backupKeyStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	if _, err := sc.Ask(ctx, plan.Question{
 		ID:     "backup.nyckel",
-		Prompt: "Skriv ut återställningsnyckeln och lämna den till företagets ledning",
-		Help: "Utan de här 24 orden går ingen backup att läsa, inte ens för er. Skriv ut eller skriv av dem, kontrollera dem, och förvara dem utanför huset tillsammans med exportpaketets lösenfras. Nyckeln visas bara den här gången; en kopia läggs i valvet under \"Backup: återställningsnyckel\".\n\n" +
+		Prompt: "Print the recovery key and give it to the company's management",
+		Help: "Without these 24 words no backup can be read, not even by you. Print them or copy them by hand, check them, and keep them off site together with the export package's passphrase. The key is shown only this once; a copy is put in the vault under \"Backup: återställningsnyckel\".\n\n" +
 			formatBackupKey(key),
 		Choices: []string{backupKeyConfirmed},
 	}); err != nil {
@@ -111,8 +111,8 @@ func (env *Env) backupKeyStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if key == "" {
-		return errors.New("återställningsnyckeln är tom")
+		return errors.New("the recovery key is empty")
 	}
-	sc.Progress(1, "Återställningsnyckeln är utskriven och ligger även i valvet under \"Backup: återställningsnyckel\".")
+	sc.Progress(1, "The recovery key is printed and is also in the vault under \"Backup: återställningsnyckel\".")
 	return nil
 }

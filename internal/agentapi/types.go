@@ -32,7 +32,7 @@ type Inbound struct {
 }
 
 // ErrInvalidPort betyder en port utanför 1–65535 eller okänt protokoll.
-var ErrInvalidPort = errors.New("ogiltig port")
+var ErrInvalidPort = errors.New("invalid port")
 
 // Validate kontrollerar portarna.
 func (in *Inbound) Validate() error {

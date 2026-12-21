@@ -40,6 +40,10 @@ type Options struct {
 	// Edition är namnet på avbilden i install.wim, standard Windows 11 Pro.
 	Edition    string
 	ProductKey string // standard GenericProKey
+	// Evaluation installerar Windows 11 Enterprise Evaluation, den enda
+	// avbilden på Evaluation Centers ISO. Den tar ingen produktnyckel, så
+	// Edition och ProductKey används inte.
+	Evaluation bool
 	// AdminPassword blir lösenord för den inbyggda administratören.
 	AdminPassword string
 
@@ -81,21 +85,21 @@ func (o *Options) defaults() error {
 	}
 	switch {
 	case !computerName.MatchString(o.ComputerName):
-		return fmt.Errorf("ogiltigt datornamn %q (högst 15 tecken, A–Z, 0–9 och bindestreck)", o.ComputerName)
+		return fmt.Errorf("invalid computer name %q (at most 15 characters, A–Z, 0–9 and hyphens)", o.ComputerName)
 	case !locale.MatchString(o.Locale) || !locale.MatchString(o.UILanguage):
-		return errors.New("ogiltigt språk")
+		return errors.New("invalid language")
 	case o.AdminPassword == "":
-		return errors.New("administratörslösenord saknas")
+		return errors.New("the administrator password is missing")
 	case o.Join != SambaAD && o.Join != Entra:
-		return fmt.Errorf("okänt sätt att ansluta %q", o.Join)
+		return fmt.Errorf("unknown way to join %q", o.Join)
 	case o.Join == SambaAD && (o.Domain == "" || o.JoinUser == "" || o.JoinPassword == ""):
-		return errors.New("domän och anslutningskonto krävs för Samba AD")
+		return errors.New("domain and join account are required for Samba AD")
 	case o.SetupURL != "" && !sha256Hex.MatchString(o.SetupSHA256):
-		return errors.New("SHA-256 för installationsskriptet saknas")
+		return errors.New("SHA-256 for the install script is missing")
 	case !safeArgs.MatchString(o.SetupArgs):
-		return errors.New("ogiltiga argument till installationsskriptet")
+		return errors.New("invalid arguments to the install script")
 	case strings.ContainsAny(o.SetupURL, "'\"` $;"):
-		return errors.New("ogiltig adress till installationsskriptet")
+		return errors.New("invalid address to the install script")
 	}
 	return nil
 }
@@ -161,7 +165,11 @@ var tmpl = template.Must(template.New("unattend").Funcs(template.FuncMap{"x": es
         <OSImage>
           <InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo>
           <InstallFrom>
+{{- if .Evaluation}}
+            <MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>1</Value></MetaData>
+{{- else}}
             <MetaData wcm:action="add"><Key>/IMAGE/NAME</Key><Value>{{x .Edition}}</Value></MetaData>
+{{- end}}
           </InstallFrom>
         </OSImage>
       </ImageInstall>
@@ -169,7 +177,9 @@ var tmpl = template.Must(template.New("unattend").Funcs(template.FuncMap{"x": es
         <AcceptEula>true</AcceptEula>
         <FullName>{{x .Organization}}</FullName>
         <Organization>{{x .Organization}}</Organization>
+{{- if not .Evaluation}}
         <ProductKey><Key>{{x .ProductKey}}</Key><WillShowUI>OnError</WillShowUI></ProductKey>
+{{- end}}
       </UserData>
     </component>
   </settings>

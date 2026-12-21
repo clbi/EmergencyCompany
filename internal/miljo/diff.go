@@ -36,30 +36,30 @@ func Diff(a, b *Foretaget) []Andring {
 		var d string
 		switch {
 		case x == "":
-			d = fmt.Sprintf("Sätt %s till %q", fl.Sokvag, y)
+			d = fmt.Sprintf("Set %s to %q", fl.Sokvag, y)
 		case y == "":
-			d = fmt.Sprintf("Ta bort %s", fl.Sokvag)
+			d = fmt.Sprintf("Remove %s", fl.Sokvag)
 		default:
-			d = fmt.Sprintf("Ändra %s från %q till %q", fl.Sokvag, x, y)
+			d = fmt.Sprintf("Change %s from %q to %q", fl.Sokvag, x, y)
 		}
 		// Ett fast fält som inte är satt än får sättas: det är som att svara
 		// på planens fråga.
 		out = append(out, Andring{Sokvag: fl.Sokvag, Beskrivning: d, Fast: fl.Fast && x != ""})
 	}
 	if a.Version != b.Version {
-		out = append(out, Andring{Sokvag: "version", Beskrivning: fmt.Sprintf("Byt formatets version från %d till %d", a.Version, b.Version), Fast: true})
+		out = append(out, Andring{Sokvag: "version", Beskrivning: fmt.Sprintf("Change the format version from %d to %d", a.Version, b.Version), Fast: true})
 	}
-	out = append(out, diffList("dns.poster", "DNS-posten", a.DNS.Poster, b.DNS.Poster,
+	out = append(out, diffList("dns.poster", "the DNS record", a.DNS.Poster, b.DNS.Poster,
 		func(p DNSPost) string { return p.Namn + " " + p.Typ + " " + p.Varde })...)
-	out = append(out, diffList("brandvagg.oppna", "öppningen i brandväggen", a.Brandvagg.Oppna, b.Brandvagg.Oppna,
+	out = append(out, diffList("brandvagg.oppna", "the firewall opening", a.Brandvagg.Oppna, b.Brandvagg.Oppna,
 		func(p Port) string { return fmt.Sprintf("%s/%d", p.Proto, p.Port) })...)
 	if a.Backup.Klockslag != b.Backup.Klockslag {
-		out = append(out, Andring{Sokvag: "backup.klockslag", Beskrivning: fmt.Sprintf("Kör backupen kl. %s", orDefault(b.Backup.Klockslag, "01:00"))})
+		out = append(out, Andring{Sokvag: "backup.klockslag", Beskrivning: fmt.Sprintf("Run the backup at %s", orDefault(b.Backup.Klockslag, "01:00"))})
 	}
-	out = append(out, diffList("varder", "värden", a.Varder, b.Varder, func(v Vard) string { return v.Namn })...)
-	out = append(out, diffList("grupper", "gruppen", a.Grupper, b.Grupper, func(g Grupp) string { return g.Namn })...)
+	out = append(out, diffList("varder", "the host", a.Varder, b.Varder, func(v Vard) string { return v.Namn })...)
+	out = append(out, diffList("grupper", "the group", a.Grupper, b.Grupper, func(g Grupp) string { return g.Namn })...)
 	out = append(out, diffUsers(a.Anvandare, b.Anvandare)...)
-	out = append(out, diffList("hemligheter", "hemligheten", a.Hemligheter, b.Hemligheter, func(s string) string { return s })...)
+	out = append(out, diffList("hemligheter", "the secret", a.Hemligheter, b.Hemligheter, func(s string) string { return s })...)
 	return out
 }
 
@@ -77,14 +77,14 @@ func diffList[T any](path, noun string, a, b []T, key func(T) string) []Andring 
 		x, ok := am[k]
 		switch {
 		case !ok:
-			out = append(out, Andring{Sokvag: path + "." + k, Beskrivning: "Lägg till " + noun + " " + k})
+			out = append(out, Andring{Sokvag: path + "." + k, Beskrivning: "Add " + noun + " " + k})
 		case !reflect.DeepEqual(x, bm[k]):
-			out = append(out, Andring{Sokvag: path + "." + k, Beskrivning: "Ändra " + noun + " " + k})
+			out = append(out, Andring{Sokvag: path + "." + k, Beskrivning: "Change " + noun + " " + k})
 		}
 	}
 	for _, k := range sortedKeys(am) {
 		if _, ok := bm[k]; !ok {
-			out = append(out, Andring{Sokvag: path + "." + k, Beskrivning: "Ta bort " + noun + " " + k})
+			out = append(out, Andring{Sokvag: path + "." + k, Beskrivning: "Remove " + noun + " " + k})
 		}
 	}
 	return out
@@ -98,7 +98,7 @@ func diffUsers(a, b []Anvandare) []Andring {
 		am[u.Anvandarnamn] = u
 	}
 	var out []Andring
-	for _, c := range diffList("anvandare", "användaren", a, b, func(u Anvandare) string { return u.Anvandarnamn }) {
+	for _, c := range diffList("anvandare", "the user", a, b, func(u Anvandare) string { return u.Anvandarnamn }) {
 		uid := strings.TrimPrefix(c.Sokvag, "anvandare.")
 		var nu *Anvandare
 		for i := range b {
@@ -109,7 +109,7 @@ func diffUsers(a, b []Anvandare) []Andring {
 		was, existed := am[uid]
 		switch {
 		case nu != nil && !existed && len(nu.Grupper) > 0:
-			c.Beskrivning += " i " + strings.Join(nu.Grupper, ", ")
+			c.Beskrivning += " to " + strings.Join(nu.Grupper, ", ")
 		case nu != nil && existed:
 			x, y := was, *nu
 			x.Grupper, y.Grupper = nil, nil
@@ -117,12 +117,12 @@ func diffUsers(a, b []Anvandare) []Andring {
 				var parts []string
 				for _, g := range nu.Grupper {
 					if !slices.Contains(was.Grupper, g) {
-						parts = append(parts, "Lägg till "+uid+" i "+g)
+						parts = append(parts, "Add "+uid+" to "+g)
 					}
 				}
 				for _, g := range was.Grupper {
 					if !slices.Contains(nu.Grupper, g) {
-						parts = append(parts, "Ta bort "+uid+" ur "+g)
+						parts = append(parts, "Remove "+uid+" from "+g)
 					}
 				}
 				c.Beskrivning = strings.Join(parts, ", ")
@@ -153,14 +153,14 @@ func orDefault(s, d string) string {
 // första ändringen och resten listas under.
 func Meddelande(changes []Andring) string {
 	if len(changes) == 0 {
-		return "Inga ändringar"
+		return "No changes"
 	}
 	first := changes[0].Beskrivning
 	if len(changes) == 1 {
 		return first
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s med flera (%d ändringar)\n\n", first, len(changes))
+	fmt.Fprintf(&b, "%s and more (%d changes)\n\n", first, len(changes))
 	for _, c := range changes {
 		b.WriteString("- " + c.Beskrivning + "\n")
 	}

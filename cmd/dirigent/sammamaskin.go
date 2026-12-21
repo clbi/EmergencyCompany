@@ -99,7 +99,7 @@ func (s *sammaMaskin) Addrs() []netip.Prefix {
 // som planen använder för att föreslå LAN-kortet.
 func (env *Env) pairLocal(ctx context.Context, sc *plan.StepContext) error {
 	s := env.SammaMaskin
-	sc.Progress(0, "parar ihop med värden på samma maskin… väntar på värdagenten")
+	sc.Progress(0, "pairing with the host on the same machine… waiting for the host agent")
 	pairAddr := s.PairAddr
 	if pairAddr == "" {
 		pairAddr = fmt.Sprintf("127.0.0.1:%d", pairing.PairPort)
@@ -115,16 +115,16 @@ func (env *Env) pairLocal(ctx context.Context, sc *plan.StepContext) error {
 		}
 		if attempt == 60 && lastErr != nil {
 			// Efter två minuter får teknikern veta vad som hänger.
-			sc.Progress(0, "väntar på värdagenten på samma maskin: "+lastErr.Error())
+			sc.Progress(0, "waiting for the host agent on the same machine: "+lastErr.Error())
 		}
 		addrs := s.Addrs()
 		if len(addrs) == 0 {
-			lastErr = fmt.Errorf("maskinen har ingen adress på %s än", s.Bridge)
+			lastErr = fmt.Errorf("the machine has no address on %s yet", s.Bridge)
 			continue
 		}
 		code, err := roll.ReadCode(s.CodePath)
 		if err != nil {
-			lastErr = fmt.Errorf("värdagenten har inte lämnat någon parningskod: %w", err)
+			lastErr = fmt.Errorf("the host agent has not left a pairing code: %w", err)
 			continue
 		}
 		lan := addrs[0].Addr().String()

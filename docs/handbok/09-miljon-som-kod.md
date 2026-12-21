@@ -9,11 +9,11 @@ Changes can be made in two ways, and both end up in the same repo:
 - **In the conductor's GUI**, as usual. Each successful change becomes a commit with the signed-in user as author. What the plan itself changes is attributed to *Dirigenten* (the conductor).
 - **In the file**, on the Git server `https://git.<domain>`. Sign in with your ordinary account (passkey); you must be in the group `admins`. The repo is called `foretaget/miljo`.
 
-The **Miljön** (Environment) page in the GUI shows the file, the history and the reconciliations. **Backa** (Go back) makes a new commit with the file as it was then.
+The **Environment** page in the GUI shows the file, the history and the reconciliations. **Go back here** makes a new commit with the file as it was then.
 
 ## Reconciliation
 
-Every time `main` changes the conductor reconciles: it compares the new file with the last reconciled one and reruns only the plan steps affected, for example *Katalogens användare och grupper* (the directory's users and groups) when a user has been added, or DNS when a record has changed. The state is shown under *Avstämning* (Reconciliation) on the Environment page.
+Every time `main` changes the conductor reconciles: it compares the new file with the last reconciled one and reruns only the plan steps affected, for example *Directory users and groups* when a user has been added, or DNS when a record has changed. The state is shown under *Reconciliation* on the Environment page.
 
 The domain (`foretag.doman`), the network (`natverk.subnat`) and the Windows join (`windows.anslutning`) are **fixed**: once set they cannot be changed in a running environment without reinstalling. Such a change is rejected, and the alert *Avstämningen mot foretaget.yaml misslyckades* (The reconciliation against foretaget.yaml failed) appears in socd. Then go back to the previous version on the Environment page.
 
@@ -32,10 +32,10 @@ A push directly to `main` is blocked for everyone except the conductor. Every me
 
 ## Deviations
 
-Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router, that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Avvikelser** (Deviations) page and raises the alert *Avvikelse från foretaget.yaml* (Deviation from foretaget.yaml) in socd. The conductor doesn't fix anything by itself; you choose:
+Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router, that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Deviations** page and raises the alert *Avvikelse från foretaget.yaml* (Deviation from foretaget.yaml) in socd. The conductor doesn't fix anything by itself; you choose:
 
-- **Rätta** (Fix) makes the environment match the file again: reruns the affected step or restarts the service.
-- **Ta in i repot** (Take into repo) makes the current state the desired one, with a commit in your name. This only works for things that are in the file, for example a user added directly in the directory.
+- **Fix** makes the environment match the file again: reruns the affected step or restarts the service.
+- **Take into repo** makes the current state the desired one, with a commit in your name. This only works for things that are in the file, for example a user added directly in the directory.
 
 A deviation in the firewall means someone changed the rules behind the conductor's back. Take it seriously: Fix it, and investigate who was on the router (see the alerts for SSH and sudo).
 
@@ -45,7 +45,7 @@ If you have a `foretaget.yaml` from before, for example from an environment repo
 
 - **The USB stick:** put the file named `foretaget.yaml` in the root of the USB stick's visible partition (the one shown when the stick is plugged into an ordinary computer) before you install the conductor. The conductor loads it once, the first time it starts. A file that can't be loaded raises an alert in socd; fix the file and load it in the GUI instead.
 - **The export package:** `ec-export -foretaget foretaget.yaml …` includes the file in the package, and it is loaded when the package is loaded on the Export package page.
-- **The GUI:** *Läs in en foretaget.yaml* (Load a foretaget.yaml) at the bottom of the Environment page. Do it before you answer the plan's first questions.
+- **The GUI:** *Load a foretaget.yaml* at the bottom of the Environment page. Do it before you answer the plan's first questions.
 
 The domain and network in the file are only used if they aren't already set. If the file says something other than what the environment was installed with, the file is rejected, since that requires a new installation.
 

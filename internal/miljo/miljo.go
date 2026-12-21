@@ -227,19 +227,48 @@ func Parse(b []byte) (*Foretaget, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	if err := dec.Decode(&f); err != nil {
-		return nil, fmt.Errorf("läs %s: %w", Filnamn, err)
+		return nil, fmt.Errorf("read %s: %w", Filnamn, err)
 	}
 	if errs := f.kontrollera(); len(errs) > 0 {
 		return nil, &Fel{Problem: errs}
 	}
+	for _, fl := range Svar {
+		if v := fl.Get(&f); v != "" {
+			fl.Set(&f, NyttSvar(fl.Fraga, v))
+		}
+	}
 	return &f, nil
+}
+
+// gamlaSvar är val som en äldre dirigent skrev på svenska, med det
+// engelska valet de motsvarar.
+var gamlaSvar = map[string]string{
+	"Nej":                            "No",
+	"Ja":                             "Yes",
+	"Ja, en S3-hink med Object Lock": "Yes, to an S3 bucket with Object Lock",
+}
+
+// NyttSvar översätter ett svar som en äldre dirigent skrev på svenska till
+// det engelska val som planen ställer i dag. Andra svar lämnas som de är.
+func NyttSvar(fraga, v string) string {
+	switch fraga {
+	case "wifi.ssid":
+		if v == "inget" {
+			return "none"
+		}
+	case "m365.val", "backup.moln":
+		if n, ok := gamlaSvar[v]; ok {
+			return n
+		}
+	}
+	return v
 }
 
 // Fel är en fil som inte stämmer med schemat eller med sig själv.
 type Fel struct{ Problem []string }
 
 func (e *Fel) Error() string {
-	return Filnamn + " är inte giltig: " + strings.Join(e.Problem, "; ")
+	return Filnamn + " is not valid: " + strings.Join(e.Problem, "; ")
 }
 
 // kontrollera det som schemat inte kan uttrycka: unika namn och att
@@ -249,26 +278,26 @@ func (f *Foretaget) kontrollera() []string {
 	grupper := map[string]bool{}
 	for _, g := range f.Grupper {
 		if grupper[g.Namn] {
-			errs = append(errs, fmt.Sprintf("grupper: %q finns två gånger", g.Namn))
+			errs = append(errs, fmt.Sprintf("grupper: %q appears twice", g.Namn))
 		}
 		grupper[g.Namn] = true
 	}
 	anv := map[string]bool{}
 	for _, a := range f.Anvandare {
 		if anv[a.Anvandarnamn] {
-			errs = append(errs, fmt.Sprintf("anvandare: %q finns två gånger", a.Anvandarnamn))
+			errs = append(errs, fmt.Sprintf("anvandare: %q appears twice", a.Anvandarnamn))
 		}
 		anv[a.Anvandarnamn] = true
 		for _, g := range a.Grupper {
 			if !grupper[g] {
-				errs = append(errs, fmt.Sprintf("anvandare: %s är med i gruppen %q som inte finns under grupper", a.Anvandarnamn, g))
+				errs = append(errs, fmt.Sprintf("anvandare: %s is a member of the group %q, which is not under grupper", a.Anvandarnamn, g))
 			}
 		}
 	}
 	varder := map[string]bool{}
 	for _, v := range f.Varder {
 		if varder[v.Namn] {
-			errs = append(errs, fmt.Sprintf("varder: %q finns två gånger", v.Namn))
+			errs = append(errs, fmt.Sprintf("varder: %q appears twice", v.Namn))
 		}
 		varder[v.Namn] = true
 	}
@@ -329,10 +358,10 @@ func Lika(a, b *Foretaget) bool {
 func parseAny(b []byte) (any, error) {
 	var raw any
 	if err := yaml.Unmarshal(b, &raw); err != nil {
-		return nil, fmt.Errorf("%s är inte giltig YAML: %w", Filnamn, err)
+		return nil, fmt.Errorf("%s is not valid YAML: %w", Filnamn, err)
 	}
 	if raw == nil {
-		return nil, fmt.Errorf("%s är tom", Filnamn)
+		return nil, fmt.Errorf("%s is empty", Filnamn)
 	}
 	return toJSONValue(raw)
 }
@@ -341,7 +370,7 @@ func parseAny(b []byte) (any, error) {
 func toJSONValue(v any) (any, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return nil, fmt.Errorf("%s kan inte läsas som JSON: %w", Filnamn, err)
+		return nil, fmt.Errorf("%s cannot be read as JSON: %w", Filnamn, err)
 	}
 	var out any
 	d := json.NewDecoder(bytes.NewReader(b))

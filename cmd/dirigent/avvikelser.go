@@ -153,9 +153,9 @@ func (m *miljoStore) kontroller() []kontroll {
 	if m.checks != nil {
 		return m.checks
 	}
-	ks := []kontroll{{"katalogen", m.checkKatalog}}
+	ks := []kontroll{{"directory", m.checkKatalog}}
 	if m.env.Hosts != nil {
-		ks = append(ks, kontroll{"brandväggen", m.checkBrandvagg}, kontroll{"tjänsterna", m.checkTjanster}, kontroll{"dns", m.checkDNS})
+		ks = append(ks, kontroll{"firewall", m.checkBrandvagg}, kontroll{"services", m.checkTjanster}, kontroll{"dns", m.checkDNS})
 	}
 	return ks
 }
@@ -212,9 +212,9 @@ func (m *miljoStore) checkKatalog(ctx context.Context, f *miljo.Foretaget) ([]*a
 				realG = &real.Grupper[i]
 			}
 		}
-		a := &avvikelse{ID: "katalogen/" + c.Sokvag, Kontroll: "katalogen", KanTaIn: true,
-			Titel:  "Katalogen: " + lowerFirst(c.Beskrivning) + " (står inte så i foretaget.yaml)",
-			Detalj: "Någon har ändrat katalogen förbi dirigenten. Rätta gör katalogen som filen; Ta in i repot skriver katalogens läge i filen.",
+		a := &avvikelse{ID: "katalogen/" + c.Sokvag, Kontroll: "directory", KanTaIn: true,
+			Titel:  "Directory: " + lowerFirst(c.Beskrivning) + " (not so in foretaget.yaml)",
+			Detalj: "Someone has changed the directory behind the conductor's back. Fix makes the directory match the file; Take into repo writes the directory's state into the file.",
 			ratta: func(context.Context) error {
 				return m.env.rerunSteps([]string{"anvandare"})
 			}}
@@ -264,7 +264,7 @@ func lowerFirst(s string) string {
 // routerHost är värden där brandväggen och DNS körs.
 func (env *Env) routerHost() (string, *agentapi.Client, error) {
 	if env.Hosts == nil {
-		return "", nil, fmt.Errorf("inga värdar registrerade")
+		return "", nil, fmt.Errorf("no hosts registered")
 	}
 	return env.backupHost()
 }
@@ -297,7 +297,7 @@ func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]
 	}
 	fw, err := c.Firewall(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("värden %s: %w", host, err)
+		return nil, fmt.Errorf("the host %s: %w", host, err)
 	}
 	fp, names := fingerprint(fw)
 	m.drift.mu.Lock()
@@ -310,13 +310,13 @@ func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]
 	if !ok || base == fp {
 		return nil, nil
 	}
-	detail := "Reglerna i brandväggens tabeller (" + strings.Join(firewallTables, ", ") + ") har ändrats sedan planen satte upp dem."
+	detail := "The rules in the firewall's tables (" + strings.Join(firewallTables, ", ") + ") have changed since the plan set them up."
 	if len(names) < len(firewallTables) {
-		detail = "Någon av brandväggens tabeller (" + strings.Join(firewallTables, ", ") + ") saknas."
+		detail = "One of the firewall's tables (" + strings.Join(firewallTables, ", ") + ") is missing."
 	}
-	return []*avvikelse{{ID: "brandvaggen/" + host, Kontroll: "brandväggen",
-		Titel:  "Brandväggen på " + host + " har ändrats förbi dirigenten",
-		Detalj: detail + " Rätta startar om brandväggen så att den får reglerna från foretaget.yaml igen.",
+	return []*avvikelse{{ID: "brandvaggen/" + host, Kontroll: "firewall",
+		Titel:  "The firewall on " + host + " has been changed behind the conductor's back",
+		Detalj: detail + " Fix restarts the firewall so that it gets the rules from foretaget.yaml again.",
 		ratta: func(ctx context.Context) error {
 			if _, err := c.Restart(ctx, "brandvagg"); err != nil {
 				return err
@@ -335,7 +335,7 @@ func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]
 					}
 				}
 				if time.Now().After(deadline) {
-					return errors.New("brandväggen kom inte upp igen")
+					return errors.New("the firewall did not come back up")
 				}
 				select {
 				case <-ctx.Done():
@@ -358,7 +358,7 @@ func (m *miljoStore) checkTjanster(ctx context.Context, _ *miljo.Foretaget) ([]*
 		}
 		list, err := c.List(ctx)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("värden %s: %w", h.Name, err))
+			errs = append(errs, fmt.Errorf("the host %s: %w", h.Name, err))
 			continue
 		}
 		for _, w := range list {
@@ -366,9 +366,9 @@ func (m *miljoStore) checkTjanster(ctx context.Context, _ *miljo.Foretaget) ([]*
 				continue
 			}
 			name := w.Name
-			out = append(out, &avvikelse{ID: "tjanst/" + h.Name + "/" + name, Kontroll: "tjänsterna",
-				Titel:  fmt.Sprintf("Tjänsten %s på %s kör inte (%s)", name, h.Name, w.State),
-				Detalj: strings.TrimSpace(w.Detail + " Rätta startar om tjänsten."),
+			out = append(out, &avvikelse{ID: "tjanst/" + h.Name + "/" + name, Kontroll: "services",
+				Titel:  fmt.Sprintf("The service %s on %s is not running (%s)", name, h.Name, w.State),
+				Detalj: strings.TrimSpace(w.Detail + " Fix restarts the service."),
 				ratta: func(ctx context.Context) error {
 					_, err := c.Restart(ctx, name)
 					return err
@@ -407,7 +407,7 @@ func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvik
 		cl := &mdns.Client{Timeout: 3 * time.Second}
 		r, _, err := cl.ExchangeContext(ctx, q, server)
 		if err != nil {
-			return out, fmt.Errorf("DNS svarar inte: %w", err)
+			return out, fmt.Errorf("DNS is not responding: %w", err)
 		}
 		found := false
 		for _, rr := range r.Answer {
@@ -417,8 +417,8 @@ func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvik
 		}
 		if !found {
 			out = append(out, &avvikelse{ID: "dns/" + p.Namn + " " + p.Typ, Kontroll: "dns",
-				Titel:  fmt.Sprintf("DNS-posten %s %s %s finns inte i företagets DNS", p.Namn, p.Typ, p.Varde),
-				Detalj: "Rätta kör om DNS-steget och startar om DNS.",
+				Titel:  fmt.Sprintf("The DNS record %s %s %s is not in the company DNS", p.Namn, p.Typ, p.Varde),
+				Detalj: "Fix runs the DNS step again and restarts DNS.",
 				ratta: func(ctx context.Context) error {
 					if err := m.env.rerunSteps([]string{"dns"}); err != nil {
 						return err
@@ -437,7 +437,7 @@ func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvik
 // rerunSteps kör om steg i planen.
 func (env *Env) rerunSteps(ids []string) error {
 	if env.Rerun == nil {
-		return errors.New("planen kör inte")
+		return errors.New("the plan is not running")
 	}
 	return env.Rerun(ids)
 }
@@ -448,10 +448,10 @@ func (m *miljoStore) ratta(ctx context.Context, id string) error {
 	a := m.drift.lista[id]
 	m.drift.mu.Unlock()
 	if a == nil {
-		return errors.New("avvikelsen finns inte längre")
+		return errors.New("the deviation no longer exists")
 	}
 	if a.ratta == nil {
-		return errors.New("avvikelsen kan inte rättas automatiskt")
+		return errors.New("the deviation cannot be fixed automatically")
 	}
 	if err := a.ratta(ctx); err != nil {
 		return err
@@ -469,10 +469,10 @@ func (m *miljoStore) taIn(ctx context.Context, id string, who miljo.Forfattare) 
 	a := m.drift.lista[id]
 	m.drift.mu.Unlock()
 	if a == nil {
-		return "", errors.New("avvikelsen finns inte längre")
+		return "", errors.New("the deviation no longer exists")
 	}
 	if a.taIn == nil {
-		return "", errors.New("det här läget kan inte beskrivas i foretaget.yaml; välj Rätta")
+		return "", errors.New("this state cannot be described in foretaget.yaml; choose Fix")
 	}
 	m.mu.Lock()
 	head, err := m.repo.Head(ctx, miljo.Gren)
@@ -537,7 +537,7 @@ func (m *miljoStore) avvikelserAPI(mux *http.ServeMux, user func(*http.Request) 
 				ID string `json:"id"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil || body.ID == "" {
-				writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ogiltig begäran"})
+				writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 				return
 			}
 			if err := fn(r, body.ID); err != nil {

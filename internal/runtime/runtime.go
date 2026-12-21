@@ -21,14 +21,14 @@ import (
 const Prefix = "ec-"
 
 // ErrNotFound betyder att arbetslasten inte finns.
-var ErrNotFound = errors.New("arbetslasten finns inte")
+var ErrNotFound = errors.New("the workload does not exist")
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
 // ValidateName kontrollerar ett arbetslastnamn.
 func ValidateName(name string) error {
 	if !validName.MatchString(name) {
-		return fmt.Errorf("ogiltigt namn %q: använd a–z, 0–9 och bindestreck", name)
+		return fmt.Errorf("invalid name %q: use a–z, 0–9 and hyphens", name)
 	}
 	return nil
 }
@@ -54,7 +54,7 @@ type LogReader interface {
 
 // ErrNoLogs betyder att arbetslasten inte har någon logg att visa (till
 // exempel en VM, vars logg finns i dess egen konsol).
-var ErrNoLogs = errors.New("arbetslasten har ingen logg på värden")
+var ErrNoLogs = errors.New("the workload has no log on the host")
 
 // MaxLogLines är det största antalet rader Logs visar.
 const MaxLogLines = 500
@@ -91,7 +91,7 @@ type Multi map[agentapi.Kind]Runtime
 func (m Multi) pick(k agentapi.Kind) (Runtime, error) {
 	r, ok := m[k]
 	if !ok {
-		return nil, fmt.Errorf("värden kan inte köra arbetslaster av typen %q", k)
+		return nil, fmt.Errorf("the host cannot run workloads of the type %q", k)
 	}
 	return r, nil
 }
@@ -107,7 +107,7 @@ func (m Multi) Apply(ctx context.Context, w agentapi.Workload) (agentapi.Workloa
 			continue
 		}
 		if _, err := r.Get(ctx, w.Name); err == nil {
-			return agentapi.WorkloadStatus{}, fmt.Errorf("namnet %q används redan av en arbetslast av typen %q", w.Name, k)
+			return agentapi.WorkloadStatus{}, fmt.Errorf("the name %q is already used by a workload of the type %q", w.Name, k)
 		}
 	}
 	r, err := m.pick(w.Kind)
@@ -165,7 +165,7 @@ func (m Multi) Restart(ctx context.Context, name string) (agentapi.WorkloadStatu
 		}
 		rs, ok := r.(Restarter)
 		if !ok {
-			return agentapi.WorkloadStatus{}, fmt.Errorf("arbetslasten %q kan inte skapas om", name)
+			return agentapi.WorkloadStatus{}, fmt.Errorf("the workload %q cannot be recreated", name)
 		}
 		return rs.Restart(ctx, name)
 	}

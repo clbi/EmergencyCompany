@@ -49,7 +49,7 @@ func TestNotInstalled(t *testing.T) {
 	api := httptest.NewServer(Handler(Config{Directory: func() (Directory, error) { return nil, ErrNotInstalled }}))
 	defer api.Close()
 	var e map[string]string
-	if code := call(t, "GET", api.URL+"/api/katalog/users", "", &e); code != 503 || !strings.Contains(e["error"], "inte installerad") {
+	if code := call(t, "GET", api.URL+"/api/katalog/users", "", &e); code != 503 || !strings.Contains(e["error"], "not installed") {
 		t.Fatalf("fick %d %v", code, e)
 	}
 }

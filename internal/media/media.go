@@ -39,6 +39,10 @@ type Store struct {
 	Extract Extractor
 	Client  *http.Client
 	Log     *slog.Logger
+	// EvalPage och Microsoft byts ut i tester; tomma betyder Microsofts
+	// riktiga adresser.
+	EvalPage  string
+	Microsoft Microsoft
 
 	mu     sync.Mutex
 	status map[string]*agentapi.MediaStatus
@@ -101,27 +105,27 @@ func (s *Store) Get(name string) (agentapi.MediaStatus, bool) {
 // klart från samma källa, eller håller på att förberedas, händer inget.
 func (s *Store) Prepare(ctx context.Context, name string, req agentapi.MediaRequest) (agentapi.MediaStatus, error) {
 	if !validName.MatchString(name) {
-		return agentapi.MediaStatus{}, fmt.Errorf("ogiltigt namn %q", name)
+		return agentapi.MediaStatus{}, fmt.Errorf("invalid name %q", name)
 	}
 	src := strings.TrimSpace(req.Source)
-	if !strings.HasPrefix(src, "https://") && !strings.HasPrefix(src, "/") {
-		return agentapi.MediaStatus{}, errors.New("ange en https-länk eller en sökväg på värden")
+	if !strings.HasPrefix(src, "https://") && !strings.HasPrefix(src, "/") && !IsMicrosoftSource(src) {
+		return agentapi.MediaStatus{}, errors.New("enter an https link or a path on the host")
 	}
 	if req.SHA256 != "" {
 		if b, err := hex.DecodeString(req.SHA256); err != nil || len(b) != sha256.Size {
-			return agentapi.MediaStatus{}, errors.New("ogiltig SHA-256")
+			return agentapi.MediaStatus{}, errors.New("invalid SHA-256")
 		}
 	}
 	if st, ok := s.Get(name); ok && st.Source == src && st.State != agentapi.MediaFailed {
 		return st, nil
 	}
 	st := s.set(name, func(m *agentapi.MediaStatus) {
-		*m = agentapi.MediaStatus{Name: name, Source: src, State: agentapi.MediaPreparing, Detail: "startar"}
+		*m = agentapi.MediaStatus{Name: name, Source: src, State: agentapi.MediaPreparing, Detail: "starting"}
 	})
 	go func() {
 		ctx := context.WithoutCancel(ctx)
 		if err := s.prepare(ctx, name, src, req.SHA256); err != nil {
-			s.log().Error("mediet kunde inte förberedas", "namn", name, "fel", err)
+			s.log().Error("the media could not be prepared", "name", name, "error", err)
 			s.set(name, func(m *agentapi.MediaStatus) { m.State, m.Detail = agentapi.MediaFailed, err.Error() })
 		}
 	}()
@@ -132,14 +136,22 @@ func (s *Store) prepare(ctx context.Context, name, src, sum string) error {
 	if err := os.MkdirAll(s.root(), 0o755); err != nil {
 		return err
 	}
-	iso := src
-	if strings.HasPrefix(src, "https://") {
+	iso, link := src, src
+	if IsMicrosoftSource(src) {
+		s.set(name, func(m *agentapi.MediaStatus) { m.Detail = "fetching the download link from Microsoft" })
+		u, err := s.resolve(ctx, src)
+		if err != nil {
+			return fmt.Errorf("no download link from Microsoft: %w", err)
+		}
+		link = u
+	}
+	if strings.HasPrefix(link, "https://") {
 		iso = filepath.Join(s.root(), name+".iso")
-		if err := s.download(ctx, name, src, iso); err != nil {
+		if err := s.download(ctx, name, link, iso); err != nil {
 			return err
 		}
 	} else if _, err := os.Stat(src); err != nil {
-		return fmt.Errorf("hittar inte %s på värden", src)
+		return fmt.Errorf("cannot find %s on the host", src)
 	}
 	if sum != "" {
 		s.set(name, func(m *agentapi.MediaStatus) { m.Detail = "kontrollerar SHA-256" })
@@ -148,7 +160,7 @@ func (s *Store) prepare(ctx context.Context, name, src, sum string) error {
 			return err
 		}
 		if !strings.EqualFold(got, sum) {
-			return fmt.Errorf("fel SHA-256: %s", got)
+			return fmt.Errorf("wrong SHA-256: %s", got)
 		}
 	}
 	s.set(name, func(m *agentapi.MediaStatus) { m.Detail, m.Progress = "packar upp", 1 })
@@ -169,10 +181,10 @@ func (s *Store) prepare(ctx context.Context, name, src, sum string) error {
 	}
 	lang := WindowsLanguage(dir)
 	st := s.set(name, func(m *agentapi.MediaStatus) {
-		m.State, m.Detail, m.ISO, m.Dir, m.Language = agentapi.MediaReady, "klart", iso, dir, lang
+		m.State, m.Detail, m.ISO, m.Dir, m.Language = agentapi.MediaReady, "done", iso, dir, lang
 	})
 	b, _ := json.Marshal(st)
-	s.log().Info("mediet är klart", "namn", name, "katalog", dir, "språk", lang)
+	s.log().Info("the media is ready", "name", name, "directory", dir, "language", lang)
 	return os.WriteFile(s.markerPath(name), b, 0o644)
 }
 
@@ -187,11 +199,11 @@ func (s *Store) download(ctx context.Context, name, url, dst string) error {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("hämta: %w", err)
+		return fmt.Errorf("download: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("hämta: %s (länkar från Microsoft gäller bara ett dygn)", resp.Status)
+		return fmt.Errorf("download: %s (links from Microsoft are only valid for a day)", resp.Status)
 	}
 	f, err := os.Create(dst + ".part")
 	if err != nil {
@@ -201,11 +213,11 @@ func (s *Store) download(ctx context.Context, name, url, dst string) error {
 	pr := &progressReader{r: resp.Body, total: resp.ContentLength, report: func(p float64) {
 		s.set(name, func(m *agentapi.MediaStatus) {
 			m.Progress = p
-			m.Detail = fmt.Sprintf("hämtar, %.0f %%", p*100)
+			m.Detail = fmt.Sprintf("downloading, %.0f %%", p*100)
 		})
 	}}
 	if _, err := io.Copy(f, pr); err != nil {
-		return fmt.Errorf("hämta: %w", err)
+		return fmt.Errorf("download: %w", err)
 	}
 	if err := f.Close(); err != nil {
 		return err
