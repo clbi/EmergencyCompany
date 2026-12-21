@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/klient"
 )
@@ -25,7 +26,7 @@ func TestUnixStepInPlan(t *testing.T) {
 }
 
 func TestUnixEnvironment(t *testing.T) {
-	s := &site{Domain: "exempel.se"}
+	s := &conductor.Site{Domain: "exempel.se"}
 	e := unixEnvironment(s, "The Company", true)
 	if err := klient.ValidateEnvironment(e); err != nil {
 		t.Fatal(err)

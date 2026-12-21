@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/filserver"
 )
@@ -30,7 +31,7 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ip := s.svc(svcFiles)
+	ip := s.Svc(conductor.SvcFiles)
 	cfg := filserver.Config{
 		IP:          ip,
 		Katalog:     "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort),
@@ -55,7 +56,7 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 	}); err != nil {
 		return withLog(ctx, s.Client, "filserver", fmt.Errorf("the file server is not responding on %s:445: %w", ip, err))
 	}
-	host := s.name(svcFiles)
+	host := s.Name(conductor.SvcFiles)
 	sc.Progress(1, fmt.Sprintf(`The file server is running on \\%s. Each group in the directory has a share with the same name (for example \\%s\ekonomi), and everyone has \\%s\gemensam and their own \\%s\hem. Sign in with the user name and password from the directory. Add people to a group under Users to give them access.`,
 		host, host, host, host))
 	return nil

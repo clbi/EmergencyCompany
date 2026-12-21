@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/gitserver"
@@ -38,7 +39,9 @@ const (
 
 // gitRedirect is the git server's return address in the identity service.
 // Forgejo uses the sign-in source's name ("id") in the address.
-func gitRedirect(s *site) string { return "https://" + s.name(svcGit) + "/user/oauth2/id/callback" }
+func gitRedirect(s *conductor.Site) string {
+	return "https://" + s.Name(conductor.SvcGit) + "/user/oauth2/id/callback"
+}
 
 // fjarrFil is what the conductor remembers about the git server. The password
 // is among the secrets.
@@ -387,7 +390,7 @@ func protectMain(ctx context.Context, api *forgejoAPI) error {
 
 // webhookURL is the conductor's address in the company network, where the
 // git server sends its webhooks.
-func (env *Env) webhookURL(s *site) (string, string, error) {
+func (env *Env) webhookURL(s *conductor.Site) (string, string, error) {
 	for _, u := range env.GUIURLs() {
 		pu, err := url.Parse(u)
 		if err != nil {
@@ -414,8 +417,8 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ip := s.svc(svcGit)
-	crt, key, err := env.companyCert(ctx, s, "git", s.name(svcGit), ip)
+	ip := s.Svc(conductor.SvcGit)
+	crt, key, err := env.companyCert(ctx, s, "git", s.Name(conductor.SvcGit), ip)
 	if err != nil {
 		return err
 	}
@@ -435,7 +438,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	cfg := gitserver.Config{Name: s.Company, Domain: s.name(svcGit), Issuer: s.issuer(), ClientID: "git",
+	cfg := gitserver.Config{Name: s.Company, Domain: s.Name(conductor.SvcGit), Issuer: s.Issuer(), ClientID: "git",
 		AdminGroup: adminGroup, Org: gitOrg, DirigentEmail: gitserver.DirigentUser + "@" + s.Domain,
 		WebhookHosts: []string{dirigentIP}}
 	img := env.Images["forgejo"]
@@ -444,13 +447,13 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(0.2, "starting the Git server on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "git", Kind: agentapi.Container, Image: img, Service: "git", Network: "ec", Data: true, Hosts: s.hosts(svcID),
+		Name: "git", Kind: agentapi.Container, Image: img, Service: "git", Network: "ec", Data: true, Hosts: s.Hosts(conductor.SvcID),
 		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: gitserver.Port}},
 		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "client-secret": sec, "dirigent-password": pw}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}
-	web := "https://" + s.name(svcGit)
+	web := "https://" + s.Name(conductor.SvcGit)
 	sc.Progress(0.4, "waiting for the Git server to respond")
 	hc, err := env.waitHealthy(ctx, s, "git", "the Git server", web+"/api/healthz", 3*time.Minute)
 	if err != nil {

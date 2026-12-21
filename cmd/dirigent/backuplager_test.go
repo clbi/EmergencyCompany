@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"strings"
 	"testing"
@@ -92,7 +93,7 @@ func TestAdmitBackupHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, _ := reg.Client("vard1")
-	s := &site{Host: "vard1", Client: c}
+	s := &conductor.Site{Host: "vard1", Client: c}
 	if err := env.admitBackupHost(context.Background(), s); err != nil || len(rt.applied) != 0 {
 		t.Fatalf("unchanged client list restarted the backup store: %v %d", err, len(rt.applied))
 	}

@@ -1,7 +1,7 @@
 package main
 
 // Phase 3: the company's PKI, identity service, vault, Wi-Fi (RADIUS), VPN and chat.
-// All web services get their own address in the LAN (see addressPlan.Services) so
+// All web services get their own address in the LAN (see conductor.AddressPlan.Services) so
 // they can answer on port 443 with their own name.
 
 import (
@@ -28,6 +28,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/apps/mattermost"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/dirclient"
 	"github.com/clbi/emergencycompany/internal/guiauth"
 	"github.com/clbi/emergencycompany/internal/oidcclient"
@@ -68,22 +69,6 @@ func phase3Steps(env *Env) []plan.Step {
 	}
 }
 
-func (s *site) name(n serviceName) string { return string(n) + "." + s.Domain }
-
-func (s *site) svc(n serviceName) string { return s.Addr.Services[n].String() }
-
-func (s *site) issuer() string { return "https://" + s.name(svcID) }
-
-// hosts are the names of the services the containers need to reach, because
-// the host's own DNS does not know the company's domain.
-func (s *site) hosts(names ...serviceName) map[string]string {
-	m := map[string]string{}
-	for _, n := range names {
-		m[s.name(n)] = s.svc(n)
-	}
-	return m
-}
-
 func randomSecret() (string, error) { return vault.RandomSecret(), nil }
 
 // companyCA is the company's CA, which the PKI step has fetched.
@@ -101,7 +86,7 @@ func (env *Env) companyCA() ([]byte, *x509.CertPool, error) {
 
 // companyClient is an HTTP client with the conductor's client certificate that
 // trusts the company's CA and reaches the services on their addresses.
-func (env *Env) companyClient(s *site) (*http.Client, error) {
+func (env *Env) companyClient(s *conductor.Site) (*http.Client, error) {
 	_, pool, err := env.companyCA()
 	if err != nil {
 		return nil, err
@@ -109,7 +94,7 @@ func (env *Env) companyClient(s *site) (*http.Client, error) {
 	tc := env.Hosts.ClientTLS().Clone()
 	tc.RootCAs = pool
 	tc.MinVersion = tls.VersionTLS12
-	hosts := s.hosts(serviceNames...)
+	hosts := s.Hosts(conductor.ServiceNames...)
 	d := &net.Dialer{Timeout: 10 * time.Second}
 	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tc,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -122,17 +107,17 @@ func (env *Env) companyClient(s *site) (*http.Client, error) {
 
 // companyCert gives a certificate from the company's PKI, saved among the
 // secrets. The names are DNS names and addresses.
-func (env *Env) companyCert(ctx context.Context, s *site, name string, names ...string) (string, string, error) {
+func (env *Env) companyCert(ctx context.Context, s *conductor.Site, name string, names ...string) (string, string, error) {
 	return env.signCompany(ctx, s, name, "", names...)
 }
 
 // companyClientCert gives a client certificate from the company's PKI with cn
 // as name, saved among the secrets.
-func (env *Env) companyClientCert(ctx context.Context, s *site, name, cn string) (string, string, error) {
+func (env *Env) companyClientCert(ctx context.Context, s *conductor.Site, name, cn string) (string, string, error) {
 	return env.signCompany(ctx, s, name, cn)
 }
 
-func (env *Env) signCompany(ctx context.Context, s *site, name, clientName string, names ...string) (string, string, error) {
+func (env *Env) signCompany(ctx context.Context, s *conductor.Site, name, clientName string, names ...string) (string, string, error) {
 	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
 		return c, k, nil
 	}
@@ -158,7 +143,7 @@ func (env *Env) signCompany(ctx context.Context, s *site, name, clientName strin
 	if err != nil {
 		return "", "", err
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+s.name(svcPKI)+"/v1/sign", bytes.NewReader(body))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+s.Name(conductor.SvcPKI)+"/v1/sign", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := hc.Do(req)
 	if err != nil {
@@ -186,10 +171,10 @@ func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ip := s.svc(svcPKI)
+	ip := s.Svc(conductor.SvcPKI)
 	cfg := pkisvc.Config{Name: s.Company + " CA", Domain: s.Domain, Networks: []string{s.Addr.Subnet.String()},
-		BaseURL: "https://" + s.name(svcPKI), Listen: net.JoinHostPort(ip, "443"), ServerNames: []string{s.name(svcPKI), ip}}
-	sc.Progress(0.2, "starting the company certificate authority on "+s.name(svcPKI))
+		BaseURL: "https://" + s.Name(conductor.SvcPKI), Listen: net.JoinHostPort(ip, "443"), ServerNames: []string{s.Name(conductor.SvcPKI), ip}}
+	sc.Progress(0.2, "starting the company certificate authority on "+s.Name(conductor.SvcPKI))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "pki", Service: "pki", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
@@ -232,7 +217,7 @@ func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
 		if len(peer) == 0 {
 			return errors.New("no server certificate")
 		}
-		if _, err := peer[0].Verify(x509.VerifyOptions{Roots: pool, DNSName: s.name(svcPKI)}); err != nil {
+		if _, err := peer[0].Verify(x509.VerifyOptions{Roots: pool, DNSName: s.Name(conductor.SvcPKI)}); err != nil {
 			return fmt.Errorf("the server certificate is not issued by the CA: %w", err)
 		}
 		caPEM = b
@@ -244,7 +229,7 @@ func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := os.WriteFile(filepath.Join(env.StateDir, companyCAFile), caPEM, 0o644); err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("the company CA is ready. The computers must trust it: https://%s/ca.crt (also in the conductor at /foretags-ca.crt)", s.name(svcPKI)))
+	sc.Progress(1, fmt.Sprintf("the company CA is ready. The computers must trust it: https://%s/ca.crt (also in the conductor at /foretags-ca.crt)", s.Name(conductor.SvcPKI)))
 	return nil
 }
 
@@ -274,12 +259,12 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 
-	crt, key, err := env.companyCert(ctx, s, "idp", s.name(svcID), s.svc(svcID))
+	crt, key, err := env.companyCert(ctx, s, "idp", s.Name(conductor.SvcID), s.Svc(conductor.SvcID))
 	if err != nil {
 		return err
 	}
 	cfg := idp.Config{
-		Issuer: s.issuer(), Listen: net.JoinHostPort(s.svc(svcID), "443"), Company: s.Company, MailDomain: s.Domain,
+		Issuer: s.Issuer(), Listen: net.JoinHostPort(s.Svc(conductor.SvcID), "443"), Company: s.Company, MailDomain: s.Domain,
 		LDAP: "ldaps://" + net.JoinHostPort(s.Addr.Router.String(), "636"), BaseDN: ldap.BaseDN(s.Domain),
 		LDAPBindDN: ldap.ServiceDN(ldap.BaseDN(s.Domain), "idp"), LDAPBindPassword: pw,
 		// Microsoft 365 is always included; it is only used once the domain is
@@ -297,9 +282,9 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		groups    []string
 	}{
 		{"dirigent", "the conductor", dirigentRedirects, false, []string{adminGroup}},
-		{"valv", "the vault", []string{"https://" + s.name(svcVault) + "/oidc/callback"}, false, nil},
-		{"vpn", "VPN", []string{"https://" + s.name(svcVPN) + "/oidc/callback"}, false, nil},
-		{"mattermost", "the chat", []string{mattermost.RedirectURI("https://" + s.name(svcChat))}, true, nil},
+		{"valv", "the vault", []string{"https://" + s.Name(conductor.SvcVault) + "/oidc/callback"}, false, nil},
+		{"vpn", "VPN", []string{"https://" + s.Name(conductor.SvcVPN) + "/oidc/callback"}, false, nil},
+		{"mattermost", "the chat", []string{mattermost.RedirectURI("https://" + s.Name(conductor.SvcChat))}, true, nil},
 		{"cccp", "CCCP (compliance and vulnerabilities)", []string{cccpRedirect(s)}, false, []string{adminGroup}},
 		{"git", "the git server (environment repo)", []string{gitRedirect(s)}, false, nil},
 	}
@@ -314,14 +299,14 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		cfg.Clients = append(cfg.Clients, idp.Client{ID: a.id, Name: a.name, SecretSHA256: idp.HashSecret(sec),
 			RedirectURIs: a.redirects, GitLab: a.gitlab, Groups: a.groups})
 	}
-	sc.Progress(0.4, "starting the sign-in service on "+s.issuer())
+	sc.Progress(0.4, "starting the sign-in service on "+s.Issuer())
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "idp", Service: "idp", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files: withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
-	if _, err := env.waitHealthy(ctx, s, "idp", "the sign-in service", s.issuer()+"/.well-known/openid-configuration", time.Minute); err != nil {
+	if _, err := env.waitHealthy(ctx, s, "idp", "the sign-in service", s.Issuer()+"/.well-known/openid-configuration", time.Minute); err != nil {
 		return err
 	}
 	// The conductor itself now also signs in via the identity service.
@@ -329,13 +314,13 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 	if len(dirigentRedirects) > 0 {
 		sec, _ := env.clientSecret("dirigent")
 		if err := guiauth.SaveOIDC(env.StateDir, guiauth.OIDCSettings{
-			Config:     oidcclient.Config{Issuer: s.issuer(), ClientID: "dirigent", ClientSecret: sec, RedirectURL: dirigentRedirects[0], Scopes: []string{"profile", "groups"}},
-			AdminGroup: adminGroup, CAPEM: string(caPEM), Hosts: s.hosts(svcID),
+			Config:     oidcclient.Config{Issuer: s.Issuer(), ClientID: "dirigent", ClientSecret: sec, RedirectURL: dirigentRedirects[0], Scopes: []string{"profile", "groups"}},
+			AdminGroup: adminGroup, CAPEM: string(caPEM), Hosts: s.Hosts(conductor.SvcID),
 		}); err != nil {
 			return err
 		}
 	}
-	sc.Progress(1, fmt.Sprintf("the sign-in service is running on %s. Add yourself to the group %s under Users to be able to sign in to the conductor with your account and your passkey.", s.issuer(), adminGroup))
+	sc.Progress(1, fmt.Sprintf("the sign-in service is running on %s. Add yourself to the group %s under Users to be able to sign in to the conductor with your account and your passkey.", s.Issuer(), adminGroup))
 	return nil
 }
 
@@ -360,13 +345,13 @@ func (env *Env) ensureAdminGroup(ctx context.Context) error {
 }
 
 // vaultClient calls the vault's API with the conductor's client certificate.
-func (env *Env) vaultPut(ctx context.Context, s *site, path string, e vault.Entry) error {
+func (env *Env) vaultPut(ctx context.Context, s *conductor.Site, path string, e vault.Entry) error {
 	hc, err := env.companyClient(s)
 	if err != nil {
 		return err
 	}
 	b, _ := json.Marshal(e)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPut, "https://"+s.name(svcVault)+"/v1/secrets/"+path, bytes.NewReader(b))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPut, "https://"+s.Name(conductor.SvcVault)+"/v1/secrets/"+path, bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := hc.Do(req)
 	if err != nil {
@@ -393,7 +378,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	crt, key, err := env.companyCert(ctx, s, "valv", s.name(svcVault), s.svc(svcVault))
+	crt, key, err := env.companyCert(ctx, s, "valv", s.Name(conductor.SvcVault), s.Svc(conductor.SvcVault))
 	if err != nil {
 		return err
 	}
@@ -403,17 +388,17 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	cn := env.Hosts.ClientTLS().Certificates[0].Leaf
 	cfg := vault.Config{
-		Listen: net.JoinHostPort(s.svc(svcVault), "443"),
+		Listen: net.JoinHostPort(s.Svc(conductor.SvcVault), "443"),
 		Access: []vault.Access{{CN: clientCN(cn), Prefixes: []string{""}, Write: true}},
-		OIDC: &oidcclient.Config{Issuer: s.issuer(), ClientID: "valv", ClientSecret: sec,
-			RedirectURL: "https://" + s.name(svcVault) + "/oidc/callback", Scopes: []string{"profile", "groups"}},
+		OIDC: &oidcclient.Config{Issuer: s.Issuer(), ClientID: "valv", ClientSecret: sec,
+			RedirectURL: "https://" + s.Name(conductor.SvcVault) + "/oidc/callback", Scopes: []string{"profile", "groups"}},
 		// The administrators need the services' passwords (the Windows local
 		// administrator, the Samba AD Administrator) and see them on the page.
 		AdminGroups: []string{adminGroup},
 	}
-	sc.Progress(0.3, "starting the vault on https://"+s.name(svcVault))
+	sc.Progress(0.3, "starting the vault on https://"+s.Name(conductor.SvcVault))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.hosts(svcID),
+		Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files:   withTLS(map[string]string{"config.json": mustJSON(cfg), "vault.key": vkey, "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
 	}); err != nil {
@@ -435,7 +420,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 			return err
 		}
 	}
-	sc.Progress(1, fmt.Sprintf("the vault is running. Staff share passwords at https://%s and sign in with their account.", s.name(svcVault)))
+	sc.Progress(1, fmt.Sprintf("the vault is running. Staff share passwords at https://%s and sign in with their account.", s.Name(conductor.SvcVault)))
 	return nil
 }
 
@@ -455,7 +440,7 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	crt, key, err := env.companyCert(ctx, s, "radius", s.name(svcRadius))
+	crt, key, err := env.companyCert(ctx, s, "radius", s.Name(conductor.SvcRadius))
 	if err != nil {
 		return err
 	}
@@ -477,7 +462,7 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("Wi-Fi sign-in is running. Set the access points to WPA2/WPA3-Enterprise with RADIUS server %s port 1812; the secret is in the vault under \"RADIUS for the Wi-Fi access points\". Users choose EAP-TTLS with PAP, the server name %s and the company CA.", r, s.name(svcRadius)))
+	sc.Progress(1, fmt.Sprintf("Wi-Fi sign-in is running. Set the access points to WPA2/WPA3-Enterprise with RADIUS server %s port 1812; the secret is in the vault under \"RADIUS for the Wi-Fi access points\". Users choose EAP-TTLS with PAP, the server name %s and the company CA.", r, s.Name(conductor.SvcRadius)))
 	return nil
 }
 
@@ -494,7 +479,7 @@ func tunnelNet(lan netip.Prefix) string {
 }
 
 // wanAddress is the host's address on the WAN card, as a suggestion for the VPN's address.
-func wanAddress(s *site) string {
+func wanAddress(s *conductor.Site) string {
 	for _, i := range s.Info.Interfaces {
 		if i.Name == s.WAN {
 			for _, a := range i.Addresses {
@@ -536,7 +521,7 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	crt, key, err := env.companyCert(ctx, s, "vpn", s.name(svcVPN), s.svc(svcVPN))
+	crt, key, err := env.companyCert(ctx, s, "vpn", s.Name(conductor.SvcVPN), s.Svc(conductor.SvcVPN))
 	if err != nil {
 		return err
 	}
@@ -545,21 +530,21 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	cfg := vpn.Config{Interface: "wg0", ListenPort: vpnPort, Address: tunnelNet(s.Addr.Subnet), Endpoint: endpoint,
-		DNS: []string{s.Addr.Router.String()}, Routes: []string{s.Addr.Subnet.String()}, Web: net.JoinHostPort(s.svc(svcVPN), "443"),
-		Computers: net.JoinHostPort(s.svc(svcVPN), vpnComputersPort),
-		OIDC: &oidcclient.Config{Issuer: s.issuer(), ClientID: "vpn", ClientSecret: sec,
-			RedirectURL: "https://" + s.name(svcVPN) + "/oidc/callback", Scopes: []string{"profile", "groups"}}}
+		DNS: []string{s.Addr.Router.String()}, Routes: []string{s.Addr.Subnet.String()}, Web: net.JoinHostPort(s.Svc(conductor.SvcVPN), "443"),
+		Computers: net.JoinHostPort(s.Svc(conductor.SvcVPN), vpnComputersPort),
+		OIDC: &oidcclient.Config{Issuer: s.Issuer(), ClientID: "vpn", ClientSecret: sec,
+			RedirectURL: "https://" + s.Name(conductor.SvcVPN) + "/oidc/callback", Scopes: []string{"profile", "groups"}}}
 	sc.Progress(0.3, "starting the VPN, the clients connect to "+endpoint)
 	if err := env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "vpn", Service: "vpn", HostNetwork: true, Data: true, Capabilities: []string{"NET_ADMIN"},
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(vpnPort), agentapi.TCP(443, 7444))},
-		Devices: []string{"/dev/net/tun"}, Hosts: s.hosts(svcID),
+		Devices: []string{"/dev/net/tun"}, Hosts: s.Hosts(conductor.SvcID),
 		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}
 	sc.Progress(1, fmt.Sprintf("the VPN is running. The company's computers get a tunnel of their own that is always up outside the office; "+
-		"users add phones and their own devices at https://%s and scan the QR code in the WireGuard app.", s.name(svcVPN)))
+		"users add phones and their own devices at https://%s and scan the QR code in the WireGuard app.", s.Name(conductor.SvcVPN)))
 	return nil
 }
 
@@ -576,7 +561,7 @@ func (env *Env) chatStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	crt, key, err := env.companyCert(ctx, s, "chatt", s.name(svcChat), s.svc(svcChat))
+	crt, key, err := env.companyCert(ctx, s, "chatt", s.Name(conductor.SvcChat), s.Svc(conductor.SvcChat))
 	if err != nil {
 		return err
 	}
@@ -584,14 +569,14 @@ func (env *Env) chatStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ws, err := mattermost.Workloads(mattermost.Settings{SiteURL: "https://" + s.name(svcChat), BindIP: s.svc(svcChat),
-		Issuer: s.issuer(), ClientID: "mattermost", ClientSecret: sec, DBPassword: dbpw,
+	ws, err := mattermost.Workloads(mattermost.Settings{SiteURL: "https://" + s.Name(conductor.SvcChat), BindIP: s.Svc(conductor.SvcChat),
+		Issuer: s.Issuer(), ClientID: "mattermost", ClientSecret: sec, DBPassword: dbpw,
 		CAPEM: string(caPEM), CertPEM: crt, KeyPEM: key, Image: env.Images["mattermost"], DBImage: env.Images["postgres"]})
 	if err != nil {
 		return err
 	}
 	for i, w := range ws {
-		w.Hosts = s.hosts(svcID)
+		w.Hosts = s.Hosts(conductor.SvcID)
 		sc.Progress(0.2+0.3*float64(i), "starting "+w.Name+" (images are downloaded the first time, this can take a few minutes)")
 		if err := env.deployOnly(ctx, sc, s, w); err != nil {
 			return err
@@ -603,7 +588,7 @@ func (env *Env) chatStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(0.8, "waiting for the chat to start")
 	if err := waitFor(ctx, 5*time.Minute, func() error {
-		resp, err := hc.Get("https://" + s.name(svcChat) + "/api/v4/system/ping")
+		resp, err := hc.Get("https://" + s.Name(conductor.SvcChat) + "/api/v4/system/ping")
 		if err != nil {
 			return err
 		}
@@ -615,7 +600,7 @@ func (env *Env) chatStep(ctx context.Context, sc *plan.StepContext) error {
 	}); err != nil {
 		return fmt.Errorf("the chat is not responding: %w", err)
 	}
-	sc.Progress(1, fmt.Sprintf("the chat is running at https://%s. Whoever signs in first becomes its administrator.", s.name(svcChat)))
+	sc.Progress(1, fmt.Sprintf("the chat is running at https://%s. Whoever signs in first becomes its administrator.", s.Name(conductor.SvcChat)))
 	return nil
 }
 
@@ -625,6 +610,6 @@ func (env *Env) phase3Summary(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	sc.Progress(1, fmt.Sprintf("Done. Sign-in: %s. Chat: https://%s. Vault: https://%s. VPN: https://%s. Wi-Fi: RADIUS %s:1812. Logs and alerts: https://%s. Compliance and vulnerabilities (CCCP): https://%s. The computers must trust the company CA: https://%s/ca.crt.",
-		s.issuer(), s.name(svcChat), s.name(svcVault), s.name(svcVPN), s.Addr.Router, s.name(svcSOC), s.name(svcCCCP), s.name(svcPKI)))
+		s.Issuer(), s.Name(conductor.SvcChat), s.Name(conductor.SvcVault), s.Name(conductor.SvcVPN), s.Addr.Router, s.Name(conductor.SvcSOC), s.Name(conductor.SvcCCCP), s.Name(conductor.SvcPKI)))
 	return nil
 }

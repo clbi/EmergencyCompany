@@ -8,6 +8,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/apps/mattermost"
 	"github.com/clbi/emergencycompany/internal/cccpscan"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/plan"
 	cccpsvc "github.com/clbi/emergencycompany/internal/services/cccp"
 	"github.com/clbi/emergencycompany/internal/services/vault"
@@ -21,7 +22,9 @@ const (
 )
 
 // cccpRedirect is the CCCP server's redirect address in the identity service.
-func cccpRedirect(s *site) string { return "https://" + s.name(svcCCCP) + "/auth/callback" }
+func cccpRedirect(s *conductor.Site) string {
+	return "https://" + s.Name(conductor.SvcCCCP) + "/auth/callback"
+}
 
 // cccpStep deploys the CCCP server on cccp.<domain> and lets the conductor and
 // all hosts send their CCCP reports there (ADR 0017). The clients get
@@ -35,8 +38,8 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ip := s.svc(svcCCCP)
-	crt, key, err := env.companyCert(ctx, s, "cccp", s.name(svcCCCP), ip)
+	ip := s.Svc(conductor.SvcCCCP)
+	crt, key, err := env.companyCert(ctx, s, "cccp", s.Name(conductor.SvcCCCP), ip)
 	if err != nil {
 		return err
 	}
@@ -58,11 +61,11 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	cfg := cccpsvc.Config{
 		Listen:          ":8443",
-		BaseURL:         "https://" + s.name(svcCCCP),
+		BaseURL:         "https://" + s.Name(conductor.SvcCCCP),
 		Database:        fmt.Sprintf("postgres://cccp:%s@ec-%s:5432/cccp?sslmode=disable&connect_timeout=10", dbpw, cccpDB),
 		EnrollmentToken: token,
 		AdminPassword:   adminpw,
-		OIDC: &cccpsvc.OIDC{Issuer: s.issuer(), ClientID: "cccp", ClientSecret: sec,
+		OIDC: &cccpsvc.OIDC{Issuer: s.Issuer(), ClientID: "cccp", ClientSecret: sec,
 			AdminGroups: []string{adminGroup}},
 	}
 	img := env.Images["postgres"]
@@ -78,18 +81,18 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(0.3, "starting the CCCP server on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "cccp", Kind: agentapi.Container, Service: "cccp", Network: "ec", Data: true, Hosts: s.hosts(svcID),
+		Name: "cccp", Kind: agentapi.Container, Service: "cccp", Network: "ec", Data: true, Hosts: s.Hosts(conductor.SvcID),
 		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: 8443}},
 		Files: withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}
 	sc.Progress(0.5, "waiting for the CCCP server to respond")
-	if _, err := env.waitHealthy(ctx, s, "cccp", "the CCCP server", "https://"+s.name(svcCCCP)+"/healthz", 3*time.Minute); err != nil {
+	if _, err := env.waitHealthy(ctx, s, "cccp", "the CCCP server", "https://"+s.Name(conductor.SvcCCCP)+"/healthz", 3*time.Minute); err != nil {
 		return err
 	}
 	if err := env.vaultPut(ctx, s, "delat/cccp", vault.Entry{Title: "CCCP server (fallback account)", Username: "admin", Value: adminpw,
-		URL: "https://" + s.name(svcCCCP), Note: "Sign in with a passkey via the sign-in service (group " + adminGroup + "). The account admin is a fallback if the sign-in service does not work.",
+		URL: "https://" + s.Name(conductor.SvcCCCP), Note: "Sign in with a passkey via the sign-in service (group " + adminGroup + "). The account admin is a fallback if the sign-in service does not work.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err
 	}
@@ -111,7 +114,7 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 		return fmt.Errorf("the CCCP server is running, but not all machines could be connected: %v", failed)
 	}
 	sc.Progress(1, fmt.Sprintf("the CCCP server is running at https://%s; sign in with a passkey (the group %s). The conductor and %d host(s) audit themselves every day and send the report and SBOM there. The clients do the same through client management.",
-		s.name(svcCCCP), adminGroup, len(env.Hosts.List())))
+		s.Name(conductor.SvcCCCP), adminGroup, len(env.Hosts.List())))
 	return nil
 }
 
@@ -122,13 +125,13 @@ func (env *Env) cccpToken() (string, error) {
 
 // cccpSettings are the settings for the conductor and the hosts. Their own DNS
 // does not know the company's domain, so they also get the server's address.
-func (env *Env) cccpSettings(s *site, caPEM, token string) cccpscan.Settings {
-	return cccpscan.Settings{Server: "https://" + s.name(svcCCCP), Token: token, CA: caPEM, Address: s.svc(svcCCCP)}
+func (env *Env) cccpSettings(s *conductor.Site, caPEM, token string) cccpscan.Settings {
+	return cccpscan.Settings{Server: "https://" + s.Name(conductor.SvcCCCP), Token: token, CA: caPEM, Address: s.Svc(conductor.SvcCCCP)}
 }
 
 // hostCCCP lets the host audit itself and send the report to the
 // CCCP server.
-func (env *Env) hostCCCP(ctx context.Context, s *site, host string) error {
+func (env *Env) hostCCCP(ctx context.Context, s *conductor.Site, host string) error {
 	caPEM, _, err := env.companyCA()
 	if err != nil {
 		return err

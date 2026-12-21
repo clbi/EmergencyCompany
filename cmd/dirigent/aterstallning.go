@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/backuplager"
@@ -380,14 +381,14 @@ func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]st
 // restoreBeforeDeploy reads back a workload's /data before it starts, when
 // the whole company is restored. Postgres is read back afterwards
 // (restoreAfterDeploy), because psql needs a running database.
-func (env *Env) restoreBeforeDeploy(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
+func (env *Env) restoreBeforeDeploy(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload) error {
 	if !w.Data || vardbackup.MethodFor(w.Name) == agentapi.BackupPgDump {
 		return nil
 	}
 	return env.restoreWorkload(ctx, sc, s, w.Name)
 }
 
-func (env *Env) restoreAfterDeploy(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
+func (env *Env) restoreAfterDeploy(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload) error {
 	if !w.Data || vardbackup.MethodFor(w.Name) != agentapi.BackupPgDump {
 		return nil
 	}
@@ -395,7 +396,7 @@ func (env *Env) restoreAfterDeploy(ctx context.Context, sc *plan.StepContext, s 
 	return waitFor(ctx, 3*time.Minute, func() error { return env.restoreWorkload(ctx, sc, s, w.Name) })
 }
 
-func (env *Env) restoreWorkload(ctx context.Context, sc *plan.StepContext, s *site, name string) error {
+func (env *Env) restoreWorkload(ctx context.Context, sc *plan.StepContext, s *conductor.Site, name string) error {
 	st, err := env.loadRestoreState()
 	if err != nil || st == nil || st.Done[name] {
 		return err
@@ -467,7 +468,7 @@ func (env *Env) finishRestore(log *slog.Logger) error {
 // restoreServer serves the backup disk (or the copy of the cloud copy) in the
 // conductor to the hosts, with
 // the conductor's CA, while the restore is ongoing.
-func (env *Env) restoreServer(s *site) (string, error) {
+func (env *Env) restoreServer(s *conductor.Site) (string, error) {
 	env.restoring.mu.Lock()
 	defer env.restoring.mu.Unlock()
 	if env.restoring.url != "" {

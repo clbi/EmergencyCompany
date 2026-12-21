@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/export"
 	"github.com/clbi/emergencycompany/internal/services/dns"
 )
@@ -191,7 +192,7 @@ func reservedName(name string) bool {
 	case "gw", "dns", "ntp", "ldap", "radius", "_ldap._tcp", "_ldaps._tcp", "_ntp._udp":
 		return true
 	}
-	return slices.Contains(serviceNames, serviceName(name))
+	return slices.Contains(conductor.ServiceNames, conductor.ServiceName(name))
 }
 
 // addExportRecords adds the package's records to the zone, except names and
@@ -274,7 +275,7 @@ func (env *Env) exportSummary(domain string) exportSummary {
 	s.Subnet = suggestSubnet(dirigent, hostsAt)
 	var installed []machineAddr
 	for _, d := range dirigent {
-		if ap, err := planAddresses(s.Subnet); err == nil && ap.Subnet.Contains(d.Addr) {
+		if ap, err := conductor.PlanAddresses(s.Subnet); err == nil && ap.Subnet.Contains(d.Addr) {
 			installed = append(installed, d)
 		}
 	}

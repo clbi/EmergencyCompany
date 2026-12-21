@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/pki"
@@ -229,8 +230,8 @@ func TestMoveService(t *testing.T) {
 	if _, ok := vard1.workload(addressesWorkload); ok {
 		t.Fatal("the router keeps its addresses with the firewall")
 	}
-	s := &site{RouterHost: "vard1"}
-	s.Addr, _ = planAddresses("10.20.0.0/24")
+	s := &conductor.Site{RouterHost: "vard1"}
+	s.Addr, _ = conductor.PlanAddresses("10.20.0.0/24")
 	keep, release := env.routerAddresses(ctx, s)
 	if slices.Contains(keep, "10.20.0.12") || !slices.Equal(release, []string{"10.20.0.12"}) {
 		t.Fatalf("router: keep %v, release %v", keep, release)
@@ -315,8 +316,8 @@ func TestMovablesMatchFile(t *testing.T) {
 	var names []string
 	for _, m := range movables {
 		names = append(names, m.name)
-		if !slices.Contains(serviceNames, m.address) {
-			t.Errorf("%s: the address %q is not in serviceNames", m.name, m.address)
+		if !slices.Contains(conductor.ServiceNames, m.address) {
+			t.Errorf("%s: the address %q is not in conductor.ServiceNames", m.name, m.address)
 		}
 	}
 	if !slices.Equal(names, miljo.MovableServices) {

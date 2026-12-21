@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -195,7 +196,7 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	p, _ := strconv.Atoi(port)
 	_ = reg.Add("vard1", h, p, "fp")
 	c, _ := reg.Client("vard1")
-	s := &site{Host: "vard1", HostIP: "127.0.0.1", Client: c}
+	s := &conductor.Site{Host: "vard1", HostIP: "127.0.0.1", Client: c}
 	e2, _ := plan.New([]plan.Step{{ID: "ldap", Title: "LDAP", Run: func(ctx context.Context, sc *plan.StepContext) error {
 		return env.restoreBeforeDeploy(ctx, sc, s, agentapi.Workload{Name: "ldap", Data: true})
 	}}}, nil, nil)
