@@ -19,7 +19,7 @@ import (
 )
 
 func init() {
-	// Billiga parametrar i tester.
+	// Cheap parameters in tests.
 	argonParams.Memory, argonParams.Time = 1024, 1
 }
 
@@ -52,32 +52,32 @@ func newDir(t *testing.T) *Directory {
 func TestDirectoryRules(t *testing.T) {
 	d := newDir(t)
 	if _, err := d.PutUser(User{UID: "Ogiltig Namn", GivenName: "a", Surname: "b"}); err == nil {
-		t.Fatal("ogiltigt uid godtogs")
+		t.Fatal("invalid uid was accepted")
 	}
 	if err := d.SetPassword("alice", "kort"); err == nil {
-		t.Fatal("kort lösenord godtogs")
+		t.Fatal("short password was accepted")
 	}
-	if _, err := d.PutGroup(Group{CN: "x", Members: []string{"finns-inte"}}); err == nil {
-		t.Fatal("okänd medlem godtogs")
+	if _, err := d.PutGroup(Group{CN: "x", Members: []string{"does-not-exist"}}); err == nil {
+		t.Fatal("unknown member was accepted")
 	}
 	if !d.Authenticate("alice", "rätt-lösenord-alice") || d.Authenticate("alice", "fel") || d.Authenticate("cecilia", "rätt-lösenord-cecilia") {
 		t.Fatal("Authenticate")
 	}
-	// Uppdatering behåller lösenord och nummer.
+	// An update keeps password and number.
 	before, _ := d.User("alice")
 	if _, err := d.PutUser(User{UID: "alice", GivenName: "Alice", Surname: "Ny"}); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := d.User("alice")
 	if after.UIDNumber != before.UIDNumber || !d.Authenticate("alice", "rätt-lösenord-alice") {
-		t.Fatal("uppdatering tappade lösenord eller nummer")
+		t.Fatal("update lost password or number")
 	}
-	// Katalogen sparas och läses in igen.
+	// The directory is saved and read in again.
 	d2, err := OpenDirectory(d.path)
 	if err != nil || len(d2.Users()) != 3 || len(d2.Groups()) != 1 {
 		t.Fatalf("%v %v", d2.Users(), err)
 	}
-	// Borttagen användare försvinner ur grupper.
+	// A removed user disappears from groups.
 	if err := d.DeleteUser("alice"); err != nil {
 		t.Fatal(err)
 	}
@@ -115,28 +115,28 @@ func TestLDAPBindAndSearch(t *testing.T) {
 		return c.Search(goldap.NewSearchRequest(base, goldap.ScopeWholeSubtree, goldap.NeverDerefAliases, 0, 0, false, filter, attrs, nil))
 	}
 	if _, err := search("dc=exempel,dc=se", "(uid=*)"); err == nil {
-		t.Fatal("anonym sökning tilläts")
+		t.Fatal("anonymous search was allowed")
 	}
 	if err := c.Bind("uid=alice,ou=people,dc=exempel,dc=se", "fel"); err == nil {
-		t.Fatal("fel lösenord godtogs")
+		t.Fatal("wrong password was accepted")
 	}
 	if err := c.Bind("cecilia", "rätt-lösenord-cecilia"); err == nil {
-		t.Fatal("avstängd användare kunde logga in")
+		t.Fatal("a disabled user could sign in")
 	}
 	if err := c.Bind("alice@exempel.se", "rätt-lösenord-alice"); err != nil {
 		t.Fatal(err)
 	}
-	// En storleksgräns som precis räcker är inte överskriden.
+	// A size limit that is just enough is not exceeded.
 	if res, err := c.Search(goldap.NewSearchRequest("uid=alice,ou=people,dc=exempel,dc=se", goldap.ScopeBaseObject,
 		goldap.NeverDerefAliases, 1, 0, false, "(objectClass=*)", nil, nil)); err != nil || len(res.Entries) != 1 {
-		t.Fatalf("storleksgräns 1: %v", err)
+		t.Fatalf("size limit 1: %v", err)
 	}
 	if _, err := search("dc=exempel,dc=se", "(uid=*)"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Search(goldap.NewSearchRequest("dc=exempel,dc=se", goldap.ScopeWholeSubtree,
 		goldap.NeverDerefAliases, 1, 0, false, "(uid=*)", nil, nil)); !goldap.IsErrorWithCode(err, goldap.LDAPResultSizeLimitExceeded) {
-		t.Fatalf("storleksgräns överskriden: %v", err)
+		t.Fatalf("size limit exceeded: %v", err)
 	}
 	if err := c.Bind("uid=Alice, ou=People,dc=exempel,dc=se", "rätt-lösenord-alice"); err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestLDAPBindAndSearch(t *testing.T) {
 	for _, e := range res.Entries {
 		uids = append(uids, e.GetAttributeValue("uid"))
 		if e.GetAttributeValue("givenName") != "" {
-			t.Fatal("attribut som inte efterfrågats skickades")
+			t.Fatal("attributes that were not requested were sent")
 		}
 	}
 	sort.Strings(uids)
@@ -163,10 +163,10 @@ func TestLDAPBindAndSearch(t *testing.T) {
 	}
 	res, _ = search("ou=groups,dc=exempel,dc=se", "(member=uid=alice,ou=people,dc=exempel,dc=se)", "cn")
 	if len(res.Entries) != 1 || res.Entries[0].GetAttributeValue("cn") != "ekonomi" {
-		t.Fatalf("gruppsökning: %v", res.Entries)
+		t.Fatalf("group search: %v", res.Entries)
 	}
 	res, _ = search("dc=exempel,dc=se", "(!(objectClass=person))", "dn")
-	if len(res.Entries) != 4 { // bas, två ou, en grupp
+	if len(res.Entries) != 4 { // base, two ous, one group
 		t.Fatalf("NOT: %d", len(res.Entries))
 	}
 	one, err := c.Search(goldap.NewSearchRequest("dc=exempel,dc=se", goldap.ScopeSingleLevel, goldap.NeverDerefAliases, 0, 0, false, "(objectClass=*)", []string{"dn"}, nil))
@@ -174,13 +174,13 @@ func TestLDAPBindAndSearch(t *testing.T) {
 		t.Fatalf("one level: %v %v", one, err)
 	}
 	if _, err := search("dc=annat,dc=se", "(uid=*)"); err == nil {
-		t.Fatal("sökning utanför basen godtogs")
+		t.Fatal("search outside the base was accepted")
 	}
 	if res, err := search("dc=exempel,dc=se", "(uidNumber>=10001)", "uid"); err != nil || len(res.Entries) != 2 {
 		t.Fatalf(">=: %v %v", res, err)
 	}
 	if err := c.Add(goldap.NewAddRequest("uid=x,ou=people,dc=exempel,dc=se", nil)); err == nil {
-		t.Fatal("LDAP-skrivning godtogs")
+		t.Fatal("LDAP write was accepted")
 	}
 }
 
@@ -211,28 +211,28 @@ func TestAdminAPIRequiresClientCert(t *testing.T) {
 		t.Fatalf("skapa: %d", code)
 	}
 	if code, _ := do("PUT", "/v1/users/david/password", map[string]string{"password": "kort"}); code != 422 {
-		t.Fatalf("kort lösenord: %d", code)
+		t.Fatalf("short password: %d", code)
 	}
 	if code, _ := do("PUT", "/v1/users/david/password", map[string]string{"password": "ett-långt-lösenord"}); code != 204 {
-		t.Fatalf("lösenord: %d", code)
+		t.Fatalf("password: %d", code)
 	}
 	code, body := do("GET", "/v1/users", nil)
 	if code != 200 || bytes.Contains(body, []byte("argon2")) {
-		t.Fatalf("lösenordshash läckte: %s", body)
+		t.Fatalf("password hash leaked: %s", body)
 	}
 	if code, _ := do("PUT", "/v1/groups/alla", Group{Members: []string{"alice", "david"}}); code != 200 {
 		t.Fatalf("grupp: %d", code)
 	}
-	if code, _ := do("DELETE", "/v1/users/finns-inte", nil); code != 404 {
-		t.Fatalf("radera okänd: %d", code)
+	if code, _ := do("DELETE", "/v1/users/does-not-exist", nil); code != 404 {
+		t.Fatalf("delete unknown: %d", code)
 	}
 	if !d.Authenticate("david", "ett-långt-lösenord") {
-		t.Fatal("lösenordet sattes inte")
+		t.Fatal("the password was not set")
 	}
 
 	anon := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: ca.Pool(), MinVersion: tls.VersionTLS13}}}
 	if _, err := anon.Get(srv.URL + "/v1/users"); err == nil {
-		t.Fatal("admin-API:t nåddes utan klientcertifikat")
+		t.Fatal("the admin API was reached without a client certificate")
 	}
 }
 
@@ -301,22 +301,22 @@ func TestServiceAccountBind(t *testing.T) {
 	}
 	defer func() { _ = c.Close() }()
 	if err := c.Bind("cn=idp,ou=services,dc=exempel,dc=se", "fel"); err == nil {
-		t.Fatal("fel lösenord godtogs")
+		t.Fatal("wrong password was accepted")
 	}
 	if err := c.Bind("cn=okand,ou=services,dc=exempel,dc=se", "tjänstelösenord-123"); err == nil {
-		t.Fatal("okänt tjänstekonto godtogs")
+		t.Fatal("unknown service account was accepted")
 	}
 	if err := c.Bind("cn=idp,ou=services,dc=exempel,dc=se", "tjänstelösenord-123"); err != nil {
 		t.Fatal(err)
 	}
 	res, err := c.Search(goldap.NewSearchRequest("ou=people,dc=exempel,dc=se", goldap.ScopeWholeSubtree, goldap.NeverDerefAliases, 0, 0, false, "(uid=alice)", nil, nil))
 	if err != nil || len(res.Entries) != 1 {
-		t.Fatalf("sökning som tjänstekonto: %v", err)
+		t.Fatalf("search as service account: %v", err)
 	}
 }
 
 func TestNTHash(t *testing.T) {
-	// Känt värde: NT-hashen för "password".
+	// Known value: the NT hash for "password".
 	if got := NTHash("password"); got != "8846f7eaee8fb117ad06bdd830b7586c" {
 		t.Fatalf("NTHash = %s", got)
 	}
@@ -352,21 +352,21 @@ func TestSyncOnlyForSyncClients(t *testing.T) {
 		t.Fatalf("skapa: %d", code)
 	}
 	if code, _ := do(dirigent, "PUT", "/v1/users/erik/password", map[string]string{"password": "password-1234"}); code != 204 {
-		t.Fatalf("lösenord: %d", code)
+		t.Fatalf("password: %d", code)
 	}
 	if code, body := do(dirigent, "GET", "/v1/users/erik", nil); code != 200 || bytes.Contains(body, []byte(NTHash("password-1234"))) {
-		t.Fatalf("NT-hashen läckte i vanliga API:t: %s", body)
+		t.Fatalf("the NT hash leaked in the ordinary API: %s", body)
 	}
 	if code, _ := do(dirigent, "GET", "/v1/sync", nil); code != 403 {
-		t.Fatalf("dirigenten fick hämta synken: %d", code)
+		t.Fatalf("the conductor could fetch the sync: %d", code)
 	}
 	if code, _ := do(samba, "PUT", "/v1/users/erik/password", map[string]string{"password": "password-9999"}); code != 403 {
-		t.Fatalf("synkklienten fick sätta lösenord: %d", code)
+		t.Fatalf("the sync client could set passwords: %d", code)
 	}
-	// Filservern hämtar hashar utan att ta klartextlösenordet från Samba AD.
+	// The file server fetches hashes without taking the plain-text password from Samba AD.
 	code, body := do(samba, "GET", "/v1/sync?losenord=nej", nil)
 	if code != 200 || bytes.Contains(body, []byte("password-1234")) || !bytes.Contains(body, []byte(NTHash("password-1234"))) {
-		t.Fatalf("synk utan lösenord: %d %s", code, body)
+		t.Fatalf("sync without password: %d %s", code, body)
 	}
 	code, body = do(samba, "GET", "/v1/sync", nil)
 	var sd SyncData
@@ -380,10 +380,10 @@ func TestSyncOnlyForSyncClients(t *testing.T) {
 		}
 	}
 	if erik == nil || erik.NTHash != NTHash("password-1234") || erik.Password != "password-1234" || erik.PasswordHash != "" {
-		t.Fatalf("synkad användare: %+v", erik)
+		t.Fatalf("synced user: %+v", erik)
 	}
 	_, body = do(samba, "GET", "/v1/sync", nil)
 	if bytes.Contains(body, []byte("password-1234")) {
-		t.Fatal("lösenordet i klartext lämnades ut två gånger")
+		t.Fatal("the plain-text password was handed out twice")
 	}
 }

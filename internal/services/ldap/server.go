@@ -1,6 +1,6 @@
-// Package ldap är företagets katalog: användare och grupper som
-// applikationer läser via LDAP och som dirigenten ändrar via ett admin-API
-// över ömsesidig TLS.
+// Package ldap is the company directory: users and groups that
+// applications read via LDAP and that the conductor changes via an admin API
+// over mutual TLS.
 package ldap
 
 import (
@@ -12,23 +12,23 @@ import (
 	"github.com/jimlambrt/gldap"
 )
 
-// LDAPServer besvarar LDAP-förfrågningar mot katalogen.
+// LDAPServer answers LDAP requests against the directory.
 type LDAPServer struct {
 	dir            *Directory
 	domain         string
 	base           string
 	allowAnonymous bool
 	log            *slog.Logger
-	// Services är tjänstekonton (namn -> argon2id-hash) som andra tjänster,
-	// till exempel identitetstjänsten, binder med för att slå upp användare.
-	// DN är cn=<namn>,ou=services,<bas>.
+	// Services are service accounts (name -> argon2id hash) that other services,
+	// for example the identity service, bind with to look up users.
+	// DN is cn=<name>,ou=services,<base>.
 	Services map[string]string
 
 	mu    sync.Mutex
-	bound map[int]string // anslutning -> inloggad användares DN
+	bound map[int]string // connection -> signed-in user's DN
 }
 
-// NewLDAPServer skapar en server för domänen.
+// NewLDAPServer creates a server for the domain.
 func NewLDAPServer(dir *Directory, domain string, allowAnonymous bool, log *slog.Logger) *LDAPServer {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -36,7 +36,7 @@ func NewLDAPServer(dir *Directory, domain string, allowAnonymous bool, log *slog
 	return &LDAPServer{dir: dir, domain: domain, base: BaseDN(domain), allowAnonymous: allowAnonymous, log: log, bound: map[int]string{}}
 }
 
-// Server bygger en gldap-server. LDAPS fås genom att starta den med
+// Server builds a gldap server. LDAPS is had by starting it with
 // Run(addr, gldap.WithTLSConfig(...)).
 func (s *LDAPServer) Server() (*gldap.Server, error) {
 	opts := []gldap.Option{
@@ -68,8 +68,8 @@ func (s *LDAPServer) Server() (*gldap.Server, error) {
 	}); err != nil {
 		return nil, err
 	}
-	// Who am I (RFC 4532), som till exempel ldapwhoami använder. gldap kan
-	// inte skicka med authzId, så svaret är bara "lyckades".
+	// Who am I (RFC 4532), which for example ldapwhoami uses. gldap cannot
+	// send authzId, so the answer is just "succeeded".
 	if err := mux.ExtendedOperation(func(w *gldap.ResponseWriter, r *gldap.Request) {
 		resp := r.NewExtendedResponse(gldap.WithResponseCode(gldap.ResultSuccess))
 		resp.SetResponseName(gldap.ExtendedOperationWhoAmI)
@@ -79,7 +79,7 @@ func (s *LDAPServer) Server() (*gldap.Server, error) {
 	}
 	if err := mux.DefaultRoute(func(w *gldap.ResponseWriter, r *gldap.Request) {
 		_ = w.Write(r.NewResponse(gldap.WithResponseCode(gldap.ResultUnwillingToPerform),
-			gldap.WithDiagnosticMessage("katalogen ändras via dirigenten")))
+			gldap.WithDiagnosticMessage("the directory is changed via the conductor")))
 	}); err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (s *LDAPServer) Server() (*gldap.Server, error) {
 	return srv, nil
 }
 
-// ServiceDN är ett tjänstekontos DN.
+// ServiceDN is a service account's DN.
 func ServiceDN(base, name string) string { return "cn=" + name + ",ou=services," + base }
 
 func (s *LDAPServer) serviceFromBindName(name string) (string, bool) {
@@ -101,7 +101,7 @@ func (s *LDAPServer) serviceFromBindName(name string) (string, bool) {
 	return strings.TrimSuffix(strings.TrimPrefix(n, "cn="), suffix), true
 }
 
-// uidFromBindName tolkar "uid=alice,ou=people,dc=…", "alice" och
+// uidFromBindName interprets "uid=alice,ou=people,dc=…", "alice" and
 // "alice@exempel.se".
 func (s *LDAPServer) uidFromBindName(name string) (string, bool) {
 	n := NormalizeDN(name)
@@ -167,7 +167,7 @@ func (s *LDAPServer) search(w *gldap.ResponseWriter, r *gldap.Request) {
 		resp.SetResultCode(gldap.ResultProtocolError)
 		return
 	}
-	// Root DSE är alltid läsbar, så att klienter kan hitta namnrymden.
+	// Root DSE is always readable, so that clients can find the namespace.
 	if m.BaseDN == "" && m.Scope == gldap.BaseObject {
 		e := r.NewSearchResponseEntry("", gldap.WithAttributes(map[string][]string{
 			"objectClass":          {"top"},
@@ -212,7 +212,7 @@ func (s *LDAPServer) search(w *gldap.ResponseWriter, r *gldap.Request) {
 		if !InScope(e.DN, base, int(m.Scope)) || !f.Match(e.Attrs) {
 			continue
 		}
-		// Gränsen är överskriden först när det finns fler träffar än den.
+		// The limit is exceeded only when there are more hits than it.
 		if m.SizeLimit > 0 && n >= m.SizeLimit {
 			resp.SetResultCode(gldap.ResultSizeLimitExceeded)
 			return
@@ -234,8 +234,8 @@ func (s *LDAPServer) search(w *gldap.ResponseWriter, r *gldap.Request) {
 	}
 }
 
-// canonicalNames ger attributnamnen den skrivning som schemat använder, så
-// att klienter som jämför skiftlägeskänsligt hittar dem.
+// canonicalNames gives the attribute names the spelling the schema uses, so
+// that clients that compare case-sensitively find them.
 var canonicalNames = map[string]string{}
 
 func init() {
