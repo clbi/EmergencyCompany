@@ -145,6 +145,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 		}
 		go mstore.Watch(ctx, eng)
 		go mstore.RunAvstamning(ctx)
+		go mstore.RunRemote(ctx)
 	}
 
 	auth, err := guiauth.New(stateDir, log)
@@ -178,6 +179,10 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	mux.Handle("POST /api/backup/aterstall", restoreAPI)
 	mux.Handle("/api/export/", exportAPI)
 	miljoAPI := auth.Wrap(mstore.api(auth.User))
+	// Git-serverns webhooks är signerade och kräver ingen inloggning.
+	if mstore != nil {
+		mux.Handle("POST /api/miljo/webhook", mstore.webhook())
+	}
 	mux.Handle("/api/miljo", miljoAPI)
 	mux.Handle("/api/miljo/", miljoAPI)
 	computersAPI := auth.Wrap(env.computersAPI(ctx))

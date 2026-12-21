@@ -58,6 +58,13 @@ function renderAvstamningar(a) {
   $("takt").textContent = a.main && a.main !== a.avstamd
     ? "main (" + short(a.main) + ") är inte avstämd än. Senast avstämd version: " + short(a.avstamd) + "."
     : "Miljön stämmer med main (" + short(a.main) + ").";
+  const g = a.gitserver || {};
+  if (g.web) {
+    $("takt").append(" Miljörepot finns på ", el("a", { href: g.web + "/foretaget/miljo", rel: "noopener", target: "_blank" }, g.web + "/foretaget/miljo"), ".");
+    if (g.fel) $("takt").append(el("span", { class: "err" }, " Inte i takt med git-servern: " + g.fel));
+    else if (g.fore) $("takt").append(" Dirigentens senaste ändringar har inte skickats till git-servern än.");
+    if (g.krockar && g.krockar.length) $("takt").append(el("span", { class: "err" }, " Krockade med en ändring på git-servern: " + g.krockar.join(", ") + "."));
+  }
   const tb = $("avstamningar").tBodies[0];
   tb.replaceChildren();
   for (const x of a.lista) {

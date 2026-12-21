@@ -5,3 +5,5 @@
 docker.io/mattermost/mattermost-team-edition:10.11
 docker.io/library/postgres:16-alpine
 ghcr.io/clbi/emergencycompany/samba:latest
+# Git-servern för miljörepot (ADR 0022), låst LTS-version.
+codeberg.org/forgejo/forgejo:11.0

@@ -1,0 +1,488 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/miljo"
+	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/gitserver"
+	"github.com/clbi/emergencycompany/internal/services/vault"
+)
+
+// Miljörepot på git-servern (ADR 0022).
+const (
+	gitOrg      = "foretaget"
+	gitRepo     = "miljo"
+	gitFjarrFil = "miljo-fjarr.json"
+	// gitStatusContext är namnet på dirigentens commit-status (#152).
+	gitStatusContext = "dirigenten"
+)
+
+// gitRedirect är git-serverns återhoppsadress i identitetstjänsten. Forgejo
+// använder inloggningskällans namn ("id") i adressen.
+func gitRedirect(s *site) string { return "https://" + s.name("git") + "/user/oauth2/id/callback" }
+
+// fjarrFil är det dirigenten minns om git-servern. Lösenordet finns bland
+// hemligheterna.
+type fjarrFil struct {
+	// URL är repots adress med git-serverns IP-adress, som dirigenten når
+	// utan företagets DNS. Certifikatet har adressen.
+	URL string `json:"url"`
+	// API är git-serverns API, till exempel https://10.20.0.22/api/v1.
+	API string `json:"api"`
+	// Web är adressen som människor använder, till exempel https://git.exempel.se.
+	Web string `json:"web"`
+}
+
+// remoteState är hur det gick senast repot hölls i takt med git-servern.
+type remoteState struct {
+	mu      sync.Mutex
+	Web     string    `json:"web,omitempty"`
+	Senast  time.Time `json:"senast,omitzero"`
+	Fel     string    `json:"fel,omitempty"`
+	Fore    bool      `json:"fore"` // lokala commits som inte skickats än
+	Krockar []string  `json:"krockar,omitempty"`
+}
+
+func (r *remoteState) snapshot() map[string]any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return map[string]any{"web": r.Web, "senast": r.Senast, "fel": r.Fel, "fore": r.Fore, "krockar": r.Krockar}
+}
+
+func (m *miljoStore) loadFjarr() (*fjarrFil, *miljo.Fjarr) {
+	b, err := os.ReadFile(filepath.Join(m.env.StateDir, gitFjarrFil))
+	if err != nil {
+		return nil, nil
+	}
+	var f fjarrFil
+	if json.Unmarshal(b, &f) != nil || f.URL == "" {
+		return nil, nil
+	}
+	pw := ""
+	if m.env.Secrets != nil {
+		pw = m.env.Secrets.value("git.dirigenten")
+	}
+	return &f, &miljo.Fjarr{URL: f.URL, Anvandare: gitserver.DirigentUser, Losenord: pw,
+		CAFile: filepath.Join(m.env.StateDir, companyCAFile)}
+}
+
+func (m *miljoStore) saveFjarr(f fjarrFil) error {
+	b, _ := json.MarshalIndent(f, "", "  ")
+	return os.WriteFile(filepath.Join(m.env.StateDir, gitFjarrFil), b, 0o600)
+}
+
+// KickRemote ber dirigenten hålla repot i takt med git-servern nu.
+func (m *miljoStore) KickRemote() {
+	select {
+	case m.kickRemote <- struct{}{}:
+	default:
+	}
+}
+
+// RunRemote håller repot i takt med git-servern: vid varje ändring, när
+// git-servern skickar en webhook och varje minut. Är git-servern nere ligger
+// dirigentens commits kvar lokalt tills den är uppe igen.
+func (m *miljoStore) RunRemote(ctx context.Context) {
+	for {
+		if err := m.remoteSync(ctx); err != nil && ctx.Err() == nil {
+			m.log.Warn("miljörepot är inte i takt med git-servern", "fel", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.kickRemote:
+		case <-time.After(time.Minute):
+		}
+	}
+}
+
+// remoteSync hämtar main från git-servern och skickar dit dirigentens egna
+// commits. Har båda ändrats görs dirigentens commits om ovanpå git-serverns.
+func (m *miljoStore) remoteSync(ctx context.Context) error {
+	ff, fj := m.loadFjarr()
+	if fj == nil {
+		return nil
+	}
+	m.remote.mu.Lock()
+	m.remote.Web = ff.Web
+	m.remote.mu.Unlock()
+	err := m.remoteSyncLocked(ctx, fj)
+	m.remote.mu.Lock()
+	defer m.remote.mu.Unlock()
+	if err != nil {
+		m.remote.Fel = err.Error()
+	} else {
+		m.remote.Fel, m.remote.Senast = "", m.now()
+	}
+	local, _ := m.repo.Head(ctx, miljo.Gren)
+	rem, _ := m.repo.Head(ctx, miljo.RemoteMain)
+	m.remote.Fore = local != rem && (rem == "" || m.repo.IsAncestor(ctx, rem, local) || !m.repo.IsAncestor(ctx, local, rem))
+	return err
+}
+
+func (m *miljoStore) remoteSyncLocked(ctx context.Context, fj *miljo.Fjarr) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.repo.Fetch(ctx, *fj); err != nil {
+		return fmt.Errorf("git-servern svarar inte: %w", err)
+	}
+	local, err := m.repo.Head(ctx, miljo.Gren)
+	if err != nil {
+		return err
+	}
+	rem, err := m.repo.Head(ctx, miljo.RemoteMain)
+	switch {
+	case errors.Is(err, miljo.ErrTomt):
+		// Repot på git-servern är tomt: dirigentens repo skickas dit.
+		return m.repo.Push(ctx, *fj)
+	case err != nil:
+		return err
+	case local == rem:
+		return nil
+	case m.repo.IsAncestor(ctx, local, rem):
+		// Någon har mergat till main: main följer git-servern och stäms av.
+		if err := m.repo.MoveRef(ctx, "refs/heads/"+miljo.Gren, rem, local); err != nil {
+			return err
+		}
+		m.Kick()
+		return nil
+	case m.repo.IsAncestor(ctx, rem, local):
+		return m.repo.Push(ctx, *fj)
+	}
+	head, skipped, err := m.repo.RebaseOnto(ctx, rem, local)
+	if err != nil {
+		return err
+	}
+	if len(skipped) > 0 {
+		var names []string
+		for _, c := range skipped {
+			names = append(names, c.Rubrik)
+			m.log.Error("ändringen i GUI:t krockade med en ändring på git-servern", "commit", c.Hash[:12], "ändring", c.Rubrik, "av", c.Forfattare)
+		}
+		m.remote.mu.Lock()
+		m.remote.Krockar = append(m.remote.Krockar, names...)
+		m.remote.mu.Unlock()
+	}
+	if err := m.repo.MoveRef(ctx, "refs/heads/"+miljo.Gren, head, local); err != nil {
+		return err
+	}
+	m.Kick()
+	return m.repo.Push(ctx, *fj)
+}
+
+// webhook tar emot git-serverns meddelanden om ändrade grenar och pull
+// requests. Den kräver ingen inloggning men är signerad med en hemlighet.
+func (m *miljoStore) webhook() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+		if err != nil {
+			http.Error(w, "för stor", http.StatusRequestEntityTooLarge)
+			return
+		}
+		secret := ""
+		if m.env.Secrets != nil {
+			secret = m.env.Secrets.value("git.webhook")
+		}
+		sig := r.Header.Get("X-Forgejo-Signature")
+		if sig == "" {
+			sig = r.Header.Get("X-Gitea-Signature")
+		}
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write(body)
+		if secret == "" || !hmac.Equal([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(strings.ToLower(sig))) {
+			m.log.Warn("webhook med fel signatur", "från", r.RemoteAddr)
+			http.Error(w, "fel signatur", http.StatusUnauthorized)
+			return
+		}
+		event := r.Header.Get("X-Forgejo-Event")
+		if event == "" {
+			event = r.Header.Get("X-Gitea-Event")
+		}
+		switch event {
+		case "push":
+			var p struct {
+				Ref    string `json:"ref"`
+				After  string `json:"after"`
+				Pusher struct {
+					Login string `json:"login"`
+				} `json:"pusher"`
+				HeadCommit struct {
+					Message string `json:"message"`
+				} `json:"head_commit"`
+			}
+			if err := json.Unmarshal(body, &p); err != nil {
+				http.Error(w, "ogiltig", http.StatusBadRequest)
+				return
+			}
+			if p.Ref == "refs/heads/"+miljo.Gren && p.Pusher.Login != gitserver.DirigentUser && len(p.After) >= 12 {
+				// Bara pull requests kan mergas till main (och dirigenten
+				// skriver dit). Varje sådan ändring loggas i socd.
+				m.log.Info("miljön ändrad på git-servern", "av", p.Pusher.Login, "commit", p.After[:12],
+					"ändring", strings.SplitN(strings.TrimSpace(p.HeadCommit.Message), "\n", 2)[0])
+			}
+		case "pull_request":
+			if m.onPullRequest != nil {
+				m.onPullRequest(body)
+			}
+		}
+		m.KickRemote()
+		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
+// forgejoAPI är git-serverns API med dirigentens konto.
+type forgejoAPI struct {
+	base     string // https://.../api/v1
+	user, pw string
+	hc       *http.Client
+}
+
+var errNotFound = errors.New("finns inte")
+
+func (f *forgejoAPI) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, _ := json.Marshal(in)
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, f.base+path, body)
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth(f.user, f.pw)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := f.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound {
+		return errNotFound
+	}
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("git-servern: %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(b)))
+	}
+	if out != nil && resp.StatusCode != http.StatusNoContent {
+		return json.NewDecoder(resp.Body).Decode(out)
+	}
+	return nil
+}
+
+// setupForgejo skapar organisationen med teamet för administratörerna,
+// miljörepot, skyddet av main och webhooken till dirigenten. Den kan köras
+// flera gånger.
+func setupForgejo(ctx context.Context, api *forgejoAPI, company, adminTeam, hookURL, hookSecret string) error {
+	if err := api.do(ctx, http.MethodGet, "/orgs/"+gitOrg, nil, nil); errors.Is(err, errNotFound) {
+		if err := api.do(ctx, http.MethodPost, "/orgs", map[string]any{"username": gitOrg, "full_name": company,
+			"visibility": "limited", "repo_admin_change_team_access": false}, nil); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	var teams []struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := api.do(ctx, http.MethodGet, "/orgs/"+gitOrg+"/teams", nil, &teams); err != nil {
+		return err
+	}
+	found := false
+	for _, t := range teams {
+		found = found || t.Name == adminTeam
+	}
+	if !found {
+		if err := api.do(ctx, http.MethodPost, "/orgs/"+gitOrg+"/teams", map[string]any{"name": adminTeam,
+			"description": "Får ändra miljön via pull requests (gruppen " + adminTeam + " i katalogen)", "permission": "write",
+			"includes_all_repositories": true, "can_create_org_repo": false,
+			"units": []string{"repo.code", "repo.pulls", "repo.issues"}}, nil); err != nil {
+			return err
+		}
+	}
+	repo := "/repos/" + gitOrg + "/" + gitRepo
+	if err := api.do(ctx, http.MethodGet, repo, nil, nil); errors.Is(err, errNotFound) {
+		if err := api.do(ctx, http.MethodPost, "/orgs/"+gitOrg+"/repos", map[string]any{"name": gitRepo,
+			"description": "Företagets önskade miljö (foretaget.yaml). Ändra med en pull request.",
+			"private":     false, "default_branch": miljo.Gren, "auto_init": false}, nil); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	var hooks []struct {
+		ID     int64             `json:"id"`
+		Config map[string]string `json:"config"`
+	}
+	if err := api.do(ctx, http.MethodGet, repo+"/hooks", nil, &hooks); err != nil {
+		return err
+	}
+	hook := map[string]any{"type": "forgejo", "active": true, "branch_filter": "*",
+		"events": []string{"push", "pull_request"},
+		"config": map[string]string{"url": hookURL, "content_type": "json", "secret": hookSecret}}
+	var id int64
+	for _, h := range hooks {
+		if h.Config["url"] == hookURL {
+			id = h.ID
+		}
+	}
+	if id == 0 {
+		if err := api.do(ctx, http.MethodPost, repo+"/hooks", hook, nil); err != nil {
+			return err
+		}
+	} else if err := api.do(ctx, http.MethodPatch, fmt.Sprintf("%s/hooks/%d", repo, id), hook, nil); err != nil {
+		return err
+	}
+	return nil
+}
+
+// protectMain gör att bara pull requests (och dirigenten) kan ändra main, och
+// att dirigentens granskning måste vara grön (#152).
+func protectMain(ctx context.Context, api *forgejoAPI) error {
+	repo := "/repos/" + gitOrg + "/" + gitRepo
+	rule := map[string]any{"branch_name": miljo.Gren, "rule_name": miljo.Gren,
+		"enable_push": true, "enable_push_whitelist": true, "push_whitelist_usernames": []string{gitserver.DirigentUser},
+		"enable_status_check": true, "status_check_contexts": []string{gitStatusContext},
+		"block_on_outdated_branch": true}
+	err := api.do(ctx, http.MethodGet, repo+"/branch_protections/"+miljo.Gren, nil, nil)
+	switch {
+	case errors.Is(err, errNotFound):
+		return api.do(ctx, http.MethodPost, repo+"/branch_protections", rule, nil)
+	case err != nil:
+		return err
+	}
+	delete(rule, "branch_name")
+	return api.do(ctx, http.MethodPatch, repo+"/branch_protections/"+miljo.Gren, rule, nil)
+}
+
+// webhookURL är dirigentens adress i företagets nät, dit git-servern skickar
+// sina webhooks.
+func (env *Env) webhookURL(s *site) (string, string, error) {
+	for _, u := range env.GUIURLs() {
+		pu, err := url.Parse(u)
+		if err != nil {
+			continue
+		}
+		if a, err := netip.ParseAddr(pu.Hostname()); err == nil && s.Addr.Subnet.Contains(a) {
+			return u + "/api/miljo/webhook", pu.Hostname(), nil
+		}
+	}
+	return "", "", errors.New("dirigenten har ingen adress i företagets nät som git-servern kan nå")
+}
+
+// gitStep driftsätter git-servern på git.<domän> och flyttar miljörepot dit
+// (ADR 0022). Därefter gäller main på git-servern.
+func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	if env.Miljo == nil {
+		return errors.New("miljörepot finns inte på dirigenten (git saknas)")
+	}
+	caPEM, _, err := env.companyCA()
+	if err != nil {
+		return err
+	}
+	ip := s.svc("git")
+	crt, key, err := env.companyCert(ctx, s, "git", s.name("git"), ip)
+	if err != nil {
+		return err
+	}
+	sec, err := env.clientSecret("git")
+	if err != nil {
+		return err
+	}
+	pw, err := env.Secrets.get("git.dirigenten", randomSecret)
+	if err != nil {
+		return err
+	}
+	hookSecret, err := env.Secrets.get("git.webhook", randomSecret)
+	if err != nil {
+		return err
+	}
+	hookURL, dirigentIP, err := env.webhookURL(s)
+	if err != nil {
+		return err
+	}
+	cfg := gitserver.Config{Name: s.Company, Domain: s.name("git"), Issuer: s.issuer(), ClientID: "git",
+		AdminGroup: adminGroup, Org: gitOrg, DirigentEmail: gitserver.DirigentUser + "@" + s.Domain,
+		WebhookHosts: []string{dirigentIP}}
+	img := env.Images["forgejo"]
+	if img == "" {
+		img = gitserver.Image
+	}
+	sc.Progress(0.2, "startar git-servern på "+ip)
+	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
+		Name: "git", Kind: agentapi.Container, Image: img, Service: "git", Network: "ec", Data: true, Hosts: s.hosts("id"),
+		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: gitserver.Port}},
+		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM),
+			"client-secret": sec, "dirigent-password": pw},
+	}); err != nil {
+		return err
+	}
+	hc, err := env.companyClient(s)
+	if err != nil {
+		return err
+	}
+	web := "https://" + s.name("git")
+	sc.Progress(0.4, "väntar på att git-servern svarar")
+	if err := waitFor(ctx, 3*time.Minute, func() error {
+		resp, err := hc.Get(web + "/api/healthz")
+		if err != nil {
+			return err
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return errors.New(resp.Status)
+		}
+		return nil
+	}); err != nil {
+		return withLog(ctx, s.Client, "git", fmt.Errorf("git-servern svarar inte: %w", err))
+	}
+	api := &forgejoAPI{base: web + "/api/v1", user: gitserver.DirigentUser, pw: pw, hc: hc}
+	sc.Progress(0.6, "skapar miljörepot och webhooken till dirigenten")
+	if err := setupForgejo(ctx, api, s.Company, adminGroup, hookURL, hookSecret); err != nil {
+		return err
+	}
+	if err := env.Miljo.saveFjarr(fjarrFil{URL: "https://" + ip + "/" + gitOrg + "/" + gitRepo + ".git", API: api.base, Web: web}); err != nil {
+		return err
+	}
+	sc.Progress(0.7, "skickar miljörepot till git-servern")
+	if _, err := env.Miljo.Sync(ctx, dirigentenForfattare); err != nil {
+		return err
+	}
+	if err := env.Miljo.remoteSync(ctx); err != nil {
+		return err
+	}
+	if err := protectMain(ctx, api); err != nil {
+		return err
+	}
+	if err := env.vaultPut(ctx, s, "delat/git", vault.Entry{Title: "Git-servern (dirigentens konto)", Username: gitserver.DirigentUser, Value: pw,
+		URL: web, Note: "Logga in med passkey via inloggningstjänsten. Gruppen " + adminGroup + " får skriva i miljörepot. Dirigentens konto används av dirigenten och är en reserv om inloggningstjänsten inte fungerar.",
+		Updated: time.Now().UTC(), UpdatedBy: "dirigenten"}); err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("git-servern är igång på %s. Miljörepot finns på %s/%s/%s; ändra med en pull request (gruppen %s), så stämmer dirigenten av när den mergas.",
+		web, web, gitOrg, gitRepo, adminGroup))
+	return nil
+}

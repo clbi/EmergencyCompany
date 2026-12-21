@@ -15,3 +15,31 @@ where:
   app: dirigent
 regex:
   message: '^avstämningen misslyckades(?: .*)? commit=(?P<commit>\S+)'
+---
+id: ec-miljo-andrad
+title: "{{user}} ändrade miljön på git-servern ({{commit}})"
+description: >-
+  En pull request har mergats till main i miljörepot på git-servern, eller
+  någon har skrivit direkt till main. Den som kan merga till main kan ändra
+  hela företagets IT, så varje sådan ändring larmas. Dirigenten stämmer av
+  ändringen; vad som kördes om syns på sidan Miljön.
+severity: medium
+tags: [miljo]
+where:
+  app: dirigent
+regex:
+  message: '^miljön ändrad på git-servern(?: .*)? av=(?P<user>\S+) commit=(?P<commit>\S+)'
+---
+id: ec-miljo-krock
+title: "En ändring i dirigentens GUI krockade med en ändring på git-servern"
+description: >-
+  En ändring som gjordes i GUI:t gick inte att föra in i miljörepot,
+  eftersom samma sak samtidigt ändrats på git-servern. Ändringen gäller i
+  miljön men inte i foretaget.yaml. Den visas som en avvikelse; gör den igen
+  i GUI:t eller med en pull request.
+severity: medium
+tags: [miljo]
+where:
+  app: dirigent
+regex:
+  message: '^ändringen i GUI:t krockade med en ändring på git-servern'

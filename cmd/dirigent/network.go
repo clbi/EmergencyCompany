@@ -39,7 +39,7 @@ type addressPlan struct {
 }
 
 // serviceNames är tjänsterna med egen adress, i ordning från .10.
-var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp"}
+var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp", "git"}
 
 // planAddresses räknar fram adresserna i subnet. Routern får första adressen.
 // DHCP delar ut .100–.249 i ett /24 och motsvarande i större nät; i mindre

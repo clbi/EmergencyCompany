@@ -3,6 +3,7 @@ package miljo
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -266,10 +267,101 @@ func TestCommitOnto(t *testing.T) {
 	k := f.Kopia()
 	k.Foretag.Namn = "Fabrikam"
 	b4, _ := k.Marshal()
-	if _, err := r.CommitOnto(ctx, Gren, c1, b4, who, "krock", time.Time{}); err != ErrKrock {
+	if _, err := r.CommitOnto(ctx, Gren, c1, b4, who, "krock", time.Time{}); !errors.Is(err, ErrKrock) {
 		t.Fatalf("krock gav %v", err)
 	}
 	if head, _ := r.Head(ctx, Gren); head != c3 {
 		t.Error("main flyttades vid krock")
+	}
+}
+
+func TestFjarr(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	server, _ := OpenRepo(dir + "/server.git")
+	local, _ := OpenRepo(dir + "/local.git")
+	fj := Fjarr{URL: server.Dir, Anvandare: "dirigenten", Losenord: "pw"}
+	who := Forfattare{Namn: "anna", Epost: "a@x"}
+	f, _ := Parse([]byte(exempel))
+	b, _ := f.Marshal()
+	c1, _ := local.Commit(ctx, Gren, "", b, who, "1", time.Time{})
+	if err := local.Push(ctx, fj); err != nil {
+		t.Fatal(err)
+	}
+	// En pull request mergas på servern medan dirigenten gör en egen ändring.
+	g := f.Kopia()
+	g.Foretag.Namn = "Contoso Sverige AB"
+	b2, _ := g.Marshal()
+	c2, err := server.Commit(ctx, Gren, c1, b2, who, "namn", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := f.Kopia()
+	h.DNS.Poster = append(h.DNS.Poster, DNSPost{Namn: "wiki", Typ: "A", Varde: "10.20.0.51"})
+	b3, _ := h.Marshal()
+	c3, _ := local.Commit(ctx, Gren, c1, b3, Forfattare{Namn: "Dirigenten", Epost: "d@x"}, "Lägg till wiki", time.Time{})
+	if err := local.Push(ctx, fj); err == nil {
+		t.Fatal("push över en annan ändring godtogs")
+	}
+	if err := local.Fetch(ctx, fj); err != nil {
+		t.Fatal(err)
+	}
+	rem, _ := local.Head(ctx, RemoteMain)
+	if rem != c2 || local.IsAncestor(ctx, c3, rem) || !local.IsAncestor(ctx, c1, rem) {
+		t.Fatalf("remote = %s", rem)
+	}
+	head, skipped, err := local.RebaseOnto(ctx, rem, c3)
+	if err != nil || len(skipped) != 0 {
+		t.Fatal(err, skipped)
+	}
+	if err := local.MoveRef(ctx, "refs/heads/"+Gren, head, c3); err != nil {
+		t.Fatal(err)
+	}
+	if err := local.Push(ctx, fj); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := server.Load(ctx, Gren)
+	if got.Foretag.Namn != "Contoso Sverige AB" || len(got.DNS.Poster) != 2 {
+		t.Fatalf("servern har %+v", got)
+	}
+	if log, _ := server.Log(ctx, Gren, 1); log[0].Rubrik != "Lägg till wiki" || log[0].Forfattare != "Dirigenten" {
+		t.Errorf("commit = %+v", log[0])
+	}
+}
+
+func TestMerge(t *testing.T) {
+	base, _ := Parse([]byte(exempel))
+	ours, theirs := base.Kopia(), base.Kopia()
+	ours.Anvandare = append(ours.Anvandare, Anvandare{Anvandarnamn: "bo", Fornamn: "Bo", Efternamn: "Berg"})
+	ours.Foretag.Namn = "Contoso Sverige AB"
+	theirs.DNS.Poster = append(theirs.DNS.Poster, DNSPost{Namn: "wiki", Typ: "A", Varde: "10.20.0.51"})
+	theirs.Anvandare[0].Epost = "anna.a@contoso.se"
+	theirs.Backup.Klockslag = "03:00"
+	m, err := Merge(base, ours, theirs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Foretag.Namn != "Contoso Sverige AB" || len(m.Anvandare) != 2 || len(m.DNS.Poster) != 2 ||
+		m.Backup.Klockslag != "03:00" || m.Foretag.Doman != "contoso.se" {
+		t.Fatalf("sammanslaget = %+v", m)
+	}
+	for _, a := range m.Anvandare {
+		if a.Anvandarnamn == "anna" && a.Epost != "anna.a@contoso.se" {
+			t.Errorf("anna = %+v", a)
+		}
+	}
+	// Båda tar bort samma sak: ingen krock.
+	o2, t2 := base.Kopia(), base.Kopia()
+	o2.DNS.Poster, t2.DNS.Poster = nil, nil
+	if _, err := Merge(base, o2, t2); err != nil {
+		t.Errorf("samma borttagning gav %v", err)
+	}
+	// Samma användare ändrad på olika sätt krockar.
+	o3, t3 := base.Kopia(), base.Kopia()
+	o3.Anvandare[0].Epost = "x@contoso.se"
+	t3.Anvandare[0].Epost = "y@contoso.se"
+	var k *Krock
+	if _, err := Merge(base, o3, t3); !errors.As(err, &k) || k.Sokvagar[0] != "anvandare.anna" {
+		t.Errorf("krock = %v", err)
 	}
 }

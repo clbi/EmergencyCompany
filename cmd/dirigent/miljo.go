@@ -40,6 +40,11 @@ type miljoStore struct {
 	// poll är hur ofta avstämningen ser efter om stegen är klara.
 	poll time.Duration
 	avst avstamningar
+	// kickRemote väcker synken mot git-servern.
+	kickRemote chan struct{}
+	remote     remoteState
+	// onPullRequest tar emot webhooks om pull requests (#152).
+	onPullRequest func(body []byte)
 }
 
 func openMiljo(env *Env, log *slog.Logger) (*miljoStore, error) {
@@ -51,7 +56,7 @@ func openMiljo(env *Env, log *slog.Logger) (*miljoStore, error) {
 		log = slog.New(slog.DiscardHandler)
 	}
 	return &miljoStore{repo: repo, env: env, log: log, now: time.Now, changed: make(chan struct{}, 1),
-		kick: make(chan struct{}, 1), poll: 500 * time.Millisecond}, nil
+		kick: make(chan struct{}, 1), kickRemote: make(chan struct{}, 1), poll: 500 * time.Millisecond}, nil
 }
 
 // current ger filen på main och dess commit, eller en tom fil om repot är
@@ -176,6 +181,7 @@ func (m *miljoStore) Sync(ctx context.Context, who miljo.Forfattare) (string, er
 			return "", err
 		}
 	}
+	m.KickRemote()
 	m.log.Info("miljörepot", "commit", c[:12], "författare", who.Namn, "ändring", strings.SplitN(msg, "\n", 2)[0])
 	return c, nil
 }

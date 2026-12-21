@@ -391,6 +391,7 @@ func (m *miljoStore) backa(ctx context.Context, commit string, who miljo.Forfatt
 		return "", err
 	}
 	m.Kick()
+	m.KickRemote()
 	return c, nil
 }
 
@@ -399,7 +400,8 @@ func (m *miljoStore) avstamningAPI(mux *http.ServeMux, user func(*http.Request) 
 	mux.HandleFunc("GET /api/miljo/avstamningar", func(w http.ResponseWriter, r *http.Request) {
 		head, _ := m.repo.Head(r.Context(), miljo.Gren)
 		last, _ := m.repo.Head(r.Context(), miljo.Avstamd)
-		writeJSONResponse(w, http.StatusOK, map[string]any{"main": head, "avstamd": last, "lista": m.avst.snapshot()})
+		writeJSONResponse(w, http.StatusOK, map[string]any{"main": head, "avstamd": last, "lista": m.avst.snapshot(),
+			"gitserver": m.remote.snapshot()})
 	})
 	mux.HandleFunc("POST /api/miljo/backa", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
