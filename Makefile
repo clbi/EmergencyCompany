@@ -27,7 +27,7 @@ CCCP_TOOL_VERSION ?= 94d2fa5cb8f2feb29b1d44a0a668a7d0fc3a0d73
 # The answer file for Windows, the list of programs and the script that installs
 # them are shared with clbi/unattended-installer (ADR 0030). The copies in
 # internal/unattended are committed; "make unattended-installer" renews them.
-UNATTENDED_INSTALLER_VERSION ?= 513fcec78ea7b3226ed0818ab9cb129798d84ed2
+UNATTENDED_INSTALLER_VERSION ?= 73722451f9279f65da9d9feb4dd8b40ad21c2cf6
 
 .PHONY: all build export usb windows klienter chattprogram socd restic cccp unattended-installer test lint fmt clean image image-test avbilder
 

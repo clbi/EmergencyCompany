@@ -15,16 +15,22 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$AppsPath = (Join-Path $PSScriptRoot 'apps.json'),
-    [string]$LogPath = (Join-Path $PSScriptRoot 'install-apps.log'),
+    [string]$AppsPath,
+    [string]$LogPath,
     # Per-app results, read by Write-InstallReceipt.ps1.
-    [string]$ResultPath = (Join-Path $PSScriptRoot 'apps-result.json'),
+    [string]$ResultPath,
     [int]$WaitForWingetSeconds = 900,
     # Install for all users. Needed when running as SYSTEM.
     [switch]$MachineWide,
     # Leave apps that are already installed alone. Without it they are upgraded.
     [switch]$NoUpgrade
 )
+
+# The defaults are set below: started with -File, Windows PowerShell 5.1 leaves
+# $PSScriptRoot empty in param() of a script with CmdletBinding.
+if (-not $AppsPath) { $AppsPath = Join-Path $PSScriptRoot 'apps.json' }
+if (-not $LogPath) { $LogPath = Join-Path $PSScriptRoot 'install-apps.log' }
+if (-not $ResultPath) { $ResultPath = Join-Path $PSScriptRoot 'apps-result.json' }
 
 # winget exit codes that mean the app is there, and what the common failures mean:
 # https://github.com/microsoft/winget-cli/blob/master/doc/windows/package-manager/winget/returnCodes.md
