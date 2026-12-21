@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/collector"
 	"github.com/clbi/emergencycompany/internal/export"
 	"github.com/clbi/emergencycompany/internal/export/network"
 	"github.com/clbi/emergencycompany/internal/httpjson"
@@ -57,20 +58,29 @@ type guide struct {
 	// collect runs a source; replaced in the tests.
 	collect func(ctx context.Context, source string, req runRequest, o options) (*export.Bundle, error)
 
-	mu       sync.Mutex
-	sources  map[string]*guideSource
-	previous *export.Bundle
-	docs     []export.Document
-	company  string
-	unsaved  bool
-	saved    string
+	collector *collector.Collector
+	// turnOnSchedule and turnOffSchedule are replaced in the tests.
+	turnOnSchedule  func(collector.Config) error
+	turnOffSchedule func() error
+
+	mu         sync.Mutex
+	auto       autoState
+	autoConfig collector.Config
+	sources    map[string]*guideSource
+	previous   *export.Bundle
+	docs       []export.Document
+	company    string
+	unsaved    bool
+	saved      string
 }
 
 // guideSources are the sources in the order they are merged.
 var guideSources = []string{"ad", "entra", "dhcp", "dns"}
 
 func newGuide(ctx context.Context) *guide {
-	g := &guide{collect: collect, sources: map[string]*guideSource{}}
+	c := newCollector()
+	g := &guide{collect: collect, sources: map[string]*guideSource{}, collector: c, turnOnSchedule: c.TurnOn, turnOffSchedule: c.TurnOff}
+	g.auto.Allowed = collector.IsAdmin()
 	g.ctx, g.quit = context.WithCancel(ctx)
 	for _, s := range guideSources {
 		g.sources[s] = &guideSource{}
@@ -91,6 +101,9 @@ func runGuide(ctx context.Context, o options) error {
 	token := hex.EncodeToString(secret)
 	g := newGuide(ctx)
 	defer g.quit()
+	if err := g.loadAuto(); err != nil {
+		say("The automatic collection on this computer could not be read: %v", err)
+	}
 	srv := &http.Server{Handler: g.handler(ln.Addr().String(), token), ReadHeaderTimeout: 10 * time.Second}
 	addr := "http://" + ln.Addr().String() + "/" + token + "/"
 	say("The guide is open in the web browser. If it isn't, open this address on this computer:")
@@ -149,6 +162,12 @@ func (g *guide) handler(host, token string) http.Handler {
 	mux.HandleFunc("PUT /api/documents/{id}", g.changeDocument)
 	mux.HandleFunc("DELETE /api/documents/{id}", g.removeDocument)
 	mux.HandleFunc("POST /api/save", g.save)
+	mux.HandleFunc("PUT /api/auto", g.setAuto)
+	mux.HandleFunc("DELETE /api/auto", g.removeAuto)
+	mux.HandleFunc("POST /api/auto/run", func(w http.ResponseWriter, _ *http.Request) {
+		g.runAuto()
+		g.writeState(w)
+	})
 	mux.HandleFunc("POST /api/quit", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		time.AfterFunc(200*time.Millisecond, g.quit)
@@ -190,6 +209,7 @@ type guideState struct {
 	Scopes    int                     `json:"scopes"`
 	Unsaved   bool                    `json:"unsaved"`
 	Saved     string                  `json:"saved,omitempty"`
+	Auto      autoState               `json:"auto"`
 }
 
 func (g *guide) writeState(w http.ResponseWriter) {
@@ -201,7 +221,7 @@ func (g *guide) writeState(w http.ResponseWriter) {
 		Sources: g.sources, Kinds: export.DocumentKinds, Documents: append([]export.Document{}, g.docs...),
 		Checklist: export.Checklist(g.docs), Warnings: append([]string{}, b.Manifest.Warnings...),
 		Users: len(export.ImportableUsers(b)), Groups: len(export.ImportableGroups(b)), Computers: len(b.Computers),
-		Zones: len(b.DNS), Scopes: len(b.DHCP), Unsaved: g.unsaved, Saved: g.saved}
+		Zones: len(b.DNS), Scopes: len(b.DHCP), Unsaved: g.unsaved, Saved: g.saved, Auto: g.autoNow()}
 	s.Folder, _ = os.Getwd()
 	if g.previous != nil {
 		s.Previous = g.previous.Manifest.Created.Format("2006-01-02")

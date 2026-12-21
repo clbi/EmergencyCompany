@@ -33,6 +33,10 @@ input[type=file] { max-width:100%; }
 .ok, .state.done { color:var(--ok); }
 .state { font-weight:400; font-size:.9rem; color:var(--muted); }
 .state.failed { color:var(--fail); }
+fieldset { border:0; margin:0; padding:0; min-width:0; }
+.card > label.check { margin:.5rem 0; }
+.sub { margin:0 0 1rem 1.6rem; }
+.sub .help { flex-basis:100%; margin:0; }
 details { margin-bottom:.75rem; }
 summary { cursor:pointer; font-size:.9rem; margin-bottom:.5rem; }
 .code { font:600 1.5rem ui-monospace, monospace; letter-spacing:.1em; }

@@ -92,6 +92,7 @@ func main() {
 	flag.StringVar(&o.companyFile, "foretaget", "", "foretaget.yaml to include, for example from an earlier environment's environment repo")
 	flag.BoolVar(&o.overwrite, "overwrite", false, "overwrite the output file if it exists")
 	flag.StringVar(&o.previous, "previous", "", "earlier package whose documents, and data that is not collected now, are brought along")
+	collectOnce := flag.Bool("collect", false, "one run of the automatic collection that the guide has set up; the computer's scheduler uses it")
 	flag.BoolVar(&o.guide, "guide", false, "start the guide in the web browser (the default without flags)")
 	flag.BoolVar(&o.noBrowser, "no-browser", false, "with the guide: only show the address, don't open the browser")
 	flag.BoolVar(&o.showVers, "version", false, "show the version")
@@ -120,6 +121,13 @@ Flags:
 	flag.Parse()
 	if o.showVers {
 		fmt.Println(version.Version)
+		return
+	}
+	if *collectOnce {
+		if err := runCollect(context.Background()); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
 		return
 	}
 	start := run

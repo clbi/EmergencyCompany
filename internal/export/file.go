@@ -241,7 +241,7 @@ const (
 )
 
 // IsEncrypted says whether data is an encrypted package.
-func IsEncrypted(data []byte) bool { return bytes.HasPrefix(data, encMagic) }
+func IsEncrypted(data []byte) bool { return bytes.HasPrefix(data, encMagic) || isSealed(data) }
 
 func gcmFor(passphrase string, salt []byte) (cipher.AEAD, error) {
 	key, err := scrypt.Key([]byte(passphrase), salt, scryptN, 8, 1, 32)
@@ -273,8 +273,11 @@ func Encrypt(data []byte, passphrase string) ([]byte, error) {
 	return gcm.Seal(out, nonce, data, encMagic), nil
 }
 
-// Decrypt decrypts a package that Encrypt wrote.
+// Decrypt decrypts a package that Encrypt or Seal wrote.
 func Decrypt(data []byte, passphrase string) ([]byte, error) {
+	if isSealed(data) {
+		return unseal(data, passphrase)
+	}
 	if !IsEncrypted(data) || len(data) < len(encMagic)+saltLen+12 {
 		return nil, errors.New("not an encrypted export package")
 	}

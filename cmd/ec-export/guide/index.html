@@ -15,6 +15,7 @@
     <button data-step="systems">2. Users and network</button>
     <button data-step="documents">3. Documents</button>
     <button data-step="finish">4. Save</button>
+    <button data-step="auto">5. Automatic</button>
   </nav>
 </header>
 <main>
@@ -134,7 +135,76 @@
     </div>
     <h3>Still to collect by hand</h3>
     <ul id="checklist"></ul>
-    <div class="next"><button data-go="documents">Back</button></div>
+    <div class="next"><button data-go="documents">Back</button> <button data-go="auto">Next: collect automatically</button></div>
+  </section>
+
+  <section id="auto" hidden>
+    <h2>Collect automatically every day</h2>
+    <p>This computer collects users and network every day, adds the documents from step 3, and puts the package where you choose. It keeps no passphrase, so whoever takes over the computer cannot open the packages.</p>
+    <p class="note" id="auto-admin" hidden>Start ec-export as an administrator to set this up: right-click the program in Windows and choose Run as administrator, or use sudo on Linux and Mac.</p>
+    <div id="auto-status" class="card" hidden>
+      <h3>Latest run</h3>
+      <div id="auto-result"></div>
+      <p class="help">If you change the documents in step 3, save again below.</p>
+      <div class="buttons"><button type="button" id="auto-run">Run now</button> <button type="button" id="auto-off">Turn off and remove from this computer</button></div>
+    </div>
+    <form id="auto-form">
+      <fieldset id="auto-fields">
+        <div class="card">
+          <h3>What to read</h3>
+          <label class="check"><input type="checkbox" id="a-ad"> Active Directory</label>
+          <div class="row sub" data-for="a-ad">
+            <label>Domain controller <input id="a-ad-server" placeholder="found automatically" autocomplete="off"></label>
+            <label>Account <input id="a-ad-user" autocomplete="off"></label>
+            <label>Password <input id="a-ad-password" type="password" autocomplete="off"></label>
+            <p class="help windows">Leave the account empty on a computer in the domain. The computer's own account is then used, and no password is saved.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="a-entra"> Microsoft 365 / Entra ID</label>
+          <div class="row sub" data-for="a-entra">
+            <label>Tenant <input id="a-entra-tenant" placeholder="company.onmicrosoft.com" autocomplete="off"></label>
+            <label>Application ID <input id="a-entra-client" autocomplete="off"></label>
+            <label>Client secret <input id="a-entra-secret" type="password" autocomplete="off"></label>
+            <p class="help">Nobody is there to sign in, so an app registration in Entra ID is needed, with the application permission Directory.Read.All and admin consent.</p>
+          </div>
+          <label class="check windows"><input type="checkbox" id="a-dhcp"> Windows DHCP</label>
+          <div class="row sub" data-for="a-dhcp"><label>DHCP server <input id="a-dhcp-server" placeholder="dhcp01" autocomplete="off"></label></div>
+          <label class="check"><input type="checkbox" id="a-dns"> Other DNS servers</label>
+          <div class="row sub" data-for="a-dns"><label>Zones, one per line <textarea id="a-dns-zones" rows="2" placeholder="example.com@10.0.0.53"></textarea></label></div>
+        </div>
+        <div class="card">
+          <h3>Where to put the packages</h3>
+          <p class="help">Choose at least one place that an attacker in the company's network cannot reach.</p>
+          <label class="check"><input type="checkbox" id="a-usb"> EmergencyCompany USB sticks that are plugged in</label>
+          <div class="sub" data-for="a-usb"><p class="help">The stick then has both the installation and the latest package. Use two and swap them, so that one is always unplugged. For another stick, put an empty file named <code>emergencycompany.usb</code> on it.</p></div>
+          <label class="check"><input type="checkbox" id="a-s3"> A separate S3 bucket</label>
+          <div class="row sub" data-for="a-s3">
+            <label>Address <input id="a-s3-endpoint" placeholder="https://s3.eu-north-1.amazonaws.com" autocomplete="off"></label>
+            <label>Region <input id="a-s3-region" placeholder="eu-north-1" autocomplete="off"></label>
+            <label>Bucket <input id="a-s3-bucket" autocomplete="off"></label>
+            <label>Folder in the bucket <input id="a-s3-prefix" placeholder="optional" autocomplete="off"></label>
+            <label>Access key <input id="a-s3-access" autocomplete="off"></label>
+            <label>Secret key <input id="a-s3-secret" type="password" autocomplete="off"></label>
+            <p class="help">Use an account of its own that has nothing to do with the company's other sign-ins, a key that may only add objects (s3:PutObject), and Object Lock on the bucket.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="a-intake"> An EmergencyCompany installation that is already running</label>
+          <div class="row sub" data-for="a-intake">
+            <label>Code from the conductor <input id="a-intake-code" type="password" autocomplete="off"></label>
+            <p class="help">Turn on the receiver on the conductor's Export package page and copy the code. The receiver only takes in packages; nothing can be read or deleted from here.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="a-folder"> A folder</label>
+          <div class="row sub" data-for="a-folder"><label>Folder <input id="a-folder-path" autocomplete="off"></label></div>
+        </div>
+        <div class="row">
+          <label>Every day at <input id="a-time" type="time" value="03:30" required></label>
+          <label><span id="a-pass-label">Passphrase, at least 12 characters</span> <input id="a-pass" type="password" autocomplete="new-password"></label>
+          <label>The same passphrase again <input id="a-pass2" type="password" autocomplete="new-password"></label>
+        </div>
+        <p class="help">Write the passphrase down and keep it somewhere other than the packages. Without it nobody can open them.</p>
+        <p class="error" id="auto-error" role="alert"></p>
+        <button type="submit" class="primary" id="auto-on">Turn on and run now</button>
+      </fieldset>
+    </form>
+    <div class="next"><button data-go="finish">Back</button></div>
   </section>
 </main>
 

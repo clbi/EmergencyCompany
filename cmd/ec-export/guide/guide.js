@@ -27,7 +27,7 @@ async function api(path, options = {}) {
 const send = (method, data) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 
 // Steps
-const steps = ["start", "systems", "documents", "finish"];
+const steps = ["start", "systems", "documents", "finish", "auto"];
 function show(step) {
   for (const s of steps) $(s).hidden = s !== step;
   for (const b of $("steps").children) b.toggleAttribute("aria-current", b.dataset.step === step);
@@ -41,7 +41,7 @@ for (const b of document.querySelectorAll("[data-step],[data-go]")) b.addEventLi
 const stateText = { running: "reading …", done: "done", failed: "failed" };
 let timer;
 function renderSources() {
-  let running = false;
+  let running = state.auto.running;
   for (const form of document.querySelectorAll("form[data-source]")) {
     const s = state.sources[form.dataset.source];
     const busy = s.state === "running";
@@ -64,7 +64,7 @@ function renderSources() {
   }
   clearTimeout(timer);
   if (running) timer = setTimeout(async () => {
-    try { state = await api("state"); renderSources(); renderFinish(); } catch { /* shown by api */ }
+    try { state = await api("state"); renderSources(); renderFinish(); renderAuto(); } catch { /* shown by api */ }
   }, 1000);
 }
 
@@ -238,9 +238,79 @@ $("quit").addEventListener("click", async () => {
 });
 window.addEventListener("beforeunload", (ev) => { if (state && state.unsaved) ev.preventDefault(); });
 
+// Automatic collection
+const places = { ad: "Active Directory", entra: "Microsoft 365", dhcp: "DHCP", dns: "DNS", usb: "USB sticks", folder: "Folder", s3: "S3 bucket", intake: "EmergencyCompany installation" };
+const boxes = ["ad", "entra", "dhcp", "dns", "usb", "s3", "intake", "folder"];
+function showSubs() { for (const s of document.querySelectorAll("[data-for]")) s.hidden = !$(s.dataset.for).checked; }
+for (const b of boxes) $("a-" + b).addEventListener("change", showSubs);
+
+function renderAuto() {
+  const a = state.auto;
+  $("auto-admin").hidden = a.allowed;
+  $("auto-fields").disabled = !a.allowed || a.running;
+  $("auto-on").textContent = a.on ? "Save and run now" : "Turn on and run now";
+  $("a-pass-label").textContent = a.on ? "New passphrase, or empty to keep it" : "Passphrase, at least 12 characters";
+  $("auto-status").hidden = !a.on;
+  $("auto-run").disabled = $("auto-off").disabled = a.running;
+  const st = a.status;
+  const line = ([k, r]) => el("li", { class: r.error ? "error" : "" }, places[k] + ": " + (r.error ? r.error + (r.lastOk ? ` (worked last ${new Date(r.lastOk).toLocaleString()})` : "") : "done" + (r.detail ? ", " + r.detail : "")));
+  $("auto-result").replaceChildren(...(a.running ? [el("p", { role: "status" }, "Running …")]
+    : st.started ? [el("p", { role: "status" }, `${new Date(st.started).toLocaleString()}, ${st.package || "no package"}`), el("ul", {}, ...[...Object.entries(st.sources || {}), ...Object.entries(st.targets || {})].map(line))]
+      : [el("p", {}, "It has not run yet.")]));
+}
+
+// The form is filled in once, from what is set up or else from step 2.
+function fillAuto() {
+  const c = state.auto.config, t = c.targets || {};
+  const set = (box, on, values = {}) => { $("a-" + box).checked = !!on; for (const [k, v] of Object.entries(values)) $("a-" + box + "-" + k).value = v || ""; };
+  set("ad", c.ad, c.ad && { server: c.ad.server, user: c.ad.user, password: c.ad.password });
+  set("entra", c.entra, c.entra && { tenant: c.entra.tenant, client: c.entra.clientId, secret: c.entra.secret });
+  set("dhcp", c.dhcp, c.dhcp && { server: c.dhcp.server });
+  set("dns", c.dns, c.dns && { zones: c.dns.zones.join("\n") });
+  set("usb", t.usb);
+  set("folder", t.folder, { path: t.folder });
+  set("s3", t.s3, t.s3 && { endpoint: t.s3.endpoint, region: t.s3.region, bucket: t.s3.bucket, prefix: t.s3.prefix, access: t.s3.accessKey, secret: t.s3.secretKey });
+  set("intake", t.intake, { code: t.intake });
+  if (c.time) $("a-time").value = c.time;
+  showSubs();
+}
+
+async function auto(path, options) {
+  $("auto-error").textContent = "";
+  try { render(await api("auto" + path, options)); return true; } catch (e) { $("auto-error").textContent = e.message; return false; }
+}
+$("auto-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if ($("a-pass").value !== $("a-pass2").value) { $("auto-error").textContent = "The passphrases differ."; return; }
+  const v = (id) => $("a-" + id).value.trim();
+  const on = (id, x) => $("a-" + id).checked ? x() : undefined;
+  const ad = document.querySelector("form[data-source=ad]").elements;
+  const config = {
+    company: $("company").value.trim(), time: v("time"),
+    ad: on("ad", () => ({ server: v("ad-server"), user: v("ad-user"), password: $("a-ad-password").value, tls: ad.tls.value, insecure: ad.insecure.checked })),
+    entra: on("entra", () => ({ tenant: v("entra-tenant"), clientId: v("entra-client"), secret: v("entra-secret") })),
+    dhcp: on("dhcp", () => ({ server: v("dhcp-server") })),
+    dns: on("dns", () => ({ zones: v("dns-zones").split(/\s+/).filter(Boolean) })),
+    targets: { usb: $("a-usb").checked, folder: on("folder", () => v("folder-path")), intake: on("intake", () => v("intake-code")),
+      s3: on("s3", () => ({ endpoint: v("s3-endpoint"), region: v("s3-region"), bucket: v("s3-bucket"), prefix: v("s3-prefix"), accessKey: v("s3-access"), secretKey: v("s3-secret") })) },
+  };
+  if (await auto("", send("PUT", { config, passphrase: $("a-pass").value }))) {
+    $("a-pass").value = $("a-pass2").value = "";
+    fillAuto();
+    $("auto-status").scrollIntoView({ block: "center" });
+  }
+});
+$("auto-run").addEventListener("click", () => auto("/run", { method: "POST" }));
+$("auto-off").addEventListener("click", async () => {
+  const b = $("auto-off");
+  if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Turn off for good?"; return; }
+  delete b.dataset.sure; b.textContent = "Turn off and remove from this computer";
+  if (await auto("", { method: "DELETE" })) fillAuto();
+});
+
 function render(s) {
   state = s;
-  renderSources(); renderDocuments(); renderFinish();
+  renderSources(); renderDocuments(); renderFinish(); renderAuto();
   $("previous-ok").textContent = s.previous ? `The package from ${s.previous} is open with ${s.documents.length} documents. Read users and network again in the next step to update them.` : "";
 }
 
@@ -248,6 +318,11 @@ function render(s) {
   try {
     render(await api("state"));
     for (const e of document.querySelectorAll(".windows")) e.hidden = !state.windows;
+    if (state.auto.on) {
+      const c = state.auto.config.ad, ad = document.querySelector("form[data-source=ad]").elements;
+      if (c) { ad.tls.value = c.tls || "ldaps"; ad.insecure.checked = !!c.insecure; }
+    }
+    fillAuto();
     $("folder").value = state.folder;
     $("file-name").value = state.fileName;
     $("company").value = state.company;
