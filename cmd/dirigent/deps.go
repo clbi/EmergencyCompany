@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/vault"
+	"github.com/clbi/emergencycompany/internal/useradmin"
 )
 
 // capabilityDeps gives the capabilities in internal/conductor what they need
@@ -59,3 +61,19 @@ func (d capabilityDeps) HostClient(name string) (*agentapi.Client, error) {
 }
 
 func (d capabilityDeps) Image(name string) string { return d.env.Images[name] }
+
+func (d capabilityDeps) SecretValue(name string) string { return d.env.Secrets.value(name) }
+
+func (d capabilityDeps) SetSecret(name, value string) (string, error) {
+	return d.env.Secrets.set(name, value)
+}
+
+func (d capabilityDeps) CompanyClient(s *conductor.Site) (*http.Client, error) {
+	return d.env.companyClient(s)
+}
+
+func (d capabilityDeps) UpdateDNS(ctx context.Context, sc *plan.StepContext) error {
+	return d.env.dns(ctx, sc)
+}
+
+func (d capabilityDeps) Directory() (useradmin.Directory, error) { return d.env.Katalog.Directory() }
