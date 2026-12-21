@@ -426,3 +426,18 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// WithFirewall tar emot GET /v1/brandvagg: värdens tabeller i nftables, så
+// att dirigenten kan se om någon ändrat brandväggen förbi den (ADR 0022).
+func WithFirewall(list func(ctx context.Context) (agentapi.Firewall, error)) Option {
+	return func(mux *http.ServeMux, _ *slog.Logger) {
+		mux.HandleFunc("GET /v1/brandvagg", func(w http.ResponseWriter, r *http.Request) {
+			f, err := list(r.Context())
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, agentapi.Error{Message: err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, f)
+		})
+	}
+}

@@ -143,3 +143,26 @@ func TestReconcileAnswersOpenQuestion(t *testing.T) {
 		t.Errorf("berörda = %v", ids)
 	}
 }
+
+func TestRerun(t *testing.T) {
+	c := &counter{runs: map[string][]string{}}
+	e, err := New(reconcilePlan(c), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Preset(map[string]string{"foretag.namn": "Contoso"})
+	runUntilDone(t, e)
+	if err := e.Rerun([]string{"router"}); err != nil {
+		t.Fatal(err)
+	}
+	runUntilDone(t, e)
+	if n := len(c.get("router")); n != 2 {
+		t.Errorf("routern kördes %d gånger", n)
+	}
+	if n := len(c.get("dns")); n != 1 {
+		t.Errorf("dns kördes %d gånger", n)
+	}
+	if err := e.Rerun([]string{"finns-inte"}); err == nil {
+		t.Error("okänt steg godtogs")
+	}
+}

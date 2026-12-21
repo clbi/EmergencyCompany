@@ -122,6 +122,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	}
 	eng.WaitForRetry = true
 	env.Answers = eng.Answers
+	env.Rerun = eng.Rerun
 	env.StepDone = func(id string) bool {
 		for _, st := range eng.Snapshot() {
 			if st.ID == id {
@@ -146,6 +147,8 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 		go mstore.Watch(ctx, eng)
 		go mstore.RunAvstamning(ctx)
 		go mstore.RunRemote(ctx)
+		go mstore.RunAvvikelser(ctx)
+		mstore.CheckSoon()
 	}
 
 	auth, err := guiauth.New(stateDir, log)

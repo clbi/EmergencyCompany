@@ -246,6 +246,17 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 	}
 	m.avst.update(rec, func(a *avstamning) { a.Tillstand, a.Fel, a.Slut = avstKlar, "", m.now() })
 	m.log.Info("avstämning klar", "commit", head[:12], "steg", strings.Join(titles, ", "))
+	// Brandväggens läge efter en omkörd router är det nya rätta.
+	for _, id := range ids {
+		if id == "router" {
+			m.loadAvvikelser()
+			m.drift.mu.Lock()
+			m.drift.baseFW = map[string]string{}
+			m.saveAvvikelserLocked()
+			m.drift.mu.Unlock()
+		}
+	}
+	m.CheckSoon()
 }
 
 func (a *avstamningar) alreadyFailed(commit string) bool {

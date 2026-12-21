@@ -168,7 +168,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 			vardagent.WithProgram(&programuppdatering.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
 				// systemd startar värdagenten igen med de nya programmen (Restart=always).
 				os.Exit(0)
-			}), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
+			}), vardagent.WithBackup(backup), vardagent.WithFirewall(hostfw.List), vardagent.WithLogging(func(l agentapi.Logging) error {
 				err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 				if err == nil {
 					go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()
