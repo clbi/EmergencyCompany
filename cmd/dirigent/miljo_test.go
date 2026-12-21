@@ -84,18 +84,10 @@ func (d *fakeDirectory) DeleteGroup(_ context.Context, cn string) error {
 func miljoEnv(t *testing.T) (*Env, *miljoStore, *fakeDirectory, map[string]string) {
 	t.Helper()
 	answers := map[string]string{"foretag.namn": "Contoso AB", "foretag.doman": "contoso.se", "vard.kod": "123456"}
-	var mu sync.Mutex
 	dir := newFakeDirectory()
-	env := &Env{StateDir: t.TempDir(), Katalog: &katalog{fake: dir}}
-	env.Answers = func() map[string]string {
-		mu.Lock()
-		defer mu.Unlock()
-		out := map[string]string{}
-		for k, v := range answers {
-			out[k] = v
-		}
-		return out
-	}
+	env := &Env{StateDir: t.TempDir(), Katalog: &katalog{fake: dir}, Plan: &fakePlan{answers: answers,
+		// The steps the deviation checks need have run; the VPN has not.
+		done: map[string]bool{"anvandare": true, "router": true, "dns": true}}}
 	ms, err := openMiljo(env, nil)
 	if err != nil {
 		t.Fatal(err)

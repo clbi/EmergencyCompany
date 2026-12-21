@@ -86,7 +86,7 @@ func TestComputersPage(t *testing.T) {
 	if err := reg.Add("vard2", "127.0.0.1", 1, "fp"); err != nil {
 		t.Fatal(err)
 	}
-	env := &Env{Hosts: reg, Discovery: &pairing.Discovery{}, StepDone: func(string) bool { return false }}
+	env := &Env{Hosts: reg, Discovery: &pairing.Discovery{}, Plan: &fakePlan{done: map[string]bool{}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	h := env.computersAPI(ctx)
@@ -168,7 +168,7 @@ func TestPairSecondHostFromPage(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	env := &Env{Hosts: reg, StepDone: func(string) bool { return false }}
+	env := &Env{Hosts: reg, Plan: &fakePlan{done: map[string]bool{}}}
 	h := env.computersAPI(ctx)
 	post := func(body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()

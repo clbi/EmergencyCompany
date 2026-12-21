@@ -167,7 +167,7 @@ func (m *miljoStore) kontroller() []kontroll {
 
 // checkKatalog compares the directory's users and groups with the file.
 func (m *miljoStore) checkKatalog(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
-	if m.env.Katalog == nil || (m.env.StepDone != nil && !m.env.StepDone("anvandare")) {
+	if m.env.Katalog == nil || (m.env.stepPending("anvandare")) {
 		return nil, nil
 	}
 	d, err := m.env.Katalog.Directory()
@@ -221,7 +221,7 @@ func (m *miljoStore) checkKatalog(ctx context.Context, f *miljo.Foretaget) ([]*a
 			Titel:  "Directory: " + lowerFirst(c.Beskrivning) + " (not so in foretaget.yaml)",
 			Detalj: "Someone has changed the directory behind the conductor's back. Fix makes the directory match the file; Take into repo writes the directory's state into the file.",
 			ratta: func(context.Context) error {
-				return m.env.rerunSteps([]string{"anvandare"})
+				return m.env.rerun([]string{"anvandare"})
 			}}
 		ru, rg := realU, realG
 		a.taIn = func(f *miljo.Foretaget) {
@@ -294,7 +294,7 @@ func fingerprint(fw agentapi.Firewall) (string, []string) {
 // Every opening in brandvagg.oppna must be in the firewall; other changes are
 // found with a fingerprint that is saved as the correct one the first time.
 func (m *miljoStore) checkBrandvagg(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
-	if m.env.StepDone != nil && !m.env.StepDone("router") {
+	if m.env.stepPending("router") {
 		return nil, nil
 	}
 	host, c, err := m.env.routerHost()
@@ -377,7 +377,7 @@ func (m *miljoStore) missingOpenings(host string, fw agentapi.Firewall, f *miljo
 			Titel:  fmt.Sprintf("foretaget.yaml opens %s port %d, but the firewall on %s does not", p.Proto, p.Port, host),
 			Detalj: "Fix runs the router step again, so that the firewall gets the openings from foretaget.yaml.",
 			ratta: func(context.Context) error {
-				return m.env.rerunSteps([]string{"router"})
+				return m.env.rerun([]string{"router"})
 			}})
 	}
 	return out
@@ -390,7 +390,7 @@ func (m *miljoStore) missingOpenings(host string, fw agentapi.Firewall, f *miljo
 // The address of a service that the file places on another host must not be
 // on the router (ADR 0024).
 func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
-	if (m.env.StepDone != nil && !m.env.StepDone("router")) || f.Natverk.Subnat == "" || strings.TrimSpace(f.Natverk.LAN) == "" {
+	if m.env.stepPending("router") || f.Natverk.Subnat == "" || strings.TrimSpace(f.Natverk.LAN) == "" {
 		return nil, nil
 	}
 	ap, err := conductor.PlanAddresses(f.Natverk.Subnat)
@@ -502,7 +502,7 @@ func (m *miljoStore) checkTjanster(ctx context.Context, _ *miljo.Foretaget) ([]*
 // checkDNS asks the company's DNS for the own records in the file.
 func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
 	if len(f.DNS.Poster) == 0 || f.Natverk.Subnat == "" || f.Foretag.Doman == "" ||
-		(m.env.StepDone != nil && !m.env.StepDone("dns")) {
+		(m.env.stepPending("dns")) {
 		return nil, nil
 	}
 	plan, err := conductor.PlanAddresses(f.Natverk.Subnat)
@@ -541,7 +541,7 @@ func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvik
 				Titel:  fmt.Sprintf("The DNS record %s %s %s is not in the company DNS", p.Namn, p.Typ, p.Varde),
 				Detalj: "Fix runs the DNS step again and restarts DNS.",
 				ratta: func(ctx context.Context) error {
-					if err := m.env.rerunSteps([]string{"dns"}); err != nil {
+					if err := m.env.rerun([]string{"dns"}); err != nil {
 						return err
 					}
 					if _, c, err := m.env.routerHost(); err == nil {
@@ -555,13 +555,8 @@ func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvik
 	return out, nil
 }
 
-// rerunSteps reruns steps in the plan.
-func (env *Env) rerunSteps(ids []string) error {
-	if env.Rerun == nil {
-		return errors.New("the plan is not running")
-	}
-	return env.Rerun(ids)
-}
+// errNoPlan is returned when steps should be rerun before the plan exists.
+var errNoPlan = errors.New("the plan is not running")
 
 // ratta fixes a deviation so the environment becomes as in the file.
 func (m *miljoStore) ratta(ctx context.Context, id string) error {

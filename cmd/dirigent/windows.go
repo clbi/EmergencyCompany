@@ -98,18 +98,18 @@ func (env *Env) windowsJoin(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if !m365 {
-		if _, err := sc.Ask(ctx, plan.Question{ID: "windows.anslutning", Prompt: "The Windows computers are joined to Samba AD.",
+		if _, err := sc.Ask(ctx, plan.Question{ID: conductor.QWindowsJoin, Prompt: "The Windows computers are joined to Samba AD.",
 			Help:    "Without Microsoft 365 there is no Entra ID to join, so the conductor starts its own Windows domain (Samba AD) with the users from the directory.",
 			Choices: []string{joinSamba}}); err != nil {
 			return err
 		}
-	} else if _, err := sc.Ask(ctx, plan.Question{ID: "windows.anslutning", Prompt: "How should the Windows computers be joined?",
+	} else if _, err := sc.Ask(ctx, plan.Question{ID: conductor.QWindowsJoin, Prompt: "How should the Windows computers be joined?",
 		Help: "Samba AD is a Windows domain of your own with the users from the directory; the computers are joined automatically during installation. " +
 			"Entra ID is Microsoft's cloud directory; the user signs in with their work account the first time the computer starts.",
 		Choices: []string{joinSamba, joinEntra}}); err != nil {
 		return err
 	}
-	j, err := answer(ctx, sc, "windows.anslutning")
+	j, err := answer(ctx, sc, conductor.QWindowsJoin)
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func (env *Env) windowsJoin(ctx context.Context, sc *plan.StepContext) error {
 }
 
 func joinChoice(ctx context.Context, sc *plan.StepContext) (string, error) {
-	return answer(ctx, sc, "windows.anslutning")
+	return answer(ctx, sc, conductor.QWindowsJoin)
 }
 
 // netbiosName makes a NetBIOS name (at most 15 characters, A–Z and 0–9) from
