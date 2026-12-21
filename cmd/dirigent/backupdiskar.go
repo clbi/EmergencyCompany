@@ -63,6 +63,22 @@ func (b *backupDisks) nextLabel() (string, int, error) {
 	return fmt.Sprintf("EC-BACKUP-%d", st.Last+1), st.Last + 1, nil
 }
 
+// preparedBackupDisks are the labels of the backup disks that have been
+// prepared, for foretaget.yaml. The numbers are never reused, so they are
+// EC-BACKUP-1 up to the latest one.
+func (env *Env) preparedBackupDisks() []string {
+	b := &backupDisks{env: env}
+	_, next, err := b.nextLabel()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for n := 1; n < next; n++ {
+		out = append(out, fmt.Sprintf("EC-BACKUP-%d", n))
+	}
+	return out
+}
+
 func (b *backupDisks) list(w http.ResponseWriter, r *http.Request) {
 	host, c, err := b.env.backupHost()
 	if err != nil {

@@ -60,6 +60,35 @@ func Diff(a, b *Foretaget) []Andring {
 	out = append(out, diffList("grupper", "the group", a.Grupper, b.Grupper, func(g Grupp) string { return g.Namn })...)
 	out = append(out, diffUsers(a.Anvandare, b.Anvandare)...)
 	out = append(out, diffList("hemligheter", "the secret", a.Hemligheter, b.Hemligheter, func(s string) string { return s })...)
+	out = append(out, diffList("vpn.enheter", "the VPN device", a.VPN.Devices, b.VPN.Devices, VPNDevice.key)...)
+	out = append(out, diffList("backup.diskar", "the backup disk", a.Backup.Disks, b.Backup.Disks, func(s string) string { return s })...)
+	out = append(out, diffClients(a.Clients, b.Clients)...)
+	return out
+}
+
+// diffClients compares client management's policy: the update settings and
+// the registry values as a whole, the programs one by one.
+func diffClients(a, b *ClientPolicy) []Andring {
+	if a == nil && b == nil {
+		return nil
+	}
+	if b == nil {
+		return []Andring{{Sokvag: "klienter", Beskrivning: "Remove the client policy (client management goes back to its default)"}}
+	}
+	if a == nil {
+		return []Andring{{Sokvag: "klienter", Beskrivning: "Set the client policy"}}
+	}
+	var out []Andring
+	if a.Updates != b.Updates {
+		out = append(out, Andring{Sokvag: "klienter.uppdateringar", Beskrivning: "Change the computers' updates"})
+	}
+	if !reflect.DeepEqual(a.Registry, b.Registry) {
+		out = append(out, Andring{Sokvag: "klienter.register", Beskrivning: "Change the computers' registry values"})
+	}
+	if a.CheckinMinutes != b.CheckinMinutes {
+		out = append(out, Andring{Sokvag: "klienter.incheckning", Beskrivning: fmt.Sprintf("Let the computers check in every %d minutes", max(b.CheckinMinutes, 5))})
+	}
+	out = append(out, diffList("klienter.program", "the program", a.Programs, b.Programs, Program.key)...)
 	return out
 }
 

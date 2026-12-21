@@ -94,6 +94,27 @@ func flatten(f *Foretaget) map[string]string {
 	for _, h := range f.Hemligheter {
 		m["hemligheter/"+h] = h
 	}
+	for _, d := range f.VPN.Devices {
+		put("vpn.enheter", d.key(), d)
+	}
+	for _, d := range f.Backup.Disks {
+		m["backup.diskar/"+d] = d
+	}
+	if c := f.Clients; c != nil {
+		// The policy's parts merge separately, and the programs one by one.
+		m["klienter"] = "{}"
+		js := func(v any) string { b, _ := json.Marshal(v); return string(b) }
+		m["klienter.uppdateringar"] = js(c.Updates)
+		if len(c.Registry) > 0 {
+			m["klienter.register"] = js(c.Registry)
+		}
+		if c.CheckinMinutes != 0 {
+			m["klienter.incheckning"] = strconv.Itoa(c.CheckinMinutes)
+		}
+		for _, p := range c.Programs {
+			put("klienter.program", p.key(), p)
+		}
+	}
 	return m
 }
 
@@ -113,6 +134,14 @@ func unflatten(m map[string]string) (*Foretaget, error) {
 			f.Version, err = strconv.Atoi(v)
 		case k == "backup.klockslag":
 			f.Backup.Klockslag = v
+		case k == "klienter":
+			f.clients()
+		case k == "klienter.uppdateringar":
+			err = json.Unmarshal([]byte(v), &f.clients().Updates)
+		case k == "klienter.register":
+			err = json.Unmarshal([]byte(v), &f.clients().Registry)
+		case k == "klienter.incheckning":
+			f.clients().CheckinMinutes, err = strconv.Atoi(v)
 		case !list:
 			fl, ok := faltForSokvag(k)
 			if !ok {
@@ -141,6 +170,17 @@ func unflatten(m map[string]string) (*Foretaget, error) {
 			f.Anvandare = append(f.Anvandare, x)
 		case prefix == "hemligheter":
 			f.Hemligheter = append(f.Hemligheter, v)
+		case prefix == "vpn.enheter":
+			var x VPNDevice
+			err = json.Unmarshal([]byte(v), &x)
+			f.VPN.Devices = append(f.VPN.Devices, x)
+		case prefix == "backup.diskar":
+			f.Backup.Disks = append(f.Backup.Disks, v)
+		case prefix == "klienter.program":
+			var x Program
+			err = json.Unmarshal([]byte(v), &x)
+			c := f.clients()
+			c.Programs = append(c.Programs, x)
 		default:
 			return nil, fmt.Errorf("unknown field %s", k)
 		}
@@ -149,6 +189,14 @@ func unflatten(m map[string]string) (*Foretaget, error) {
 		}
 	}
 	return f, nil
+}
+
+// clients gives the client policy, created if it is missing.
+func (f *Foretaget) clients() *ClientPolicy {
+	if f.Clients == nil {
+		f.Clients = &ClientPolicy{}
+	}
+	return f.Clients
 }
 
 func faltForSokvag(p string) (Falt, bool) {

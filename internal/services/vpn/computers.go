@@ -31,12 +31,24 @@ type ComputerResponse struct {
 
 var validComputerID = regexp.MustCompile(`^[0-9a-f]{1,32}$`)
 
+// UserDevice is a user's own device, as the conductor sees it in
+// foretaget.yaml (ADR 0022).
+type UserDevice struct {
+	ID        string `json:"id"`
+	User      string `json:"user"`
+	Name      string `json:"name"`
+	PublicKey string `json:"publicKey"`
+}
+
 // ComputerHandler is the API where client management adds and removes the
 // company's computers (ADR 0018). The computer's private key is created on
-// the computer; only the public one comes here.
+// the computer; only the public one comes here. The conductor also lists
+// and removes the users' own devices here, so that they follow foretaget.yaml.
 //
 //	PUT    /v1/datorer/{id}  ComputerRequest -> ComputerResponse
 //	DELETE /v1/datorer/{id}
+//	GET    /v1/enheter       -> []UserDevice
+//	DELETE /v1/enheter/{id}
 func ComputerHandler(store *Store, settings ClientSettings, apply func() error, log *slog.Logger) http.Handler {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -93,6 +105,33 @@ func ComputerHandler(store *Store, settings ClientSettings, apply func() error, 
 		}
 		log.Info("computer removed from the VPN", "id", id)
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /v1/enheter", func(w http.ResponseWriter, _ *http.Request) {
+		out := []UserDevice{}
+		for _, p := range store.List("") {
+			if !p.Computer {
+				out = append(out, UserDevice{ID: p.ID, User: p.User, Name: p.Name, PublicKey: p.PublicKey})
+			}
+		}
+		weblogin.WriteJSON(w, http.StatusOK, out)
+	})
+	mux.HandleFunc("DELETE /v1/enheter/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		for _, p := range store.List("") {
+			if p.ID != id || p.Computer {
+				continue
+			}
+			if err := store.Remove(id, ""); err != nil {
+				weblogin.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			if err := apply(); err != nil {
+				log.Error("could not update the VPN interface", "error", err)
+			}
+			log.Info("device removed from the VPN by the conductor", "user", p.User, "device", p.Name)
+			break
+		}
+		w.WriteHeader(http.StatusNoContent) // also when it was already gone
 	})
 	return mux
 }

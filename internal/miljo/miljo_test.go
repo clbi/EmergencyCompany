@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -382,5 +383,91 @@ func TestGamlaSvar(t *testing.T) {
 	}
 	if NyttSvar("m365.val", "Ja") != "Yes" || NyttSvar("foretag.namn", "Ja") != "Ja" || NyttSvar("wifi.ssid", "Kontoret") != "Kontoret" {
 		t.Error("NyttSvar")
+	}
+}
+
+const exempelKlienter = `version: 1
+foretag:
+  namn: Contoso AB
+  doman: contoso.se
+vpn:
+  adress: vpn.contoso.se
+  enheter:
+    - id: "3"
+      anvandare: anna
+      namn: Annas telefon
+      nyckel: AAAA
+backup:
+  diskar: [EC-BACKUP-2, EC-BACKUP-1]
+m365:
+  passkey: "Yes, with a passkey via the company sign-in"
+klienter:
+  uppdateringar: {automatiska: true, timme: 2, skjutUppFunktion: 30}
+  register:
+    - {nyckel: 'SOFTWARE\Policies\Microsoft\Edge', namn: HomepageLocation, typ: string, varde: 'https://intra.contoso.se'}
+  program:
+    - {namn: firefox.msi, finnsNyckel: 'SOFTWARE\Mozilla\Mozilla Firefox'}
+    - {namn: firefox.pkg, plattform: darwin, finnsFil: /Applications/Firefox.app}
+  incheckning: 10
+`
+
+// Shares come from the groups (ADR 0013); the rest of ADR 0022's list is in the file.
+func TestKlienterVPNOchDiskar(t *testing.T) {
+	f, err := Parse([]byte(exempelKlienter))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Clients == nil || f.Clients.Updates.Hour != 2 || len(f.Clients.Programs) != 2 || f.Clients.CheckinMinutes != 10 ||
+		len(f.VPN.Devices) != 1 || f.M365.Passkey == "" || len(f.Backup.Disks) != 2 {
+		t.Fatalf("parsed = %+v", f)
+	}
+	b, err := f.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := Parse(b)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	if !Lika(f, g) || g.Backup.Disks[0] != "EC-BACKUP-1" {
+		t.Errorf("not the same after a round trip:\n%s", b)
+	}
+
+	// Merge keeps the new parts and merges the programs one by one.
+	ours, theirs := f.Kopia(), f.Kopia()
+	ours.Clients.Programs = append(ours.Clients.Programs, Program{Name: "7zip.msi", DetectFile: `C:\Program Files\7-Zip\7z.exe`})
+	theirs.VPN.Devices = nil
+	theirs.Clients.Updates.Hour = 4
+	m, err := Merge(f, ours, theirs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Clients.Programs) != 3 || m.Clients.Updates.Hour != 4 || len(m.VPN.Devices) != 0 || len(m.Backup.Disks) != 2 ||
+		len(m.Clients.Registry) != 1 || m.Clients.CheckinMinutes != 10 {
+		t.Errorf("merged = %+v %+v", m, m.Clients)
+	}
+
+	// Diff names what changed.
+	got := map[string]bool{}
+	for _, c := range Diff(f, m) {
+		got[c.Sokvag] = true
+	}
+	for _, want := range []string{"klienter.uppdateringar", "klienter.program.7zip.msi", "vpn.enheter.anna/3"} {
+		if !got[want] {
+			t.Errorf("diff lacks %s: %v", want, got)
+		}
+	}
+	if d := Diff(Ny(), f); !slices.ContainsFunc(d, func(a Andring) bool { return a.Sokvag == "klienter" }) {
+		t.Errorf("setting the policy: %v", d)
+	}
+
+	// The schema rejects a registry value outside SOFTWARE and SYSTEM, and the same device twice.
+	for _, bad := range []string{
+		strings.Replace(exempelKlienter, `'SOFTWARE\Policies\Microsoft\Edge'`, `'HARDWARE\x'`, 1),
+		strings.Replace(exempelKlienter, "      nyckel: AAAA\n", "      nyckel: AAAA\n    - {id: \"3\", anvandare: bo, namn: x, nyckel: B}\n", 1),
+	} {
+		if _, err := Parse([]byte(bad)); err == nil {
+			t.Errorf("accepted:\n%s", bad)
+		}
 	}
 }

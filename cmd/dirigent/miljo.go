@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/vpn"
 )
 
 // miljoDir is the environment repo in the conductor's state (ADR 0022).
@@ -94,6 +97,19 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog 
 	if m.env.Backup != nil {
 		f.Backup.Klockslag = m.env.Backup.Get().Schedule
 	}
+	if disks := m.env.preparedBackupDisks(); len(disks) > 0 {
+		f.Backup.Disks = disks
+	}
+	if m.env.stepDone("vpn") {
+		// If the VPN does not answer, the devices stay as they were in the file.
+		vctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		if devs, err := m.env.vpnDevices(vctx); err == nil {
+			f.VPN.Devices = devs
+		} else {
+			m.log.Warn("the VPN devices could not be read into the environment repo", "error", err)
+		}
+		cancel()
+	}
 	if m.env.Hosts != nil {
 		old := map[string]miljo.Vard{}
 		for _, v := range base.Varder {
@@ -136,6 +152,37 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog 
 		}
 	}
 	return f
+}
+
+// vpnDevices are the users' own devices in the VPN.
+func (env *Env) vpnDevices(ctx context.Context) ([]miljo.VPNDevice, error) {
+	var list []vpn.UserDevice
+	if err := env.adminCall(ctx, http.MethodGet, vpnAdmin, "/v1/enheter", nil, &list); err != nil {
+		return nil, err
+	}
+	out := []miljo.VPNDevice{}
+	for _, d := range list {
+		out = append(out, miljo.VPNDevice{ID: d.ID, User: d.User, Name: d.Name, PublicKey: d.PublicKey})
+	}
+	return out, nil
+}
+
+// removeVPNDevices removes the devices that are in old but not in cur from
+// the VPN. Devices are only added on the VPN page, where the key is made.
+func (env *Env) removeVPNDevices(ctx context.Context, old, cur *miljo.Foretaget) error {
+	keep := map[string]bool{}
+	for _, d := range cur.VPN.Devices {
+		keep[d.ID] = true
+	}
+	for _, d := range old.VPN.Devices {
+		if keep[d.ID] {
+			continue
+		}
+		if err := env.adminCall(ctx, http.MethodDelete, vpnAdmin, "/v1/enheter/"+url.PathEscape(d.ID), nil, nil); err != nil {
+			return fmt.Errorf("removing the VPN device %s (%s): %w", d.Name, d.User, err)
+		}
+	}
+	return nil
 }
 
 // Sync writes the conductor's state to foretaget.yaml and makes a commit if

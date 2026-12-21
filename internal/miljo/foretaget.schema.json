@@ -43,7 +43,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "adress": {"type": "string", "description": "The VPN's public address or name."}
+        "adress": {"type": "string", "description": "The VPN's public address or name."},
+        "enheter": {"type": "array", "items": {"$ref": "#/$defs/vpnenhet"}, "description": "The users' own devices in the VPN, written by the conductor. A device removed from the file is removed from the VPN. Devices are added on the VPN page, since the key is made there."}
       }
     },
     "wifi": {
@@ -58,7 +59,8 @@
       "additionalProperties": false,
       "properties": {
         "anslutning": {"type": "string", "x-fast": true, "description": "How the Windows computers are joined."},
-        "vmantal": {"type": "string", "pattern": "^[0-9]+$", "description": "Number of Windows computers that run as VMs."}
+        "vmantal": {"type": "string", "pattern": "^[0-9]+$", "description": "Number of Windows computers that run as VMs."},
+        "hamta": {"type": "string", "description": "Where the Windows installation media comes from (the plan's question windows.hamta)."}
       }
     },
     "m365": {
@@ -68,7 +70,8 @@
         "val": {"type": "string"},
         "tenant": {"type": "string"},
         "licens": {"type": "string"},
-        "land": {"type": "string"}
+        "land": {"type": "string"},
+        "passkey": {"type": "string", "description": "Whether the users sign in to Microsoft 365 with their passkey (the plan's question m365.passkey)."}
       }
     },
     "backup": {
@@ -77,7 +80,30 @@
       "properties": {
         "klockslag": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "When the nightly backup runs."},
         "moln": {"type": "string", "description": "Cloud copy of the backup."},
-        "hink": {"type": "string", "description": "The bucket for the cloud copy. The key is in the vault."}
+        "hink": {"type": "string", "description": "The bucket for the cloud copy. The key is in the vault."},
+        "diskar": {"type": "array", "items": {"type": "string", "pattern": "^EC-BACKUP-[0-9]+$"}, "description": "The backup disks that have been prepared, written by the conductor. New disks are prepared on the Backup page."}
+      }
+    },
+    "klienter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uppdateringar"],
+      "description": "Client management's policy for the company's computers. Without it client management installs updates automatically at 03:00. The built-in hardening (ADR 0016) is always on and is not here.",
+      "properties": {
+        "uppdateringar": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["automatiska", "timme"],
+          "properties": {
+            "automatiska": {"type": "boolean", "description": "Install updates automatically."},
+            "timme": {"type": "integer", "minimum": 0, "maximum": 23, "description": "The hour updates are installed."},
+            "skjutUppFunktion": {"type": "integer", "minimum": 0, "maximum": 365, "description": "Windows: days to defer feature updates."},
+            "skjutUppKvalitet": {"type": "integer", "minimum": 0, "maximum": 30, "description": "Windows: days to defer quality updates."}
+          }
+        },
+        "register": {"type": "array", "items": {"$ref": "#/$defs/registervarde"}, "description": "Registry values on the Windows computers."},
+        "program": {"type": "array", "items": {"$ref": "#/$defs/program"}, "description": "Programs to install on the computers."},
+        "incheckning": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "Minutes between the computers' check-ins (default 5)."}
       }
     },
     "varder": {"type": "array", "items": {"$ref": "#/$defs/vard"}},
@@ -115,6 +141,43 @@
         "namn": {"type": "string", "minLength": 1},
         "adress": {"type": "string"},
         "tjanster": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "vpnenhet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "anvandare", "namn", "nyckel"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "anvandare": {"type": "string"},
+        "namn": {"type": "string"},
+        "nyckel": {"type": "string", "description": "The device's public WireGuard key."}
+      }
+    },
+    "registervarde": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nyckel", "namn", "typ", "varde"],
+      "properties": {
+        "nyckel": {"type": "string", "pattern": "^(SOFTWARE|SYSTEM)\\\\", "description": "The key under HKLM, for example SOFTWARE\\Policies\\Microsoft\\Edge."},
+        "namn": {"type": "string"},
+        "typ": {"enum": ["dword", "string"]},
+        "varde": {"type": "string", "description": "Decimal for dword."}
+      }
+    },
+    "program": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namn"],
+      "properties": {
+        "namn": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$", "description": "The package's file name, for example firefox.msi."},
+        "plattform": {"enum": ["windows", "darwin", "linux"]},
+        "url": {"type": "string", "description": "Where the package is fetched. Leave out for a package uploaded to client management."},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "argument": {"type": "array", "items": {"type": "string"}},
+        "finnsNyckel": {"type": "string", "description": "Windows: a registry key under HKLM that exists when the program is installed."},
+        "finnsFil": {"type": "string", "description": "A file that exists when the program is installed."},
+        "uppgradera": {"type": "boolean", "description": "Install again when sha256 changes."}
       }
     },
     "grupp": {
