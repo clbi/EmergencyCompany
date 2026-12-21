@@ -1,6 +1,7 @@
 package klientagent
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +24,20 @@ func TestHardenDue(t *testing.T) {
 	} {
 		if got := hardenDue(c.last, h, now); got != c.want {
 			t.Errorf("%s: %v, ville ha %v", name, got, c.want)
+		}
+	}
+}
+
+func TestNewPassword(t *testing.T) {
+	for i := 0; i < 50; i++ {
+		p, err := newPassword(24)
+		if err != nil || len(p) != 24 {
+			t.Fatalf("%q %v", p, err)
+		}
+		for _, set := range []string{"ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", "-_.!+=#"} {
+			if !strings.ContainsAny(p, set) {
+				t.Fatalf("%q saknar tecken ur %q", p, set)
+			}
 		}
 	}
 }

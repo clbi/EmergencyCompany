@@ -22,6 +22,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -189,7 +190,7 @@ func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
 		BaseURL: "https://" + s.name("pki"), Listen: net.JoinHostPort(ip, "443"), ServerNames: []string{s.name("pki"), ip}}
 	sc.Progress(0.2, "startar företagets certifikatutfärdare på "+s.name("pki"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "pki", Service: "pki", HostNetwork: true, Data: true,
+		Name: "pki", Service: "pki", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {
 		return err
@@ -313,7 +314,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(0.4, "startar inloggningstjänsten på "+s.issuer())
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "idp", Service: "idp", HostNetwork: true, Data: true,
+		Name: "idp", Service: "idp", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
 			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {
@@ -426,6 +427,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, "startar valvet på https://"+s.name("valv"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.hosts("id"),
+		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "vault.key": vkey, "tls.crt": crt, "tls.key": key,
 			"admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert)), "ca.crt": string(caPEM)},
 	}); err != nil {
@@ -479,7 +481,7 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(0.3, "startar RADIUS på "+r)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "radius", Service: "radius", HostNetwork: true,
+		Name: "radius", Service: "radius", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(1812)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
 			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {
@@ -565,6 +567,7 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, "startar VPN:et, klienterna ansluter till "+endpoint)
 	if err := env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "vpn", Service: "vpn", HostNetwork: true, Data: true, Capabilities: []string{"NET_ADMIN"},
+		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(vpnPort), agentapi.TCP(443, 7444))},
 		Devices: []string{"/dev/net/tun"}, Hosts: s.hosts("id"),
 		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM),
 			"admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},

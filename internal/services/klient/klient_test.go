@@ -109,6 +109,8 @@ func TestAgentAgainstServer(t *testing.T) {
 		Installed []string          `json:"installed"`
 		Socd      *klientapi.Socd   `json:"socd"`
 		Hardened  string            `json:"hardened"`
+		Admin     string            `json:"localAdmin"`
+		Builtin   bool              `json:"builtinDisabled"`
 	}
 	sb, _ := os.ReadFile(filepath.Join(adir, "simulerad.json"))
 	_ = json.Unmarshal(sb, &sim)
@@ -131,6 +133,21 @@ func TestAgentAgainstServer(t *testing.T) {
 	clients := store.Clients()
 	if len(clients) != 1 || clients[0].Report == nil || !clients[0].Report.Socd || len(clients[0].Report.Packages) != 1 || !clients[0].Report.Packages[0].Installed {
 		t.Fatalf("klienter: %+v", clients)
+	}
+	// Administratörslösenordet och BitLocker-nyckeln finns hos
+	// klienthanteringen innan de används (ADR 0016).
+	if !sim.Builtin || !strings.HasPrefix(sim.Admin, LocalAdminName+":") {
+		t.Errorf("administratörskontot: %q, inbyggda avstängd %v", sim.Admin, sim.Builtin)
+	}
+	sec, _ := store.Secrets(clients[0].ID)
+	if len(sec) != 2 || sec[0].Kind != klientapi.EscrowBitLocker || sec[1].Kind != klientapi.EscrowAdmin || LocalAdminName+":"+sec[1].Secret != sim.Admin {
+		t.Errorf("hemligheter: %+v", sec)
+	}
+	if clients[0].Report.LocalAdmin != LocalAdminName || clients[0].Report.BitLocker != "krypterad" {
+		t.Errorf("rapporten: %q %q", clients[0].Report.LocalAdmin, clients[0].Report.BitLocker)
+	}
+	if b, _ := json.Marshal(clients); strings.Contains(string(b), sec[1].Secret) {
+		t.Error("listan över datorer visar lösenordet")
 	}
 	if h := clients[0].Report.Hardening; h == nil || h.SHA256 != harda.For(klientapi.Windows).SHA256 || h.Error != "" {
 		t.Errorf("härdningen rapporterades inte: %+v", h)
