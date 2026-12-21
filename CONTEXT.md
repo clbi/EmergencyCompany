@@ -52,7 +52,7 @@ Claes' auditing tool ComplianceCheckerCrossPlatform (WinCompliance). Every machi
 _Avoid_: compliance agent, scanner.
 
 **Windows media** (_Windows-media_)
-The unpacked Windows ISO on a host, used by both Windows VMs and network installs. The technician says where the ISO is; it is not on the USB stick.
+The unpacked Windows ISO on a host, used by both Windows VMs and network installs. The host downloads it from Microsoft, or the technician says where the ISO is; it is not on the USB stick.
 
 **Answer file** (_svarsfil_)
 `autounattend.xml`, which the conductor writes for each Windows installation so that it runs without questions.

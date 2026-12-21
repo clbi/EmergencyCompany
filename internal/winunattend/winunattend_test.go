@@ -62,3 +62,28 @@ func TestInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestEvaluation(t *testing.T) {
+	o := base()
+	o.Evaluation, o.UILanguage = true, "en-GB"
+	b, err := Generate(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v any
+	if err := xml.Unmarshal(b, &v); err != nil {
+		t.Fatalf("ogiltig XML: %v\n%s", err, b)
+	}
+	s := string(b)
+	if !strings.Contains(s, "<Key>/IMAGE/INDEX</Key><Value>1</Value>") {
+		t.Error("saknar avbild 1")
+	}
+	for _, bad := range []string{"<ProductKey>", GenericProKey, "/IMAGE/NAME"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("har %q", bad)
+		}
+	}
+	if !strings.Contains(s, "<UILanguage>en-GB</UILanguage>") || !strings.Contains(s, "<UserLocale>sv-SE</UserLocale>") {
+		t.Error("fel språk")
+	}
+}

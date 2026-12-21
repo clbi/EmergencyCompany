@@ -26,9 +26,9 @@ type Network struct {
 	// exempel ett kort mot internet på en värd som blir router.
 	Interface string
 	DHCP      bool
-	Address netip.Prefix // till exempel 10.20.0.2/24
-	Gateway netip.Addr   // kan vara ogiltig (ingen)
-	DNS     []netip.Addr
+	Address   netip.Prefix // till exempel 10.20.0.2/24
+	Gateway   netip.Addr   // kan vara ogiltig (ingen)
+	DNS       []netip.Addr
 }
 
 // Config är allt som skrivs in på den installerade maskinen.

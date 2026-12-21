@@ -40,6 +40,10 @@ type Options struct {
 	// Edition är namnet på avbilden i install.wim, standard Windows 11 Pro.
 	Edition    string
 	ProductKey string // standard GenericProKey
+	// Evaluation installerar Windows 11 Enterprise Evaluation, den enda
+	// avbilden på Evaluation Centers ISO. Den tar ingen produktnyckel, så
+	// Edition och ProductKey används inte.
+	Evaluation bool
 	// AdminPassword blir lösenord för den inbyggda administratören.
 	AdminPassword string
 
@@ -161,7 +165,11 @@ var tmpl = template.Must(template.New("unattend").Funcs(template.FuncMap{"x": es
         <OSImage>
           <InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo>
           <InstallFrom>
+{{- if .Evaluation}}
+            <MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>1</Value></MetaData>
+{{- else}}
             <MetaData wcm:action="add"><Key>/IMAGE/NAME</Key><Value>{{x .Edition}}</Value></MetaData>
+{{- end}}
           </InstallFrom>
         </OSImage>
       </ImageInstall>
@@ -169,7 +177,9 @@ var tmpl = template.Must(template.New("unattend").Funcs(template.FuncMap{"x": es
         <AcceptEula>true</AcceptEula>
         <FullName>{{x .Organization}}</FullName>
         <Organization>{{x .Organization}}</Organization>
+{{- if not .Evaluation}}
         <ProductKey><Key>{{x .ProductKey}}</Key><WillShowUI>OnError</WillShowUI></ProductKey>
+{{- end}}
       </UserData>
     </component>
   </settings>

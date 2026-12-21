@@ -36,7 +36,15 @@ Background: [ADR 0003](../adr/0003-windows-anslutning.md) and [ADR 0008](../adr/
 
 ### Installation media
 
-**Where is the Windows 11 media (ISO)?** Windows may not be on the USB stick. Answer with one of:
+**Should the host download Windows 11 from Microsoft?** Windows may not be on the USB stick, but the host can download the ISO (6–7 GB) itself if it has internet:
+
+- **Windows 11 (English, needs a licence)**: ordinary Windows 11 Pro in English (en-GB); keyboard, formats and time zone are still Swedish. Each computer needs a licence to activate. The link is fetched from Microsoft's download page the same way the Fido script does it, and this can stop working when Microsoft changes the page or blocks the download.
+- **Windows 11 Enterprise Evaluation (English, 90 days)**: from Microsoft's Evaluation Center, in English (en-GB). Needs no licence but stops working 90 days after installation. An emergency solution, not for production.
+- **No, I will provide the ISO myself**: see the next question.
+
+If the download fails, the next question is asked anyway so you can provide the ISO yourself.
+
+**Where is the Windows 11 media (ISO)?** Answer with one of:
 
 - the download link from microsoft.com/software-download/windows11 (`https://…`, valid for a day), or
 - a path on the host, for example `/media/usb/Win11_24H2_EnglishInternational_x64.iso`, if the ISO is on a second USB stick in the host, or

@@ -21,6 +21,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/klientapi"
+	winmedia "github.com/clbi/emergencycompany/internal/media"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/dhcp"
@@ -38,6 +39,13 @@ const (
 	joinEntra = "Entra ID"
 	// skipMedia betyder att inga Windows-datorer installeras nu.
 	skipMedia = "skip"
+)
+
+// Choices for letting the host download Windows 11 from Microsoft.
+const (
+	dlWindows11 = "Windows 11 (English, needs a licence)"
+	dlEval      = "Windows 11 Enterprise Evaluation (English, 90 days)"
+	dlOwn       = "No, I will provide the ISO myself"
 )
 
 // sambaImageDefault är Samba-avbilden för sambaad och windeploy. Den kan
@@ -353,8 +361,37 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	src, err := sc.Ask(ctx, plan.Question{ID: "windows.media", Prompt: "Where is the Windows 11 media (ISO)?",
-		Help: "Download Windows 11 as an ISO from microsoft.com/software-download/windows11 and paste the download link (it is valid for a day), " +
+	dl, err := sc.Ask(ctx, plan.Question{ID: "windows.hamta", Prompt: "Should the host download Windows 11 from Microsoft?",
+		Help: "The host downloads the ISO (6–7 GB) itself, so it needs internet. " +
+			"Ordinary Windows 11 is in English (keyboard and formats become Swedish) and needs a licence per computer to activate; the link is fetched from Microsoft's download page, and that can stop working when Microsoft changes the page. " +
+			"Windows 11 Enterprise Evaluation is also in English and needs no licence but stops working after 90 days: an emergency solution, not for production. " +
+			"Choose \"" + dlOwn + "\" to paste a link or give an ISO on a USB stick.",
+		Choices: []string{dlWindows11, dlEval, dlOwn}})
+	if err != nil {
+		return err
+	}
+	src, note := "", ""
+	switch dl {
+	case dlWindows11:
+		src = winmedia.SourceWindows11
+	case dlEval:
+		src = winmedia.SourceWindows11Eval
+	}
+	if src != "" {
+		st, err := prepareMedia(ctx, sc, s.Client, src, 0, 1)
+		if err == nil {
+			sc.Progress(1, mediaReady(s.Host, st))
+			return nil
+		}
+		if ctx.Err() != nil {
+			return err
+		}
+		// The fallback: the technician provides the ISO.
+		note = "The download from Microsoft failed (" + err.Error() + "). "
+		sc.Progress(0, note+"Provide the ISO yourself.")
+	}
+	src, err = sc.Ask(ctx, plan.Question{ID: "windows.media", Prompt: "Where is the Windows 11 media (ISO)?",
+		Help: note + "Download Windows 11 as an ISO from microsoft.com/software-download/windows11 and paste the download link (it is valid for a day), " +
 			"or plug a USB stick with the ISO into the host and enter the path, for example /media/usb/Win11_24H2_EnglishInternational_x64.iso. " +
 			"Enter \"" + skipMedia + "\" if no Windows computers are to be installed now.",
 		Validate: func(v string) error {
@@ -376,8 +413,16 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("The Windows media is ready on %s (language %s).", s.Host, st.Language))
+	sc.Progress(1, mediaReady(s.Host, st))
 	return nil
+}
+
+func mediaReady(host string, st agentapi.MediaStatus) string {
+	msg := fmt.Sprintf("The Windows media is ready on %s (language %s).", host, st.Language)
+	if st.Source == winmedia.SourceWindows11Eval {
+		msg += " It is Windows 11 Enterprise Evaluation, which stops working 90 days after installation. Switch to licensed Windows before then."
+	}
+	return msg
 }
 
 // prepareMedia hämtar och packar upp Windows-mediet på en värd och väntar
@@ -410,7 +455,7 @@ func prepareMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client,
 }
 
 // unattendBase är svarsfilens inställningar utom datornamnet.
-func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site, lang string) (winunattend.Options, error) {
+func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site, media agentapi.MediaStatus) (winunattend.Options, error) {
 	j, err := joinChoice(ctx, sc)
 	if err != nil {
 		return winunattend.Options{}, err
@@ -419,8 +464,9 @@ func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site,
 	if err != nil {
 		return winunattend.Options{}, err
 	}
-	o := winunattend.Options{Organization: s.Company, UILanguage: lang, AdminPassword: adminPw,
-		SetupURL: "http://" + s.svc("klient") + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
+	o := winunattend.Options{Organization: s.Company, UILanguage: media.Language, AdminPassword: adminPw,
+		Evaluation: media.Source == winmedia.SourceWindows11Eval,
+		SetupURL:   "http://" + s.svc("klient") + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
 	if j == joinSamba {
 		o.Join, o.Domain, o.JoinUser, o.JoinPassword = winunattend.SambaAD, s.realm(), sambaad.JoinAccount, env.Secrets.value("sambaad.ec-join")
 	} else {
@@ -444,7 +490,7 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, "No Windows media, so the network installation does not start.")
 		return nil
 	}
-	o, err := env.unattendBase(ctx, sc, s, media.Language)
+	o, err := env.unattendBase(ctx, sc, s, media)
 	if err != nil {
 		return err
 	}
@@ -528,16 +574,12 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	// Mediet finns på routervärden; en annan värd hämtar det själv.
 	if host != s.Host {
-		src, err := answer(ctx, sc, "windows.media")
-		if err != nil {
-			return err
-		}
 		sc.Progress(0, "preparing the Windows media on "+host)
-		if media, err = prepareMedia(ctx, sc, c, strings.TrimSpace(src), 0, 0.5); err != nil {
+		if media, err = prepareMedia(ctx, sc, c, media.Source, 0, 0.5); err != nil {
 			return fmt.Errorf("%s: %w", host, err)
 		}
 	}
-	o, err := env.unattendBase(ctx, sc, s, media.Language)
+	o, err := env.unattendBase(ctx, sc, s, media)
 	if err != nil {
 		return err
 	}

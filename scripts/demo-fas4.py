@@ -111,7 +111,8 @@ def main():
     fas2.answer_network(code)
     q = fas2.wait_question("vpn.adress", timeout=600)
     answer("vpn.adress", q["default"])
-    wait_plan({"m365.val": "No", "windows.anslutning": "Samba AD", "windows.media": iso})
+    wait_plan({"m365.val": "No", "windows.anslutning": "Samba AD",
+               "windows.hamta": "No, I will provide the ISO myself", "windows.media": iso})
     u = fas2.add_user()
     fas2.client_dhcp()
 

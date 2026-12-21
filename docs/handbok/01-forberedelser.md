@@ -10,7 +10,7 @@
 | Switch | A separate, clean switch for the new network | The old, infected network must not be used. |
 | Internet | A cable from the internet provider (or a 4G router) to the host's WAN card | WAN gets its address via DHCP. A static WAN address is not supported yet. |
 | Export package | `.zip` or `.ecx` from `ec-export`, and the passphrase | Optional but saves a lot of time. |
-| Windows 11 ISO | A link from microsoft.com or a second USB stick | Only if Windows computers are to be installed. |
+| Windows 11 ISO | Downloaded by the host if it has internet, otherwise a link from microsoft.com or a second USB stick | Only if Windows computers are to be installed. |
 
 ### Hardware requirements
 
