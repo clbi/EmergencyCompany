@@ -24,12 +24,20 @@ CCCP_SERVER_VERSION ?= 596c97aae2cfcfc50ae052638df3f4939ecb5a73
 CCCP_SERVER_GO ?= go1.27.0
 CCCP_TOOL_VERSION ?= a2c0715942491c469a5e4e5a875ddc005941e797
 
-.PHONY: all build export windows klienter chattprogram socd restic cccp test lint fmt clean image image-test avbilder
+.PHONY: all build export usb windows klienter chattprogram socd restic cccp test lint fmt clean image image-test avbilder
 
 all: lint test build
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/ ./cmd/...
+
+# ec-usb skapar USB-minnet på teknikerns dator (scripts/usb.sh, scripts/usb.ps1).
+# Det publiceras i varje release.
+usb:
+	for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do \
+		GOOS=$${p%/*} GOARCH=$${p#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
+			-o $(BIN)/ec-usb-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-usb || exit 1; \
+	done
 
 # ec-export körs hos företaget i förväg, oftast på en Windows-dator i domänen.
 export:

@@ -79,6 +79,7 @@ The whole restore from the USB stick is tested every night in QEMU (see [image/e
 - `cmd/ec-klient`: the agent on the Windows, Mac and Linux computers
 - `cmd/ec-export`: takes users, groups, DNS and DHCP out of the company's existing environment in advance (see [docs/export.md](docs/export.md))
 - `cmd/ec-release`: signed releases
+- `cmd/ec-usb`: writes the latest release to a USB stick from Linux, macOS or Windows (started by the one-liners in [scripts/usb.sh](scripts/usb.sh) and [scripts/usb.ps1](scripts/usb.ps1))
 - `image/`: the USB image
 - `internal/`: shared packages
 - `docs/adr/`: architecture decisions

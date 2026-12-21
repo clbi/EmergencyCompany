@@ -32,7 +32,7 @@ Add for each Windows computer that is to run as a VM on the host: **4 GB memory,
 
 The figures apply to a company with up to about 50 users. The whole restore is tested every night in QEMU with the conductor on 2 cores, 3 GB memory and 8 GB disk and the host on 3 cores, 7 GB memory and 24 GB disk, without Windows and M365 (see [image/e2e](../../image/e2e)). The minimum above has some margin over that. Recommended leaves room for files, logs in socd, chat history and updates over several years.
 
-**The USB stick.** The image is 4.9 GB uncompressed, so an 8 GB stick is enough. USB 3 makes the installation noticeably faster. A second USB stick of at least 8 GB is needed for the Windows 11 ISO if the machines have no internet.
+**The USB stick.** The image is about 6 GB uncompressed, so an 8 GB stick is enough. USB 3 makes the installation noticeably faster. A second USB stick of at least 8 GB is needed for the Windows 11 ISO if the machines have no internet.
 
 **The conductor** only runs the GUI and the plan and controls the nightly backup. An ordinary laptop is enough. If the whole company is to be restored from the cloud copy, a night's backup is first downloaded to the conductor's disk, so the disk must then hold the whole backup (roughly as much as the hosts' data).
 
@@ -49,15 +49,23 @@ The figures apply to a company with up to about 50 users. The whole restore is t
 
 ## Writing the image to the USB stick
 
-Download all the files `emergencycompany.raw.zst.00`, `.01` … from the latest release on the [releases page](https://github.com/clbi/EmergencyCompany/releases/latest). A new release is built every night when the code has changed and otherwise every week.
+Insert the USB stick and run one line on your own computer. Nothing needs to be downloaded or installed first.
+
+**Linux or macOS**, in a terminal:
 
 ```sh
-cat emergencycompany.raw.zst.* | zstd -d | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+curl -fsSL https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.sh | sh
 ```
 
-An older USB stick works too: if the machine has internet when it starts, the installer fetches the latest version (see [the installation](02-installation.md#the-installer)).
+**Windows**, in PowerShell (Windows asks for administrator rights, and the program continues in a new window):
 
-Check with `lsblk` that `/dev/sdX` really is the USB stick.
+```powershell
+irm https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.ps1 | iex
+```
+
+The program lists the USB sticks, you choose one by number and confirm with `ja` (yes). It then downloads the latest release, checks it against the signed version file and writes it straight to the stick, without saving anything on your computer. It takes 5–20 minutes depending on the internet connection and the stick. Only USB disks are listed, never the computer's own disk, and everything on the chosen stick is erased.
+
+A new release is built every night when the code has changed and otherwise every week. An older USB stick works too: if the machine has internet when it starts, the installer fetches the latest version (see [the installation](02-installation.md#the-installer)).
 
 ## The export package (done in advance, while the environment is healthy)
 
