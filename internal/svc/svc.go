@@ -113,7 +113,7 @@ func usage(w io.Writer, services []Service) {
 	for _, s := range sorted {
 		_, _ = fmt.Fprintf(w, "  %-10s %s\n", s.Name, s.Description)
 	}
-	_, _ = fmt.Fprintln(w, "  version    skriv ut version")
+	_, _ = fmt.Fprintln(w, "  version    print the version")
 }
 
 func dirFromEnv(key, def string) string {

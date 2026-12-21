@@ -197,7 +197,7 @@ func Ruleset(entries map[string]entry) (string, []string) {
 		sort.Slice(list, func(i, j int) bool { return portKey(list[i]) < portKey(list[j]) })
 		fmt.Fprintf(&b, "\t\t%s dport { %s } accept\n", proto, strings.Join(list, ", "))
 	}
-	b.WriteString("\t\tlimit rate 5/minute log prefix \"ec-brandvagg nekad: \" level info\n\t}\n}\n")
+	b.WriteString("\t\tlimit rate 5/minute log prefix \"ec-firewall denied: \" level info\n\t}\n}\n")
 	return b.String(), nil
 }
 

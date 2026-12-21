@@ -15,7 +15,7 @@ table inet ec_dirigent {
 		udp dport { 68, 546 } accept comment "DHCP-svar"
 		tcp dport 8080 accept comment "GUI:t"
 		udp dport 7445 accept comment "the hosts' pairing announcements"
-		limit rate 5/minute log prefix "ec-brandvagg nekad: " level info
+		limit rate 5/minute log prefix "ec-firewall denied: " level info
 	}
 	chain forward {
 		type filter hook forward priority filter; policy drop;

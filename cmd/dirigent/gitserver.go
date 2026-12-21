@@ -291,7 +291,7 @@ func (f *forgejoAPI) do(ctx context.Context, method, path string, in, out any) e
 	}
 	if resp.StatusCode >= 300 {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return fmt.Errorf("git-servern: %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(b)))
+		return fmt.Errorf("git server: %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(b)))
 	}
 	if out != nil && resp.StatusCode != http.StatusNoContent {
 		return json.NewDecoder(resp.Body).Decode(out)
@@ -488,7 +488,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := protectMain(ctx, api); err != nil {
 		return err
 	}
-	if err := env.vaultPut(ctx, s, "delat/git", vault.Entry{Title: "Git-servern (dirigentens konto)", Username: gitserver.DirigentUser, Value: pw,
+	if err := env.vaultPut(ctx, s, "delat/git", vault.Entry{Title: "Git server (the conductor's account)", Username: gitserver.DirigentUser, Value: pw,
 		URL: web, Note: "Sign in with a passkey via the sign-in service. The group " + adminGroup + " may write in the environment repo. The conductor's account is used by the conductor and is a fallback if the sign-in service does not work.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err

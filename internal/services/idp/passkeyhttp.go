@@ -231,7 +231,7 @@ func (s *Server) account(w http.ResponseWriter, r *http.Request) {
 	ss, ok := s.currentSession(r)
 	if !ok {
 		req := s.store.putRequest(authRequest{}, s.now())
-		s.loginPage(w, http.StatusOK, req, Client{Name: "ditt konto"}, "", "")
+		s.loginPage(w, http.StatusOK, req, Client{Name: "your account"}, "", "")
 		return
 	}
 	type row struct {
