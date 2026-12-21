@@ -203,6 +203,9 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	}
 	mux.Handle("/api/miljo", miljoAPI)
 	mux.Handle("/api/miljo/", miljoAPI)
+	remainingAPI := auth.Wrap(env.remainingAPI())
+	mux.Handle("/api/remaining", remainingAPI)
+	mux.Handle("/api/remaining/", remainingAPI)
 	computersAPI := auth.Wrap(env.computersAPI(ctx))
 	mux.Handle("/api/datorer", computersAPI)
 	mux.Handle("/api/datorer/", computersAPI)

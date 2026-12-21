@@ -5,6 +5,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 ## The plan
 
 - [ ] All steps on the **Plan** page are done or deliberately skipped. No step is in the failed state.
+- [ ] The box above the steps says that everything is configured ([What is left to configure](03-planen.md#what-is-left-to-configure)).
 - [ ] The summary in **Sign-in and services are ready** has been photographed or printed.
 
 ## The network
