@@ -1,0 +1,14 @@
+# Kiosken (ec-kiosk.service) visar GUI:t i WebKitGTK:s MiniBrowser, som
+# sandlådar sina webbprocesser med bubblewrap i en egen user namespace.
+# AppArmor-paketet tillåter det bara för program med en profil som har
+# userns (kernel.apparmor_restrict_unprivileged_userns, ADR 0016), på samma
+# sätt som Ubuntus egen profil för epiphany.
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ec-kiosk /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser flags=(unconfined) {
+  userns,
+
+  include if exists <local/ec-kiosk>
+}
