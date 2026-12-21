@@ -418,7 +418,7 @@ func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*a
 		}
 		bits := ap.Subnet.Bits()
 		// Services that the file places on another host have their address there (ADR 0024).
-		away := map[string]string{}
+		away := map[serviceName]string{}
 		placed := f.Placement()
 		for _, mv := range movables {
 			if h := placed[mv.name]; h != "" && h != host {

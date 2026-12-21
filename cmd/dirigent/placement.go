@@ -26,25 +26,25 @@ type movable struct {
 	// name is the service's name under varder[].tjanster and the ID of the
 	// plan step that deploys it.
 	name string
-	// address is the service's own address, a name in serviceNames.
-	address string
+	// address is the service's own address.
+	address serviceName
 	// workloads are the service's workloads.
 	workloads []string
 }
 
 // movables are the services in miljo.MovableServices, in the same order.
 var movables = []movable{
-	{"pki", "pki", []string{"pki"}},
-	{"idp", "id", []string{"idp"}},
-	{"valv", "valv", []string{"valv"}},
-	{"chatt", "chatt", []string{"mattermost-db", "mattermost"}},
-	{"socd", "soc", []string{"socd"}},
-	{"cccp", "cccp", []string{cccpDB, "cccp"}},
-	{"git", "git", []string{"git"}},
-	{"filserver", "filer", []string{"filserver"}},
-	{"sambaad", "ad", []string{"sambaad"}},
-	{"klienthantering", "klient", []string{"klient"}},
-	{"windeploy", "deploy", []string{"windeploy"}},
+	{"pki", svcPKI, []string{"pki"}},
+	{"idp", svcID, []string{"idp"}},
+	{"valv", svcVault, []string{"valv"}},
+	{"chatt", svcChat, []string{"mattermost-db", "mattermost"}},
+	{"socd", svcSOC, []string{"socd"}},
+	{"cccp", svcCCCP, []string{cccpDB, "cccp"}},
+	{"git", svcGit, []string{"git"}},
+	{"filserver", svcFiles, []string{"filserver"}},
+	{"sambaad", svcAD, []string{"sambaad"}},
+	{"klienthantering", svcClients, []string{"klient"}},
+	{"windeploy", svcDeploy, []string{"windeploy"}},
 }
 
 // followers are steps that deploy on the same host as a movable service
@@ -139,7 +139,7 @@ func (env *Env) placementOf(ctx context.Context, router string) map[string]strin
 // and those it lets go because their services run on another host.
 func (env *Env) routerAddresses(ctx context.Context, s *site) (keep, release []string) {
 	placed := env.placementOf(ctx, s.RouterHost)
-	away := map[string]bool{}
+	away := map[serviceName]bool{}
 	for _, m := range movables {
 		if placed[m.name] != s.RouterHost {
 			away[m.address] = true

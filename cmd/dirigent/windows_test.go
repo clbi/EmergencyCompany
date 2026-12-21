@@ -40,7 +40,7 @@ func TestWindowsStepsInPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for n, want := range map[string]string{"deploy": "10.20.0.16", "ad": "10.20.0.17", "klient": "10.20.0.18"} {
+	for n, want := range map[serviceName]string{"deploy": "10.20.0.16", "ad": "10.20.0.17", "klient": "10.20.0.18"} {
 		if got := addr.Services[n].String(); got != want {
 			t.Errorf("%s: %s, vill ha %s", n, got, want)
 		}
