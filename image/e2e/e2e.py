@@ -34,7 +34,10 @@ The checks:
   * the firewall stops traffic from the internet, and the VPN lets it in;
   * the environment is built from a foretaget.yaml (ADR 0022): the plan does not ask about
     what the file says, the user and the DNS record in the file exist, and a new
-    reconciliation afterwards changes nothing and finds no deviations.
+    reconciliation afterwards changes nothing and finds no deviations;
+  * two of the company's own apps (ADR 0026) are deployed via the Apps page's API, from
+    ghcr.io and another registry: HTTPS with the company's CA, a secret, data that is
+    kept when the app is updated, one app that reaches the other, and removal.
 
 Needs root, KVM (works without, but takes hours), qemu-system-x86, OVMF,
 dnsmasq, iptables, busybox, ldap-utils, eapoltest, wireguard-tools,
@@ -127,6 +130,15 @@ dns:
       typ: A
       varde: 10.20.0.50
 """
+# The company's own apps: a web app that does not run as root, with a secret and data, and
+# a cache without a web address that it reaches by name.
+APPS = {
+    "cache": {"image": "public.ecr.aws/docker/library/redis:7-alpine", "data": "/data"},
+    "demo": {"image": "ghcr.io/stefanprodan/podinfo:7.1.0", "port": 9898, "data": "/data", "owner": 100,
+             "env": {"PODINFO_CACHE_SERVER": "tcp://cache:6379"}, "secrets": {"PODINFO_UI_MESSAGE": "demo.message"}},
+}
+APP_SECRET = "hemligt-meddelande-4711"
+
 I_FILEN = ["foretag.namn", "foretag.doman", "natverk.subnat"]
 
 ANSWERED = {}  # the answers given, per question
@@ -421,7 +433,8 @@ def run_plan(code):
 
 # Workloads that belong to a step with another name.
 STEP_WORKLOADS = {"chatt": ["mattermost", "mattermost-db"], "router": ["brandvagg"], "socd": ["socd"],
-                  "klienthantering": ["klient"], "windeploy": ["deploy"], "filserver": ["filer"]}
+                  "klienthantering": ["klient"], "windeploy": ["deploy"], "filserver": ["filer"],
+                  "apps": ["app-cache", "app-demo", "appproxy"]}
 
 
 def service_logs(step_id=None):
@@ -491,9 +504,11 @@ def main():
     info("anna.svensson has got a password via the GUI")
 
     client(pw)
+    own_apps()
     secrets = browser(pw)
     wifi(pw, secrets.get("wifi-radius", ""))
     internet()
+    remove_apps()
     finish(t0)
 
 
@@ -575,10 +590,6 @@ def check_file():
     check("10.20.0.50" in ips, f"the DNS record in the file: intranat.{DOMAIN} -> {', '.join(ips) or '?'}")
 
     # A new reconciliation afterwards should not change anything.
-    def settled():
-        a = api("GET", "/api/miljo/avstamningar")
-        running = [x for x in a.get("lista") or [] if x.get("tillstand") == "running"]
-        return a if a.get("main") and a["main"] == a.get("avstamd") and not running else None
     a = wait_for(settled, "the reconciliation finishes", 600)
     before = a["main"]
     api("POST", "/api/miljo/avstam")
@@ -587,10 +598,73 @@ def check_file():
     check(a["main"] == before == a["avstamd"], f"a new reconciliation changes nothing (main {a['main'][:12]}, reconciled {a['avstamd'][:12]})")
     steps = api("GET", "/api/steps")
     check(all(s["state"] == "done" for s in steps), "all steps are still done after the reconciliation")
+    no_deviations()
+
+
+def settled():
+    """The state of the reconciliations when what is on main has been carried out."""
+    a = api("GET", "/api/miljo/avstamningar")
+    running = [x for x in a.get("lista") or [] if x.get("tillstand") == "running"]
+    return a if a.get("main") and a["main"] == a.get("avstamd") and not running else None
+
+
+def no_deviations():
     api("POST", "/api/miljo/avvikelser/kontrollera")
     d = api("GET", "/api/miljo/avvikelser")
     check(not d.get("lista"), f"no deviations from the file: {[x['titel'] for x in d.get('lista') or []]}")
     check(not d.get("fel"), f"the checks could run: {d.get('fel')}")
+
+
+def demo(*args, netns="ec-cli"):
+    """Asks the app demo as Anna's computer does, trusting only the company's CA."""
+    rc, out = curl("--cacert", f"{W}/ca.crt", *args[:-1], f"https://demo.{DOMAIN}{args[-1]}", netns=netns)
+    return out if rc == 0 else f"curl {rc}: {out}"
+
+
+def own_apps():
+    step("the company's own apps: deployed from ghcr.io and public.ecr.aws")
+    api("PUT", "/api/apps/secrets/demo.message", {"value": APP_SECRET})
+    for name, app in APPS.items():
+        api("PUT", f"/api/apps/app/{name}", app)
+    wait_for(settled, "the apps are deployed", 900)
+    v = api("GET", "/api/apps")
+    states = {a["name"]: a["state"] for a in v["apps"]}
+    ok = check(v["step"]["state"] == "done" and states == {n: "running" for n in APPS},
+               f"the apps run: {states}, the step is {v['step']['state']} {v['step'].get('error', '')}")
+    check(APP_SECRET not in json.dumps(v), "the Apps page does not show the secret")
+    if not ok:
+        service_logs("apps")
+        return
+    curl("-sf", f"{GUI}/foretags-ca.crt", "-o", f"{W}/ca.crt", netns="ec-cli")
+    out = demo("/")
+    check(f'"{APP_SECRET}"' in out, f"https://demo.{DOMAIN} answers, with the secret as a variable: {out[:160]!r}")
+    out = demo("-X", "POST", "-d", "kept data", "/store")
+    m = re.search(r'"hash":\s*"(\w+)"', out)
+    check(bool(m), f"the app, which does not run as root, can write its data: {out[:120]!r}")
+    demo("-X", "POST", "-d", "from the cache", "/cache/greeting")
+    out = demo("/cache/greeting")
+    check(out == "from the cache", f"the app reaches the other app by name: {out[:120]!r}")
+
+    for name in APPS:
+        api("POST", f"/api/apps/app/{name}/update")
+    if m:
+        end = time.time() + 60 * SLOW
+        while (out := demo(f"/store/{m.group(1)}")) != "kept data" and time.time() < end:
+            time.sleep(2)
+        check(out == "kept data", f"the data is still there after Update now: {out[:120]!r}")
+
+
+def remove_apps():
+    step("the company's own apps are removed")
+    for name in APPS:
+        api("DELETE", f"/api/apps/app/{name}")
+    wait_for(settled, "the apps are removed", 600)
+    left = [w["name"] for h in api("GET", "/api/datorer").get("hosts") or [] for w in h.get("workloads") or []
+            if w["name"].startswith("app")]
+    check(not left, f"no app is left on the host: {left}")
+    out = ns("ec-adm", f"busybox nslookup demo.{DOMAIN} {ROUTER}", check=False)
+    check(VARD_LAN not in out, f"demo.{DOMAIN} is gone from the DNS")
+    no_deviations()
 
 
 def client(pw):
@@ -678,6 +752,7 @@ def internet():
     sh(f"ip -n ec-inet route add 10.20.0.0/24 via {wan}")
     for what, cmd in [("the conductor's GUI", f"curl -s -m 5 {GUI}/"),
                       ("LDAP on the host", f"ldapwhoami -x -H ldap://{wan} -o nettimeout=5"),
+                      ("the company's own app", f"curl -sk -m 5 https://{wan}/"),
                       ("the host agent's API", f"curl -sk -m 5 https://{wan}:7443/")]:
         r = subprocess.run(f"ip netns exec ec-inet {cmd}", shell=True, capture_output=True, text=True)
         check(r.returncode != 0, f"from the internet, {what} is blocked")
@@ -703,6 +778,8 @@ def internet():
         rc, out = curl("--cacert", f"{W}/ca.crt", "--resolve", f"chatt.{DOMAIN}:443:{ips[-1]}",
                        f"https://chatt.{DOMAIN}/api/v4/system/ping", netns="ec-inet", timeout=20)
         check(rc == 0 and '"OK"' in out, f"the chat through the VPN: {out[:80]}")
+    out = demo("--resolve", f"demo.{DOMAIN}:443:{VARD_LAN}", "/", netns="ec-inet")
+    check(APP_SECRET in out, f"the company's own app through the VPN: {out[:80]!r}")
 
 
 def finish(t0):
