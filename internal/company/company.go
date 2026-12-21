@@ -41,7 +41,9 @@ type Description struct {
 	// Without it client management keeps its default: automatic updates at 03:00.
 	Clients *ClientPolicy `yaml:"klienter,omitempty" json:"klienter,omitempty"`
 	// Hosts are the paired hosts and the services on them.
-	Hosts  []Host  `yaml:"varder,omitempty" json:"varder,omitempty"`
+	Hosts []Host `yaml:"varder,omitempty" json:"varder,omitempty"`
+	// Apps are the company's own containers (ADR 0026).
+	Apps   []App   `yaml:"apps,omitempty" json:"apps,omitempty"`
 	Groups []Group `yaml:"grupper,omitempty" json:"grupper,omitempty"`
 	Users  []User  `yaml:"anvandare,omitempty" json:"anvandare,omitempty"`
 	// Secrets are the names of the secrets in the conductor's vault. The values
@@ -427,7 +429,7 @@ func (f *Description) check() []string {
 			program[p.key()] = true
 		}
 	}
-	return errs
+	return append(errs, f.checkApps()...)
 }
 
 // Marshal writes the file in a stable format: lists are sorted so that the same
@@ -470,6 +472,7 @@ func (f *Description) normalize() {
 	for i := range f.Hosts {
 		slices.Sort(f.Hosts[i].Services)
 	}
+	slices.SortFunc(f.Apps, func(a, b App) int { return strings.Compare(a.Name, b.Name) })
 	slices.Sort(f.Secrets)
 	slices.SortFunc(f.VPN.Devices, func(a, b VPNDevice) int { return strings.Compare(a.key(), b.key()) })
 	slices.Sort(f.Backup.Disks)
