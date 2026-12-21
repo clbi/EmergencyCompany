@@ -31,6 +31,10 @@ type Microsoft struct {
 }
 
 // Värden som Microsofts nedladdningssida använder (samma som Fido).
+// Windows11Language är språket för SourceWindows11: engelska (en-GB),
+// samma som Evaluation. Tangentbord och format blir ändå svenska.
+const Windows11Language = "English International"
+
 const (
 	msOrgID      = "y6jn8c31"
 	msProfileID  = "606624d44113"
@@ -78,7 +82,8 @@ func msErr(errs []msError) error {
 }
 
 // Windows11Link ger en nedladdningslänk till Windows 11, 64 bitar, på
-// språket language med Microsofts engelska namn, till exempel "Swedish".
+// språket language med Microsofts engelska namn, till exempel
+// Windows11Language.
 func (m Microsoft) Windows11Link(ctx context.Context, client *http.Client, language string) (string, error) {
 	u := m.urls()
 	if client == nil {

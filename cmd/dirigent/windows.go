@@ -43,7 +43,7 @@ const (
 
 // Val för att låta värden ladda ned Windows 11 från Microsoft.
 const (
-	dlWindows11 = "Windows 11 (svenska, kräver licens)"
+	dlWindows11 = "Windows 11 (engelska, kräver licens)"
 	dlEval      = "Windows 11 Enterprise Evaluation (engelska, 90 dagar)"
 	dlOwn       = "Nej, jag anger ISO:n själv"
 )
@@ -363,8 +363,8 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	dl, err := sc.Ask(ctx, plan.Question{ID: "windows.hamta", Prompt: "Ska värden ladda ned Windows 11 från Microsoft?",
 		Help: "Värden laddar ned ISO:n (6–7 GB) själv, så den behöver internet. " +
-			"Vanlig Windows 11 är på svenska och kräver en licens per dator för att aktiveras; länken hämtas från Microsofts nedladdningssida och det kan sluta fungera när Microsoft ändrar sidan. " +
-			"Windows 11 Enterprise Evaluation finns inte på svenska (tangentbord och format blir ändå svenska), behöver ingen licens men slutar fungera efter 90 dagar: en nödlösning, inte för drift. " +
+			"Vanlig Windows 11 är på engelska (tangentbord och format blir svenska) och kräver en licens per dator för att aktiveras; länken hämtas från Microsofts nedladdningssida och det kan sluta fungera när Microsoft ändrar sidan. " +
+			"Windows 11 Enterprise Evaluation är också på engelska, behöver ingen licens men slutar fungera efter 90 dagar: en nödlösning, inte för drift. " +
 			"Välj \"" + dlOwn + "\" för att klistra in en länk eller ange en ISO på ett USB-minne.",
 		Choices: []string{dlWindows11, dlEval, dlOwn}})
 	if err != nil {

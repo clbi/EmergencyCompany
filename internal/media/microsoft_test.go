@@ -75,7 +75,7 @@ func fakeMicrosoft(t *testing.T, blocked bool) (*httptest.Server, *[]string) {
 			if q.Get("sessionID") != session || q.Get("productEditionId") != "4001" || q.Get("profile") != msProfileID {
 				t.Errorf("sku: %v", q)
 			}
-			_, _ = w.Write([]byte(`{"Skus":[{"Id":"100","Language":"English"},{"Id":"200","Language":"Swedish","LocalizedLanguage":"Svenska"}]}`))
+			_, _ = w.Write([]byte(`{"Skus":[{"Id":"100","Language":"English"},{"Id":"200","Language":"English International"},{"Id":"300","Language":"Swedish"}]}`))
 		case "/api/GetProductDownloadLinksBySku":
 			if q.Get("sessionID") != session || q.Get("SKU") != "200" || r.Referer() != msReferer {
 				t.Errorf("länkar: %v %s", q, r.Referer())
@@ -84,8 +84,8 @@ func fakeMicrosoft(t *testing.T, blocked bool) (*httptest.Server, *[]string) {
 				_, _ = w.Write([]byte(`{"Errors":[{"Key":"ErrorSettings.SentinelReject","Value":"Sentinel marked this request as rejected.","Type":9}]}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"ProductDownloadOptions":[{"Uri":"` + srv.URL + `/arm.iso","DownloadType":2},{"Uri":"` + srv.URL + `/Win11_Swedish_x64.iso","DownloadType":1}]}`))
-		case "/Win11_Swedish_x64.iso":
+			_, _ = w.Write([]byte(`{"ProductDownloadOptions":[{"Uri":"` + srv.URL + `/arm.iso","DownloadType":2},{"Uri":"` + srv.URL + `/Win11_EnglishInternational_x64.iso","DownloadType":1}]}`))
+		case "/Win11_EnglishInternational_x64.iso":
 			_, _ = w.Write([]byte("iso"))
 		default:
 			http.NotFound(w, r)
@@ -108,7 +108,7 @@ func TestWindows11Download(t *testing.T) {
 	if st := wait(t, s, "windows"); st.State != agentapi.MediaReady || st.Source != SourceWindows11 {
 		t.Fatalf("%+v", st)
 	}
-	want := "/sida /tags /ovdf/mdt.js /ovdf/ /api/getskuinformationbyproductedition /api/GetProductDownloadLinksBySku /Win11_Swedish_x64.iso"
+	want := "/sida /tags /ovdf/mdt.js /ovdf/ /api/getskuinformationbyproductedition /api/GetProductDownloadLinksBySku /Win11_EnglishInternational_x64.iso"
 	if got := strings.Join(*seen, " "); got != want {
 		t.Fatalf("anrop:\n%s\nväntade:\n%s", got, want)
 	}
@@ -117,7 +117,7 @@ func TestWindows11Download(t *testing.T) {
 func TestWindows11Blocked(t *testing.T) {
 	srv, _ := fakeMicrosoft(t, true)
 	defer srv.Close()
-	_, err := endpoints(srv).Windows11Link(context.Background(), srv.Client(), "Swedish")
+	_, err := endpoints(srv).Windows11Link(context.Background(), srv.Client(), Windows11Language)
 	if err == nil || !strings.Contains(err.Error(), "715-123130") {
 		t.Fatalf("%v", err)
 	}

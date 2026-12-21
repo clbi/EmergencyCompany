@@ -20,7 +20,7 @@ const (
 	// Microsofts Evaluation Center: engelska (Storbritannien), 64 bitar.
 	// Den fungerar i 90 dagar och behöver ingen produktnyckel.
 	SourceWindows11Eval = "microsoft:windows11-enterprise-eval"
-	// SourceWindows11 är vanlig svensk Windows 11 (Home/Pro/Education), 64
+	// SourceWindows11 är vanlig engelsk Windows 11 (Home/Pro/Education), 64
 	// bitar, från Microsofts nedladdningssida. Datorerna behöver licens.
 	SourceWindows11 = "microsoft:windows11"
 )
@@ -55,7 +55,7 @@ func (s *Store) resolve(ctx context.Context, src string) (string, error) {
 		}
 		return u, nil
 	case SourceWindows11:
-		return s.Microsoft.Windows11Link(ctx, s.Client, "Swedish")
+		return s.Microsoft.Windows11Link(ctx, s.Client, Windows11Language)
 	}
 	return "", fmt.Errorf("okänd källa %q", src)
 }
