@@ -47,6 +47,12 @@ type Restarter interface {
 	Restart(ctx context.Context, name string) (agentapi.WorkloadStatus, error)
 }
 
+// Updater is a runtime that can pull a workload's image again and recreate the
+// workload with it, without waiting for the maintenance window.
+type Updater interface {
+	Update(ctx context.Context, name string) (agentapi.WorkloadStatus, error)
+}
+
 // LogReader is a runtime that can show a workload's latest log lines.
 type LogReader interface {
 	Logs(ctx context.Context, name string, lines int) (string, error)
@@ -87,6 +93,8 @@ func Exec(ctx context.Context, name string, args ...string) ([]byte, error) {
 // specHash gives a short hash of the specification, which is saved as a label so that
 // a changed specification makes the container be recreated.
 func specHash(w agentapi.Workload) string {
+	// A new registry token does not change what runs.
+	w.RegistryAuth = nil
 	b, _ := json.Marshal(w)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
@@ -175,6 +183,21 @@ func (m Multi) Restart(ctx context.Context, name string) (agentapi.WorkloadStatu
 			return agentapi.WorkloadStatus{}, fmt.Errorf("the workload %q cannot be recreated", name)
 		}
 		return rs.Restart(ctx, name)
+	}
+	return agentapi.WorkloadStatus{}, ErrNotFound
+}
+
+// Update implements Updater for the runtimes that can.
+func (m Multi) Update(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
+	for _, r := range m {
+		if _, err := r.Get(ctx, name); err != nil {
+			continue
+		}
+		up, ok := r.(Updater)
+		if !ok {
+			return agentapi.WorkloadStatus{}, fmt.Errorf("the workload %q has no image to pull", name)
+		}
+		return up.Update(ctx, name)
 	}
 	return agentapi.WorkloadStatus{}, ErrNotFound
 }

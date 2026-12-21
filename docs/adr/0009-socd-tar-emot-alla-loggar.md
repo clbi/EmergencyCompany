@@ -13,7 +13,8 @@ socd receives syslog over TLS with client certificates (port 6514), stores it in
 - socd's server certificate comes from the company PKI, and socd only accepts client certificates from the company CA. The conductor gets a client certificate named `dirigent`, and each host one with its own name.
 - The conductor sends its own logs and configures each paired host (`PUT /v1/logging` in the host agent's API).
 - The host agent sends its own logs. It also reads the logs from all `ec-` containers (`podman logs`, including Mattermost and Postgres) and from the system journal, and forwards them. The services in `ec-svc` only write to stderr.
-- The web interface's password is created by the conductor and put in the vault under `delat/socd`. After the first sign-in you add a passkey in socd.
+- Sign-in to the web interface goes through the identity service (OIDC), for members of `admins`. socd's own passkeys are off, so there is one passkey for everything and an account disabled in the directory cannot sign in (Claes, 2026-12-21; it was a separate password and passkey before).
+- A fallback password is created by the conductor, for when the identity service is down. It is in the vault under `tjanster/socd-password`, which only `admins` can see. It used to be under `delat/`, visible to all staff; the socd step removes that entry.
 - The logs are buffered on disk until socd answers, so nothing from the build is lost.
 
 ## Consequences

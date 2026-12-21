@@ -10,7 +10,7 @@ export GOTOOLCHAIN := local
 
 # socd (Claes' log system, github.com/clbi/proxmoxsoc) is built from a pinned
 # version. It needs a newer Go than the rest, which is downloaded when needed.
-SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
+SOCD_VERSION ?= 43b1b610e5a5a9c4cd15ea94b1f3f477ee8b1b3e
 SOCD_GO ?= go1.26.0
 
 # restic backs up the hosts' workloads (ADR 0014). It is put in the
@@ -43,7 +43,7 @@ usb:
 export:
 	for p in windows/amd64 linux/amd64 darwin/arm64; do \
 		GOOS=$${p%/*} GOARCH=$${p#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
-			-o $(BIN)/ec-export-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-export; \
+			-o $(BIN)/ec-export-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-export || exit 1; \
 	done
 
 # The client agent and socd-agent for the company's Windows computers (ADR 0008).

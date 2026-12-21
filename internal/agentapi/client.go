@@ -115,6 +115,13 @@ func (c *Client) Restart(ctx context.Context, name string) (WorkloadStatus, erro
 	return s, err
 }
 
+// Update pulls the workload's image again and recreates the workload with it.
+func (c *Client) Update(ctx context.Context, name string) (WorkloadStatus, error) {
+	var s WorkloadStatus
+	err := c.do(ctx, http.MethodPost, "/v1/workloads/"+url.PathEscape(name)+"/restart?pull=1", nil, &s)
+	return s, err
+}
+
 // Headers for PUT /v1/program and /v1/karna: the signed version file, base64-encoded.
 const (
 	HeaderManifest  = "X-EC-Manifest"

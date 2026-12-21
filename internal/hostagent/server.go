@@ -338,7 +338,19 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 			writeJSON(w, http.StatusNotImplemented, agentapi.Error{Message: "the host cannot recreate workloads"})
 			return
 		}
-		st, err := rs.Restart(r.Context(), r.PathValue("name"))
+		restart := rs.Restart
+		if r.URL.Query().Get("pull") != "" {
+			up, ok := rt.(runtime.Updater)
+			if !ok {
+				writeJSON(w, http.StatusNotImplemented, agentapi.Error{Message: "the host cannot pull images"})
+				return
+			}
+			restart = up.Update
+		}
+		// Finish even if the conductor drops the connection.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
+		defer cancel()
+		st, err := restart(ctx, r.PathValue("name"))
 		if err != nil {
 			log.Error("update failed", "workload", r.PathValue("name"), "error", err)
 			writeErr(w, err)

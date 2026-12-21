@@ -57,6 +57,7 @@ func Diff(a, b *Description) []Change {
 		out = append(out, Change{Path: "backup.klockslag", Description: fmt.Sprintf("Run the backup at %s", orDefault(b.Backup.Time, "01:00"))})
 	}
 	out = append(out, diffList("varder", "the host", a.Hosts, b.Hosts, func(v Host) string { return v.Name })...)
+	out = append(out, diffApps(a.Apps, b.Apps)...)
 	out = append(out, diffPlacement(a.Placement(), b.Placement())...)
 	out = append(out, diffList("grupper", "the group", a.Groups, b.Groups, func(g Group) string { return g.Name })...)
 	out = append(out, diffUsers(a.Users, b.Users)...)

@@ -36,7 +36,7 @@ What cannot be taken out automatically is listed as a checklist at the end of th
 
 ## Running ec-export
 
-Build with `make export`, which gives `bin/ec-export-windows-amd64.exe` and the equivalents for Linux and Mac. The program changes nothing in the sources and only needs read permissions.
+Download `ec-export-windows-amd64.exe` (or the equivalent for Linux or Mac) from the [latest release](https://github.com/clbi/EmergencyCompany/releases/latest), or build it with `make export`. The program changes nothing in the sources and only needs read permissions.
 
 On a domain-joined Windows computer, signed in as an ordinary domain user (Kerberos, no password needed):
 

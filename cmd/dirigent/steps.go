@@ -131,7 +131,7 @@ func Steps(env *Env) []plan.Step {
 			ID:        "dns",
 			Title:     "DNS",
 			DependsOn: []string{"router"},
-			Reads:     []string{"dns"},
+			Reads:     []string{"dns", "apps"},
 			Run:       env.dns,
 		},
 		{
@@ -166,7 +166,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...)...)
+	}, append(append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...), appsSteps(env)...)...)
 	return addPlacementReads(withWindows(env, steps))
 }
 

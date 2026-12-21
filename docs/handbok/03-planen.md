@@ -57,7 +57,7 @@ Start without questions:
 
 - **Wi-Fi sign-in (RADIUS)**: set the access points to WPA2/WPA3-Enterprise with the router's address as RADIUS server, port 1812. The secret is in the vault under *RADIUS for the Wi-Fi access points*. Users choose EAP-TTLS with PAP, the server name `radius.<domain>` and the company CA.
 - **Chat (Mattermost)** at `https://chatt.<domain>`. Whoever signs in first becomes administrator there, so sign in yourself right away.
-- **Logging and alerts (socd)** at `https://soc.<domain>`. The password is in the vault under *socd (logs and alerts)*. See [chapter 7](07-larm.md).
+- **Logging and alerts (socd)** at `https://soc.<domain>`. Sign in with your passkey (group `admins`); a fallback password is in the vault under **The services' passwords**. See [chapter 7](07-larm.md).
 - **Compliance and vulnerabilities (CCCP)** at `https://cccp.<domain>`. Sign in with your passkey (group `admins`); the fallback account `admin` is in the vault under *CCCP-servern (reservkonto)* (CCCP server, fallback account). The conductor and the hosts audit themselves every day and send a report and a program list there, and the clients do so via client management. There you see each machine's score, which checks are not met, known vulnerabilities and what to patch first.
 
 ### VPN (WireGuard)

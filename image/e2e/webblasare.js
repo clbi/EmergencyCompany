@@ -5,8 +5,8 @@
 // 1. The chat: sign in with a password via the sign-in service, create a passkey
 //    in a virtual authenticator, sign out and sign in again with only the passkey.
 // 2. The VPN page: add a device and save the WireGuard configuration.
-// 3. The vault: read the shared passwords for Wi-Fi (RADIUS) and socd.
-// 4. socd: sign in with the password from the vault and check that logs from
+// 3. The vault: read the shared passwords for Wi-Fi (RADIUS).
+// 4. socd: sign in via the sign-in service and check that logs from
 //    the conductor, the host and the services have arrived.
 //
 // The result is written as JSON: { checks: [{what, ok}], done }, and the shared
@@ -111,7 +111,7 @@ async function signedIn(page, url) {
     // 3. Valvet
     await signedIn(page, `https://valv.${domain}/`);
     await shot(page, 'valv-lista');
-    for (const name of ['wifi-radius', 'socd']) {
+    for (const name of ['wifi-radius']) {
       const r = await page.evaluate(async (n) => {
         const res = await fetch(`/api/delat/${n}`);
         return { status: res.status, body: await res.json().catch(() => ({})) };
@@ -128,13 +128,12 @@ async function signedIn(page, url) {
     await shot(page, 'intranet');
 
     // 4. socd
-    if (secrets.socd) {
+    {
       await page.goto(`https://soc.${domain}/login`);
-      await page.fill('#pw', secrets.socd);
-      await page.click('form[action="/login"] button');
-      await page.waitForURL((u) => !u.pathname.startsWith('/login'));
+      await page.click('#oidc-login');
+      await page.waitForURL((u) => u.hostname === `soc.${domain}` && u.pathname === '/');
       await shot(page, 'socd-oversikt');
-      check(true, 'socd: signed in with the password from the vault');
+      check(true, 'socd: signed in with the company account');
       // The host and the conductor send logs every ten seconds.
       await page.waitForTimeout(15000);
       const want = ['dirigent', 'vardagent', 'ec-dns', 'ec-dhcp', 'ec-idp', 'ec-valv', 'ec-radius', 'ec-vpn', 'ec-mattermost', 'ec-mattermost-db'];
