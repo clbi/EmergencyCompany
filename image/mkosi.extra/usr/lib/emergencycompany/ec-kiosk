@@ -1,6 +1,6 @@
 #!/bin/bash
-# Startas av ec-kiosk.service i cage. Väntar på dirigenten och visar GUI:t i
-# helskärm, inloggat med kioskens nyckel.
+# Started by ec-kiosk.service in cage. Waits for the conductor and shows the GUI in
+# full screen, signed in with the kiosk's key.
 set -eu
 key=$(tr -d '\n' < "$CREDENTIALS_DIRECTORY/kiosk-nyckel")
 until (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; do

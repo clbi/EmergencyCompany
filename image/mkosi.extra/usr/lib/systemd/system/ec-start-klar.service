@@ -1,9 +1,9 @@
 [Unit]
-Description=EmergencyCompany: kontrollera att maskinen startade
+Description=EmergencyCompany: check that the machine booted
 Documentation=https://github.com/clbi/EmergencyCompany/issues/146
-# boot-complete.target nås bara om den här lyckas, och först då markerar
-# systemd-bless-boot en ny kärna (boot counting) som bra. Utan boot counting,
-# som på USB-minnet, körs den inte.
+# boot-complete.target is only reached if this succeeds, and only then does
+# systemd-bless-boot mark a new kernel (boot counting) as good. Without boot counting,
+# as on the USB stick, it does not run.
 Before=boot-complete.target
 After=network-online.target ec-dirigent.service ec-vardagent.service
 Wants=network-online.target

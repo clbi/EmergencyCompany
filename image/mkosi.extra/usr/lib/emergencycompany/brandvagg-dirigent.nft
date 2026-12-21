@@ -1,7 +1,7 @@
 #!/usr/sbin/nft -f
-# Dirigentens egen brandvägg (ADR 0016). Allt in nekas utom GUI:t (8080),
-# värdarnas annonser vid parning (UDP 7445), DHCP-svar och ICMP. Dirigenten
-# ansluter själv till värdarna, så svaren släpps in som etablerad trafik.
+# The conductor's own firewall (ADR 0016). Everything inbound is denied except the GUI (8080),
+# the hosts' announcements during pairing (UDP 7445), DHCP replies and ICMP. The conductor
+# connects to the hosts itself, so the replies are let in as established traffic.
 table inet ec_dirigent
 delete table inet ec_dirigent
 
@@ -14,7 +14,7 @@ table inet ec_dirigent {
 		meta l4proto { icmp, ipv6-icmp } accept
 		udp dport { 68, 546 } accept comment "DHCP-svar"
 		tcp dport 8080 accept comment "GUI:t"
-		udp dport 7445 accept comment "värdarnas parningsannonser"
+		udp dport 7445 accept comment "the hosts' pairing announcements"
 		limit rate 5/minute log prefix "ec-brandvagg nekad: " level info
 	}
 	chain forward {

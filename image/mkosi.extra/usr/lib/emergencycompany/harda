@@ -1,13 +1,13 @@
 #!/bin/sh
-# Härdar dirigent och värdar (ADR 0016). Körs av mkosi.postinst.chroot när
-# imagen byggs, och kan köras igen på en installerad maskin. Konfigurationen
-# som bara är filer ligger i mkosi.extra (sysctl.d, modprobe.d, audit,
-# pwquality, faillock, sudoers.d, journald och containers); här görs det som
-# måste ändras i paketens egna filer. Målet är att en nyinstallerad maskin
-# klarar CCCP:s profil baseline (ComplianceCheckerCrossPlatform).
+# Hardens the conductor and hosts (ADR 0016). Run by mkosi.postinst.chroot when
+# the image is built, and can be run again on an installed machine. The configuration
+# that is just files is in mkosi.extra (sysctl.d, modprobe.d, audit,
+# pwquality, faillock, sudoers.d, journald and containers); here is what
+# must be changed in the packages' own files. The goal is that a newly installed machine
+# passes CCCP's profile baseline (ComplianceCheckerCrossPlatform).
 set -eu
 
-# Sätter nyckel värde i en fil med mellanslag som avgränsare (login.defs).
+# Sets key value in a file with space as separator (login.defs).
 satt() {
 	if grep -Eq "^[[:space:]]*#?[[:space:]]*$2([[:space:]]|$)" "$1"; then
 		sed -i -E "s|^[[:space:]]*#?[[:space:]]*$2([[:space:]].*)?$|$2 $3|" "$1"
@@ -16,7 +16,7 @@ satt() {
 	fi
 }
 
-# Lösenordsregler för lokala konton.
+# Password rules for local accounts.
 satt /etc/login.defs PASS_MAX_DAYS 365
 satt /etc/login.defs PASS_MIN_DAYS 1
 satt /etc/login.defs PASS_WARN_AGE 7
@@ -27,7 +27,7 @@ else
 	echo INACTIVE=45 >>/etc/default/useradd
 fi
 
-# su bara för gruppen root (pam_wheel utan grupp wheel betyder gid 0).
+# su only for the group root (pam_wheel without group wheel means gid 0).
 if ! grep -Eq '^[[:space:]]*auth[[:space:]]+required[[:space:]]+pam_wheel\.so' /etc/pam.d/su; then
 	if grep -Eq '^#[[:space:]]*auth[[:space:]]+required[[:space:]]+pam_wheel\.so[[:space:]]*$' /etc/pam.d/su; then
 		sed -i -E 's/^#[[:space:]]*(auth[[:space:]]+required[[:space:]]+pam_wheel\.so)[[:space:]]*$/\1 use_uid/' /etc/pam.d/su
@@ -36,10 +36,10 @@ if ! grep -Eq '^[[:space:]]*auth[[:space:]]+required[[:space:]]+pam_wheel\.so' /
 	fi
 fi
 
-# Lösenordskvalitet och spärr efter felaktiga inloggningar i PAM.
+# Password quality and lockout after failed sign-ins in PAM.
 pam-auth-update --package --enable pwquality ec-pwhistory ec-faillock ec-faillock-notify
 
-# Behörigheter.
+# Permissions.
 chmod 0440 /etc/sudoers.d/60-ec-harda
 chown root:root /etc/sudoers.d/60-ec-harda
 chmod 0700 /root
@@ -53,14 +53,14 @@ chmod 0600 /etc/ssh/sshd_config 2>/dev/null || true
 chmod 0700 /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly 2>/dev/null || true
 chmod 0600 /etc/crontab 2>/dev/null || true
 
-# Granskning (auditd) och beständig journal.
+# Auditing (auditd) and a persistent journal.
 install -d -m 2755 -g systemd-journal /var/log/journal 2>/dev/null || install -d -m 2755 /var/log/journal
 sed -i -E 's/^max_log_file[[:space:]]*=.*/max_log_file = 32/' /etc/audit/auditd.conf
 systemctl enable auditd.service
 
-# AppArmor laddar Ubuntus profiler vid start. Podman ger då varje container
-# profilen containers-default och libvirt varje VM en egen profil (ADR 0016).
+# AppArmor loads Ubuntu's profiles at boot. Podman then gives each container
+# the profile containers-default and libvirt each VM its own profile (ADR 0016).
 systemctl enable apparmor.service
 
-# Tjänster som inte behövs.
+# Services that are not needed.
 systemctl disable avahi-daemon.service avahi-daemon.socket cups.service cups.socket 2>/dev/null || true

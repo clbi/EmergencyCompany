@@ -1,13 +1,13 @@
 #!/bin/sh
-# Lyckas när maskinens agent (dirigent eller vardagent) har kört i en halv
-# minut utan att starta om. Då har den nya kärnan startat maskinen och
-# systemd-bless-boot tar bort räknaren från UKI:ns namn (issue #146).
+# Succeeds when the machine's agent (dirigent or vardagent) has run for half a
+# minute without restarting. Then the new kernel has booted the machine and
+# systemd-bless-boot removes the counter from the UKI's name (issue #146).
 set -u
 roll=$(cat /etc/emergencycompany/roll 2>/dev/null || true)
 case $roll in
 dirigent) svc=ec-dirigent.service ;;
 vard) svc=ec-vardagent.service ;;
-*) exit 0 ;; # inte installerad
+*) exit 0 ;; # not installed
 esac
 i=0
 while [ $i -lt 8 ]; do
@@ -19,5 +19,5 @@ while [ $i -lt 8 ]; do
 	last=$(systemctl show -P NRestarts "$svc")
 	i=$((i + 1))
 done
-echo "$svc kör inte efter fyra minuter; den nya kärnan räknas inte som bra" >&2
+echo "$svc is not running after four minutes; the new kernel does not count as good" >&2
 exit 1
