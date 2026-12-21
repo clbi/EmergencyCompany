@@ -48,7 +48,24 @@ type Config struct {
 	Role     Role
 	Hostname string
 	Network  Network
+	// Keyboard is the XKB layout for the GUI on the conductor's screen, for
+	// example "se". Empty means the image's default (Swedish).
+	Keyboard string
 }
+
+// Keyboard is a keyboard layout the installer offers.
+type Keyboard struct {
+	Layout string // XKB layout
+	Name   string
+}
+
+// Keyboards are the layouts the installer offers, the default first.
+var Keyboards = []Keyboard{
+	{"se", "Swedish"}, {"us", "US English"}, {"gb", "UK English"}, {"no", "Norwegian"},
+	{"dk", "Danish"}, {"fi", "Finnish"}, {"de", "German"}, {"fr", "French"},
+}
+
+var keyboardRE = regexp.MustCompile(`^[a-z]{2,3}$`)
 
 var ifaceRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,15}$`)
 
@@ -76,6 +93,9 @@ func (c Config) Validate() error {
 	if !c.Network.DHCP && !c.Network.Address.IsValid() {
 		return errors.New("the static address is missing")
 	}
+	if c.Keyboard != "" && !keyboardRE.MatchString(c.Keyboard) {
+		return fmt.Errorf("invalid keyboard layout %q", c.Keyboard)
+	}
 	return nil
 }
 
@@ -99,6 +119,11 @@ func (c Config) Files() map[string]string {
 		// VMs are attached to the bridge br0, which gets the machine's address.
 		files["etc/systemd/network/05-br0.netdev"] = "[NetDev]\nName=br0\nKind=bridge\n"
 		files["etc/systemd/network/06-uplink.network"] = "[Match]\n" + c.match() + "\n[Network]\nBridge=br0\n"
+	}
+	if c.Keyboard != "" && c.Role.RunsConductor() {
+		// The kiosk (cage) reads the layout from XKB_DEFAULT_LAYOUT.
+		files["etc/systemd/system/ec-kiosk.service.d/keyboard.conf"] =
+			"# Created by ec-install: the keyboard layout on the conductor's screen.\n[Service]\nEnvironment=XKB_DEFAULT_LAYOUT=" + c.Keyboard + "\n"
 	}
 	if c.Role == Conductor && c.Network.Interface != "" {
 		// A conductor belongs only to the company network and reaches the
@@ -162,6 +187,13 @@ func (c Config) networkFile() string {
 		b.WriteString("DHCP=yes\n")
 	} else {
 		fmt.Fprintf(&b, "Address=%s\n", c.Network.Address)
+		if c.Role.RunsHost() {
+			// The bridge gets its address even without a cable in the LAN
+			// card. Otherwise a conductor on the same machine cannot reach
+			// the host agent on the LAN address, and the services do not
+			// start, until the cable is in.
+			b.WriteString("ConfigureWithoutCarrier=yes\n")
+		}
 		if c.Network.Gateway.IsValid() {
 			fmt.Fprintf(&b, "Gateway=%s\n", c.Network.Gateway)
 		}

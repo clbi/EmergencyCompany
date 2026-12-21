@@ -166,6 +166,18 @@ func (u *ui) run(ctx context.Context) error {
 		break
 	}
 
+	if cfg.Role.RunsConductor() {
+		kb := make([]string, len(installer.Keyboards))
+		for i, k := range installer.Keyboards {
+			kb[i] = k.Name
+		}
+		k, err := u.choose("Which keyboard layout does the conductor's screen use?", kb)
+		if err != nil {
+			return err
+		}
+		cfg.Keyboard = installer.Keyboards[k].Layout
+	}
+
 	if cfg.Network, err = u.network(cfg.Role); err != nil {
 		return err
 	}
@@ -181,6 +193,9 @@ func (u *ui) run(ctx context.Context) error {
 	}
 	u.printf("  Role:      %s\n", map[installer.Role]string{installer.Conductor: "conductor", installer.Host: "host", installer.ConductorAndHost: "conductor and host"}[cfg.Role])
 	u.printf("  Disk:      %s\n", disk)
+	if cfg.Keyboard != "" {
+		u.printf("  Keyboard:  %s\n", cfg.Keyboard)
+	}
 	u.printf("  Hostname:  %s\n", cfg.Hostname)
 	if cfg.Network.Interface != "" {
 		u.printf("  Card:      %s\n", cfg.Network.Interface)

@@ -18,6 +18,10 @@ StateDirectory=ec-kiosk
 Environment=HOME=/var/lib/ec-kiosk XDG_SESSION_TYPE=wayland
 # Software rendering works on all graphics, even without a 3D driver.
 Environment=WLR_RENDERER=pixman
+# Swedish keyboard layout. Without it cage uses the US layout, and a Swedish
+# keyboard types "/" for "-" in the starting passwords. Another layout: a
+# drop-in with Environment=XKB_DEFAULT_LAYOUT=<layout>.
+Environment=XKB_DEFAULT_MODEL=pc105 XKB_DEFAULT_LAYOUT=se
 ExecStart=/usr/bin/cage -s -- /usr/lib/emergencycompany/ec-kiosk
 TTYPath=/dev/tty7
 TTYReset=yes
