@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
@@ -220,7 +221,7 @@ anvandare:
 	}
 	users, _ := d.Users(ctx)
 	groups, _ := d.Groups(ctx)
-	n, err := applyDirectory(ctx, d, f, users, groups)
+	n, err := dirfile.Apply(ctx, d, f, users, groups)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ anvandare:
 	}
 	users, _ = d.Users(ctx)
 	groups, _ = d.Groups(ctx)
-	if n, _ := applyDirectory(ctx, d, f, users, groups); n != 0 {
+	if n, _ := dirfile.Apply(ctx, d, f, users, groups); n != 0 {
 		t.Errorf("the second time %d changes", n)
 	}
 }

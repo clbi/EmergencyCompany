@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 )
 
 // snapshot is a snapshot the Backup page shows.
@@ -79,28 +80,28 @@ func (r *backupRunner) restoreAPI() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/backup/ogonblicksbilder", func(w http.ResponseWriter, req *http.Request) {
 		if !r.enabled() {
-			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "the backup store is not deployed yet"})
+			httpjson.Write(w, http.StatusConflict, map[string]string{"error": "the backup store is not deployed yet"})
 			return
 		}
 		list, err := r.env.snapshots(req.Context())
 		if err != nil {
-			writeJSONResponse(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, list)
+		httpjson.Write(w, http.StatusOK, list)
 	})
 	mux.HandleFunc("POST /api/backup/aterstall", func(w http.ResponseWriter, req *http.Request) {
 		var rr restoreRequest
 		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4<<10)).Decode(&rr); err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 			return
 		}
 		res, err := r.restore(req.Context(), rr)
 		if err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, res)
+		httpjson.Write(w, http.StatusOK, res)
 	})
 	return mux
 }
