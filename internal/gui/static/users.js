@@ -48,13 +48,15 @@ function render() {
     el("td", {}, u.uid),
     el("td", {}, [u.givenName, u.surname].join(" ") + (u.disabled ? " (disabled)" : "")),
     el("td", {}, u.mail || ""),
+    el("td", {}, u.phone || ""),
+    el("td", {}, u.title || ""),
     el("td", {}, groupsOf(u.uid).join(", ")),
     el("td", { class: "actions" },
       el("button", { onclick: () => edit(u) }, "Edit"),
       el("button", { onclick: () => newPassword(u.uid) }, "New password"),
       el("button", { onclick: () => openPhone(u) }, "Phone"),
       confirmButton("Delete", async () => { await api("DELETE", "users/" + encodeURIComponent(u.uid)); await load(); })))));
-  if (!users.length) $("users").tBodies[0].append(el("tr", {}, el("td", { colspan: 5, class: "help" }, "No users yet.")));
+  if (!users.length) $("users").tBodies[0].append(el("tr", {}, el("td", { colspan: 7, class: "help" }, "No users yet.")));
 
   $("groups").replaceChildren(...groups.map((g) => el("li", {},
     el("strong", {}, g.cn), g.description ? " – " + g.description : "",
@@ -111,7 +113,8 @@ async function newPassword(uid) {
 function edit(u) {
   editing = u;
   const f = $("user-form");
-  for (const k of ["givenName", "surname", "uid", "mail"]) f.elements[k].value = u[k] || "";
+  for (const k of ["givenName", "surname", "uid", "mail", "title"]) f.elements[k].value = u[k] || "";
+  f.elements.phoneNumber.value = u.phone || "";
   f.elements.disabled.checked = !!u.disabled;
   f.elements.uid.readOnly = true;
   $("form-title").textContent = "Edit " + u.uid;
@@ -152,7 +155,7 @@ async function saveUser(ev) {
   const f = $("user-form");
   $("user-err").textContent = "";
   const uid = f.elements.uid.value.trim();
-  const body = { givenName: f.elements.givenName.value.trim(), surname: f.elements.surname.value.trim(), mail: f.elements.mail.value.trim(), disabled: f.elements.disabled.checked, newPassword: !editing };
+  const body = { givenName: f.elements.givenName.value.trim(), surname: f.elements.surname.value.trim(), mail: f.elements.mail.value.trim(), phone: f.elements.phoneNumber.value.trim(), title: f.elements.title.value.trim(), disabled: f.elements.disabled.checked, newPassword: !editing };
   const want = [...$("user-groups").querySelectorAll("input:checked")].map((i) => i.value);
   const phone = !editing && f.elements.phone.checked
     ? { uid, platform: f.elements.platform.value, to: f.elements.phoneTo.value.trim() } : null;
@@ -204,10 +207,10 @@ async function preview(text) {
   } catch (e) { $("import-err").textContent = e.message; return; }
   const ok = previewRows.filter((r) => !(r.errors && r.errors.length));
   $("preview").replaceChildren(
-    el("table", {}, el("thead", {}, el("tr", {}, ...["Line", "Username", "Name", "Email", "Groups", "Status"].map((h) => el("th", {}, h)))),
+    el("table", {}, el("thead", {}, el("tr", {}, ...["Line", "Username", "Name", "Email", "Phone number", "Role", "Groups", "Status"].map((h) => el("th", {}, h)))),
       el("tbody", {}, ...previewRows.map((r) => el("tr", { class: r.errors && r.errors.length ? "bad" : "" },
         el("td", {}, String(r.line)), el("td", {}, r.uid + (r.generatedUid ? " *" : "")), el("td", {}, `${r.givenName} ${r.surname}`),
-        el("td", {}, r.mail || ""), el("td", {}, (r.groups || []).join(", ")),
+        el("td", {}, r.mail || ""), el("td", {}, r.phone || ""), el("td", {}, r.title || ""), el("td", {}, (r.groups || []).join(", ")),
         el("td", {}, r.errors && r.errors.length ? r.errors.join("; ") : "OK"))))),
     previewRows.some((r) => r.generatedUid) ? el("p", { class: "help" }, "* the username is suggested from the name.") : null,
     el("div", { class: "actions" },

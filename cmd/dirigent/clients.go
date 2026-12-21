@@ -27,7 +27,7 @@ import (
 const noWifi = "none"
 
 func unixSteps(env *Env, fileServer bool) []plan.Step {
-	deps := []string{"klienthantering", "radius", "fas3klar"}
+	deps := []string{"klienthantering", "radius", "fas3klar", "intranet"}
 	if fileServer {
 		deps = append(deps, "filserver")
 	}
@@ -41,6 +41,7 @@ func unixSteps(env *Env, fileServer bool) []plan.Step {
 // unixEnvironment is what the Mac and Linux computers learn about the network.
 func unixEnvironment(s *conductor.Site, ssid string, fileServer bool) clientapi.Environment {
 	e := clientapi.Environment{Links: []clientapi.Link{
+		{Name: "Intranet", URL: "https://" + s.Name(conductor.SvcIntranet)},
 		{Name: "Sign-in and passkeys", URL: "https://" + s.Name(conductor.SvcID)},
 		{Name: "Chatt", URL: "https://" + s.Name(conductor.SvcChat)},
 		{Name: "Valv", URL: "https://" + s.Name(conductor.SvcVault)},
@@ -85,6 +86,10 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	ssid = strings.TrimSpace(ssid)
 	if ssid == noWifi {
 		ssid = ""
+	}
+	// The intranet tells the staff the name of the Wi-Fi.
+	if err := env.deployIntranet(ctx, sc, s, ssid); err != nil {
+		return err
 	}
 	e := unixEnvironment(s, ssid, fileServer)
 	hc, err := env.companyClient(s)

@@ -43,7 +43,7 @@ fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, step, answer, api = fas2.W, fas2.sh, fas2.ns, fas2.step, fas2.answer, fas2.api
 fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db", "socd",
-                    "sambaad", "klient", "windeploy", "filserver"]
+                    "sambaad", "klient", "windeploy", "filserver", "intranet"]
 
 WIMBOOT = "/usr/lib/emergencycompany/wimboot"
 MEDIA = "/var/lib/emergencycompany/media"
