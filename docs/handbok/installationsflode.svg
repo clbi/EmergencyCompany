@@ -1,126 +1,126 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1400" height="2190" viewBox="0 0 1400 2190" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
-<title>EmergencyCompany – så går installationen till</title>
+<title>EmergencyCompany – how the installation goes</title>
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
 <style>.t{font-weight:600;fill:#1a1a1a}.s{fill:#444;font-size:12.5px}.q{fill:#a04e00;font-size:12.5px}
 .h{font-size:24px;font-weight:700;fill:#111}.sub{fill:#555;font-size:13px}.bt{font-size:17px;font-weight:700;fill:#0b3d6b}
 .lane{font-size:13px;font-weight:700;fill:#0b4f8a;letter-spacing:.5px}.lbl{font-size:12px;fill:#555;font-style:italic}</style></defs>
 <rect width="100%" height="100%" fill="#fff"/>
-<text x="30" y="40" class="h">EmergencyCompany – så går installationen till</text>
-<text x="30" y="64" class="sub">Från förberedelserna till överlämningen. Planens steg och frågor är hämtade ur dirigentens kod (cmd/dirigent). Ett steg startar så fort stegen med pilar in till det är klara, så flera körs samtidigt.</text>
-<rect x="30" y="80" width="22" height="14" rx="3" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/><text x="60" y="92" class="s">Planens steg</text>
-<rect x="180" y="80" width="22" height="14" rx="3" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/><text x="210" y="92" class="s">Görs för hand</text>
-<rect x="330" y="80" width="22" height="14" rx="3" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/><text x="360" y="92" class="s">Tillval</text>
-<rect x="480" y="80" width="22" height="14" rx="3" fill="#fff8ec" stroke="#c98a2b" stroke-width="1.6"/><text x="510" y="92" class="s">Återställning</text>
-<rect x="630" y="80" width="22" height="14" rx="3" fill="#eaf6ee" stroke="#2e8b57" stroke-width="1.6"/><text x="660" y="92" class="s">Avstämning</text>
-<text x="780" y="92" class="q">? fråga i GUI:t</text>
+<text x="30" y="40" class="h">EmergencyCompany – how the installation goes</text>
+<text x="30" y="64" class="sub">From preparation to handover. The plan's steps and questions are taken from the conductor's code (cmd/dirigent). A step starts as soon as the steps with arrows into it are done, so several run at once.</text>
+<rect x="30" y="80" width="22" height="14" rx="3" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/><text x="60" y="92" class="s">The plan's steps</text>
+<rect x="180" y="80" width="22" height="14" rx="3" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/><text x="210" y="92" class="s">Done by hand</text>
+<rect x="330" y="80" width="22" height="14" rx="3" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/><text x="360" y="92" class="s">Optional</text>
+<rect x="480" y="80" width="22" height="14" rx="3" fill="#fff8ec" stroke="#c98a2b" stroke-width="1.6"/><text x="510" y="92" class="s">Restore</text>
+<rect x="630" y="80" width="22" height="14" rx="3" fill="#eaf6ee" stroke="#2e8b57" stroke-width="1.6"/><text x="660" y="92" class="s">Reconciliation</text>
+<text x="780" y="92" class="q">? question in the GUI</text>
 <rect x="20" y="110" width="1360" height="150" rx="12" fill="#f7f9fc" stroke="#d5dde8"/>
-<text x="40" y="136" class="bt">1. I förväg, medan den gamla miljön är frisk</text>
+<text x="40" y="136" class="bt">1. In advance, while the old environment is healthy</text>
 <rect x="40" y="150" width="420" height="95" rx="9" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/>
-<text x="52" y="171" class="t">Kör ec-export på en domänansluten server</text>
-<text x="52" y="190" class="s">Läser AD/Entra, DNS och DHCP.</text>
-<text x="52" y="208" class="s">Ger exportpaketet (.ecx) och en lösenfras.</text>
-<text x="52" y="226" class="s">Frivilligt men sparar mycket tid.</text>
+<text x="52" y="171" class="t">Run ec-export on a domain-joined server</text>
+<text x="52" y="190" class="s">Reads AD/Entra, DNS and DHCP.</text>
+<text x="52" y="208" class="s">Gives the export package (.ecx) and a passphrase.</text>
+<text x="52" y="226" class="s">Optional but saves a lot of time.</text>
 <rect x="490" y="150" width="420" height="95" rx="9" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/>
-<text x="502" y="171" class="t">Skriv imagen till USB-minnet</text>
-<text x="502" y="190" class="s">Samma USB-minne till dirigent och värd.</text>
-<text x="502" y="208" class="s">Rollen väljs vid installationen.</text>
+<text x="502" y="171" class="t">Write the image to the USB stick</text>
+<text x="502" y="190" class="s">The same USB stick for conductor and host.</text>
+<text x="502" y="208" class="s">The role is chosen at installation.</text>
 <rect x="940" y="150" width="420" height="95" rx="9" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/>
-<text x="952" y="171" class="t">Samla in inför besöket</text>
-<text x="952" y="190" class="s">Två maskiner (värden med två nätverkskort),</text>
-<text x="952" y="208" class="s">switch, Windows 11-ISO, M365-administratör,</text>
-<text x="952" y="226" class="s">backupdisk och återställningsnyckel vid återställning.</text>
+<text x="952" y="171" class="t">Gather before the visit</text>
+<text x="952" y="190" class="s">Two machines (the host with two network cards),</text>
+<text x="952" y="208" class="s">switch, Windows 11 ISO, M365 administrator,</text>
+<text x="952" y="226" class="s">backup disk and recovery key when restoring.</text>
 <rect x="20" y="275" width="1360" height="175" rx="12" fill="#f7f9fc" stroke="#d5dde8"/>
-<text x="40" y="301" class="bt">2. På plats: installera värd och dirigent från USB-minnet</text>
+<text x="40" y="301" class="bt">2. On site: install the host and conductor from the USB stick</text>
 <rect x="40" y="315" width="420" height="115" rx="9" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/>
-<text x="52" y="336" class="t">Koppla upp</text>
-<text x="52" y="355" class="s">Värdens WAN-kort mot internet.</text>
-<text x="52" y="373" class="s">Värdens LAN-kort och dirigenten i samma switch.</text>
-<text x="52" y="391" class="s">Bestäm IP-nätet, till exempel 10.20.0.0/24.</text>
+<text x="52" y="336" class="t">Connect the cables</text>
+<text x="52" y="355" class="s">The host's WAN card to the internet.</text>
+<text x="52" y="373" class="s">The host's LAN card and the conductor in the same switch.</text>
+<text x="52" y="391" class="s">Decide the IP network, for example 10.20.0.0/24.</text>
 <rect x="490" y="315" width="420" height="115" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="502" y="336" class="t">Boota värden från USB-minnet</text>
-<text x="502" y="355" class="q">? Roll: Värd</text>
-<text x="502" y="373" class="q">? Disk, värdnamn, LAN-kort</text>
-<text x="502" y="391" class="q">? Statisk adress 10.20.0.2/24, ingen gateway</text>
-<text x="502" y="409" class="s">Starta om utan USB-minnet. Värden väntar på parning.</text>
+<text x="502" y="336" class="t">Boot the host from the USB stick</text>
+<text x="502" y="355" class="q">? Role: Host (Värd)</text>
+<text x="502" y="373" class="q">? Disk, hostname, LAN card</text>
+<text x="502" y="391" class="q">? Static address 10.20.0.2/24, no gateway</text>
+<text x="502" y="409" class="s">Restart without the USB stick. The host waits for pairing.</text>
 <rect x="940" y="315" width="420" height="115" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="952" y="336" class="t">Boota dirigenten från USB-minnet</text>
-<text x="952" y="355" class="q">? Roll: Dirigent</text>
-<text x="952" y="373" class="q">? Disk, värdnamn</text>
-<text x="952" y="391" class="q">? Statisk adress 10.20.0.3/24, gateway och DNS .1</text>
-<text x="952" y="409" class="s">Starta om: GUI:t öppnas i helskärm (:8080).</text>
+<text x="952" y="336" class="t">Boot the conductor from the USB stick</text>
+<text x="952" y="355" class="q">? Role: Conductor (Dirigent)</text>
+<text x="952" y="373" class="q">? Disk, hostname</text>
+<text x="952" y="391" class="q">? Static address 10.20.0.3/24, gateway and DNS .1</text>
+<text x="952" y="409" class="s">Restart: the GUI opens full screen (:8080).</text>
 <path d="M460,372.5 C500,372.5 450,372.5 490,372.5" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M910,372.5 C950,372.5 900,372.5 940,372.5" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <rect x="20" y="465" width="1360" height="215" rx="12" fill="#f7f9fc" stroke="#d5dde8"/>
-<text x="40" y="491" class="bt">3. GUI:t på dirigenten: nystart eller återställning</text>
+<text x="40" y="491" class="bt">3. The GUI on the conductor: fresh start or restore</text>
 <rect x="40" y="505" width="420" height="55" rx="9" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/>
-<text x="52" y="526" class="t">Sidan Exportpaket (om du har ett)</text>
-<text x="52" y="545" class="s">Ladda upp paketet och skriv lösenfrasen.</text>
+<text x="52" y="526" class="t">The Export package page (if you have one)</text>
+<text x="52" y="545" class="s">Upload the package and enter the passphrase.</text>
 <rect x="40" y="590" width="420" height="70" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="52" y="611" class="t">Nystart eller återställning</text>
-<text x="52" y="630" class="q">? Blankt papper eller återställ från backup?</text>
+<text x="52" y="611" class="t">Fresh start or restore</text>
+<text x="52" y="630" class="q">? Blank slate or restore from backup?</text>
 <path d="M250.0,560 L250.0,590" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <rect x="490" y="505" width="200" height="90" rx="9" fill="#fff8ec" stroke="#c98a2b" stroke-width="1.6"/>
-<text x="502" y="526" class="t">Backupdisken</text>
-<text x="502" y="545" class="q">? Sätt i senaste</text>
-<text x="502" y="563" class="q">? EC-BACKUP-disken</text>
+<text x="502" y="526" class="t">The backup disk</text>
+<text x="502" y="545" class="q">? Plug in the latest</text>
+<text x="502" y="563" class="q">? EC-BACKUP disk</text>
 <rect x="710" y="505" width="200" height="90" rx="9" fill="#fff8ec" stroke="#c98a2b" stroke-width="1.6"/>
-<text x="722" y="526" class="t">Återställningsnyckeln</text>
-<text x="722" y="545" class="q">? Skriv de 24 orden</text>
+<text x="722" y="526" class="t">The recovery key</text>
+<text x="722" y="545" class="q">? Enter the 24 words</text>
 <rect x="940" y="505" width="200" height="90" rx="9" fill="#fff8ec" stroke="#c98a2b" stroke-width="1.6"/>
-<text x="952" y="526" class="t">Tidpunkt</text>
-<text x="952" y="545" class="q">? Vilken backup ska</text>
-<text x="952" y="563" class="q">? läsas tillbaka?</text>
+<text x="952" y="526" class="t">Point in time</text>
+<text x="952" y="545" class="q">? Which backup should</text>
+<text x="952" y="563" class="q">? be read back?</text>
 <rect x="1160" y="505" width="200" height="90" rx="9" fill="#fff8ec" stroke="#c98a2b" stroke-width="1.6"/>
-<text x="1172" y="526" class="t">Läs tillbaka</text>
-<text x="1172" y="545" class="s">Dirigentens tillstånd</text>
-<text x="1172" y="563" class="s">och svar läses in.</text>
-<text x="1172" y="581" class="s">Dirigenten startar om.</text>
+<text x="1172" y="526" class="t">Read back</text>
+<text x="1172" y="545" class="s">The conductor's state</text>
+<text x="1172" y="563" class="s">and answers are loaded.</text>
+<text x="1172" y="581" class="s">The conductor restarts.</text>
 <path d="M460,625 C480,625 460,550 490,550" fill="none" stroke="#c98a2b" stroke-width="1.6" marker-end="url(#ar)"/>
-<text x="496" y="614" class="lbl">Återställ</text>
+<text x="496" y="614" class="lbl">Restore</text>
 <path d="M690,550.0 C730,550.0 670,550.0 710,550.0" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M910,550.0 C950,550.0 900,550.0 940,550.0" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M1140,550.0 C1180,550.0 1120,550.0 1160,550.0" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
-<text x="490" y="640" class="s">Efter omstarten går planen nedan av sig själv med de sparade svaren,</text>
-<text x="490" y="658" class="s">och varje tjänst läser tillbaka sina data (användare, passkeys, filer, chatt) när den startar.</text>
+<text x="490" y="640" class="s">After the restart the plan below runs by itself with the saved answers,</text>
+<text x="490" y="658" class="s">and each service reads back its data (users, passkeys, files, chat) when it starts.</text>
 <rect x="20" y="695" width="1360" height="1335" rx="12" fill="#f7f9fc" stroke="#d5dde8"/>
-<text x="40" y="721" class="bt">4. Planen</text>
-<text x="40" y="741" class="sub">Pilarna och texten ”efter …” är stegens beroenden i koden. Kolumnerna är bara för överblick.</text>
-<text x="40" y="770" class="lane">NÄT OCH KATALOG</text>
-<text x="490" y="770" class="lane">IDENTITET, SÄKERHET OCH BACKUP</text>
-<text x="940" y="770" class="lane">MICROSOFT 365, FILER OCH DATORER</text>
+<text x="40" y="721" class="bt">4. The plan</text>
+<text x="40" y="741" class="sub">The arrows and the text “after …” are the steps' dependencies in the code. The columns are only for overview.</text>
+<text x="40" y="770" class="lane">NETWORK AND DIRECTORY</text>
+<text x="490" y="770" class="lane">IDENTITY, SECURITY AND BACKUP</text>
+<text x="940" y="770" class="lane">MICROSOFT 365, FILES AND COMPUTERS</text>
 <rect x="40" y="785" width="420" height="75" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="52" y="806" class="t">Företagets uppgifter</text>
-<text x="52" y="825" class="q">? Vad heter företaget?</text>
-<text x="52" y="843" class="q">? Vilket domännamn ska den nya miljön använda?</text>
+<text x="52" y="806" class="t">The company's details</text>
+<text x="52" y="825" class="q">? What is the company called?</text>
+<text x="52" y="843" class="q">? Which domain name should the new environment use?</text>
 <line x1="250.0" y1="660" x2="250.0" y2="785" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
-<text x="258.0" y="690" class="lbl">Nystart</text>
+<text x="258.0" y="690" class="lbl">Fresh start</text>
 <rect x="40" y="890" width="420" height="75" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="52" y="911" class="t">Para ihop värd</text>
-<text x="52" y="930" class="q">? Vilken värd ska paras först? (om flera)</text>
-<text x="52" y="948" class="q">? Ange koden som visas på värdens skärm</text>
+<text x="52" y="911" class="t">Pair host</text>
+<text x="52" y="930" class="q">? Which host should be paired first? (if several)</text>
+<text x="52" y="948" class="q">? Enter the code shown on the host's screen</text>
 <rect x="40" y="995" width="420" height="55" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="52" y="1016" class="t">Nätverksplan</text>
-<text x="52" y="1035" class="q">? Vilket IP-nät ska den nya miljön använda?</text>
+<text x="52" y="1016" class="t">Network plan</text>
+<text x="52" y="1035" class="q">? Which IP network should the new environment use?</text>
 <rect x="40" y="1080" width="420" height="75" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="52" y="1101" class="t">Brandvägg och router</text>
-<text x="52" y="1120" class="q">? Vilket nätverkskort går till LAN?</text>
-<text x="52" y="1138" class="q">? Vilket nätverkskort går mot internet (WAN)?</text>
+<text x="52" y="1101" class="t">Firewall and router</text>
+<text x="52" y="1120" class="q">? Which network card goes to LAN?</text>
+<text x="52" y="1138" class="q">? Which network card goes to the internet (WAN)?</text>
 <rect x="40" y="1185" width="133.33333333333334" height="45" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="52" y="1206" class="t">DNS</text>
 <rect x="183.33333333333334" y="1185" width="133.33333333333334" height="45" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="195.33333333333334" y="1206" class="t">NTP</text>
 <rect x="326.6666666666667" y="1185" width="133.33333333333334" height="45" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="338.6666666666667" y="1206" class="t">Katalog (LDAP)</text>
+<text x="338.6666666666667" y="1206" class="t">Directory (LDAP)</text>
 <rect x="40" y="1260" width="420" height="45" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="52" y="1281" class="t">DHCP</text>
 <rect x="40" y="1335" width="420" height="45" rx="9" fill="#eaf6ee" stroke="#2e8b57" stroke-width="1.6"/>
-<text x="52" y="1356" class="t">Nätet är klart</text>
-<text x="450" y="1356" class="lbl" text-anchor="end">efter DHCP och katalogen</text>
+<text x="52" y="1356" class="t">The network is ready</text>
+<text x="450" y="1356" class="lbl" text-anchor="end">after DHCP and the directory</text>
 <rect x="40" y="1410" width="420" height="95" rx="9" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/>
-<text x="52" y="1431" class="t">Sidan Användare (när katalogen är uppe)</text>
-<text x="52" y="1450" class="s">Lägg in användarna för hand, från CSV</text>
-<text x="52" y="1468" class="s">eller från exportpaketet. Gå igenom admins.</text>
-<text x="52" y="1486" class="s">Startlösenord skrivs ut, passkey vid första inloggning.</text>
+<text x="52" y="1431" class="t">The Users page (once the directory is up)</text>
+<text x="52" y="1450" class="s">Add the users by hand, from CSV</text>
+<text x="52" y="1468" class="s">or from the export package. Review admins.</text>
+<text x="52" y="1486" class="s">Initial passwords are printed, passkey at first sign-in.</text>
 <path d="M250.0,860 L250.0,890" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M250.0,965 L250.0,995" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M250.0,1050 L250.0,1080" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
@@ -131,36 +131,36 @@
 <path d="M250.0,1230 L250.0,1260" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M250.0,1305 L250.0,1335" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <rect x="490" y="1260" width="420" height="45" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="502" y="1281" class="t">Företagets certifikat (PKI)</text>
-<text x="900" y="1281" class="lbl" text-anchor="end">efter DNS</text>
+<text x="502" y="1281" class="t">Company certificates (PKI)</text>
+<text x="900" y="1281" class="lbl" text-anchor="end">after DNS</text>
 <rect x="490" y="1335" width="420" height="45" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="502" y="1356" class="t">Inloggningstjänst med passkeys</text>
-<text x="900" y="1356" class="lbl" text-anchor="end">efter PKI och katalogen</text>
+<text x="502" y="1356" class="t">Sign-in service with passkeys</text>
+<text x="900" y="1356" class="lbl" text-anchor="end">after PKI and the directory</text>
 <rect x="490" y="1410" width="420" height="45" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="502" y="1431" class="t">Hemlighetsvalv</text>
+<text x="502" y="1431" class="t">Secrets vault</text>
 <rect x="490" y="1485" width="133.33333333333334" height="60" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="502" y="1506" class="t">Wi-Fi (RADIUS)</text>
 <rect x="633.3333333333334" y="1485" width="133.33333333333334" height="60" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="645.3333333333334" y="1506" class="t">Chatt</text>
+<text x="645.3333333333334" y="1506" class="t">Chat</text>
 <rect x="776.6666666666667" y="1485" width="133.33333333333334" height="60" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="788.6666666666667" y="1506" class="t">socd</text>
-<text x="788.6666666666667" y="1525" class="s">loggar, larm</text>
+<text x="788.6666666666667" y="1525" class="s">logs, alerts</text>
 <rect x="490" y="1575" width="420" height="60" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="502" y="1596" class="t">VPN (WireGuard)</text>
-<text x="502" y="1615" class="q">? Vilken adress når VPN:et från internet?</text>
-<text x="900" y="1596" class="lbl" text-anchor="end">efter inloggningstjänsten</text>
+<text x="502" y="1615" class="q">? Which address reaches the VPN from the internet?</text>
+<text x="900" y="1596" class="lbl" text-anchor="end">after the sign-in service</text>
 <rect x="490" y="1665" width="420" height="60" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="502" y="1686" class="t">Backup: återställningsnyckel</text>
-<text x="502" y="1705" class="q">? Skriv ut nyckeln, lämna den till ledningen</text>
-<text x="900" y="1686" class="lbl" text-anchor="end">efter valvet</text>
+<text x="502" y="1686" class="t">Backup: recovery key</text>
+<text x="502" y="1705" class="q">? Print the key, hand it to management</text>
+<text x="900" y="1686" class="lbl" text-anchor="end">after the vault</text>
 <rect x="490" y="1755" width="420" height="80" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="502" y="1776" class="t">Backuplager</text>
-<text x="502" y="1795" class="q">? Ska backuperna även kopieras till molnet?</text>
-<text x="502" y="1813" class="q">? Hinkens adress och nycklar (om ja)</text>
-<text x="900" y="1776" class="lbl" text-anchor="end">efter socd och nyckeln</text>
+<text x="502" y="1776" class="t">Backup store</text>
+<text x="502" y="1795" class="q">? Should the backups also be copied to the cloud?</text>
+<text x="502" y="1813" class="q">? The bucket's address and keys (if yes)</text>
+<text x="900" y="1776" class="lbl" text-anchor="end">after socd and the key</text>
 <rect x="490" y="1865" width="420" height="60" rx="9" fill="#eaf6ee" stroke="#2e8b57" stroke-width="1.6"/>
-<text x="502" y="1886" class="t">Inloggning och tjänster är klara</text>
-<text x="502" y="1905" class="s">efter nätet, Wi-Fi, VPN, chatt och socd</text>
+<text x="502" y="1886" class="t">Sign-in and services are ready</text>
+<text x="502" y="1905" class="s">after the network, Wi-Fi, VPN, chat and socd</text>
 <path d="M700.0,1305 L700.0,1335" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M700.0,1380 L700.0,1410" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M700.0,1455 C700.0,1470.0 556.6666666666666,1470.0 556.6666666666666,1485" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
@@ -168,55 +168,55 @@
 <path d="M700.0,1455 C700.0,1470.0 843.3333333333334,1470.0 843.3333333333334,1485" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M700.0,1725 L700.0,1755" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <rect x="940" y="885" width="420" height="55" rx="9" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/>
-<text x="952" y="906" class="t">Microsoft 365: val</text>
-<text x="952" y="925" class="q">? Ska företaget använda Microsoft 365?</text>
+<text x="952" y="906" class="t">Microsoft 365: choice</text>
+<text x="952" y="925" class="q">? Should the company use Microsoft 365?</text>
 <rect x="940" y="965" width="420" height="75" rx="9" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/>
-<text x="952" y="986" class="t">M365: anslut tenanten</text>
-<text x="952" y="1005" class="q">? Vad heter tenanten?</text>
-<text x="952" y="1023" class="q">? Logga in som global administratör</text>
-<text x="1350" y="986" class="lbl" text-anchor="end">efter routern</text>
+<text x="952" y="986" class="t">M365: connect the tenant</text>
+<text x="952" y="1005" class="q">? What is the tenant called?</text>
+<text x="952" y="1023" class="q">? Sign in as global administrator</text>
+<text x="1350" y="986" class="lbl" text-anchor="end">after the router</text>
 <rect x="940" y="1070" width="420" height="75" rx="9" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/>
-<text x="952" y="1091" class="t">M365: domän och e-post</text>
-<text x="952" y="1110" class="q">? Lägg in TXT-posten hos DNS-leverantören</text>
-<text x="952" y="1128" class="q">? Lägg in Microsofts DNS-poster</text>
+<text x="952" y="1091" class="t">M365: domain and email</text>
+<text x="952" y="1110" class="q">? Add the TXT record at the DNS provider</text>
+<text x="952" y="1128" class="q">? Add Microsoft's DNS records</text>
 <rect x="940" y="1260" width="420" height="75" rx="9" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/>
-<text x="952" y="1281" class="t">M365: användare och licenser</text>
-<text x="952" y="1300" class="q">? Vilken licens ska användarna få?</text>
-<text x="952" y="1318" class="q">? I vilket land används licenserna?</text>
-<text x="1350" y="1281" class="lbl" text-anchor="end">efter katalogen och valvet</text>
+<text x="952" y="1281" class="t">M365: users and licences</text>
+<text x="952" y="1300" class="q">? Which licence should the users get?</text>
+<text x="952" y="1318" class="q">? In which country are the licences used?</text>
+<text x="1350" y="1281" class="lbl" text-anchor="end">after the directory and the vault</text>
 <rect x="940" y="1365" width="193.33333333333334" height="60" rx="9" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/>
 <text x="952" y="1386" class="t">Teams, SharePoint</text>
 <rect x="1143.3333333333333" y="1365" width="216.66666666666663" height="60" rx="9" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/>
-<text x="1155.3333333333333" y="1386" class="t">Passkey i M365</text>
-<text x="1155.3333333333333" y="1405" class="q">? Logga in med passkey?</text>
+<text x="1155.3333333333333" y="1386" class="t">Passkey in M365</text>
+<text x="1155.3333333333333" y="1405" class="q">? Sign in with passkey?</text>
 <rect x="940" y="1455" width="420" height="50" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="952" y="1476" class="t">Filserver</text>
-<text x="952" y="1495" class="s">En SMB-share per grupp i katalogen</text>
-<text x="1350" y="1476" class="lbl" text-anchor="end">efter katalogen och DNS</text>
+<text x="952" y="1476" class="t">File server</text>
+<text x="952" y="1495" class="s">One SMB share per group in the directory</text>
+<text x="1350" y="1476" class="lbl" text-anchor="end">after the directory and DNS</text>
 <rect x="940" y="1535" width="420" height="60" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="952" y="1556" class="t">Windows: anslutning</text>
-<text x="952" y="1575" class="q">? Samba AD eller Entra ID (Entra kräver M365)?</text>
-<text x="1350" y="1556" class="lbl" text-anchor="end">efter M365 och katalogen</text>
+<text x="952" y="1556" class="t">Windows: join</text>
+<text x="952" y="1575" class="q">? Samba AD or Entra ID (Entra requires M365)?</text>
+<text x="1350" y="1556" class="lbl" text-anchor="end">after M365 and the directory</text>
 <rect x="940" y="1625" width="133.33333333333334" height="60" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="952" y="1646" class="t">Samba AD</text>
-<text x="952" y="1665" class="s">om valt</text>
+<text x="952" y="1665" class="s">if chosen</text>
 <rect x="1083.3333333333333" y="1625" width="133.33333333333334" height="60" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="1095.3333333333333" y="1646" class="t">Klienthantering</text>
-<text x="1095.3333333333333" y="1665" class="s">efter PKI, socd</text>
+<text x="1095.3333333333333" y="1646" class="t">Client mgmt</text>
+<text x="1095.3333333333333" y="1665" class="s">after PKI, socd</text>
 <rect x="1226.6666666666667" y="1625" width="133.33333333333334" height="60" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="1238.6666666666667" y="1646" class="t">Medium</text>
-<text x="1238.6666666666667" y="1665" class="q">? Var är ISO:n?</text>
+<text x="1238.6666666666667" y="1646" class="t">Media</text>
+<text x="1238.6666666666667" y="1665" class="q">? Where is the ISO?</text>
 <rect x="940" y="1715" width="420" height="55" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="952" y="1736" class="t">Windows: nätverksinstallation (PXE)</text>
-<text x="952" y="1755" class="s">också efter DHCP och valvet</text>
+<text x="952" y="1736" class="t">Windows: network installation (PXE)</text>
+<text x="952" y="1755" class="s">also after DHCP and the vault</text>
 <rect x="940" y="1800" width="420" height="55" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="952" y="1821" class="t">Windows: virtuella datorer</text>
-<text x="952" y="1840" class="q">? Hur många Windows-VM:ar på värden?</text>
+<text x="952" y="1821" class="t">Windows: virtual computers</text>
+<text x="952" y="1840" class="q">? How many Windows VMs on the host?</text>
 <rect x="940" y="1885" width="420" height="88" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="952" y="1906" class="t">Mac och Linux: anslutning</text>
-<text x="952" y="1925" class="q">? Vad heter företagets Wi-Fi-nät (SSID)?</text>
-<text x="952" y="1943" class="s">efter klienthanteringen, RADIUS, filservern</text>
-<text x="952" y="1961" class="s">och att inloggning och tjänster är klara</text>
+<text x="952" y="1906" class="t">Mac and Linux: connection</text>
+<text x="952" y="1925" class="q">? What is the company's Wi-Fi network called (SSID)?</text>
+<text x="952" y="1943" class="s">after client management, RADIUS, the file server</text>
+<text x="952" y="1961" class="s">and sign-in and services being ready</text>
 <path d="M460,822 C710,822 1150.0,840 1150.0,885" fill="none" stroke="#9aa" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M1150.0,940 L1150.0,965" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M1150.0,1040 L1150.0,1070" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
@@ -231,21 +231,21 @@
 <path d="M1150.0,1770 L1150.0,1800" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M1150.0,1145 L1150.0,1260" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <text x="1356" y="1450" class="lbl" text-anchor="end"></text>
-<text x="940" y="1995" class="s">Utan M365 hoppas M365-stegen över och Windows ansluts till Samba AD.</text>
+<text x="940" y="1995" class="s">Without M365 the M365 steps are skipped and Windows joins Samba AD.</text>
 <rect x="20" y="2045" width="1360" height="130" rx="12" fill="#f7f9fc" stroke="#d5dde8"/>
-<text x="40" y="2071" class="bt">5. Kontrollera och lämna över (handboken kapitel 6)</text>
+<text x="40" y="2071" class="bt">5. Check and hand over (handbook chapter 6)</text>
 <rect x="40" y="2085" width="420" height="70" rx="9" fill="#eaf6ee" stroke="#2e8b57" stroke-width="1.6"/>
-<text x="52" y="2106" class="t">Kontrollera</text>
-<text x="52" y="2125" class="s">Alla steg gröna, nätet, inloggning, valv,</text>
-<text x="52" y="2143" class="s">Windows och M365 enligt checklistan.</text>
+<text x="52" y="2106" class="t">Check</text>
+<text x="52" y="2125" class="s">All steps green, the network, sign-in, vault,</text>
+<text x="52" y="2143" class="s">Windows and M365 according to the checklist.</text>
 <rect x="490" y="2085" width="420" height="70" rx="9" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/>
-<text x="502" y="2106" class="t">Lämna över</text>
-<text x="502" y="2125" class="s">Startlösenorden personligen, återställnings-</text>
-<text x="502" y="2143" class="s">nyckeln till ledningen, backupdisk utanför huset.</text>
+<text x="502" y="2106" class="t">Hand over</text>
+<text x="502" y="2125" class="s">Initial passwords in person, the recovery</text>
+<text x="502" y="2143" class="s">key to management, a backup disk off site.</text>
 <rect x="940" y="2085" width="420" height="70" rx="9" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/>
-<text x="952" y="2106" class="t">Lås in</text>
-<text x="952" y="2125" class="s">Exportpaketet och USB-minnet tas med</text>
-<text x="952" y="2143" class="s">eller lämnas inlåsta.</text>
+<text x="952" y="2106" class="t">Lock away</text>
+<text x="952" y="2125" class="s">The export package and USB stick are taken along</text>
+<text x="952" y="2143" class="s">or left locked away.</text>
 <path d="M460,2120.0 C500,2120.0 450,2120.0 490,2120.0" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <path d="M910,2120.0 C950,2120.0 900,2120.0 940,2120.0" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 </svg>

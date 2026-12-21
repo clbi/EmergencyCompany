@@ -1,18 +1,18 @@
-# 3. Windows-anslutning till Entra ID eller Samba AD
+# 3. Windows join to Entra ID or Samba AD
 
-Status: beslutad
+Status: decided
 
-## Sammanhang
+## Context
 
-Windows kan inte domänanslutas mot en ren LDAP-katalog. Det kräver Active Directory (Kerberos, SMB, gruppolicy) eller Entra ID.
+Windows cannot be domain-joined against a plain LDAP directory. That requires Active Directory (Kerberos, SMB, group policy) or Entra ID.
 
-## Beslut
+## Decision
 
-Teknikern väljer per installation hur Windows-maskiner ansluts:
+The technician chooses per installation how Windows machines are joined:
 
-- **Entra ID**, när M365 är valt.
-- **Samba AD**, som deployas som en container på en värd och får sina användare från katalogen.
+- **Entra ID**, when M365 is chosen.
+- **Samba AD**, which is deployed as a container on a host and gets its users from the directory.
 
-## Konsekvenser
+## Consequences
 
-Två vägar att testa i fas 4. Katalogen förblir sanningskällan för användare, och synkas till Samba AD eller Entra ID.
+Two paths to test in phase 4. The directory remains the source of truth for users, and is synced to Samba AD or Entra ID.

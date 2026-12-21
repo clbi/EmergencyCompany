@@ -1,77 +1,77 @@
-# 2. Installera dirigent och värd
+# 2. Installing the conductor and host
 
-Båda maskinerna installeras från samma USB-minne. Installera **värden först**: dirigenten letar efter värdar på nätet så fort planen kommit till steget Para ihop värd, och värden visar sin parningskod när den startat.
+Both machines are installed from the same USB stick. Install **the host first**: the conductor looks for hosts on the network as soon as the plan has reached the step that pairs a host, and the host shows its pairing code once it has started.
 
-## Koppla upp
+## Cabling
 
 ```
-internet ── WAN-kort [ värd ] LAN-kort ── switch ── dirigent
-                                             └──── företagets nya datorer, accesspunkter
+internet ── WAN card [ host ] LAN card ── switch ── conductor
+                                            └──── the company's new computers, access points
 ```
 
-- Värdens ena kort går mot internet (WAN), det andra till den nya switchen (LAN).
-- Dirigenten sitter på samma switch.
-- Inget från det gamla nätet kopplas in på switchen.
+- One of the host's cards goes to the internet (WAN), the other to the new switch (LAN).
+- The conductor sits on the same switch.
+- Nothing from the old network is plugged into the switch.
 
-## Bestäm adresserna först
+## Decide the addresses first
 
-Installationsprogrammet frågar efter statiska adresser innan GUI:t frågar efter IP-nätet. Dirigent och värd ska ligga **i samma nät**, och det nätet blir den nya miljöns nät: planen föreslår det och nekar ett nät som inte innehåller båda maskinerna, eller där någon av dem har routerns, tjänsternas eller DHCP:s adresser.
+The installer asks for static addresses before the GUI asks for the IP network. The conductor and host must be **in the same network**, and that network becomes the new environment's network: the plan suggests it and refuses a network that does not contain both machines, or where either of them has the router's, the services' or DHCP's addresses.
 
-Med nätet `10.20.0.0/24` blir adresserna:
+With the network `10.20.0.0/24` the addresses become:
 
-| Vad | Adress |
+| What | Address |
 |---|---|
-| Router (sätts av planen) | 10.20.0.1 |
-| Värd | 10.20.0.2/24 |
-| Dirigent | 10.20.0.3/24 |
-| Tjänsterna (sätts av planen) | 10.20.0.10–10.20.0.21 |
-| DHCP till datorer | 10.20.0.100–10.20.0.249 |
+| Router (set by the plan) | 10.20.0.1 |
+| Host | 10.20.0.2/24 |
+| Conductor | 10.20.0.3/24 |
+| The services (set by the plan) | 10.20.0.10–10.20.0.21 |
+| DHCP for computers | 10.20.0.100–10.20.0.249 |
 
-![Nätverkskarta med alla adresser i 10.20.0.0/24](natverkskarta.svg)
+![Network map with all addresses in 10.20.0.0/24](natverkskarta.svg)
 
-Kartan visar vilken tjänst som har vilken adress, VPN-nätet och vad som ligger på internetsidan.
+The map shows which service has which address, the VPN network and what is on the internet side.
 
-Använd inte .4–.99 till annat än fasta adresser du själv håller reda på (skrivare, accesspunkter).
+Don't use .4–.99 for anything other than fixed addresses you keep track of yourself (printers, access points).
 
-## Installationsprogrammet
+## The installer
 
-Starta maskinen från USB-minnet (ofta F12, F11 eller Esc för startmenyn). Installationsprogrammet visas direkt på skärmen.
+Boot the machine from the USB stick (often F12, F11 or Esc for the boot menu). The installer is shown directly on the screen. It is in Swedish; the questions are translated below.
 
-Först söker det i upp till 30 sekunder efter en nyare version på internet. Om det finns en, och den är signerad av projektet, frågar det om den ska installeras i stället för USB-minnets version; svara Enter (ja). Den hämtas under installationen (knappt 2 GB). Utan internet, eller om hämtningen misslyckas, installeras USB-minnets version.
+First it looks for up to 30 seconds for a newer version on the internet. If there is one, and it is signed by the project, it asks whether to install it instead of the USB stick's version; answer Enter (yes). It is downloaded during the installation (just under 2 GB). Without internet, or if the download fails, the USB stick's version is installed.
 
-**Samma version på alla maskiner.** Värden har internet via WAN-kortet och får därför den nya versionen, medan dirigenten oftast inte har det. Koppla dirigenten till internet under installationen (till exempel med värdens WAN-kabel, innan värden installeras), eller skriv om USB-minnet med den senaste releasen. Versionen står överst i installationsprogrammet och i sammanfattningen.
+**The same version on all machines.** The host has internet via the WAN card and therefore gets the new version, while the conductor usually does not. Connect the conductor to the internet during the installation (for example with the host's WAN cable, before the host is installed), or rewrite the USB stick with the latest release. The version is shown at the top of the installer and in the summary.
 
-Frågorna:
+The questions:
 
-1. **Vilken roll ska maskinen ha?** *Dirigent* visar gränssnittet och bygger upp miljön. *Värd* kör företagets tjänster och virtuella maskiner.
-2. **Vilken disk ska systemet installeras på?** Allt på disken raderas. USB-minnet visas inte i listan.
-3. **Värdnamn.** Förslaget är `dirigent` respektive `vard1`. Bara a–z, 0–9 och bindestreck.
-4. **Hur ska maskinen få sin IP-adress?** Välj **Statisk adress**. Nätet har ingen DHCP förrän planen startat den.
-5. **Adress med prefix**, **Gateway** och **DNS-server**, se tabellen nedan. Förslagen i hakparentes följer tabellen; tryck Enter för att ta dem. Skriv `-` för att lämna gateway eller DNS tom på dirigenten.
-6. **Vilket nätverkskort går till företagets nya nät (LAN)?** Frågas bara om maskinen har flera kort. Övriga kort får adress via DHCP, så värdens WAN-kort får sin adress från internetleverantören.
-7. **Sammanfattning.** Skriv `JA` (versaler) för att installera.
+1. **Vilken roll ska maskinen ha?** (Which role should the machine have?) *Dirigent* (conductor) shows the interface and builds the environment. *Värd* (host) runs the company's services and virtual machines.
+2. **Vilken disk ska systemet installeras på?** (Which disk should the system be installed on?) Everything on the disk is erased. The USB stick is not shown in the list.
+3. **Värdnamn** (Hostname). The suggestion is `dirigent` or `vard1` respectively. Only a–z, 0–9 and hyphens.
+4. **Hur ska maskinen få sin IP-adress?** (How should the machine get its IP address?) Choose **Statisk adress** (Static address). The network has no DHCP until the plan has started it.
+5. **Adress med prefix** (Address with prefix), **Gateway** and **DNS-server** (DNS server), see the table below. The suggestions in square brackets follow the table; press Enter to accept them. Type `-` to leave the gateway or DNS empty on the conductor.
+6. **Vilket nätverkskort går till företagets nya nät (LAN)?** (Which network card goes to the company's new network?) Only asked if the machine has several cards. The other cards get their address via DHCP, so the host's WAN card gets its address from the internet provider.
+7. **Sammanfattning** (Summary). Type `JA` (yes, in capitals) to install.
 
-| | Värd | Dirigent |
+| | Host | Conductor |
 |---|---|---|
-| Adress | `10.20.0.2/24` | `10.20.0.3/24` |
-| Gateway | lämna tomt (vägen ut går via WAN-kortet), föreslås | `10.20.0.1` (routern), föreslås |
-| DNS-server | lämna tomt, föreslås | `10.20.0.1`, föreslås |
-| LAN-kort | kortet som går till switchen | frågas inte om den bara har ett kort |
+| Address | `10.20.0.2/24` | `10.20.0.3/24` |
+| Gateway | leave empty (the way out goes via the WAN card), suggested | `10.20.0.1` (the router), suggested |
+| DNS server | leave empty, suggested | `10.20.0.1`, suggested |
+| LAN card | the card that goes to the switch | not asked if it only has one card |
 
-Dirigenten behöver gateway och DNS för att nå internet när routern är igång, till exempel för Microsoft 365.
+The conductor needs a gateway and DNS to reach the internet once the router is running, for example for Microsoft 365.
 
-När kopieringen är klar: **ta ut USB-minnet** och tryck Enter. Maskinen startar om från disken.
+When the copying is done: **remove the USB stick** and press Enter. The machine restarts from the disk.
 
-Tips: titta på länklamporna eller dra ur en kabel i taget för att se vilket kort som är vilket. Korten visas med namn som `enp1s0` och MAC-adress.
+Tip: watch the link lights or unplug one cable at a time to see which card is which. The cards are shown with names like `enp1s0` and their MAC address.
 
-## Efter omstart
+## After the restart
 
-**Värden** visar en ruta med sin **parningskod** (sex siffror) på konsolen. Låt skärmen stå på tills dirigenten har parat ihop den. Efter fem fel koder visar värden en ny kod.
+**The host** shows a box with its **pairing code** (six digits) on the console. Leave the screen on until the conductor has paired it. After five wrong codes the host shows a new code.
 
-**Dirigenten** startar GUI:t i helskärm på sin egen skärm, redan inloggat. Från en annan dator på samma switch når du GUI:t på `http://10.20.0.3:8080`. Där frågar det efter en **inloggningskod** på åtta siffror. Koden och adressen står på dirigentens konsol: tryck **Ctrl+Alt+F1** för att se den och **Ctrl+Alt+F7** för att komma tillbaka till GUI:t.
+**The conductor** starts the GUI full screen on its own screen, already signed in. From another computer on the same switch you reach the GUI at `http://10.20.0.3:8080`. There it asks for an eight-digit **sign-in code**. The code and the address are on the conductor's console: press **Ctrl+Alt+F1** to see it and **Ctrl+Alt+F7** to get back to the GUI.
 
-GUI:t går över HTTP. Använd det bara från det nya, rena nätet.
+The GUI runs over HTTP. Only use it from the new, clean network.
 
-## Om du gör fel
+## If you make a mistake
 
-Börja om genom att starta från USB-minnet igen och installera på nytt. Dirigentens tillstånd (svar, hemligheter, certifikat) försvinner då, så gör det bara innan planen har kommit långt. En ominstallerad värd måste paras ihop igen.
+Start over by booting from the USB stick again and reinstalling. The conductor's state (answers, secrets, certificates) is then lost, so only do this before the plan has got far. A reinstalled host must be paired again.

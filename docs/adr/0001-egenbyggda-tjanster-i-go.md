@@ -1,17 +1,17 @@
-# 1. Egenbyggda tjänster som små Go-containrar
+# 1. Our own services as small Go containers
 
-Status: beslutad
+Status: decided
 
-## Sammanhang
+## Context
 
-Företaget byggs upp från ett blankt papper och allt måste rymmas på ett USB-minne och fungera utan internet under uppbyggnaden. Färdiga produkter (Windows Server, Keycloak med flera) är stora, kräver licenser eller har många rörliga delar.
+The company is rebuilt from a blank slate and everything must fit on a USB stick and work without internet during the build. Off-the-shelf products (Windows Server, Keycloak and others) are large, require licences or have many moving parts.
 
-## Beslut
+## Decision
 
-Kärntjänsterna byggs själva i Go som små, statiskt länkade containrar: DNS, DHCP, LDAP, NTP, brandvägg och router, PKI, identitetstjänst med passkeys, RADIUS, hemlighetsvalv, VPN och klienthantering. Hela projektet är en Go-monorepo.
+The core services are built in-house in Go as small, statically linked containers: DNS, DHCP, LDAP, NTP, firewall and router, PKI, identity service with passkeys, RADIUS, secrets vault, VPN and client management. The whole project is a Go monorepo.
 
-Undantag där färdig programvara används: Mattermost (chatt), Samba AD (Windows-anslutning utan Entra ID), socd (eget separat projekt) och M365.
+Exceptions where off-the-shelf software is used: Mattermost (chat), Samba AD (Windows join without Entra ID), socd (a separate project of our own) and M365.
 
-## Konsekvenser
+## Consequences
 
-Vi äger all kod och kan hålla imagen liten och offline-kapabel. Det kräver noggrann testning av protokoll (DNS, DHCP, LDAP, RADIUS, Kerberos-närliggande delar) som annars hade varit färdiga.
+We own all the code and can keep the image small and offline-capable. It requires careful testing of protocols (DNS, DHCP, LDAP, RADIUS, Kerberos-adjacent parts) that would otherwise have been ready-made.

@@ -1,49 +1,49 @@
-# 6. Kontrollera resultatet
+# 6. Checking the result
 
-Gå igenom listan från en vanlig dator som är kopplad till den nya switchen, inte från dirigenten. Datorn ska lita på företagets CA (`http://<dirigent>:8080/foretags-ca.crt` eller `https://pki.<domän>/ca.crt`).
+Go through the list from an ordinary computer connected to the new switch, not from the conductor. The computer must trust the company CA (`http://<conductor>:8080/foretags-ca.crt` or `https://pki.<domain>/ca.crt`).
 
-## Planen
+## The plan
 
-- [ ] Alla steg på sidan **Plan** är klara eller medvetet överhoppade. Inga steg står på misslyckat.
-- [ ] Sammanfattningen i **Inloggning och tjänster är klara** är fotograferad eller utskriven.
+- [ ] All steps on the **Plan** page are done or deliberately skipped. No step is in the failed state.
+- [ ] The summary in **Inloggning och tjänster är klara** (Sign-in and services are ready) has been photographed or printed.
 
-## Nätet
+## The network
 
-- [ ] Datorn får en adress i .100–.249 via DHCP, med gateway och DNS på routern (.1).
-- [ ] `nslookup id.<domän>` svarar med .10 och `nslookup www.google.com` svarar.
-- [ ] Webbsidor på internet går att öppna.
-- [ ] Från internet (till exempel en telefon på 4G) svarar inte dirigentens GUI eller någon tjänst. Bara VPN:et är öppet.
+- [ ] The computer gets an address in .100–.249 via DHCP, with gateway and DNS on the router (.1).
+- [ ] `nslookup id.<domain>` answers with .10 and `nslookup www.google.com` answers.
+- [ ] Web pages on the internet can be opened.
+- [ ] From the internet (for example a phone on 4G) neither the conductor's GUI nor any service answers. Only the VPN is open.
 
-## Inloggning och tjänster
+## Sign-in and services
 
-- [ ] Du kan logga in på `https://id.<domän>` med ett startlösenord och skapa en passkey.
-- [ ] `https://chatt.<domän>`: inloggning med passkey fungerar. Du är administratör där (först inloggad).
-- [ ] En dator med klientagenten har fått programmet Mattermost inom några minuter. Det öppnar `https://chatt.<domän>` direkt, utan att någon skriver in adressen.
-- [ ] `https://valv.<domän>`: posterna för RADIUS och socd finns, och en medlem i `admins` ser *Tjänsternas lösenord*.
-- [ ] Sidan **Datorer** i dirigenten: alla värdar svarar och inga tjänster är röda.
-- [ ] Wi-Fi: en telefon ansluter med användarnamn och lösenord (EAP-TTLS, PAP).
-- [ ] `https://vpn.<domän>`: en telefon lägger till en enhet, skannar QR-koden och når `https://chatt.<domän>` över 4G.
-- [ ] `\\filer.<domän>\gemensam` och `\\filer.<domän>\hem` öppnas med användarnamn och lösenord från katalogen.
-- [ ] `https://soc.<domän>`: inloggning med lösenordet från valvet fungerar, och det finns loggar från dirigenten, värden och tjänsterna. Lägg till en passkey där.
+- [ ] You can sign in at `https://id.<domain>` with an initial password and create a passkey.
+- [ ] `https://chatt.<domain>`: sign-in with passkey works. You are administrator there (first to sign in).
+- [ ] A computer with the client agent has got the Mattermost program within a few minutes. It opens `https://chatt.<domain>` directly, without anyone typing the address.
+- [ ] `https://valv.<domain>`: the entries for RADIUS and socd exist, and a member of `admins` sees *Tjänsternas lösenord* (The services' passwords).
+- [ ] The **Datorer** (Computers) page in the conductor: all hosts answer and no services are red.
+- [ ] Wi-Fi: a phone connects with username and password (EAP-TTLS, PAP).
+- [ ] `https://vpn.<domain>`: a phone adds a device, scans the QR code and reaches `https://chatt.<domain>` over 4G.
+- [ ] `\\filer.<domain>\gemensam` and `\\filer.<domain>\hem` open with username and password from the directory.
+- [ ] `https://soc.<domain>`: sign-in with the password from the vault works, and there are logs from the conductor, the host and the services. Add a passkey there.
 
-## Windows (om valt)
+## Windows (if chosen)
 
-- [ ] En installerad dator har namnet `PC-000n` och går att logga in på med ett konto från katalogen (Samba AD) eller jobbkontot (Entra ID).
-- [ ] Datorn syns med loggar i socd.
-- [ ] Datorn har en tid i kolumnen *Härdad* på sidan Datorer och inget härdningsfel. Härdningen körs en gång per dygn och efter varje ny version ([ADR 0016](../adr/0016-hardning.md)). Mac- och Linux-datorer kontrolleras på samma sätt.
-- [ ] Windows-datorn visar *krypterad* (eller *krypteras*) under BitLocker. Lösenordet till det lokala administratörskontot `ec-admin` och BitLocker-nyckeln visas med *Visa* på samma rad; den inbyggda administratören är avstängd.
-- [ ] På sidan Datorer står *på kontoret* i kolumnen *VPN* för en dator på kontorets nät. Tas den med hem (eller kopplas till en mobil hotspot) står det *uppe* med en adress inom någon minut, och `https://chatt.<domän>` går att öppna.
+- [ ] An installed computer has the name `PC-000n` and can be signed in to with an account from the directory (Samba AD) or the work account (Entra ID).
+- [ ] The computer is shown with logs in socd.
+- [ ] The computer has a time in the column *Härdad* (Hardened) on the Computers page and no hardening error. Hardening runs once a day and after every new version ([ADR 0016](../adr/0016-hardning.md)). Mac and Linux computers are checked the same way.
+- [ ] The Windows computer shows *krypterad* (encrypted) or *krypteras* (encrypting) under BitLocker. The password for the local administrator account `ec-admin` and the BitLocker key are shown with *Visa* (Show) on the same row; the built-in administrator is disabled.
+- [ ] On the Computers page the column *VPN* says *på kontoret* (at the office) for a computer on the office network. If it is taken home (or connected to a mobile hotspot) it says *uppe* (up) with an address within a minute or so, and `https://chatt.<domain>` can be opened.
 
-## Microsoft 365 (om valt)
+## Microsoft 365 (if chosen)
 
-- [ ] Sidan **Microsoft 365** visar domänen som verifierad och användarna som synkade.
-- [ ] En användare loggar in på office.com (med passkey om federationen valdes).
-- [ ] E-post från internet kommer fram (MX hos DNS-leverantören).
+- [ ] The **Microsoft 365** page shows the domain as verified and the users as synced.
+- [ ] A user signs in at office.com (with passkey if federation was chosen).
+- [ ] Email from the internet arrives (MX at the DNS provider).
 
-## Lämna över
+## Handover
 
-- [ ] Kundens IT-ansvarige finns i `admins`, har en passkey och kan logga in i dirigenten, valvet och socd.
-- [ ] Startlösenorden är överlämnade personligen.
-- [ ] Gruppen `admins` innehåller bara de som ska vara där.
-- [ ] Kunden vet att **backup inte finns än** (fas 5) och att dirigenten kan stängas av utan att tjänsterna påverkas. Spara den ändå: den behövs för att lägga till användare, och dess tillstånd behövs om något ska byggas om.
-- [ ] Exportpaketet och USB-minnet tas med eller lämnas inlåsta.
+- [ ] The customer's IT manager is in `admins`, has a passkey and can sign in to the conductor, the vault and socd.
+- [ ] The initial passwords have been handed over in person.
+- [ ] The group `admins` contains only those who should be there.
+- [ ] The customer knows that the conductor can be turned off without affecting the services. Keep it anyway: it is needed to add users and runs the nightly backup, and its state is needed if anything is to be rebuilt.
+- [ ] The export package and the USB stick are taken along or left locked away.

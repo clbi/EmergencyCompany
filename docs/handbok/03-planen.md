@@ -1,73 +1,75 @@
-# 3. Planen i GUI:t
+# 3. The plan in the GUI
 
-Sidan **Plan** visar alla steg med tillstånd (väntar, kör, klart, misslyckat, väntar på svar) och en ruta för varje öppen fråga. Steg utan beroenden till varandra körs samtidigt, så frågorna kommer inte alltid i samma ordning. Allt du svarar sparas på dirigenten; om dirigenten startas om fortsätter planen där den var. Under stegen finns **Besvarade frågor**. Där kan ett svar ändras med **Ändra svar** så länge inget annat steg har kört klart med det; steget som ställde frågan ställer den då igen med det gamla svaret som förslag, och stegen som använt svaret körs om. Domännamn, nät och nätverkskort används av nästan alla steg från **Brandvägg och router** och framåt, så de går att rätta tills routern har kört klart, och LAN/WAN så länge routersteget väntar på svar eller har misslyckats. Därefter visar listan varför svaret inte kan ändras, och då återstår ominstallation. Läs därför igenom svaret innan du skickar.
+The **Plan** page shows all steps with their state (waiting, running, done, failed, waiting for answer) and a box for each open question. Steps without dependencies on each other run at the same time, so the questions don't always come in the same order. Everything you answer is saved on the conductor; if the conductor is restarted the plan continues where it was. Below the steps is **Besvarade frågor** (Answered questions). There an answer can be changed with **Ändra svar** (Change answer) as long as no other step has finished with it; the step that asked the question then asks it again with the old answer as the suggestion, and the steps that used the answer are rerun. Domain name, network and network cards are used by almost all steps from **Brandvägg och router** (Firewall and router) onwards, so they can be corrected until the router has finished, and LAN/WAN as long as the router step is waiting for an answer or has failed. After that the list shows why the answer cannot be changed, and then only reinstallation remains. So read through the answer before you send it.
 
-Hela flödet med alla steg, frågor och beroenden finns i [flödesschemat](installationsflode.svg).
+The whole flow with all steps, questions and dependencies is in the [flowchart](installationsflode.svg).
 
-Ett steg som misslyckas får knappen **Försök igen**. Se [Felsökning](08-felsokning.md).
+A step that fails gets the button **Försök igen** (Try again). See [Troubleshooting](08-felsokning.md).
 
-## Börja med exportpaketet
+The GUI is in Swedish. Below, each question is given as it appears in the GUI, followed by its English meaning.
 
-Har du ett exportpaket: öppna sidan **Exportpaket** innan du svarar på något. Välj filen och skriv lösenfrasen om den är krypterad (`.ecx`). Företagets namn och domän fylls då i som förslag på frågorna.
+## Start with the export package
 
-Nätet föreslås inte från paketet utan från installationens adresser. Ligger dirigent eller värd i det gamla nätet visar sidan en varning och föreslår ett annat nät; installera då om dem i det nätet om det gamla nätet fortfarande sitter på samma kabel.
+If you have an export package: open the **Exportpaket** (Export package) page before you answer anything. Choose the file and enter the passphrase if it is encrypted (`.ecx`). The company's name and domain are then filled in as suggestions for the questions.
 
-Sidan visar också interna DNS-namn som pekade på det gamla nätet, DHCP-reservationer (ofta skrivare), datorer per operativsystem och checklistan över det som samlas in för hand.
+The network is not suggested from the package but from the installation's addresses. If the conductor or host is in the old network, the page shows a warning and suggests another network; then reinstall them in that network if the old network is still on the same cable.
 
-## Frågorna, steg för steg
+The page also shows internal DNS names that pointed to the old network, DHCP reservations (often printers), computers per operating system and the checklist of what is gathered by hand.
 
-### Företagets uppgifter
+## The questions, step by step
 
-- **Vad heter företaget?** Visas i gränssnitt och M365.
-- **Vilket domännamn ska den nya miljön använda?** Till exempel `foretaget.se`. Alla interna namn blir `<tjänst>.foretaget.se` (`id`, `chatt`, `valv`, `vpn`, `pki`, `soc`, `deploy`, `ad`, `klient`, `filer`), och e-post och M365 använder samma domän. Ta företagets riktiga domän, inte en påhittad.
+### The company's details
 
-### Para ihop värd
+- **Vad heter företaget?** (What is the company called?) Shown in interfaces and M365.
+- **Vilket domännamn ska den nya miljön använda?** (Which domain name should the new environment use?) For example `foretaget.se`. All internal names become `<service>.foretaget.se` (`id`, `chatt`, `valv`, `vpn`, `pki`, `soc`, `deploy`, `ad`, `klient`, `filer`), and email and M365 use the same domain. Use the company's real domain, not a made-up one.
 
-Dirigenten letar efter värdar på nätet. Steget står på "letar efter värdar…" tills värden har startat.
+### Pair host
 
-- **Flera värdar hittades. Vilken ska paras ihop först?** Bara om flera värdar svarar. Välj den med två nätverkskort; den blir router och kör planens tjänster. Fler värdar (till exempel en kraftigare maskin för VM:ar eller backupvärden) parar du på sidan **Datorer** under *Lägg till värd*, med koden från deras skärm. Är socd igång börjar de skicka sina loggar dit direkt; annars kopplas de in när steget Loggning och larm körs.
-- **Ange koden som visas på skärmen på värden.** Sex siffror från värdens konsol. Koden bevisar att det är rätt maskin.
+The conductor looks for hosts on the network. The step shows "letar efter värdar…" (looking for hosts…) until the host has started.
 
-### Nätverksplan
+- **Flera värdar hittades. Vilken ska paras ihop först?** (Several hosts were found. Which should be paired first?) Only if several hosts respond. Choose the one with two network cards; it becomes the router and runs the plan's services. More hosts (for example a more powerful machine for VMs, or the backup host) are paired on the **Datorer** (Computers) page under *Lägg till värd* (Add host), with the code from their screen. If socd is running they start sending their logs there immediately; otherwise they are connected when the step Loggning och larm (Logging and alerts) runs.
+- **Ange koden som visas på skärmen på värden.** (Enter the code shown on the host's screen.) Six digits from the host's console. The code proves that it is the right machine.
 
-- **Vilket IP-nät ska den nya miljön använda?** Frågan kommer när värden är parad. Förslaget är nätet som dirigent och värd installerades i, till exempel `10.20.0.0/24`; ta det. Ett nät som inte innehåller båda maskinerna nekas med ett fel som säger vilken adress som inte passar. Mellan /16 och /27, privat. Routern får första adressen, tjänsterna .10–.21 och DHCP .100–.249.
+### Network plan
 
-### Brandvägg och router
+- **Vilket IP-nät ska den nya miljön använda?** (Which IP network should the new environment use?) The question comes when the host is paired. The suggestion is the network the conductor and host were installed in, for example `10.20.0.0/24`; take it. A network that does not contain both machines is refused with an error saying which address doesn't fit. Between /16 and /27, private. The router gets the first address, the services .10–.21 and DHCP .100–.249.
 
-- **Vilket nätverkskort går till företagets nya nät (LAN)?** Förslaget är kortet dirigenten når värden på. Datorerna ansluts hit och får adress via DHCP.
-- **Vilket nätverkskort går mot internet (WAN)?** Förslaget är kortet som har väg mot internet. Allt som kommer in här stoppas av brandväggen, utom VPN (UDP 51820). Kortet som dirigenten når värden på nekas, eftersom det sitter på företagets nät.
+### Firewall and router
 
-Har värden bara ett kort misslyckas steget med "routern behöver två". Sätt i ett USB-nätverkskort, starta om värden och tryck **Försök igen**.
+- **Vilket nätverkskort går till företagets nya nät (LAN)?** (Which network card goes to the company's new network?) The suggestion is the card the conductor reaches the host on. The computers are connected here and get their address via DHCP.
+- **Vilket nätverkskort går mot internet (WAN)?** (Which network card goes to the internet?) The suggestion is the card that has a route to the internet. Everything that comes in here is stopped by the firewall, except VPN (UDP 51820). The card the conductor reaches the host on is refused, since it is on the company network.
 
-Därefter startar **DNS**, **Tidsserver (NTP)**, **Användarkatalog (LDAP)** och **DHCP** utan frågor. Steget **Nätet är klart** säger vilka adresser datorerna får.
+If the host has only one card the step fails with "routern behöver två" (the router needs two). Plug in a USB network adapter, restart the host and press **Försök igen** (Try again).
 
-### Företagets certifikat, inloggning och valv
+After that **DNS**, **Tidsserver (NTP)** (time server), **Användarkatalog (LDAP)** (user directory) and **DHCP** start without questions. The step **Nätet är klart** (The network is ready) says which addresses the computers get.
 
-**Företagets certifikat (PKI)**, **Inloggningstjänst med passkeys** och **Hemlighetsvalv** startar utan frågor. Företagets CA kan laddas ner på `https://pki.<domän>/ca.crt` eller från dirigenten på `/foretags-ca.crt`. Datorer och telefoner måste lita på den för att slippa certifikatvarningar.
+### The company's certificates, sign-in and vault
 
-När inloggningstjänsten är igång: lägg till dig själv i gruppen `admins` under **Användare**. Då kan du logga in i dirigenten med ditt konto och din passkey (se [kapitel 4](04-anvandare.md)).
+**Företagets certifikat (PKI)** (company certificates), **Inloggningstjänst med passkeys** (sign-in service with passkeys) and **Hemlighetsvalv** (secrets vault) start without questions. The company CA can be downloaded at `https://pki.<domain>/ca.crt` or from the conductor at `/foretags-ca.crt`. Computers and phones must trust it to avoid certificate warnings.
 
-### Wi-Fi, chatt och socd
+When the sign-in service is running: add yourself to the group `admins` under **Användare** (Users). Then you can sign in to the conductor with your account and your passkey (see [chapter 4](04-anvandare.md)).
 
-Startar utan frågor:
+### Wi-Fi, chat and socd
 
-- **Wi-Fi-inloggning (RADIUS)**: ställ in accesspunkterna på WPA2/WPA3-Enterprise med RADIUS-server routerns adress, port 1812. Hemligheten finns i valvet under *RADIUS för Wi-Fi-accesspunkterna*. Användarna väljer EAP-TTLS med PAP, servernamnet `radius.<domän>` och företagets CA.
-- **Chatt (Mattermost)** på `https://chatt.<domän>`. Den som loggar in först blir administratör där, så logga in själv direkt.
-- **Loggning och larm (socd)** på `https://soc.<domän>`. Lösenordet ligger i valvet under *socd (loggar och larm)*. Se [kapitel 7](07-larm.md).
-- **Efterlevnad och sårbarheter (CCCP)** på `https://cccp.<domän>`. Logga in med din passkey (gruppen `admins`); reservkontot `admin` ligger i valvet under *CCCP-servern (reservkonto)*. Dirigenten och värdarna granskar sig själva varje dygn och skickar rapport och programlista dit, och klienterna gör det via klienthanteringen. Där ser du varje maskins poäng, vilka kontroller som inte uppfylls, kända sårbarheter och vad som ska patchas först.
+Start without questions:
+
+- **Wi-Fi-inloggning (RADIUS)** (Wi-Fi sign-in): set the access points to WPA2/WPA3-Enterprise with the router's address as RADIUS server, port 1812. The secret is in the vault under *RADIUS för Wi-Fi-accesspunkterna* (RADIUS for the Wi-Fi access points). Users choose EAP-TTLS with PAP, the server name `radius.<domain>` and the company CA.
+- **Chatt (Mattermost)** (chat) at `https://chatt.<domain>`. Whoever signs in first becomes administrator there, so sign in yourself right away.
+- **Loggning och larm (socd)** (logging and alerts) at `https://soc.<domain>`. The password is in the vault under *socd (loggar och larm)*. See [chapter 7](07-larm.md).
+- **Efterlevnad och sårbarheter (CCCP)** (compliance and vulnerabilities) at `https://cccp.<domain>`. Sign in with your passkey (group `admins`); the fallback account `admin` is in the vault under *CCCP-servern (reservkonto)* (CCCP server, fallback account). The conductor and the hosts audit themselves every day and send a report and a program list there, and the clients do so via client management. There you see each machine's score, which checks are not met, known vulnerabilities and what to patch first.
 
 ### VPN (WireGuard)
 
-- **Vilken adress når VPN:et från internet?** Företagets publika IP-adress eller ett namn som pekar på den. Förslaget är WAN-kortets adress. Sitter värden bakom internetleverantörens router (WAN-adressen är privat, till exempel 192.168.x.x) måste UDP 51820 vidarebefordras dit, och du svarar med den publika adressen.
+- **Vilken adress når VPN:et från internet?** (Which address reaches the VPN from the internet?) The company's public IP address or a name pointing to it. The suggestion is the WAN card's address. If the host sits behind the internet provider's router (the WAN address is private, for example 192.168.x.x), UDP 51820 must be forwarded to it, and you answer with the public address.
 
-Företagets datorer (Windows, Mac och Linux med klientagenten) får sedan en egen tunnel automatiskt. Den är uppe från att datorn startar så fort datorn är utanför kontoret, och tas ner på kontorets nät, med kabel eller Wi-Fi ([ADR 0018](../adr/0018-vpn-alltid-uppe.md)). Användarna gör ingenting. Telefoner och egna enheter läggs till på `https://vpn.<domän>`, där användaren skannar QR-koden i WireGuard-appen.
+The company's computers (Windows, Mac and Linux with the client agent) then get their own tunnel automatically. It is up from boot as soon as the computer is outside the office, and taken down on the office network, by cable or Wi-Fi ([ADR 0018](../adr/0018-vpn-alltid-uppe.md)). The users do nothing. Phones and personal devices are added at `https://vpn.<domain>`, where the user scans the QR code in the WireGuard app.
 
-### Microsoft 365, Windows och filserver
+### Microsoft 365, Windows and file server
 
-Frågan om **Microsoft 365** kommer tidigt, direkt efter företagets uppgifter. Resten av M365-frågorna kommer när routern ger dirigenten internet. **Windows**-frågorna kommer när katalogen är igång. De beskrivs i [kapitel 5](05-windows-och-m365.md).
+The question about **Microsoft 365** comes early, right after the company's details. The rest of the M365 questions come when the router gives the conductor internet. The **Windows** questions come when the directory is running. They are described in [chapter 5](05-windows-och-m365.md).
 
-**Filserver** startar utan frågor på `\\filer.<domän>`, med en utdelning per grupp i katalogen, `\\filer.<domän>\gemensam` och var och ens `\\filer.<domän>\hem`.
+**Filserver** (file server) starts without questions at `\\filer.<domain>`, with one share per group in the directory, `\\filer.<domain>\gemensam` (common) and everyone's own `\\filer.<domain>\hem` (home).
 
-### Inloggning och tjänster är klara
+### Sign-in and services are ready
 
-Sista steget sammanfattar alla adresser. Ta en bild av det eller skriv ut sidan.
+The last step summarises all addresses. Take a picture of it or print the page.
