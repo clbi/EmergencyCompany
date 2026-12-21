@@ -246,7 +246,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	}
 	cfg := firewall.Config{WAN: nameOf(wan), LAN: lanName,
 		LANAddress: netip.PrefixFrom(s.Addr.Router, s.Addr.Subnet.Bits()).String(),
-		// The VPN (WireGuard) is the only thing reached from the internet.
+		// From the start the VPN (WireGuard) is the only thing reached from the internet.
 		OpenPorts: []firewall.Port{{Proto: "udp", Port: vpnPort}}}
 	// And the receiver for collected packages, when it is turned on (ADR 0029).
 	if env.intakeSetting().On {

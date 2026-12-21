@@ -185,10 +185,10 @@ async function setReceiver(on) {
 $("load-collected").addEventListener("submit", (ev) => ev.preventDefault());
 $("receiver").addEventListener("submit", (ev) => { ev.preventDefault(); setReceiver(true); });
 $("receiver-off").addEventListener("click", () => setReceiver(false));
-$("copy-code").addEventListener("click", async () => {
+$("copy-code").addEventListener("click", () => {
   // The GUI is on http, where the clipboard API does not exist.
   $("code").select();
-  if (navigator.clipboard) await navigator.clipboard.writeText($("code").value); else document.execCommand("copy");
+  if (!document.execCommand("copy")) return;
   $("copy-code").textContent = "Copied";
   setTimeout(() => { $("copy-code").textContent = "Copy"; }, 2000);
 });

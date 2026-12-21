@@ -91,3 +91,4 @@ h3 { font-size:1rem; margin:1rem 0 .25rem; }
 pre.instructions { white-space:pre-wrap; font:inherit; }
 .secret img { background:white; max-width:100%; }
 textarea { font:.9rem/1.4 ui-monospace, monospace; padding:.35rem .5rem; resize:vertical; }
+textarea.wide { width:100%; box-sizing:border-box; }

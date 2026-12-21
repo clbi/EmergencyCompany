@@ -110,6 +110,13 @@ _Avoid_: the Office account, Azure.
 What `ec-export` takes out of the company's existing, healthy environment in advance: users, groups and computers from AD and Entra ID, DNS zones, DHCP ranges and suggestions for the conductor's first questions. A zip file, optionally encrypted with a passphrase (`.ecx`), kept offline and loaded by the conductor.
 _Avoid_: backup (the package contains no secrets and no data from the file server).
 
+**Collector** (_insamlare_)
+`ec-export` when it is set up to make a package every day on a computer in the company. It seals the packages with a public key, so it cannot open them itself (ADR 0029).
+
+**Receiver** (_mottagare_)
+The service `intake` on the router, which takes in packages from collectors in other networks. One way: packages can be handed in from the internet but only be read by the conductor. Off from the start (ADR 0029).
+_Avoid_: data diode (it is one-way in software, not physically).
+
 **Crisis documents** (_krisdokument_)
 Documents that are good to have when everything else is down, for example the crisis plan and the insurance policy. Collected with the guide in `ec-export`, kept in the export package and on the conductor, and published on the intranet if the company wants (ADR 0028).
 

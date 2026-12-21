@@ -108,7 +108,7 @@ func (c Config) Check() error {
 		return errors.New("enter both account and password for Active Directory, or neither to use the computer's own account")
 	}
 	if e := c.Entra; e != nil && (e.Tenant == "" || e.ClientID == "" || e.Secret == "") {
-		return errors.New("Microsoft 365 needs tenant, application ID and secret")
+		return errors.New("enter tenant, application ID and secret for Microsoft 365")
 	}
 	if c.DHCP != nil && c.DHCP.Server == "" {
 		return errors.New("enter the DHCP server")

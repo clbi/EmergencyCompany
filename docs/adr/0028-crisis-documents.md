@@ -8,7 +8,7 @@ Status: decided (Claes asked for a guide that collects documents and for publish
 
 ## Decision
 
-- Without flags `ec-export` starts a **guide** in the web browser: open the earlier package, read users and network, add documents, save. It is the same program, so there is still one file to copy. The page is served on 127.0.0.1 on a random port and a random path, and checks the Host header, so that neither other computers nor other web pages can reach it. Scheduled runs keep using flags.
+- Without flags `ec-export` starts a **guide** in the web browser: open the earlier package, read users and network, add documents, save. It is the same program, so there is still one file to copy. The page is served on 127.0.0.1 on a random port and a random path, and checks the Host header, so that neither other computers nor other web pages can reach it. Scheduled runs keep using flags ([ADR 0029](0029-scheduled-collection.md) later added a step for them).
 - The guide has a fixed list of **kinds of documents**, with an explanation and for some a template to fill in. A document is a file or a text written in the guide. A kind that has a document is ticked off the checklist of what remains to collect by hand.
 - The documents are ordinary files in the package, next to the users, and are encrypted with it. They are checked by checksum when the package is read. At most 50 MB each and 150 MB together.
 - Each document has the choice **all staff may read it**. It is never chosen from the start, since many of the documents are sensitive. The technician can change the choice on the conductor, and that choice then goes before the one in the package.

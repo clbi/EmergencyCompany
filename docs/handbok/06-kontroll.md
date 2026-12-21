@@ -50,3 +50,4 @@ Go through the list from an ordinary computer connected to the new switch, not f
 - [ ] The group `admins` contains only those who should be there.
 - [ ] The customer knows that the conductor can be turned off without affecting the services. Keep it anyway: it is needed to add users and runs the nightly backup, and its state is needed if anything is to be rebuilt.
 - [ ] The export package and the USB stick are taken along or left locked away.
+- [ ] If the receiver for collected packages is on (Export package page), a package has arrived. If it is not used, it is off.
