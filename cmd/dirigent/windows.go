@@ -21,6 +21,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/klientapi"
+	winmedia "github.com/clbi/emergencycompany/internal/media"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/dhcp"
@@ -38,6 +39,13 @@ const (
 	joinEntra = "Entra ID"
 	// skipMedia betyder att inga Windows-datorer installeras nu.
 	skipMedia = "hoppa över"
+)
+
+// Val för att låta värden ladda ned Windows 11 från Microsoft.
+const (
+	dlWindows11 = "Windows 11 (svenska, kräver licens)"
+	dlEval      = "Windows 11 Enterprise Evaluation (engelska, 90 dagar)"
+	dlOwn       = "Nej, jag anger ISO:n själv"
 )
 
 // sambaImageDefault är Samba-avbilden för sambaad och windeploy. Den kan
@@ -353,8 +361,37 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	src, err := sc.Ask(ctx, plan.Question{ID: "windows.media", Prompt: "Var finns Windows 11-mediet (ISO)?",
-		Help: "Hämta Windows 11 som ISO från microsoft.com/software-download/windows11 och klistra in nedladdningslänken (den gäller ett dygn), " +
+	dl, err := sc.Ask(ctx, plan.Question{ID: "windows.hamta", Prompt: "Ska värden ladda ned Windows 11 från Microsoft?",
+		Help: "Värden laddar ned ISO:n (6–7 GB) själv, så den behöver internet. " +
+			"Vanlig Windows 11 är på svenska och kräver en licens per dator för att aktiveras; länken hämtas från Microsofts nedladdningssida och det kan sluta fungera när Microsoft ändrar sidan. " +
+			"Windows 11 Enterprise Evaluation finns inte på svenska (tangentbord och format blir ändå svenska), behöver ingen licens men slutar fungera efter 90 dagar: en nödlösning, inte för drift. " +
+			"Välj \"" + dlOwn + "\" för att klistra in en länk eller ange en ISO på ett USB-minne.",
+		Choices: []string{dlWindows11, dlEval, dlOwn}})
+	if err != nil {
+		return err
+	}
+	src, note := "", ""
+	switch dl {
+	case dlWindows11:
+		src = winmedia.SourceWindows11
+	case dlEval:
+		src = winmedia.SourceWindows11Eval
+	}
+	if src != "" {
+		st, err := prepareMedia(ctx, sc, s.Client, src, 0, 1)
+		if err == nil {
+			sc.Progress(1, mediaReady(s.Host, st))
+			return nil
+		}
+		if ctx.Err() != nil {
+			return err
+		}
+		// Reserven: teknikern anger ISO:n själv.
+		note = "Nedladdningen från Microsoft misslyckades (" + err.Error() + "). "
+		sc.Progress(0, note+"Ange ISO:n själv.")
+	}
+	src, err = sc.Ask(ctx, plan.Question{ID: "windows.media", Prompt: "Var finns Windows 11-mediet (ISO)?",
+		Help: note + "Hämta Windows 11 som ISO från microsoft.com/software-download/windows11 och klistra in nedladdningslänken (den gäller ett dygn), " +
 			"eller sätt in ett USB-minne med ISO:n i värden och ange sökvägen, till exempel /media/usb/Win11_24H2_Swedish_x64.iso. " +
 			"Skriv \"" + skipMedia + "\" om inga Windows-datorer ska installeras nu.",
 		Validate: func(v string) error {
@@ -376,8 +413,16 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("Windows-mediet är klart på %s (språk %s).", s.Host, st.Language))
+	sc.Progress(1, mediaReady(s.Host, st))
 	return nil
+}
+
+func mediaReady(host string, st agentapi.MediaStatus) string {
+	msg := fmt.Sprintf("Windows-mediet är klart på %s (språk %s).", host, st.Language)
+	if st.Source == winmedia.SourceWindows11Eval {
+		msg += " Det är Windows 11 Enterprise Evaluation, som slutar fungera 90 dagar efter installationen. Byt till licensierad Windows innan dess."
+	}
+	return msg
 }
 
 // prepareMedia hämtar och packar upp Windows-mediet på en värd och väntar
@@ -410,7 +455,7 @@ func prepareMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client,
 }
 
 // unattendBase är svarsfilens inställningar utom datornamnet.
-func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site, lang string) (winunattend.Options, error) {
+func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site, media agentapi.MediaStatus) (winunattend.Options, error) {
 	j, err := joinChoice(ctx, sc)
 	if err != nil {
 		return winunattend.Options{}, err
@@ -419,8 +464,9 @@ func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site,
 	if err != nil {
 		return winunattend.Options{}, err
 	}
-	o := winunattend.Options{Organization: s.Company, UILanguage: lang, AdminPassword: adminPw,
-		SetupURL: "http://" + s.svc("klient") + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
+	o := winunattend.Options{Organization: s.Company, UILanguage: media.Language, AdminPassword: adminPw,
+		Evaluation: media.Source == winmedia.SourceWindows11Eval,
+		SetupURL:   "http://" + s.svc("klient") + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
 	if j == joinSamba {
 		o.Join, o.Domain, o.JoinUser, o.JoinPassword = winunattend.SambaAD, s.realm(), sambaad.JoinAccount, env.Secrets.value("sambaad.ec-join")
 	} else {
@@ -444,7 +490,7 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, "Inget Windows-medium, så nätverksinstallationen startas inte.")
 		return nil
 	}
-	o, err := env.unattendBase(ctx, sc, s, media.Language)
+	o, err := env.unattendBase(ctx, sc, s, media)
 	if err != nil {
 		return err
 	}
@@ -528,16 +574,12 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	// Mediet finns på routervärden; en annan värd hämtar det själv.
 	if host != s.Host {
-		src, err := answer(ctx, sc, "windows.media")
-		if err != nil {
-			return err
-		}
 		sc.Progress(0, "förbereder Windows-mediet på "+host)
-		if media, err = prepareMedia(ctx, sc, c, strings.TrimSpace(src), 0, 0.5); err != nil {
+		if media, err = prepareMedia(ctx, sc, c, media.Source, 0, 0.5); err != nil {
 			return fmt.Errorf("%s: %w", host, err)
 		}
 	}
-	o, err := env.unattendBase(ctx, sc, s, media.Language)
+	o, err := env.unattendBase(ctx, sc, s, media)
 	if err != nil {
 		return err
 	}

@@ -50,7 +50,7 @@ Claes granskningsverktyg ComplianceCheckerCrossPlatform (WinCompliance). Varje m
 _Undvik_: compliance-agent, skanner.
 
 **Windows-media**
-Den uppackade Windows-ISO:n på en värd, som både Windows-VM:ar och nätverksinstallation använder. Teknikern anger var ISO:n finns; den ligger inte på USB-minnet.
+Den uppackade Windows-ISO:n på en värd, som både Windows-VM:ar och nätverksinstallation använder. Värden laddar ned den från Microsoft, eller så anger teknikern var ISO:n finns; den ligger inte på USB-minnet.
 
 **Svarsfil**
 `autounattend.xml` som dirigenten skriver för varje Windows-installation, så att installationen går utan frågor.

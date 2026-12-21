@@ -10,7 +10,7 @@
 | Switch | En egen, ren switch för det nya nätet | Det gamla, smittade nätet ska inte användas. |
 | Internet | En kabel från internetleverantören (eller en 4G-router) till värdens WAN-kort | WAN får adress via DHCP. Statisk WAN-adress stöds inte än. |
 | Exportpaket | `.zip` eller `.ecx` från `ec-export`, och lösenfrasen | Frivilligt men sparar mycket tid. |
-| Windows 11-ISO | Länk från microsoft.com eller ett andra USB-minne | Bara om Windows-datorer ska installeras. |
+| Windows 11-ISO | Laddas ned av värden om den har internet, annars länk från microsoft.com eller ett andra USB-minne | Bara om Windows-datorer ska installeras. |
 
 ### Hårdvarukrav
 

@@ -10,7 +10,10 @@ Fas 4 ska installera Windows-maskiner automatiskt, både som VM:ar på en värd 
 
 ### Installationsmedia
 
-- Planen frågar efter en Windows 11-ISO: en https-länk (till exempel den tidsbegränsade länken från Microsofts nedladdningssida) eller en sökväg på värden (till exempel ett andra USB-minne).
+- Planen frågar först om värden ska ladda ned Windows 11 från Microsoft själv (tillägg december 2026):
+  - vanlig svensk Windows 11: värden hämtar en länk från Microsofts nedladdningssida med samma anrop som sidan och skriptet Fido (vlscppe, ov-df, software-download-connector). Flödet är inte dokumenterat och kan sluta fungera när Microsoft ändrar det; det provas bara mot en låtsasserver.
+  - Windows 11 Enterprise Evaluation (engelska, en-GB): länken läses från Evaluation Center, med en känd fwlink som reserv. Svarsfilen väljer avbild 1 och utelämnar produktnyckeln. Den slutar fungera efter 90 dagar och är en nödlösning.
+  - Misslyckas nedladdningen, eller väljer teknikern att ange ISO:n själv, frågar planen efter en Windows 11-ISO: en https-länk (till exempel den tidsbegränsade länken från Microsofts nedladdningssida) eller en sökväg på värden (till exempel ett andra USB-minne).
 - Värdagenten hämtar ISO:n och packar upp den med `7z` (som läser UDF) till `/var/lib/emergencycompany/media/<namn>`. Den uppackade katalogen används av både VM:ar och nätverksboot.
 - Produktnyckel är ett frivilligt svar. Utan nyckel används Microsofts generiska installationsnyckel för Pro, och maskinen aktiveras senare.
 

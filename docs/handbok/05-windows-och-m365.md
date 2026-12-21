@@ -36,7 +36,15 @@ Bakgrund: [ADR 0003](../adr/0003-windows-anslutning.md) och [ADR 0008](../adr/00
 
 ### Installationsmedium
 
-**Var finns Windows 11-mediet (ISO)?** Windows får inte ligga på USB-minnet. Svara med något av:
+**Ska värden ladda ned Windows 11 från Microsoft?** Windows får inte ligga på USB-minnet, men värden kan ladda ned ISO:n (6–7 GB) själv om den har internet:
+
+- **Windows 11 (svenska, kräver licens)**: vanlig Windows 11 Pro. Varje dator behöver en licens för att aktiveras. Länken hämtas från Microsofts nedladdningssida på samma sätt som skriptet Fido, och det kan sluta fungera när Microsoft ändrar sidan eller spärrar hämtningen.
+- **Windows 11 Enterprise Evaluation (engelska, 90 dagar)**: från Microsofts Evaluation Center. Behöver ingen licens men slutar fungera 90 dagar efter installationen. Finns inte på svenska; Windows blir engelskt men tangentbord, format och tidszon blir svenska. En nödlösning, inte för drift.
+- **Nej, jag anger ISO:n själv**: se nästa fråga.
+
+Misslyckas nedladdningen kommer nästa fråga ändå, så att du kan ange ISO:n själv.
+
+**Var finns Windows 11-mediet (ISO)?** Svara med något av:
 
 - nedladdningslänken från microsoft.com/software-download/windows11 (`https://…`, gäller ett dygn), eller
 - en sökväg på värden, till exempel `/media/usb/Win11_24H2_Swedish_x64.iso`, om ISO:n ligger på ett andra USB-minne i värden, eller
