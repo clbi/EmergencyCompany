@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -177,14 +178,14 @@ func (env *Env) klientGet(ctx context.Context, path string, out any) error {
 // adminAPI is a service's API for the conductor, with mutual TLS.
 type adminAPI struct {
 	label   string
-	service serviceName
+	service conductor.ServiceName
 	port    string
 }
 
 // The services' APIs for the conductor.
 var (
-	klientAdmin = adminAPI{"client management", svcClients, klientAdminPort}
-	vpnAdmin    = adminAPI{"the VPN", svcVPN, vpnComputersPort}
+	klientAdmin = adminAPI{"client management", conductor.SvcClients, klientAdminPort}
+	vpnAdmin    = adminAPI{"the VPN", conductor.SvcVPN, vpnComputersPort}
 )
 
 // adminCall calls a service's API for the conductor. in is sent as JSON when
@@ -208,7 +209,7 @@ func (env *Env) adminCall(ctx context.Context, method string, api adminAPI, path
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(cctx, method, "https://"+net.JoinHostPort(s.name(api.service), api.port)+path, body)
+	req, err := http.NewRequestWithContext(cctx, method, "https://"+net.JoinHostPort(s.Name(api.service), api.port)+path, body)
 	if err != nil {
 		return err
 	}
@@ -267,7 +268,7 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 	// The CCCP audit is connected if the CCCP server exists (ADR 0017).
 	extra := ""
 	if env.stepDone("cccp") {
-		if err := env.hostCCCP(ctx, s, host); err != nil {
+		if err := env.cccpCap().ConnectHost(ctx, s, host); err != nil {
 			extra = "the CCCP audit could not be connected: " + err.Error() + ". Run the step Compliance and vulnerabilities again."
 		} else {
 			extra = "It audits itself and sends the report to the CCCP server."

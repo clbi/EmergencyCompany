@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/plan"
 	socdsvc "github.com/clbi/emergencycompany/internal/services/socd"
@@ -30,12 +31,12 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ip := s.svc(svcSOC)
-	crt, key, err := env.companyCert(ctx, s, "socd", s.name(svcSOC), ip)
+	ip := s.Svc(conductor.SvcSOC)
+	crt, key, err := env.companyCert(ctx, s, "socd", s.Name(conductor.SvcSOC), ip)
 	if err != nil {
 		return err
 	}
-	pw, err := env.Secrets.get("socd.webb", randomSecret)
+	pw, err := env.Secrets.get("socd.webb", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
@@ -50,13 +51,13 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		Syslog: net.JoinHostPort(ip, socdPort),
 		UDP:    net.JoinHostPort(ip, "514"),
 		Web:    net.JoinHostPort(ip, "443"),
-		Origin: "https://" + s.name(svcSOC),
+		Origin: "https://" + s.Name(conductor.SvcSOC),
 	}
 	sc.Progress(0.2, "starting socd on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "socd", Service: "socd", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(6514, 443), agentapi.UDP(514))},
-		Files:   withTLS(map[string]string{"config.json": mustJSON(cfg), "web-password": hash + "\n"}, crt, key, string(caPEM)),
+		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "web-password": hash + "\n"}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}
@@ -86,28 +87,28 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 
 	if err := env.vaultPut(ctx, s, "delat/socd", vault.Entry{Title: "socd (logs and alerts)", Username: "password", Value: pw,
-		URL: "https://" + s.name(svcSOC), Note: "Sign in once with the password and add a passkey under Passkeys.",
+		URL: "https://" + s.Name(conductor.SvcSOC), Note: "Sign in once with the password and add a passkey under Passkeys.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err
 	}
 	sc.Progress(1, fmt.Sprintf("Logs and alerts are at https://%s; the password is in the vault under \"socd (logs and alerts)\". The conductor and %d host(s) send their logs there, with the logs from all containers. Devices that can only do unencrypted syslog (access points, switches) send to %s port 514 (UDP).",
-		s.name(svcSOC), len(env.Hosts.List()), ip))
+		s.Name(conductor.SvcSOC), len(env.Hosts.List()), ip))
 	return nil
 }
 
 // socdSettings is the log configuration for cn (the conductor or a host),
 // with a client certificate from the company PKI.
-func (env *Env) socdSettings(ctx context.Context, s *site, cn string) (logging.Settings, error) {
+func (env *Env) socdSettings(ctx context.Context, s *conductor.Site, cn string) (logging.Settings, error) {
 	caPEM, _, err := env.companyCA()
 	if err != nil {
 		return logging.Settings{}, err
 	}
 	c, k, err := env.companyClientCert(ctx, s, "socd.klient."+cn, cn)
-	return logging.Settings{Address: net.JoinHostPort(s.svc(svcSOC), socdPort), ServerName: s.name(svcSOC), CA: string(caPEM), Cert: c, Key: k}, err
+	return logging.Settings{Address: net.JoinHostPort(s.Svc(conductor.SvcSOC), socdPort), ServerName: s.Name(conductor.SvcSOC), CA: string(caPEM), Cert: c, Key: k}, err
 }
 
 // hostLogging lets the host send its logs, and the containers', to socd.
-func (env *Env) hostLogging(ctx context.Context, s *site, host string) error {
+func (env *Env) hostLogging(ctx context.Context, s *conductor.Site, host string) error {
 	hs, err := env.socdSettings(ctx, s, host)
 	if err != nil {
 		return err

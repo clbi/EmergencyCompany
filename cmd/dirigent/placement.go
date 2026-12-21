@@ -15,6 +15,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/backupstatus"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/addresses"
@@ -27,24 +28,24 @@ type movable struct {
 	// plan step that deploys it.
 	name string
 	// address is the service's own address.
-	address serviceName
+	address conductor.ServiceName
 	// workloads are the service's workloads.
 	workloads []string
 }
 
 // movables are the services in miljo.MovableServices, in the same order.
 var movables = []movable{
-	{"pki", svcPKI, []string{"pki"}},
-	{"idp", svcID, []string{"idp"}},
-	{"valv", svcVault, []string{"valv"}},
-	{"chatt", svcChat, []string{"mattermost-db", "mattermost"}},
-	{"socd", svcSOC, []string{"socd"}},
-	{"cccp", svcCCCP, []string{cccpDB, "cccp"}},
-	{"git", svcGit, []string{"git"}},
-	{"filserver", svcFiles, []string{"filserver"}},
-	{"sambaad", svcAD, []string{"sambaad"}},
-	{"klienthantering", svcClients, []string{"klient"}},
-	{"windeploy", svcDeploy, []string{"windeploy"}},
+	{"pki", conductor.SvcPKI, []string{"pki"}},
+	{"idp", conductor.SvcID, []string{"idp"}},
+	{"valv", conductor.SvcVault, []string{"valv"}},
+	{"chatt", conductor.SvcChat, []string{"mattermost-db", "mattermost"}},
+	{"socd", conductor.SvcSOC, []string{"socd"}},
+	{"cccp", conductor.SvcCCCP, []string{cccpDB, "cccp"}},
+	{"git", conductor.SvcGit, []string{"git"}},
+	{"filserver", conductor.SvcFiles, []string{"filserver"}},
+	{"sambaad", conductor.SvcAD, []string{"sambaad"}},
+	{"klienthantering", conductor.SvcClients, []string{"klient"}},
+	{"windeploy", conductor.SvcDeploy, []string{"windeploy"}},
 }
 
 // followers are steps that deploy on the same host as a movable service
@@ -137,15 +138,15 @@ func (env *Env) placementOf(ctx context.Context, router string) map[string]strin
 
 // routerAddresses splits the service addresses into those the router keeps
 // and those it lets go because their services run on another host.
-func (env *Env) routerAddresses(ctx context.Context, s *site) (keep, release []string) {
+func (env *Env) routerAddresses(ctx context.Context, s *conductor.Site) (keep, release []string) {
 	placed := env.placementOf(ctx, s.RouterHost)
-	away := map[serviceName]bool{}
+	away := map[conductor.ServiceName]bool{}
 	for _, m := range movables {
 		if placed[m.name] != s.RouterHost {
 			away[m.address] = true
 		}
 	}
-	for _, n := range serviceNames {
+	for _, n := range conductor.ServiceNames {
 		a := s.Addr.Services[n].String()
 		if away[n] {
 			release = append(release, a)
@@ -160,7 +161,7 @@ func (env *Env) routerAddresses(ctx context.Context, s *site) (keep, release []s
 // router: each host keeps the addresses of the services placed on it and
 // lets go of the others. A host that has never had a service placed on it
 // gets nothing.
-func (env *Env) syncAddresses(ctx context.Context, sc *plan.StepContext, s *site) error {
+func (env *Env) syncAddresses(ctx context.Context, sc *plan.StepContext, s *conductor.Site) error {
 	placed := env.placementOf(ctx, s.RouterHost)
 	var errs []error
 	for _, h := range env.Hosts.List() {
@@ -205,7 +206,7 @@ func (env *Env) syncAddresses(ctx context.Context, sc *plan.StepContext, s *site
 		sc.Log.Info("service addresses", "host", h.Name, "card", card, "addresses", add)
 		if _, err := c.Apply(ctx, agentapi.Workload{Name: addressesWorkload, Kind: agentapi.Container, Service: "addresses",
 			HostNetwork: true, Capabilities: []string{"NET_ADMIN"}, Inbound: &agentapi.Inbound{},
-			Files: map[string]string{"config.json": mustJSON(cfg)}}); err != nil {
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg)}}); err != nil {
 			errs = append(errs, fmt.Errorf("the service addresses on %s: %w", h.Name, err))
 		}
 	}
@@ -281,7 +282,7 @@ func (p *placements) pendingMove(workload, host string) *movedWorkload {
 // backed up there, removed (its data stays for moveRetention) and recorded,
 // so that the data is restored here. It gives the move, or nil when there is
 // nothing to move.
-func (env *Env) moveHere(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) (*movedWorkload, error) {
+func (env *Env) moveHere(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload) (*movedWorkload, error) {
 	if _, ok := movableWithWorkload(w.Name); !ok {
 		return nil, nil
 	}
@@ -386,7 +387,7 @@ func (env *Env) backupForMove(ctx context.Context, host string, c *agentapi.Clie
 }
 
 // restoreMove restores the moved workload's data on its new host.
-func (env *Env) restoreMove(ctx context.Context, sc *plan.StepContext, s *site, m *movedWorkload) error {
+func (env *Env) restoreMove(ctx context.Context, sc *plan.StepContext, s *conductor.Site, m *movedWorkload) error {
 	if m == nil || m.Restored {
 		return nil
 	}
@@ -418,14 +419,14 @@ func (env *Env) restoreMove(ctx context.Context, sc *plan.StepContext, s *site, 
 
 // restoreMoveBefore restores a moved workload whose data is files before it
 // starts; restoreMoveAfter restores a database once it has started.
-func (env *Env) restoreMoveBefore(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload, m *movedWorkload) error {
+func (env *Env) restoreMoveBefore(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload, m *movedWorkload) error {
 	if m == nil || vardbackup.MethodFor(w.Name) == agentapi.BackupPgDump {
 		return nil
 	}
 	return env.restoreMove(ctx, sc, s, m)
 }
 
-func (env *Env) restoreMoveAfter(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload, m *movedWorkload) error {
+func (env *Env) restoreMoveAfter(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload, m *movedWorkload) error {
 	if m == nil || vardbackup.MethodFor(w.Name) != agentapi.BackupPgDump {
 		return nil
 	}
@@ -434,7 +435,7 @@ func (env *Env) restoreMoveAfter(ctx context.Context, sc *plan.StepContext, s *s
 }
 
 // recordDeployed notes where a movable workload runs.
-func (env *Env) recordDeployed(s *site, name string) error {
+func (env *Env) recordDeployed(s *conductor.Site, name string) error {
 	if _, ok := movableWithWorkload(name); !ok {
 		return nil
 	}

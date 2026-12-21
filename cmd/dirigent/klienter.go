@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/klient"
@@ -38,20 +39,20 @@ func unixSteps(env *Env, fileServer bool) []plan.Step {
 }
 
 // unixEnvironment is what the Mac and Linux computers learn about the network.
-func unixEnvironment(s *site, ssid string, fileServer bool) klientapi.Environment {
+func unixEnvironment(s *conductor.Site, ssid string, fileServer bool) klientapi.Environment {
 	e := klientapi.Environment{Links: []klientapi.Link{
-		{Name: "Sign-in and passkeys", URL: "https://" + s.name(svcID)},
-		{Name: "Chatt", URL: "https://" + s.name(svcChat)},
-		{Name: "Valv", URL: "https://" + s.name(svcVault)},
-		{Name: "VPN", URL: "https://" + s.name(svcVPN)},
+		{Name: "Sign-in and passkeys", URL: "https://" + s.Name(conductor.SvcID)},
+		{Name: "Chatt", URL: "https://" + s.Name(conductor.SvcChat)},
+		{Name: "Valv", URL: "https://" + s.Name(conductor.SvcVault)},
+		{Name: "VPN", URL: "https://" + s.Name(conductor.SvcVPN)},
 	}}
 	if ssid != "" {
-		e.Wifi = &klientapi.Wifi{SSID: ssid, ServerName: s.name(svcRadius)}
+		e.Wifi = &klientapi.Wifi{SSID: ssid, ServerName: s.Name(conductor.SvcRadius)}
 	}
 	if fileServer {
 		e.Shares = []klientapi.Share{
-			{Name: "Gemensam", URL: "smb://" + s.name(svcFiles) + "/gemensam"},
-			{Name: "Hem", URL: "smb://" + s.name(svcFiles) + "/hem"},
+			{Name: "Gemensam", URL: "smb://" + s.Name(conductor.SvcFiles) + "/gemensam"},
+			{Name: "Hem", URL: "smb://" + s.Name(conductor.SvcFiles) + "/hem"},
 		}
 	}
 	return e
@@ -92,7 +93,7 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	}
 	sc.Progress(0.3, "giving client management the Wi-Fi, shares and services")
 	b, _ := json.Marshal(e)
-	admin := "https://" + net.JoinHostPort(s.name(svcClients), klientAdminPort) + "/v1/miljo"
+	admin := "https://" + net.JoinHostPort(s.Name(conductor.SvcClients), klientAdminPort) + "/v1/miljo"
 	if err := waitFor(ctx, time.Minute, func() error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPut, admin, bytes.NewReader(b))
 		if err != nil {
@@ -115,7 +116,7 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	sc.Progress(0.7, "getting the install script for Mac and Linux")
 	var sum string
 	if err := waitFor(ctx, time.Minute, func() error {
-		resp, err := hc.Get("https://" + s.name(svcClients) + "/install.sh")
+		resp, err := hc.Get("https://" + s.Name(conductor.SvcClients) + "/install.sh")
 		if err != nil {
 			return err
 		}
@@ -135,12 +136,12 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	}
 	msg := fmt.Sprintf("Connect a Mac or Linux computer in the company network by running this in Terminal: %s . "+
 		"The computer then trusts the company CA, installs updates automatically, sends its logs to socd and shows up in client management.",
-		installCommand(s.name(svcClients), sum))
+		installCommand(s.Name(conductor.SvcClients), sum))
 	if ssid != "" {
 		msg += fmt.Sprintf(" The Wi-Fi network %s is set up (on a Mac through the profile that opens, which the user approves in System Settings).", ssid)
 	}
 	if fileServer {
-		msg += fmt.Sprintf(" The shares on %s become bookmarks in Files on Linux and shortcuts in the Filservern folder on a Mac.", s.name(svcFiles))
+		msg += fmt.Sprintf(" The shares on %s become bookmarks in Files on Linux and shortcuts in the Filservern folder on a Mac.", s.Name(conductor.SvcFiles))
 	}
 	msg += " The computer gets a VPN tunnel that is up automatically outside the office."
 	sc.Progress(1, msg)

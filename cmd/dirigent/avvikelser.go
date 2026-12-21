@@ -22,6 +22,7 @@ import (
 	mdns "github.com/miekg/dns"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
@@ -392,7 +393,7 @@ func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*a
 	if (m.env.StepDone != nil && !m.env.StepDone("router")) || f.Natverk.Subnat == "" || strings.TrimSpace(f.Natverk.LAN) == "" {
 		return nil, nil
 	}
-	ap, err := planAddresses(f.Natverk.Subnat)
+	ap, err := conductor.PlanAddresses(f.Natverk.Subnat)
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +419,7 @@ func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*a
 		}
 		bits := ap.Subnet.Bits()
 		// Services that the file places on another host have their address there (ADR 0024).
-		away := map[serviceName]string{}
+		away := map[conductor.ServiceName]string{}
 		placed := f.Placement()
 		for _, mv := range movables {
 			if h := placed[mv.name]; h != "" && h != host {
@@ -427,7 +428,7 @@ func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*a
 		}
 		want := []string{netip.PrefixFrom(ap.Router, bits).String()}
 		var missing, extra []string
-		for _, n := range serviceNames {
+		for _, n := range conductor.ServiceNames {
 			a := netip.PrefixFrom(ap.Services[n], bits).String()
 			if h, ok := away[n]; ok {
 				if slices.Contains(card.Addresses, a) {
@@ -504,7 +505,7 @@ func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvik
 		(m.env.StepDone != nil && !m.env.StepDone("dns")) {
 		return nil, nil
 	}
-	plan, err := planAddresses(f.Natverk.Subnat)
+	plan, err := conductor.PlanAddresses(f.Natverk.Subnat)
 	if err != nil {
 		return nil, err
 	}

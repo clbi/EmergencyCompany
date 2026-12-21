@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/m365"
 	"github.com/clbi/emergencycompany/internal/m365/m365test"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -158,7 +159,7 @@ func TestM365SyncAndAPI(t *testing.T) {
 			{UID: "bo", GivenName: "Bo", Surname: "Lind"},
 			{UID: "admin", GivenName: "Admin"},
 		},
-		groups: []ldap.Group{{CN: "ekonomi", Members: []string{"anna"}}, {CN: adminGroup, Members: []string{"admin"}}},
+		groups: []ldap.Group{{CN: "ekonomi", Members: []string{"anna"}}, {CN: conductor.AdminGroup, Members: []string{"admin"}}},
 	}
 	env := m365TestEnv(t, tenant, dir)
 	ctx := context.Background()

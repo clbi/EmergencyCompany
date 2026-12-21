@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	winmedia "github.com/clbi/emergencycompany/internal/media"
 	"github.com/clbi/emergencycompany/internal/miljo"
@@ -119,9 +120,6 @@ func joinChoice(ctx context.Context, sc *plan.StepContext) (string, error) {
 	return answer(ctx, sc, "windows.anslutning")
 }
 
-// realm is the AD domain, a subdomain of the company's domain.
-func (s *site) realm() string { return "ad." + s.Domain }
-
 // netbiosName makes a NetBIOS name (at most 15 characters, A–Z and 0–9) from
 // the first part of the domain.
 func netbiosName(domain string) string {
@@ -142,19 +140,19 @@ func netbiosName(domain string) string {
 }
 
 // windowsForwardZones are the DNS zones forwarded to Samba AD.
-func (env *Env) windowsForwardZones(s *site) []dns.ForwardZone {
+func (env *Env) windowsForwardZones(s *conductor.Site) []dns.ForwardZone {
 	if env.Secrets.value(secretSambaActive) == "" {
 		return nil
 	}
-	return []dns.ForwardZone{{Name: s.realm(), Servers: []string{net.JoinHostPort(s.svc(svcAD), "53")}}}
+	return []dns.ForwardZone{{Name: s.Realm(), Servers: []string{net.JoinHostPort(s.Svc(conductor.SvcAD), "53")}}}
 }
 
 // windowsNetBoot points PXE clients to the network installation.
-func (env *Env) windowsNetBoot(s *site) *dhcp.NetBoot {
+func (env *Env) windowsNetBoot(s *conductor.Site) *dhcp.NetBoot {
 	if env.Secrets.value(secretNetBoot) == "" {
 		return nil
 	}
-	ip := s.svc(svcDeploy)
+	ip := s.Svc(conductor.SvcDeploy)
 	return &dhcp.NetBoot{Server: ip, IPXEScript: "http://" + ip + "/boot.ipxe"}
 }
 
@@ -173,7 +171,7 @@ func (env *Env) ldapSyncClients() []string {
 // ldapListen gives the directory's addresses. Samba AD has 389 and 636 on its
 // own address on the same host, so then the directory listens only on the
 // host's and the router's addresses and loopback instead of on all.
-func (env *Env) ldapListen(s *site) (plain, tls string) {
+func (env *Env) ldapListen(s *conductor.Site) (plain, tls string) {
 	if env.Secrets.value(secretSambaActive) == "" {
 		return "", ""
 	}
@@ -218,11 +216,11 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	if err != nil {
 		return err
 	}
-	adminPw, err := env.Secrets.get("sambaad.administrator", randomSecret)
+	adminPw, err := env.Secrets.get("sambaad.administrator", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
-	joinPw, err := env.Secrets.get("sambaad.ec-join", randomSecret)
+	joinPw, err := env.Secrets.get("sambaad.ec-join", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
@@ -239,18 +237,18 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	if err := env.deployLDAP(ctx, sc, s); err != nil {
 		return err
 	}
-	sc.Progress(0.2, "DNS skickar "+s.realm()+" to Samba AD")
+	sc.Progress(0.2, "DNS skickar "+s.Realm()+" to Samba AD")
 	if err := env.dns(ctx, sc); err != nil {
 		return err
 	}
-	ip := s.svc(svcAD)
-	cfg := sambaad.Config{Realm: s.realm(), NetBIOS: netbiosName(s.Domain), IP: ip, DNSForwarder: s.Addr.Router.String(),
+	ip := s.Svc(conductor.SvcAD)
+	cfg := sambaad.Config{Realm: s.Realm(), NetBIOS: netbiosName(s.Domain), IP: ip, DNSForwarder: s.Addr.Router.String(),
 		Katalog: "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort), FileServer: fileServer}
 	sc.Progress(0.3, fmt.Sprintf("creating the Windows domain %s (%s) on %s", strings.ToUpper(cfg.Realm), cfg.NetBIOS, ip))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "sambaad", Image: env.sambaImage(), Service: "sambaad", HostNetwork: true, Data: true, Inbound: sambaADPorts,
 		Capabilities: []string{"SYS_ADMIN"},
-		Files:        withTLS(map[string]string{"config.json": mustJSON(cfg), "admin-password": adminPw, "join-password": joinPw}, crt, key, env.hostsCAPEM()),
+		Files:        conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "admin-password": adminPw, "join-password": joinPw}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
@@ -295,8 +293,8 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ip := s.svc(svcClients)
-	crt, key, err := env.companyCert(ctx, s, "klient", s.name(svcClients), ip)
+	ip := s.Svc(conductor.SvcClients)
+	crt, key, err := env.companyCert(ctx, s, "klient", s.Name(conductor.SvcClients), ip)
 	if err != nil {
 		return err
 	}
@@ -304,28 +302,28 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	token, err := env.Secrets.get("klient.token", randomSecret)
+	token, err := env.Secrets.get("klient.token", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
-	cccpToken, err := env.cccpToken()
+	cccpToken, err := env.cccpCap().Token()
 	if err != nil {
 		return err
 	}
-	url := "https://" + s.name(svcClients)
-	cfg := klient.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.name(svcPKI),
-		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.name(svcSOC), socdPort), ServerName: s.name(svcSOC)},
-		CCCP:   &klientapi.CCCP{Server: "https://" + s.name(svcCCCP), Token: cccpToken},
+	url := "https://" + s.Name(conductor.SvcClients)
+	cfg := klient.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.Name(conductor.SvcPKI),
+		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.Name(conductor.SvcSOC), socdPort), ServerName: s.Name(conductor.SvcSOC)},
+		CCCP:   &klientapi.CCCP{Server: "https://" + s.Name(conductor.SvcCCCP), Token: cccpToken},
 		Policy: policy,
 		// All computers get a VPN tunnel that is always up outside the office (ADR 0018).
-		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.name(svcVPN), vpnComputersPort), Domain: s.Domain},
+		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.Name(conductor.SvcVPN), vpnComputersPort), Domain: s.Domain},
 		// All computers get the chat program, set up for the company's chat.
-		Chat: &klientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.name(svcChat)}}
-	sc.Progress(0.3, "starting client management on "+s.name(svcClients))
+		Chat: &klientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.Name(conductor.SvcChat)}}
+	sc.Progress(0.3, "starting client management on "+s.Name(conductor.SvcClients))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts(svcPKI, svcSOC, svcVPN),
+		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcPKI, conductor.SvcSOC, conductor.SvcVPN),
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
-		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
+		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
 			"admin.crt": adminCrt, "admin.key": adminKey}, crt, key, ""),
 	}); err != nil {
 		return err
@@ -497,20 +495,20 @@ func prepareMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client,
 }
 
 // unattendBase is the answer file's settings except the computer name.
-func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site, media agentapi.MediaStatus) (winunattend.Options, error) {
+func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *conductor.Site, media agentapi.MediaStatus) (winunattend.Options, error) {
 	j, err := joinChoice(ctx, sc)
 	if err != nil {
 		return winunattend.Options{}, err
 	}
-	adminPw, err := env.Secrets.get("windows.administrator", randomSecret)
+	adminPw, err := env.Secrets.get("windows.administrator", conductor.RandomSecret)
 	if err != nil {
 		return winunattend.Options{}, err
 	}
 	o := winunattend.Options{Organization: s.Company, UILanguage: media.Language, AdminPassword: adminPw,
 		Evaluation: media.Source == winmedia.SourceWindows11Eval,
-		SetupURL:   "http://" + s.svc(svcClients) + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
+		SetupURL:   "http://" + s.Svc(conductor.SvcClients) + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
 	if j == joinSamba {
-		o.Join, o.Domain, o.JoinUser, o.JoinPassword = winunattend.SambaAD, s.realm(), sambaad.JoinAccount, env.Secrets.value("sambaad.ec-join")
+		o.Join, o.Domain, o.JoinUser, o.JoinPassword = winunattend.SambaAD, s.Realm(), sambaad.JoinAccount, env.Secrets.value("sambaad.ec-join")
 	} else {
 		o.Join = winunattend.Entra
 	}
@@ -536,11 +534,11 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sharePw, err := env.Secrets.get("windeploy.installera", randomSecret)
+	sharePw, err := env.Secrets.get("windeploy.installera", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
-	ip := s.svc(svcDeploy)
+	ip := s.Svc(conductor.SvcDeploy)
 	cfg := windeploy.Config{IP: ip, Unattend: o}
 	cfg.Unattend.AdminPassword, cfg.Unattend.JoinPassword = "", "" // kept in separate files
 	sc.Progress(0.3, "starting the network installation on "+ip)
@@ -552,7 +550,7 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 			{Host: hostIPXEDir, Container: "/ipxe", ReadOnly: true},
 			{Host: hostWimboot, Container: "/wimboot", ReadOnly: true},
 		},
-		Files: map[string]string{"config.json": mustJSON(cfg), "share-password": sharePw,
+		Files: map[string]string{"config.json": conductor.MustJSON(cfg), "share-password": sharePw,
 			"admin-password": o.AdminPassword, "join-password": o.JoinPassword},
 	}); err != nil {
 		return err
@@ -566,7 +564,7 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(1, fmt.Sprintf("Boot the computers that are to get Windows from the network (PXE, often F12). Turn off Secure Boot during the installation. "+
 		"Everything on the computer's disk is erased. The computers get the names PC-0001, PC-0002 and so on, are joined to %s and are registered in client management. "+
-		"The local administrator's password is in the vault.", map[bool]string{true: s.realm(), false: "Entra ID when the user signs in"}[o.Join == winunattend.SambaAD]))
+		"The local administrator's password is in the vault.", map[bool]string{true: s.Realm(), false: "Entra ID when the user signs in"}[o.Join == winunattend.SambaAD]))
 	return nil
 }
 

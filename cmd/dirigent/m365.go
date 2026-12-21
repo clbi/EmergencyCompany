@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/m365"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/idp"
@@ -569,7 +570,7 @@ func (env *Env) m365Users(ctx context.Context, sc *plan.StepContext) error {
 	pk, err := sc.Ask(ctx, plan.Question{
 		ID:     "m365.passkey",
 		Prompt: "Should the users sign in to Microsoft 365 with their passkey?",
-		Help: "Then everyone signs in to Microsoft 365 the same way as in the other apps, via the company sign-in (" + s.issuer() + "), and has no password of their own at Microsoft. " +
+		Help: "Then everyone signs in to Microsoft 365 the same way as in the other apps, via the company sign-in (" + s.Issuer() + "), and has no password of their own at Microsoft. " +
 			"The domain is federated to the identity service. It must then be reachable wherever the users sign in to Microsoft 365: at the office, or from home over VPN. " +
 			"The administrator on the onmicrosoft.com domain always signs in at Microsoft and can turn off the federation if the identity service is not working.",
 		Choices: []string{m365PasskeyYes, m365PasskeyNo},
@@ -616,7 +617,7 @@ func (env *Env) m365IdP(ctx context.Context, sc *plan.StepContext) (string, *htt
 		return "", nil, err
 	}
 	hc, err := env.companyClient(s)
-	return s.issuer(), hc, err
+	return s.Issuer(), hc, err
 }
 
 // idpSigningCert reads the identity service's signing certificate from its
@@ -846,7 +847,7 @@ func (env *Env) m365SyncTeams(ctx context.Context, progress func(float64, string
 	}
 	teams := []m365.Team{{Name: company, MailNickname: "alla", Description: "Everyone at " + company, MemberIDs: everyone}}
 	for _, g := range groups {
-		if g.CN == adminGroup {
+		if g.CN == conductor.AdminGroup {
 			continue
 		}
 		t := m365.Team{Name: g.CN, Description: g.Description}

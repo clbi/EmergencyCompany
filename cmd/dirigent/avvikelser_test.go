@@ -18,6 +18,7 @@ import (
 	mdns "github.com/miekg/dns"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/pki"
@@ -281,12 +282,12 @@ func TestAvvikelseNatverk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ap, err := planAddresses("10.20.0.0/24")
+	ap, err := conductor.PlanAddresses("10.20.0.0/24")
 	if err != nil {
 		t.Fatal(err)
 	}
 	all := []string{"10.20.0.1/24"}
-	for _, n := range serviceNames {
+	for _, n := range conductor.ServiceNames {
 		all = append(all, netip.PrefixFrom(ap.Services[n], 24).String())
 	}
 	rt := &routerRuntime{logRuntime: logRuntime{w: map[string]agentapi.WorkloadStatus{}},
