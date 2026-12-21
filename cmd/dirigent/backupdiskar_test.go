@@ -2,18 +2,14 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
-	"net"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/hosts"
-	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
 	"github.com/clbi/emergencycompany/internal/vardagent"
 )
 
@@ -33,17 +29,7 @@ func TestBackupDisksAPI(t *testing.T) {
 		}
 		return nil, nil
 	}
-	cert, _ := reg.CA().IssueKeyPair("vard1", pki.Server, []string{"127.0.0.1"}, time.Hour)
-	srv := httptest.NewUnstartedServer(vardagent.Handler(&logRuntime{}, func() agentapi.HostInfo { return agentapi.HostInfo{Hostname: "vard1"} }, nil,
-		vardagent.WithDisks(run)))
-	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
-	srv.StartTLS()
-	defer srv.Close()
-	host, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	p, _ := strconv.Atoi(port)
-	if err := reg.Add("vard1", host, p, "fp"); err != nil {
-		t.Fatal(err)
-	}
+	hoststest.Pair(t, reg, "vard1", &logRuntime{}, func() agentapi.HostInfo { return agentapi.HostInfo{Hostname: "vard1"} }, vardagent.WithDisks(run))
 	env := &Env{Hosts: reg, StateDir: t.TempDir()}
 	h := env.backupDisksAPI()
 
