@@ -74,7 +74,7 @@ func fakeHost(t *testing.T, reg *hosts.Registry, name string, rt runtime.Runtime
 		t.Fatal(err)
 	}
 	srv := httptest.NewUnstartedServer(vardagent.Handler(rt, func() agentapi.HostInfo {
-		return agentapi.HostInfo{Hostname: name, CPUs: 4, MemoryMB: 8192, Kinds: []agentapi.Kind{agentapi.Container}}
+		return agentapi.HostInfo{Hostname: name, CPUs: 4, MemoryMB: 8192, Usage: &agentapi.Usage{CPUPercent: 12.5, MemoryUsedMB: 2048}, Kinds: []agentapi.Kind{agentapi.Container}}
 	}, nil))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
 	srv.StartTLS()
@@ -113,6 +113,9 @@ func TestComputersPage(t *testing.T) {
 	}
 	if len(v.Hosts) != 2 || v.Hosts[0].Name != "vard1" || !v.Hosts[0].Router || !v.Hosts[0].Online || v.Hosts[0].Info.CPUs != 4 {
 		t.Fatalf("hosts: %+v", v.Hosts)
+	}
+	if u := v.Hosts[0].Info.Usage; u == nil || u.CPUPercent != 12.5 || u.MemoryUsedMB != 2048 {
+		t.Fatalf("usage: %+v", u)
 	}
 	if len(v.Hosts[0].Workloads) != 2 || v.Hosts[0].Workloads[1].Name != "valv" || v.Hosts[0].Workloads[1].Restarts != 3 {
 		t.Fatalf("services: %+v", v.Hosts[0].Workloads)
