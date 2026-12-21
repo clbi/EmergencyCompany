@@ -21,6 +21,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	winmedia "github.com/clbi/emergencycompany/internal/media"
 	"github.com/clbi/emergencycompany/internal/miljo"
@@ -92,23 +93,23 @@ func (env *Env) sambaImage() string {
 // windowsJoin asks how the Windows computers should be joined. Entra ID
 // requires Microsoft 365.
 func (env *Env) windowsJoin(ctx context.Context, sc *plan.StepContext) error {
-	m365, err := m365Enabled(ctx, sc)
+	m365, err := m365tenant.Enabled(ctx, sc)
 	if err != nil {
 		return err
 	}
 	if !m365 {
-		if _, err := sc.Ask(ctx, plan.Question{ID: "windows.anslutning", Prompt: "The Windows computers are joined to Samba AD.",
+		if _, err := sc.Ask(ctx, plan.Question{ID: conductor.QWindowsJoin, Prompt: "The Windows computers are joined to Samba AD.",
 			Help:    "Without Microsoft 365 there is no Entra ID to join, so the conductor starts its own Windows domain (Samba AD) with the users from the directory.",
 			Choices: []string{joinSamba}}); err != nil {
 			return err
 		}
-	} else if _, err := sc.Ask(ctx, plan.Question{ID: "windows.anslutning", Prompt: "How should the Windows computers be joined?",
+	} else if _, err := sc.Ask(ctx, plan.Question{ID: conductor.QWindowsJoin, Prompt: "How should the Windows computers be joined?",
 		Help: "Samba AD is a Windows domain of your own with the users from the directory; the computers are joined automatically during installation. " +
 			"Entra ID is Microsoft's cloud directory; the user signs in with their work account the first time the computer starts.",
 		Choices: []string{joinSamba, joinEntra}}); err != nil {
 		return err
 	}
-	j, err := answer(ctx, sc, "windows.anslutning")
+	j, err := answer(ctx, sc, conductor.QWindowsJoin)
 	if err != nil {
 		return err
 	}
@@ -117,7 +118,7 @@ func (env *Env) windowsJoin(ctx context.Context, sc *plan.StepContext) error {
 }
 
 func joinChoice(ctx context.Context, sc *plan.StepContext) (string, error) {
-	return answer(ctx, sc, "windows.anslutning")
+	return answer(ctx, sc, conductor.QWindowsJoin)
 }
 
 // netbiosName makes a NetBIOS name (at most 15 characters, A–Z and 0–9) from
@@ -294,10 +295,6 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	ip := s.Svc(conductor.SvcClients)
-	crt, key, err := env.companyCert(ctx, s, "klient", s.Name(conductor.SvcClients), ip)
-	if err != nil {
-		return err
-	}
 	adminCrt, adminKey, err := env.internalClientCert("klient.pki")
 	if err != nil {
 		return err
@@ -320,11 +317,14 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 		// All computers get the chat program, set up for the company's chat.
 		Chat: &klientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.Name(conductor.SvcChat)}}
 	sc.Progress(0.3, "starting client management on "+s.Name(conductor.SvcClients))
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcPKI, conductor.SvcSOC, conductor.SvcVPN),
-		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
-		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
-			"admin.crt": adminCrt, "admin.key": adminKey}, crt, key, ""),
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcClients, What: "client management", CA: conductor.NoCA,
+		Workload: agentapi.Workload{
+			Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcPKI, conductor.SvcSOC, conductor.SvcVPN),
+			Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
+				"admin.crt": adminCrt, "admin.key": adminKey},
+		},
 	}); err != nil {
 		return err
 	}

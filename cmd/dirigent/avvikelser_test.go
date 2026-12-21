@@ -3,13 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"log/slog"
 	"net"
-	"net/http/httptest"
 	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,8 +17,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
+	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
 	"github.com/clbi/emergencycompany/internal/miljo"
-	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/vardagent"
 )
@@ -70,20 +67,7 @@ func (r *routerRuntime) firewall(context.Context) (agentapi.Firewall, error) {
 
 func routerHostForTest(t *testing.T, reg *hosts.Registry, rt *routerRuntime) {
 	t.Helper()
-	cert, err := reg.CA().IssueKeyPair("router", pki.Server, []string{"127.0.0.1"}, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewUnstartedServer(vardagent.Handler(rt, rt.info, nil,
-		vardagent.WithFirewall(rt.firewall)))
-	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
-	srv.StartTLS()
-	t.Cleanup(srv.Close)
-	host, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	p, _ := strconv.Atoi(port)
-	if err := reg.Add("router", host, p, "fp-router"); err != nil {
-		t.Fatal(err)
-	}
+	hoststest.Pair(t, reg, "router", rt, rt.info, vardagent.WithFirewall(rt.firewall))
 }
 
 // A firewall rule added on the router host shows up as a deviation and
@@ -160,8 +144,7 @@ func TestAvvikelseKatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var reran []string
-	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	fp := env.Plan.(*fakePlan)
 	ms.checks = []kontroll{{"directory", ms.checkKatalog}}
 	ms.checkAvvikelser(ctx)
 	if len(ms.drift.lista) != 0 {
@@ -202,8 +185,8 @@ func TestAvvikelseKatalog(t *testing.T) {
 	if err := ms.ratta(ctx, "katalogen/anvandare.anna"); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(reran, ",") != "anvandare" {
-		t.Errorf("reran %v", reran)
+	if strings.Join(fp.reran, ",") != "anvandare" {
+		t.Errorf("fp.reran %v", fp.reran)
 	}
 }
 
@@ -227,8 +210,7 @@ func TestAvvikelseDNS(t *testing.T) {
 	go func() { _ = srv.ActivateAndServe() }()
 	t.Cleanup(func() { _ = srv.Shutdown() })
 	ms.dnsServer = pc.LocalAddr().String()
-	var reran []string
-	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	fp := env.Plan.(*fakePlan)
 	ms.checks = []kontroll{{"dns", ms.checkDNS}}
 	c1, _ := ms.Sync(ctx, dirigentenForfattare)
 	f, _ := ms.repo.Load(ctx, c1)
@@ -242,8 +224,8 @@ func TestAvvikelseDNS(t *testing.T) {
 		t.Fatalf("deviations = %v (error %v)", ms.drift.lista, ms.drift.fel)
 	}
 	_ = ms.ratta(ctx, "dns/wiki A")
-	if strings.Join(reran, ",") != "dns" {
-		t.Errorf("reran %v", reran)
+	if strings.Join(fp.reran, ",") != "dns" {
+		t.Errorf("fp.reran %v", fp.reran)
 	}
 }
 
@@ -251,8 +233,7 @@ func TestAvvikelseDNS(t *testing.T) {
 // deviation, and Fix reruns the router step.
 func TestAvvikelseBrandvaggOppning(t *testing.T) {
 	env, ms, _, _ := miljoEnv(t)
-	var reran []string
-	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	fp := env.Plan.(*fakePlan)
 	f := &miljo.Foretaget{Brandvagg: miljo.Brandvagg{Oppna: []miljo.Port{{Proto: "udp", Port: 51820}, {Proto: "tcp", Port: 443}, {Proto: "tcp", Port: 25}}}}
 	fw := agentapi.Firewall{Tables: []agentapi.FirewallTable{{Family: "inet", Name: "ec_firewall", Rules: "table inet ec_firewall {\n\tchain input {\n" +
 		"\t\tiifname \"wan0\" meta l4proto udp udp dport 51820 accept\n" +
@@ -265,8 +246,8 @@ func TestAvvikelseBrandvaggOppning(t *testing.T) {
 	if err := got[0].ratta(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(reran, []string{"router"}) {
-		t.Errorf("reran = %v", reran)
+	if !slices.Equal(fp.reran, []string{"router"}) {
+		t.Errorf("fp.reran = %v", fp.reran)
 	}
 	if n := len(ms.missingOpenings("router", fw, nil)); n != 0 {
 		t.Errorf("deviations without a file: %d", n)

@@ -43,10 +43,7 @@ func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) 
 // savedSite is site outside the plan, for example for the GUI's pages, with
 // the answers that are saved.
 func (env *Env) savedSite(ctx context.Context, withPorts bool) (*conductor.Site, error) {
-	answers := map[string]string{}
-	if env.Answers != nil {
-		answers = env.Answers()
-	}
+	answers := env.answers()
 	return env.siteWith(ctx, func(id string) (string, error) {
 		if v, ok := answers[id]; ok {
 			return v, nil
@@ -60,14 +57,14 @@ func (env *Env) savedSite(ctx context.Context, withPorts bool) (*conductor.Site,
 func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error), withPorts bool, host string) (*conductor.Site, error) {
 	s := &conductor.Site{}
 	var err error
-	if s.Company, err = get("foretag.namn"); err != nil {
+	if s.Company, err = get(conductor.QCompanyName); err != nil {
 		return nil, err
 	}
-	if s.Domain, err = get("foretag.doman"); err != nil {
+	if s.Domain, err = get(conductor.QDomain); err != nil {
 		return nil, err
 	}
 	s.Domain = strings.ToLower(strings.TrimSpace(s.Domain))
-	subnet, err := get("natverk.subnat")
+	subnet, err := get(conductor.QSubnet)
 	if err != nil {
 		return nil, err
 	}
@@ -100,10 +97,10 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 		return nil, fmt.Errorf("could not reach the host %s: %w", s.Host, err)
 	}
 	if withPorts {
-		if s.LAN, err = get("natverk.lan"); err != nil {
+		if s.LAN, err = get(conductor.QLAN); err != nil {
 			return nil, err
 		}
-		if s.WAN, err = get("natverk.wan"); err != nil {
+		if s.WAN, err = get(conductor.QWAN); err != nil {
 			return nil, err
 		}
 		s.LAN, s.WAN = nameOf(s.LAN), nameOf(s.WAN)
@@ -193,7 +190,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		}
 	}
 	lan, err := sc.Ask(ctx, plan.Question{
-		ID:      "natverk.lan",
+		ID:      conductor.QLAN,
 		Prompt:  fmt.Sprintf("Which network card on %s goes to the company's new network (LAN)?", s.Host),
 		Help:    "The computers in the new network connect here and get addresses via DHCP. Usually the card the conductor is connected to.",
 		Choices: labels,
@@ -204,7 +201,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	}
 	lanName := nameOf(lan)
 	wan, err := sc.Ask(ctx, plan.Question{
-		ID:      "natverk.wan",
+		ID:      conductor.QWAN,
 		Prompt:  fmt.Sprintf("Which network card on %s goes to the internet (WAN)?", s.Host),
 		Help:    "Everything that comes in on this card is stopped by the firewall.",
 		Choices: labels,
@@ -284,7 +281,7 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	}
 	// Microsoft 365 (option): the same records as in the public DNS, so that
 	// e-mail, Teams and Windows join work from inside.
-	for _, r := range env.m365Records() {
+	for _, r := range env.M365.DNSRecords() {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: r.Name + ".", Type: r.Type, Value: r.Value, TTL: uint32(max(r.TTL, 0))})
 	}
 	// The export package (option): the company's own records from the old DNS,

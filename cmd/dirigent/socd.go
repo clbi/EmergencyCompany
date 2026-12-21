@@ -27,15 +27,7 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	caPEM, _, err := env.companyCA()
-	if err != nil {
-		return err
-	}
 	ip := s.Svc(conductor.SvcSOC)
-	crt, key, err := env.companyCert(ctx, s, "socd", s.Name(conductor.SvcSOC), ip)
-	if err != nil {
-		return err
-	}
 	pw, err := env.Secrets.get("socd.webb", conductor.RandomSecret)
 	if err != nil {
 		return err
@@ -59,10 +51,13 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		OIDC:   &socdsvc.OIDC{Issuer: s.Issuer(), ClientID: "socd", Groups: []string{conductor.AdminGroup}},
 	}
 	sc.Progress(0.2, "starting socd on "+ip)
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "socd", Service: "socd", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
-		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(6514, 443), agentapi.UDP(514))},
-		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "web-password": hash + "\n", "oidc-secret": sec + "\n"}, crt, key, string(caPEM)),
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcSOC, What: "socd", CA: conductor.CompanyCA,
+		Workload: agentapi.Workload{
+			Name: "socd", Service: "socd", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
+			Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(6514, 443), agentapi.UDP(514))},
+			Files:   map[string]string{"config.json": conductor.MustJSON(cfg), "web-password": hash + "\n", "oidc-secret": sec + "\n"},
+		},
 	}); err != nil {
 		return err
 	}

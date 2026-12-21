@@ -257,10 +257,6 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 
-	crt, key, err := env.companyCert(ctx, s, "idp", s.Name(conductor.SvcID), s.Svc(conductor.SvcID))
-	if err != nil {
-		return err
-	}
 	cfg := idp.Config{
 		Issuer: s.Issuer(), Listen: net.JoinHostPort(s.Svc(conductor.SvcID), "443"), Company: s.Company, MailDomain: s.Domain,
 		LDAP: "ldaps://" + net.JoinHostPort(s.Addr.Router.String(), "636"), BaseDN: ldap.BaseDN(s.Domain),
@@ -299,13 +295,13 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 			RedirectURIs: a.redirects, GitLab: a.gitlab, Groups: a.groups})
 	}
 	sc.Progress(0.4, "starting the sign-in service on "+s.Issuer())
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "idp", Service: "idp", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
-		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg)}, crt, key, env.hostsCAPEM()),
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcID, What: "the sign-in service", CA: conductor.HostsCA, Health: "/.well-known/openid-configuration",
+		Workload: agentapi.Workload{
+			Name: "idp", Service: "idp", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg)},
+		},
 	}); err != nil {
-		return err
-	}
-	if _, err := env.waitHealthy(ctx, s, "idp", "the sign-in service", s.Issuer()+"/.well-known/openid-configuration", time.Minute); err != nil {
 		return err
 	}
 	// The conductor itself now also signs in via the identity service.
@@ -390,14 +386,6 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	crt, key, err := env.companyCert(ctx, s, "valv", s.Name(conductor.SvcVault), s.Svc(conductor.SvcVault))
-	if err != nil {
-		return err
-	}
-	caPEM, _, err := env.companyCA()
-	if err != nil {
-		return err
-	}
 	cn := env.Hosts.ClientTLS().Certificates[0].Leaf
 	cfg := vault.Config{
 		Listen: net.JoinHostPort(s.Svc(conductor.SvcVault), "443"),
@@ -409,10 +397,13 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 		AdminGroups: []string{conductor.AdminGroup},
 	}
 	sc.Progress(0.3, "starting the vault on https://"+s.Name(conductor.SvcVault))
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
-		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
-		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "vault.key": vkey, "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcVault, What: "the vault", CA: conductor.CompanyCA,
+		Workload: agentapi.Workload{
+			Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
+			Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
+			Files:   map[string]string{"config.json": conductor.MustJSON(cfg), "vault.key": vkey, "admin-ca.crt": env.hostsCAPEM()},
+		},
 	}); err != nil {
 		return err
 	}
@@ -452,10 +443,6 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	crt, key, err := env.companyCert(ctx, s, "radius", s.Name(conductor.SvcRadius))
-	if err != nil {
-		return err
-	}
 	r := s.Addr.Router.String()
 	cfg := radius.Config{
 		Listen: net.JoinHostPort(r, "1812"),
@@ -463,9 +450,12 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 		Clients: []radius.Client{{Name: "accesspunkter", Address: s.Addr.Subnet.String(), Secret: sec}},
 	}
 	sc.Progress(0.3, "starting RADIUS on "+r)
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "radius", Service: "radius", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(1812)},
-		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg)}, crt, key, env.hostsCAPEM()),
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcRadius, What: "Wi-Fi sign-in", CA: conductor.HostsCA,
+		Workload: agentapi.Workload{
+			Name: "radius", Service: "radius", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(1812)},
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg)},
+		},
 	}); err != nil {
 		return err
 	}
@@ -533,25 +523,20 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	crt, key, err := env.companyCert(ctx, s, "vpn", s.Name(conductor.SvcVPN), s.Svc(conductor.SvcVPN))
-	if err != nil {
-		return err
-	}
-	caPEM, _, err := env.companyCA()
-	if err != nil {
-		return err
-	}
 	cfg := vpn.Config{Interface: "wg0", ListenPort: vpnPort, Address: tunnelNet(s.Addr.Subnet), Endpoint: endpoint,
 		DNS: []string{s.Addr.Router.String()}, Routes: []string{s.Addr.Subnet.String()}, Web: net.JoinHostPort(s.Svc(conductor.SvcVPN), "443"),
 		Computers: net.JoinHostPort(s.Svc(conductor.SvcVPN), vpnComputersPort),
 		OIDC: &oidcclient.Config{Issuer: s.Issuer(), ClientID: "vpn", ClientSecret: sec,
 			RedirectURL: "https://" + s.Name(conductor.SvcVPN) + "/oidc/callback", Scopes: []string{"profile", "groups"}}}
 	sc.Progress(0.3, "starting the VPN, the clients connect to "+endpoint)
-	if err := env.deploy(ctx, sc, s, agentapi.Workload{
-		Name: "vpn", Service: "vpn", HostNetwork: true, Data: true, Capabilities: []string{"NET_ADMIN"},
-		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(vpnPort), agentapi.TCP(443, 7444))},
-		Devices: []string{"/dev/net/tun"}, Hosts: s.Hosts(conductor.SvcID),
-		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcVPN, What: "the VPN", CA: conductor.CompanyCA,
+		Workload: agentapi.Workload{
+			Name: "vpn", Service: "vpn", HostNetwork: true, Data: true, Capabilities: []string{"NET_ADMIN"},
+			Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(vpnPort), agentapi.TCP(443, 7444))},
+			Devices: []string{"/dev/net/tun"}, Hosts: s.Hosts(conductor.SvcID),
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg), "admin-ca.crt": env.hostsCAPEM()},
+		},
 	}); err != nil {
 		return err
 	}

@@ -16,6 +16,12 @@
 </header>
 <main>
   <section id="questions" aria-live="polite"></section>
+  <details id="remaining-box" class="card remaining" hidden>
+    <summary id="remaining-title"></summary>
+    <p class="help">The steps in the plan do not cover these; someone has to do them by hand. What the conductor can check for itself is ticked off automatically.</p>
+    <ul id="remaining" class="plain"></ul>
+    <div id="remaining-err" class="err" role="alert"></div>
+  </details>
   <ol id="steps"></ol>
   <details id="answered-box" class="card answered" hidden>
     <summary>Answered questions</summary>

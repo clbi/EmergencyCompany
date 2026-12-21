@@ -125,10 +125,10 @@ func exportAnswers(b *export.Bundle) map[string]string {
 	}
 	s := b.Manifest.Suggestions
 	if s.Company != "" {
-		out["foretag.namn"] = s.Company
+		out[conductor.QCompanyName] = s.Company
 	}
 	if s.Domain != "" && validDomain(s.Domain) == nil {
-		out["foretag.doman"] = s.Domain
+		out[conductor.QDomain] = s.Domain
 	}
 	// The network is not suggested from here: the plan's network must be the one
 	// the conductor and the host were installed in (#97). The Export package page

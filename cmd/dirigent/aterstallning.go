@@ -367,7 +367,7 @@ func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]st
 	answers := map[string]string{"start.val": startRestore}
 	for k, v := range saved.Answers {
 		// The hosts and their network cards are new.
-		if strings.HasPrefix(k, "vard.") || strings.HasSuffix(k, "vard") || k == "natverk.lan" || k == "natverk.wan" || strings.HasPrefix(k, "start.") {
+		if strings.HasPrefix(k, "vard.") || strings.HasSuffix(k, "vard") || k == conductor.QLAN || k == conductor.QWAN || strings.HasPrefix(k, "start.") {
 			continue
 		}
 		answers[k] = v

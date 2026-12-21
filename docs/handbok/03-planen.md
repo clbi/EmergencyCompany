@@ -73,3 +73,12 @@ The question about **Microsoft 365** comes early, right after the company's deta
 ### Sign-in and services are ready
 
 The last step summarises all addresses. Take a picture of it or print the page.
+
+## What is left to configure
+
+Some things can only be done by hand, for example setting up the access points, preparing the backup disks and forwarding the VPN port. The box **left to configure**, above the steps on the **Plan** page, lists them with what to do and links to where it is done. An item appears when the step it belongs to is done, and only if it applies: without Wi-Fi there is nothing about access points. The box opens by itself when all steps are done.
+
+- The conductor ticks off what it can see for itself: administrators, users, backup disks and the M365 licence. *Not needed* hides such an item from what is left.
+- The rest you tick off with *Mark as done*. The marks are saved on the conductor, and *Undo* takes one back.
+
+When nothing is left the box says "The installation is done and everything is configured". Then go through [Checking the result](06-kontroll.md).

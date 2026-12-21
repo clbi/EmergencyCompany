@@ -5,12 +5,14 @@
 package conductor
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/netip"
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/vault"
 )
 
@@ -155,4 +157,21 @@ func MustJSON(v any) string {
 		panic(err)
 	}
 	return string(b)
+}
+
+// The IDs of the plan's questions that the conductor reads outside the step
+// that asks them. They are stored in plan.json and the environment repo.
+const (
+	QCompanyName = "foretag.namn"
+	QDomain      = "foretag.doman"
+	QSubnet      = "natverk.subnat"
+	QWAN         = "natverk.wan"
+	QLAN         = "natverk.lan"
+	QWindowsJoin = "windows.anslutning"
+)
+
+// Answer fetches a saved answer. The steps depend on the steps that asked the
+// question, so the answer always exists.
+func Answer(ctx context.Context, sc *plan.StepContext, id string) (string, error) {
+	return sc.Ask(ctx, plan.Question{ID: id, Prompt: id})
 }

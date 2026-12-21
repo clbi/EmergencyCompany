@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -37,6 +38,8 @@ type Registry struct {
 
 	mu    sync.Mutex
 	hosts map[string]Host
+	// inProcess are hosts whose host agent runs in this process (tests).
+	inProcess map[string]http.Handler
 }
 
 // Open reads the registry from dir and creates the conductor's CA and
@@ -82,7 +85,7 @@ func clientCert(dir string, ca *pki.CA) (tls.Certificate, error) {
 	return c, nil
 }
 
-// CA returnerar dirigentens CA.
+// CA returns the conductor's CA.
 func (r *Registry) CA() *pki.CA { return r.ca }
 
 // Add saves a newly paired host. A host that is paired again keeps its place in
@@ -95,6 +98,24 @@ func (r *Registry) Add(name, host string, port int, fingerprint string) error {
 		paired = old.Paired
 	}
 	r.hosts[name] = Host{Name: name, APIAddr: net.JoinHostPort(host, strconv.Itoa(port)), Fingerprint: fingerprint, Paired: paired}
+	return r.saveLocked()
+}
+
+// AddInProcess pairs a host whose host agent handler runs in this process.
+// Its client calls the handler directly, without a network or TLS. Tests use
+// it to put a host agent with a fake runtime behind the registry.
+func (r *Registry) AddInProcess(name string, h http.Handler) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.inProcess == nil {
+		r.inProcess = map[string]http.Handler{}
+	}
+	r.inProcess[name] = h
+	paired := time.Now()
+	if old, ok := r.hosts[name]; ok && !old.Paired.IsZero() {
+		paired = old.Paired
+	}
+	r.hosts[name] = Host{Name: name, APIAddr: "127.0.0.1:7443", Fingerprint: "in-process-" + name, Paired: paired}
 	return r.saveLocked()
 }
 
@@ -138,9 +159,13 @@ func (r *Registry) Get(name string) (Host, bool) {
 func (r *Registry) Client(name string) (*agentapi.Client, error) {
 	r.mu.Lock()
 	h, ok := r.hosts[name]
+	local := r.inProcess[name]
 	r.mu.Unlock()
 	if !ok {
 		return nil, fmt.Errorf("the host %q is not paired", name)
+	}
+	if local != nil {
+		return agentapi.NewInProcessClient(local), nil
 	}
 	return agentapi.NewClient("https://"+h.APIAddr, r.ClientTLS()), nil
 }

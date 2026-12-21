@@ -30,16 +30,15 @@ type Deps interface {
 	Site(ctx context.Context, sc *plan.StepContext) (*conductor.Site, error)
 	// CompanyCA is the company's CA in PEM.
 	CompanyCA() ([]byte, error)
-	// CompanyCert issues a certificate from the company's CA.
-	CompanyCert(ctx context.Context, s *conductor.Site, name string, names ...string) (crt, key string, err error)
 	// Secret gives the conductor's secret with the name, made at random the first time.
 	Secret(name string) (string, error)
 	// ClientSecret is an app's secret in the sign-in service.
 	ClientSecret(app string) (string, error)
 	// Deploy starts a workload and checks that it keeps running.
 	Deploy(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload) error
-	// WaitHealthy waits until url answers 200 OK.
-	WaitHealthy(ctx context.Context, s *conductor.Site, workload, what, url string, limit time.Duration) error
+	// DeployService deploys a company service with its certificate and waits
+	// until it answers on its health path.
+	DeployService(ctx context.Context, sc *plan.StepContext, s *conductor.Site, sv conductor.Service) error
 	// VaultPut puts an entry in the vault.
 	VaultPut(ctx context.Context, s *conductor.Site, path string, e vault.Entry) error
 	// Hosts are the paired hosts' names, and HostClient the API of one.
@@ -76,10 +75,6 @@ func (c *Capability) Step(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	ip := s.Svc(conductor.SvcCCCP)
-	crt, key, err := d.CompanyCert(ctx, s, "cccp", s.Name(conductor.SvcCCCP), ip)
-	if err != nil {
-		return err
-	}
 	dbpw, err := d.Secret("cccp.databas")
 	if err != nil {
 		return err
@@ -117,15 +112,14 @@ func (c *Capability) Step(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	sc.Progress(0.3, "starting the CCCP server on "+ip)
-	if err := d.Deploy(ctx, sc, s, agentapi.Workload{
-		Name: "cccp", Kind: agentapi.Container, Service: "cccp", Network: "ec", Data: true, Hosts: s.Hosts(conductor.SvcID),
-		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: 8443}},
-		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg)}, crt, key, string(caPEM)),
+	if err := d.DeployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcCCCP, What: "the CCCP server", CA: conductor.CompanyCA, Health: "/healthz", HealthWait: 3 * time.Minute,
+		Workload: agentapi.Workload{
+			Name: "cccp", Kind: agentapi.Container, Service: "cccp", Network: "ec", Data: true, Hosts: s.Hosts(conductor.SvcID),
+			Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: 8443}},
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg)},
+		},
 	}); err != nil {
-		return err
-	}
-	sc.Progress(0.5, "waiting for the CCCP server to respond")
-	if err := d.WaitHealthy(ctx, s, "cccp", "the CCCP server", "https://"+s.Name(conductor.SvcCCCP)+"/healthz", 3*time.Minute); err != nil {
 		return err
 	}
 	if err := d.VaultPut(ctx, s, "delat/cccp", vault.Entry{Title: "CCCP server (fallback account)", Username: "admin", Value: adminpw,
