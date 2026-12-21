@@ -23,6 +23,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
+	"github.com/clbi/emergencycompany/internal/services/klient"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
@@ -152,10 +153,21 @@ func (env *Env) remaining(ctx context.Context) []remainingItem {
 	}
 	out = append(out, computers...)
 	if env.stepDone("pki") {
-		out = append(out, remainingItem{ID: "company-ca", Title: "Install the company CA on phones and other devices",
+		it := remainingItem{ID: "company-ca", Title: "Install the company CA on phones and other devices",
 			Help: "Without it they get certificate warnings on the company's pages. Computers in client management get it by themselves. " +
 				"A phone profile from the Users page has it, together with the Wi-Fi and the VPN.",
-			Links: []remainingLink{{"Users", "users.html"}, {"Download the certificate", "foretags-ca.crt"}}})
+			Links: []remainingLink{{"Users", "users.html"}, {"Download the certificate", "foretags-ca.crt"}}}
+		if env.stepDone("klienthantering") {
+			start := "http://" + s.Name(conductor.SvcClients)
+			it.Help += " On the company network, users can open " + start + " on their own devices and follow the steps there."
+			it.Links = append(it.Links, remainingLink{"Page for own devices", start})
+		}
+		if b, _, err := env.companyCA(); err == nil {
+			if sum, err := klient.CAFingerprint(b); err == nil {
+				it.Status = "SHA-256 fingerprint: " + sum
+			}
+		}
+		out = append(out, it)
 	}
 	if env.stepDone("windowsmedia") {
 		out = append(out, remainingWindows(answers, environment)...)
