@@ -542,7 +542,7 @@ def install_samma():
 
     step("startar den installerade maskinen från disk")
     vms["vard1"] = boot()
-    m = vms["vard1"].expect(r"Kod för att logga in:\s+(\d{4}) (\d{4})", timeout=600)
+    m = vms["vard1"].expect(r"Code to sign in:\s+(\d{4}) (\d{4})", timeout=600)
     gui_code = m.group(1) + m.group(2)
     info(f"dirigenten visar inloggningskoden {m.group(1)} {m.group(2)}")
     return None, gui_code
