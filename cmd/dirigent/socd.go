@@ -30,8 +30,8 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ip := s.svc("soc")
-	crt, key, err := env.companyCert(ctx, s, "socd", s.name("soc"), ip)
+	ip := s.svc(svcSOC)
+	crt, key, err := env.companyCert(ctx, s, "socd", s.name(svcSOC), ip)
 	if err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		Syslog: net.JoinHostPort(ip, socdPort),
 		UDP:    net.JoinHostPort(ip, "514"),
 		Web:    net.JoinHostPort(ip, "443"),
-		Origin: "https://" + s.name("soc"),
+		Origin: "https://" + s.name(svcSOC),
 	}
 	sc.Progress(0.2, "starting socd on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
@@ -86,12 +86,12 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 
 	if err := env.vaultPut(ctx, s, "delat/socd", vault.Entry{Title: "socd (logs and alerts)", Username: "password", Value: pw,
-		URL: "https://" + s.name("soc"), Note: "Sign in once with the password and add a passkey under Passkeys.",
+		URL: "https://" + s.name(svcSOC), Note: "Sign in once with the password and add a passkey under Passkeys.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err
 	}
 	sc.Progress(1, fmt.Sprintf("Logs and alerts are at https://%s; the password is in the vault under \"socd (logs and alerts)\". The conductor and %d host(s) send their logs there, with the logs from all containers. Devices that can only do unencrypted syslog (access points, switches) send to %s port 514 (UDP).",
-		s.name("soc"), len(env.Hosts.List()), ip))
+		s.name(svcSOC), len(env.Hosts.List()), ip))
 	return nil
 }
 
@@ -103,7 +103,7 @@ func (env *Env) socdSettings(ctx context.Context, s *site, cn string) (logging.S
 		return logging.Settings{}, err
 	}
 	c, k, err := env.companyClientCert(ctx, s, "socd.klient."+cn, cn)
-	return logging.Settings{Address: net.JoinHostPort(s.svc("soc"), socdPort), ServerName: s.name("soc"), CA: string(caPEM), Cert: c, Key: k}, err
+	return logging.Settings{Address: net.JoinHostPort(s.svc(svcSOC), socdPort), ServerName: s.name(svcSOC), CA: string(caPEM), Cert: c, Key: k}, err
 }
 
 // hostLogging lets the host send its logs, and the containers', to socd.

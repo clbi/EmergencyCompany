@@ -176,13 +176,15 @@ func (env *Env) klientGet(ctx context.Context, path string, out any) error {
 
 // adminAPI is a service's API for the conductor, with mutual TLS.
 type adminAPI struct {
-	label, service, port string
+	label   string
+	service serviceName
+	port    string
 }
 
 // The services' APIs for the conductor.
 var (
-	klientAdmin = adminAPI{"client management", "klient", klientAdminPort}
-	vpnAdmin    = adminAPI{"the VPN", "vpn", vpnComputersPort}
+	klientAdmin = adminAPI{"client management", svcClients, klientAdminPort}
+	vpnAdmin    = adminAPI{"the VPN", svcVPN, vpnComputersPort}
 )
 
 // adminCall calls a service's API for the conductor. in is sent as JSON when

@@ -146,7 +146,7 @@ func (env *Env) windowsForwardZones(s *site) []dns.ForwardZone {
 	if env.Secrets.value(secretSambaActive) == "" {
 		return nil
 	}
-	return []dns.ForwardZone{{Name: s.realm(), Servers: []string{net.JoinHostPort(s.svc("ad"), "53")}}}
+	return []dns.ForwardZone{{Name: s.realm(), Servers: []string{net.JoinHostPort(s.svc(svcAD), "53")}}}
 }
 
 // windowsNetBoot points PXE clients to the network installation.
@@ -154,7 +154,7 @@ func (env *Env) windowsNetBoot(s *site) *dhcp.NetBoot {
 	if env.Secrets.value(secretNetBoot) == "" {
 		return nil
 	}
-	ip := s.svc("deploy")
+	ip := s.svc(svcDeploy)
 	return &dhcp.NetBoot{Server: ip, IPXEScript: "http://" + ip + "/boot.ipxe"}
 }
 
@@ -243,7 +243,7 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	if err := env.dns(ctx, sc); err != nil {
 		return err
 	}
-	ip := s.svc("ad")
+	ip := s.svc(svcAD)
 	cfg := sambaad.Config{Realm: s.realm(), NetBIOS: netbiosName(s.Domain), IP: ip, DNSForwarder: s.Addr.Router.String(),
 		Katalog: "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort), FileServer: fileServer}
 	sc.Progress(0.3, fmt.Sprintf("creating the Windows domain %s (%s) on %s", strings.ToUpper(cfg.Realm), cfg.NetBIOS, ip))
@@ -295,8 +295,8 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ip := s.svc("klient")
-	crt, key, err := env.companyCert(ctx, s, "klient", s.name("klient"), ip)
+	ip := s.svc(svcClients)
+	crt, key, err := env.companyCert(ctx, s, "klient", s.name(svcClients), ip)
 	if err != nil {
 		return err
 	}
@@ -312,18 +312,18 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	url := "https://" + s.name("klient")
-	cfg := klient.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.name("pki"),
-		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.name("soc"), socdPort), ServerName: s.name("soc")},
-		CCCP:   &klientapi.CCCP{Server: "https://" + s.name("cccp"), Token: cccpToken},
+	url := "https://" + s.name(svcClients)
+	cfg := klient.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.name(svcPKI),
+		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.name(svcSOC), socdPort), ServerName: s.name(svcSOC)},
+		CCCP:   &klientapi.CCCP{Server: "https://" + s.name(svcCCCP), Token: cccpToken},
 		Policy: policy,
 		// All computers get a VPN tunnel that is always up outside the office (ADR 0018).
-		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.name("vpn"), vpnComputersPort), Domain: s.Domain},
+		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.name(svcVPN), vpnComputersPort), Domain: s.Domain},
 		// All computers get the chat program, set up for the company's chat.
-		Chat: &klientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.name("chatt")}}
-	sc.Progress(0.3, "starting client management on "+s.name("klient"))
+		Chat: &klientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.name(svcChat)}}
+	sc.Progress(0.3, "starting client management on "+s.name(svcClients))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts("pki", "soc", "vpn"),
+		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts(svcPKI, svcSOC, svcVPN),
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
 		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
 			"admin.crt": adminCrt, "admin.key": adminKey}, crt, key, ""),
@@ -508,7 +508,7 @@ func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site,
 	}
 	o := winunattend.Options{Organization: s.Company, UILanguage: media.Language, AdminPassword: adminPw,
 		Evaluation: media.Source == winmedia.SourceWindows11Eval,
-		SetupURL:   "http://" + s.svc("klient") + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
+		SetupURL:   "http://" + s.svc(svcClients) + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
 	if j == joinSamba {
 		o.Join, o.Domain, o.JoinUser, o.JoinPassword = winunattend.SambaAD, s.realm(), sambaad.JoinAccount, env.Secrets.value("sambaad.ec-join")
 	} else {
@@ -540,7 +540,7 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	ip := s.svc("deploy")
+	ip := s.svc(svcDeploy)
 	cfg := windeploy.Config{IP: ip, Unattend: o}
 	cfg.Unattend.AdminPassword, cfg.Unattend.JoinPassword = "", "" // kept in separate files
 	sc.Progress(0.3, "starting the network installation on "+ip)

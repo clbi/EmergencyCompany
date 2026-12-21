@@ -53,8 +53,8 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	if err != nil {
 		return err
 	}
-	ip := s.svc("backup")
-	crt, key, err := env.companyCert(ctx, s, "backuplager", s.name("backup"), ip)
+	ip := s.svc(svcBackup)
+	crt, key, err := env.companyCert(ctx, s, "backuplager", s.name(svcBackup), ip)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 		return err
 	}
 	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
-		RootCAs: pool, Certificates: []tls.Certificate{cert}, ServerName: s.name("backup"), MinVersion: tls.VersionTLS12}}}
+		RootCAs: pool, Certificates: []tls.Certificate{cert}, ServerName: s.name(svcBackup), MinVersion: tls.VersionTLS12}}}
 	sc.Progress(0.7, "waiting for the backup store to respond on "+ip)
 	var st backuplager.Status
 	if err := waitFor(ctx, 2*time.Minute, func() error {
@@ -113,7 +113,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 		return fmt.Errorf("the backup store is not responding on %s: %w", ip, err)
 	}
 	if err := writeJSONFile(filepath.Join(env.StateDir, backuplagerFile), backuplagerConn{
-		URL: "https://" + net.JoinHostPort(ip, "443"), ServerName: s.name("backup")}); err != nil {
+		URL: "https://" + net.JoinHostPort(ip, "443"), ServerName: s.name(svcBackup)}); err != nil {
 		return err
 	}
 	if cloud != nil && env.Backup != nil {
@@ -137,7 +137,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 		moln = " The backups are copied every night at 05:00 to the bucket " + cloud.Bucket + "."
 	}
 	sc.Progress(1, fmt.Sprintf("The backup store is running at %s (%s), on %s. It only accepts new backups and cannot delete them; it prunes old backups itself and tests a restore every Sunday.%s %s",
-		s.name("backup"), ip, s.Host, moln, disk))
+		s.name(svcBackup), ip, s.Host, moln, disk))
 	return nil
 }
 

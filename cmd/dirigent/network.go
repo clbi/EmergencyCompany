@@ -36,11 +36,34 @@ type addressPlan struct {
 	RangeEnd   netip.Addr
 	// Services are own addresses for the services (id, chatt, valv, vpn, pki,
 	// soc, filer, backup, cccp and more), below the DHCP range. The router puts them on the LAN card.
-	Services map[string]netip.Addr
+	Services map[serviceName]netip.Addr
 }
 
+// serviceName is a service's name in the company's domain (for example
+// valv.contoso.se), which also has its own address.
+type serviceName string
+
+const (
+	svcID      serviceName = "id"
+	svcChat    serviceName = "chatt"
+	svcVault   serviceName = "valv"
+	svcVPN     serviceName = "vpn"
+	svcPKI     serviceName = "pki"
+	svcSOC     serviceName = "soc"
+	svcDeploy  serviceName = "deploy"
+	svcAD      serviceName = "ad"
+	svcClients serviceName = "klient"
+	svcFiles   serviceName = "filer"
+	svcBackup  serviceName = "backup"
+	svcCCCP    serviceName = "cccp"
+	svcGit     serviceName = "git"
+	// svcRadius is a name on the router's address, not an own address.
+	svcRadius serviceName = "radius"
+)
+
 // serviceNames are the services with their own address, in order from .10.
-var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp", "git"}
+// The order must not change: it gives the addresses.
+var serviceNames = []serviceName{svcID, svcChat, svcVault, svcVPN, svcPKI, svcSOC, svcDeploy, svcAD, svcClients, svcFiles, svcBackup, svcCCCP, svcGit}
 
 // planAddresses works out the addresses in subnet. The router gets the first address.
 // DHCP hands out .100–.249 in a /24 and the equivalent in larger networks; in
@@ -72,7 +95,7 @@ func planAddresses(s string) (addressPlan, error) {
 		v := n + off
 		return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
 	}
-	ap := addressPlan{Subnet: p, Router: at(1), RangeStart: at(start), RangeEnd: at(end), Services: map[string]netip.Addr{}}
+	ap := addressPlan{Subnet: p, Router: at(1), RangeStart: at(start), RangeEnd: at(end), Services: map[serviceName]netip.Addr{}}
 	for i, n := range serviceNames {
 		ap.Services[n] = at(uint32(10 + i))
 	}
@@ -351,7 +374,7 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 		ForwardZones: env.windowsForwardZones(s),
 	}
 	for _, n := range serviceNames {
-		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: n, Type: "A", Value: s.Addr.Services[n].String()})
+		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(n), Type: "A", Value: s.Addr.Services[n].String()})
 	}
 	// Microsoft 365 (option): the same records as in the public DNS, so that
 	// e-mail, Teams and Windows join work from inside.
