@@ -1,6 +1,8 @@
 # 7. Alerts in socd
 
-socd ([ADR 0009](../adr/0009-socd-tar-emot-alla-loggar.md)) receives logs from the conductor, the hosts, all services and the Windows computers, and raises alerts according to the base rules in `internal/services/socd/rules/`. The web interface is at `https://soc.<domain>`; the password is in the vault under *socd (logs and alerts)*. Add a passkey after the first sign-in.
+socd ([ADR 0009](../adr/0009-socd-tar-emot-alla-loggar.md)) receives logs from the conductor, the hosts, all services and the Windows computers, and raises alerts according to the base rules in `internal/services/socd/rules/`. The web interface is at `https://soc.<domain>`; members of the group `admins` sign in with their account and passkey, under *Sign in with your company account*.
+
+If the sign-in service is down, use the fallback password: it is in the vault under **The services' passwords**, but the vault uses the sign-in service too, so keep a copy somewhere safe outside the environment. An account that is disabled cannot sign in again, but a session that is already open lasts up to 12 hours. Restart socd to end all sessions at once.
 
 Access points and switches that only support unencrypted syslog send to `soc.<domain>` on UDP 514.
 
