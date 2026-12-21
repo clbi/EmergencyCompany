@@ -197,6 +197,12 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 			return
 		}
 	}
+	// The VPN devices have no step either: a device removed from the file is
+	// removed from the VPN.
+	if err := m.env.removeVPNDevices(ctx, old, cur); err != nil {
+		fail(avstMisslyckad, err.Error())
+		return
+	}
 	ids, err := m.eng.Reconcile(change(old, cur, changes))
 	if err != nil {
 		fail(avstMisslyckad, err.Error())

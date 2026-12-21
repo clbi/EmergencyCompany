@@ -1,6 +1,6 @@
 # 9. The environment as code
 
-The company's whole desired environment is in one file, `foretaget.yaml`, in a Git repo the conductor keeps: the company and the domain, the network, users and groups, DNS records, the firewall's openings and the backup's time. The file contains no secrets; they are in the vault. The decisions behind it are in [ADR 0022](../adr/0022-miljon-som-kod.md), and the fields in [docs/foretaget.schema.json](../foretaget.schema.json).
+The company's whole desired environment is in one file, `foretaget.yaml`, in a Git repo the conductor keeps: the company and the domain, the network, users and groups (each group is also a share on the file server), DNS records, the firewall's openings, the backup's time and disks, the users' VPN devices, the options that are on (for example Microsoft 365 with passkey) and client management's programs and policies. The file contains no secrets; they are in the vault. The decisions behind it are in [ADR 0022](../adr/0022-miljon-som-kod.md), and the fields in [docs/foretaget.schema.json](../foretaget.schema.json).
 
 ## Where to make changes
 
@@ -16,6 +16,26 @@ The **Environment** page in the GUI shows the file, the history and the reconcil
 Every time `main` changes the conductor reconciles: it compares the new file with the last reconciled one and reruns only the plan steps affected, for example *Directory users and groups* when a user has been added, or DNS when a record has changed. The state is shown under *Reconciliation* on the Environment page.
 
 The domain (`foretag.doman`), the network (`natverk.subnat`) and the Windows join (`windows.anslutning`) are **fixed**: once set they cannot be changed in a running environment without reinstalling. Such a change is rejected, and the alert *The reconciliation against foretaget.yaml failed* appears in socd. Then go back to the previous version on the Environment page.
+
+### Programs and policies for the computers
+
+Client management's policy is set only in the file, under `klienter`. Without it the computers install updates automatically at 03:00. For example:
+
+```yaml
+klienter:
+  uppdateringar: {automatiska: true, timme: 3, skjutUppFunktion: 30}
+  register:
+    - {nyckel: 'SOFTWARE\Policies\Microsoft\Edge', namn: HomepageLocation, typ: string, varde: 'https://intra.contoso.se'}
+  program:
+    - {namn: firefox.msi, finnsNyckel: 'SOFTWARE\Mozilla\Mozilla Firefox'}
+    - {namn: firefox.pkg, plattform: darwin, finnsFil: /Applications/Firefox.app}
+```
+
+A program uploaded to client management needs no `url` and `sha256`. Every program needs `finnsNyckel` (Windows) or `finnsFil`, so that it is not installed again at every check-in. The built-in hardening ([ADR 0016](../adr/0016-hardning.md)) is always on and is not in the file.
+
+### VPN devices and backup disks
+
+The conductor writes the users' VPN devices and the prepared backup disks to the file itself. Removing a device from the file removes it from the VPN, for example a lost phone. New devices are added on the VPN page and new disks on the Backup page, since they need a key or the disk itself.
 
 ## Pull requests
 

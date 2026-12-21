@@ -5,6 +5,7 @@ package main
 // computers in client management (issue #99).
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -170,6 +171,23 @@ func (env *Env) clients(ctx context.Context) ([]klientapi.Client, error) {
 
 // klientGet reads from client management's API for the conductor.
 func (env *Env) klientGet(ctx context.Context, path string, out any) error {
+	return env.adminCall(ctx, http.MethodGet, klientAdmin, path, nil, out)
+}
+
+// adminAPI is a service's API for the conductor, with mutual TLS.
+type adminAPI struct {
+	label, service, port string
+}
+
+// The services' APIs for the conductor.
+var (
+	klientAdmin = adminAPI{"client management", "klient", klientAdminPort}
+	vpnAdmin    = adminAPI{"the VPN", "vpn", vpnComputersPort}
+)
+
+// adminCall calls a service's API for the conductor. in is sent as JSON when
+// it is not nil, and the answer is decoded into out when out is not nil.
+func (env *Env) adminCall(ctx context.Context, method string, api adminAPI, path string, in, out any) error {
 	s, err := env.savedSite(ctx, false)
 	if err != nil {
 		return err
@@ -178,17 +196,34 @@ func (env *Env) klientGet(ctx context.Context, path string, out any) error {
 	if err != nil {
 		return err
 	}
-	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(cctx, http.MethodGet, "https://"+net.JoinHostPort(s.name("klient"), klientAdminPort)+path, nil)
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(cctx, method, "https://"+net.JoinHostPort(s.name(api.service), api.port)+path, body)
+	if err != nil {
+		return err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("client management is not responding: %w", err)
+		return fmt.Errorf("%s is not responding: %w", api.label, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("klienthanteringen: %s %s", resp.Status, msg)
+		return fmt.Errorf("%s: %s %s", api.label, resp.Status, strings.TrimSpace(string(msg)))
+	}
+	if out == nil {
+		return nil
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out)
 }
