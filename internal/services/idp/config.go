@@ -128,7 +128,7 @@ func (c Config) validate() error {
 		}
 		seenSP[sp.EntityID] = true
 		if len(sp.ACSURLs) == 0 {
-			errs = append(errs, fmt.Errorf("SAML-appen %s saknar acsURLs", sp.EntityID))
+			errs = append(errs, fmt.Errorf("the SAML app %s has no acsURLs", sp.EntityID))
 		}
 		for _, a := range sp.ACSURLs {
 			if u, err := url.Parse(a); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {

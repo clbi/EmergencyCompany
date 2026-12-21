@@ -159,7 +159,7 @@ func TestAPIAccessControl(t *testing.T) {
 		{unk, "GET", "/v1/secrets/tjanster/radius/ap1", 403},
 		{anon, "GET", "/v1/secrets/tjanster/radius/ap1", 401},
 		{rad, "GET", "/v1/list?prefix=", 403},
-		{dir, "GET", "/v1/secrets/finns/inte", 404},
+		{dir, "GET", "/v1/secrets/does/not-exist", 404},
 		{dir, "DELETE", "/v1/secrets/tjanster/db/losen", 204},
 	}
 	for _, c := range cases {

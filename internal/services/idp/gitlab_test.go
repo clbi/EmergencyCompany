@@ -57,7 +57,7 @@ func TestGitLabCompatibleLogin(t *testing.T) {
 	_, loc = e.login(authQuery("app", ""), "anna", "right-password")
 	_, tok3 := e.token(url.Values{"grant_type": {"authorization_code"}, "code": {loc.Query().Get("code")}, "redirect_uri": {appRedirect}}, "app", "hemligt")
 	if status, _ := user(tok3["access_token"].(string)); status != http.StatusForbidden {
-		t.Fatalf("OIDC-appens token godtogs: %d", status)
+		t.Fatalf("the OIDC app's token was accepted: %d", status)
 	}
 	if status, _ := user("junk"); status != http.StatusUnauthorized {
 		t.Fatalf("invalid token: %d", status)

@@ -173,7 +173,7 @@ func TestSAMLLoginValidatedByServiceProvider(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	_ = req.ParseForm()
 	if _, err := sp.ParseResponse(req, []string{ar.ID}); err == nil {
-		t.Fatal("manipulerat svar godtogs")
+		t.Fatal("tampered response accepted")
 	}
 }
 
