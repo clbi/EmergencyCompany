@@ -73,7 +73,7 @@ func (c *Config) validate() error {
 		c.DirigentEmail = DirigentUser + "@" + strings.TrimPrefix(c.Domain, "git.")
 	}
 	if c.Name == "" {
-		c.Name = "Miljörepot"
+		c.Name = "Environment repo"
 	}
 	return nil
 }
@@ -303,7 +303,7 @@ func AppIni(cfg Config, work string, s Secrets) string {
 		hosts = strings.Join(cfg.WebhookHosts, ",")
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "APP_NAME = %s\nRUN_USER = git\nRUN_MODE = prod\nWORK_PATH = %s\n\n", "Miljörepot – "+cfg.Name, work)
+	fmt.Fprintf(&b, "APP_NAME = %s\nRUN_USER = git\nRUN_MODE = prod\nWORK_PATH = %s\n\n", "Environment repo – "+cfg.Name, work)
 	section := func(name string, kv ...string) {
 		fmt.Fprintf(&b, "[%s]\n", name)
 		for i := 0; i+1 < len(kv); i += 2 {

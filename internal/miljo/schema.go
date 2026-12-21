@@ -10,10 +10,10 @@ import (
 	"sync"
 )
 
-// Validera prövar ett JSON-värde mot Schema och ger alla fel, med var i
-// filen de finns. Den klarar den del av JSON Schema som schemat använder:
+// Validera tries a JSON value against Schema and gives all errors, with where in
+// the file they are. It handles the part of JSON Schema that the schema uses:
 // type, const, enum, properties, required, additionalProperties, items,
-// pattern, minLength, minimum, maximum och $ref inom filen.
+// pattern, minLength, minimum, maximum and $ref within the file.
 func Validera(v any) []string {
 	root := schemaRoot()
 	var errs []string
@@ -206,7 +206,7 @@ func asStrings(v any) []string {
 	return out
 }
 
-// FastaSokvagar ger fälten som schemat markerar med x-fast.
+// FastaSokvagar gives the fields that the schema marks with x-fast.
 func FastaSokvagar() []string {
 	root := schemaRoot()
 	var out []string
