@@ -73,6 +73,8 @@ Tip: watch the link lights or unplug one cable at a time to see which card is wh
 
 **The conductor** starts the GUI full screen on its own screen, already signed in. From another computer on the same switch you reach the GUI at `http://10.20.0.3:8080`. There it asks for an eight-digit **sign-in code**. The code and the address are on the conductor's console: press **Ctrl+Alt+F1** to see it and **Ctrl+Alt+F7** to get back to the GUI.
 
+The GUI on the conductor's screen runs in Chromium, which can sign in with passkeys: on a security key in a USB port, or on a phone (choose "Use a phone" and scan the QR code). The phone needs Bluetooth on the conductor and internet on both.
+
 The GUI runs over HTTP. Only use it from the new, clean network.
 
 ## One machine for both

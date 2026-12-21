@@ -32,6 +32,7 @@ The nights are busy: the backup runs at 01:00 (can be changed on the Backup page
 
 - The image gets `apt` and `unattended-upgrades`, with Ubuntu's archive in `/etc/apt/sources.list.d/ubuntu.sources`. `unattended-upgrades` installs only from `noble-security`, every night. That gives the same security fixes (OpenSSL, glibc, Podman, libvirt and more) that Ubuntu gives everyone else, without waiting for a new release.
 - The kernel packages (`linux-*`) are held (`apt-mark hold`) and are on `unattended-upgrades`' blacklist. The kernel boots from a UKI on the ESP built with our own initrd, so a kernel from apt wouldn't boot. The kernel is updated with the release instead (below).
+- The kiosk's Chromium comes from the XtraDeb PPA (Ubuntu's Chromium is a snap) and the PPA is only used while the image is built, so Chromium is also updated with the release. The kiosk only shows the conductor's own GUI and the company's services.
 - If a package restarts itself (for example `podman` or `libvirt`) it does so right away, as in ordinary Ubuntu. If a package requires a reboot (`/run/reboot-required`) the machine is rebooted in the maintenance window.
 - CCCP's checks WC-LNX-UPD-002 and WC-LNX-UPD-003 thereby pass on the conductor and hosts; the deviation in ADR 0016 is removed.
 

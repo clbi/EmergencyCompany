@@ -1,10 +1,27 @@
 #!/bin/bash
 # Started by ec-kiosk.service in cage. Waits for the conductor and shows the GUI in
-# full screen, signed in with the kiosk's key.
+# full screen in Chromium, signed in with the kiosk's key.
 set -eu
 key=$(tr -d '\n' < "$CREDENTIALS_DIRECTORY/kiosk-nyckel")
+
+# Chromium trusts the certificates in its own NSS database, not the system's.
+# The conductor puts the company CA in the system store (cmd/dirigent/systemca.go)
+# and restarts the kiosk, which copies it here.
+ca=/usr/local/share/ca-certificates/ec-foretags-ca.crt
+db="sql:$HOME/.pki/nssdb"
+mkdir -p "$HOME/.pki/nssdb"
+[ -f "$HOME/.pki/nssdb/cert9.db" ] || certutil -N -d "$db" --empty-password
+certutil -D -d "$db" -n ec-foretags-ca 2>/dev/null || true
+if [ -f "$ca" ]; then
+    certutil -A -d "$db" -n ec-foretags-ca -t C,, -i "$ca"
+fi
+
 until (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; do
     sleep 1
 done
-exec /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser --full-screen \
+# --password-store=basic: no keyring daemon in the kiosk.
+exec /usr/bin/chromium --kiosk --ozone-platform=wayland \
+    --user-data-dir="$HOME/chromium" --password-store=basic \
+    --no-first-run --no-default-browser-check --noerrdialogs \
+    --disable-session-crashed-bubble --disable-features=Translate \
     "http://localhost:8080/login/kiosk?nyckel=$key"

@@ -1,0 +1,8 @@
+# Take only Chromium from the XtraDeb PPA, everything else from Ubuntu.
+Package: *
+Pin: release o=LP-PPA-xtradeb-apps
+Pin-Priority: 1
+
+Package: chromium chromium-common chromium-sandbox chromium-l10n
+Pin: release o=LP-PPA-xtradeb-apps
+Pin-Priority: 500
