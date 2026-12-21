@@ -65,40 +65,54 @@ func WithReboot(reboot func(context.Context) error) Option {
 // release (ADR 0021). Värden kontrollerar signaturen och versionen själv,
 // installerar programmen och anropar restart, så att värdagenten startar om
 // med den nya versionen.
+//
+// Den tar också emot PUT /v1/karna: kärnan från samma release (issue #146).
+// Värden kontrollerar signaturen själv och lägger kärnan på plats med boot
+// counting; den startas med kärnan när dirigenten startar om den i
+// underhållsfönstret.
 func WithProgram(inst *programuppdatering.Installer, dir string, restart func()) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		var mu sync.Mutex
+		// receive tar emot den signerade filen till dir/name.
+		receive := func(w http.ResponseWriter, r *http.Request, name string) (man, sig []byte, p string, ok bool) {
+			man, err1 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderManifest))
+			sig, err2 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderSignature))
+			if err1 != nil || err2 != nil || len(man) == 0 || len(sig) == 0 {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "versionsfilen eller signaturen saknas"})
+				return nil, nil, "", false
+			}
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				writeErr(w, err)
+				return nil, nil, "", false
+			}
+			p = filepath.Join(dir, name)
+			f, err := os.Create(p)
+			if err != nil {
+				writeErr(w, err)
+				return nil, nil, "", false
+			}
+			_, err = io.Copy(f, http.MaxBytesReader(w, r.Body, 4<<30))
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
+				_ = os.Remove(p)
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ta emot " + name + ": " + err.Error()})
+				return nil, nil, "", false
+			}
+			return man, sig, p, true
+		}
 		mux.HandleFunc("PUT /v1/program", func(w http.ResponseWriter, r *http.Request) {
 			if !mu.TryLock() {
 				writeJSON(w, http.StatusConflict, agentapi.Error{Message: "en uppdatering pågår redan"})
 				return
 			}
 			defer mu.Unlock()
-			man, err1 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderManifest))
-			sig, err2 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderSignature))
-			if err1 != nil || err2 != nil || len(man) == 0 || len(sig) == 0 {
-				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "versionsfilen eller signaturen saknas"})
+			man, sig, p, ok := receive(w, r, programuppdatering.Artifact)
+			if !ok {
 				return
-			}
-			if err := os.MkdirAll(dir, 0o700); err != nil {
-				writeErr(w, err)
-				return
-			}
-			p := filepath.Join(dir, programuppdatering.Artifact)
-			f, err := os.Create(p)
-			if err != nil {
-				writeErr(w, err)
-				return
-			}
-			_, err = io.Copy(f, http.MaxBytesReader(w, r.Body, 4<<30))
-			if cerr := f.Close(); err == nil {
-				err = cerr
 			}
 			defer func() { _ = os.Remove(p) }()
-			if err != nil {
-				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ta emot programmen: " + err.Error()})
-				return
-			}
 			m, err := inst.Install(r.Context(), programuppdatering.Bundle{Manifest: man, Signature: sig, Programs: p})
 			if errors.Is(err, programuppdatering.ErrNotNewer) {
 				writeJSON(w, http.StatusConflict, agentapi.Error{Message: err.Error()})
@@ -118,6 +132,30 @@ func WithProgram(inst *programuppdatering.Installer, dir string, restart func())
 				time.Sleep(time.Second)
 				restart()
 			}()
+		})
+		mux.HandleFunc("PUT /v1/karna", func(w http.ResponseWriter, r *http.Request) {
+			if !mu.TryLock() {
+				writeJSON(w, http.StatusConflict, agentapi.Error{Message: "en uppdatering pågår redan"})
+				return
+			}
+			defer mu.Unlock()
+			man, sig, p, ok := receive(w, r, programuppdatering.KernelArtifact)
+			if !ok {
+				return
+			}
+			defer func() { _ = os.Remove(p) }()
+			kver, err := inst.InstallKernel(r.Context(), man, sig, p)
+			if errors.Is(err, programuppdatering.ErrOlder) {
+				writeJSON(w, http.StatusConflict, agentapi.Error{Message: err.Error()})
+				return
+			}
+			if err != nil {
+				log.Error("uppdatering misslyckades", "arbetslast", "kärna", "fel", err)
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
+				return
+			}
+			log.Warn("ny kärna installerad, startas i underhållsfönstret", "kärna", kver)
+			writeJSON(w, http.StatusOK, agentapi.KernelResult{Kernel: kver})
 		})
 	}
 }

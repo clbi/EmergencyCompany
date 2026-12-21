@@ -115,7 +115,7 @@ func (c *Client) Restart(ctx context.Context, name string) (WorkloadStatus, erro
 	return s, err
 }
 
-// Rubriker för PUT /v1/program: den signerade versionsfilen, base64-kodad.
+// Rubriker för PUT /v1/program och /v1/karna: den signerade versionsfilen, base64-kodad.
 const (
 	HeaderManifest  = "X-EC-Manifest"
 	HeaderSignature = "X-EC-Signature"
@@ -131,31 +131,52 @@ type ProgramResult struct {
 // värdagenten (ADR 0021).
 func (c *Client) InstallProgram(ctx context.Context, manifest, signature []byte, programs string) (ProgramResult, error) {
 	var res ProgramResult
-	f, err := os.Open(programs)
+	err := c.putSigned(ctx, "/v1/program", manifest, signature, programs, &res)
+	return res, err
+}
+
+// KernelResult är svaret på PUT /v1/karna.
+type KernelResult struct {
+	// Kernel är den installerade kärnans version.
+	Kernel string `json:"kernel"`
+}
+
+// InstallKernel skickar kärnan från en signerad release till värden, som
+// kontrollerar signaturen själv och lägger den på plats. Värden väntar
+// sedan på omstart (issue #146).
+func (c *Client) InstallKernel(ctx context.Context, manifest, signature []byte, kernel string) (KernelResult, error) {
+	var res KernelResult
+	err := c.putSigned(ctx, "/v1/karna", manifest, signature, kernel, &res)
+	return res, err
+}
+
+// putSigned skickar filen file med den signerade versionsfilen i rubrikerna.
+func (c *Client) putSigned(ctx context.Context, path string, manifest, signature []byte, file string, out any) error {
+	f, err := os.Open(file)
 	if err != nil {
-		return res, err
+		return err
 	}
 	defer func() { _ = f.Close() }()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.base+"/v1/program", f)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.base+path, f)
 	if err != nil {
-		return res, err
+		return err
 	}
 	req.Header.Set(HeaderManifest, base64.StdEncoding.EncodeToString(manifest))
 	req.Header.Set(HeaderSignature, base64.StdEncoding.EncodeToString(signature))
 	req.Header.Set("Content-Type", "application/zstd")
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return res, err
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		var e Error
 		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&e) == nil && e.Message != "" {
-			return res, &e
+			return &e
 		}
-		return res, fmt.Errorf("värdagenten svarade %s", resp.Status)
+		return fmt.Errorf("värdagenten svarade %s", resp.Status)
 	}
-	return res, json.NewDecoder(resp.Body).Decode(&res)
+	return json.NewDecoder(resp.Body).Decode(out)
 }
 
 // Remove tar bort en arbetslast.

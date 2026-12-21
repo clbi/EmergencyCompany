@@ -202,6 +202,18 @@ type UpdateStatus struct {
 	// PendingWorkloads är arbetslaster som har en nyare avbild eller ec-svc
 	// än den de startade med, och som startas om i underhållsfönstret.
 	PendingWorkloads []string `json:"pendingWorkloads,omitempty"`
+	// Kernel är kärnan som körs (uname -r). KernelInstalled är den senaste
+	// kärnan som installerats från en release (issue #146), tom om maskinen
+	// har kvar kärnan från USB-minnet.
+	Kernel          string `json:"kernel,omitempty"`
+	KernelInstalled string `json:"kernelInstalled,omitempty"`
+}
+
+// KernelFailed säger om den senast installerade kärnan inte startade:
+// maskinen har startat om sedan den installerades men kör en annan kärna,
+// eftersom systemd-boot gick tillbaka till den förra.
+func (s UpdateStatus) KernelFailed() bool {
+	return s.KernelInstalled != "" && s.Kernel != "" && s.Kernel != s.KernelInstalled && !s.RebootRequired
 }
 
 // Interface är ett nätverkskort på värden.

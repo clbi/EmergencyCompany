@@ -22,6 +22,10 @@ const (
 	refreshStamp   = "var/lib/apt/periodic/update-success-stamp"
 	rebootRequired = "run/reboot-required"
 	rebootPkgs     = "run/reboot-required.pkgs"
+	// kernelRunning är kärnan som körs, och kernelInstalled den senaste
+	// som installera-karna har lagt på plats (issue #146).
+	kernelRunning   = "proc/sys/kernel/osrelease"
+	kernelInstalled = "var/lib/emergencycompany/karna"
 )
 
 // Read läser läget under root (/ i drift).
@@ -36,6 +40,12 @@ func Read(root string) agentapi.UpdateStatus {
 	}
 	if fi, err := os.Stat(p(refreshStamp)); err == nil {
 		s.LastRefresh = fi.ModTime().UTC()
+	}
+	if b, err := os.ReadFile(p(kernelRunning)); err == nil {
+		s.Kernel = strings.TrimSpace(string(b))
+	}
+	if b, err := os.ReadFile(p(kernelInstalled)); err == nil {
+		s.KernelInstalled = strings.TrimSpace(string(b))
 	}
 	if _, err := os.Stat(p(rebootRequired)); err == nil {
 		s.RebootRequired = true

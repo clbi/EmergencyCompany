@@ -44,6 +44,30 @@ func TestRead(t *testing.T) {
 	}
 }
 
+func TestReadKernel(t *testing.T) {
+	root := t.TempDir()
+	touch(t, root, kernelRunning, "6.8.0-90-generic\n", time.Time{})
+	s := Read(root)
+	if s.Kernel != "6.8.0-90-generic" || s.KernelInstalled != "" || s.KernelFailed() {
+		t.Fatalf("kärna från USB-minnet: %+v", s)
+	}
+	touch(t, root, kernelInstalled, "6.8.0-94-generic\n", time.Time{})
+	touch(t, root, rebootRequired, "", time.Time{})
+	if s := Read(root); s.KernelInstalled != "6.8.0-94-generic" || s.KernelFailed() {
+		t.Fatalf("väntar på omstart: %+v", s)
+	}
+	if err := os.Remove(filepath.Join(root, rebootRequired)); err != nil {
+		t.Fatal(err)
+	}
+	if s := Read(root); !s.KernelFailed() {
+		t.Fatalf("startade om med den gamla kärnan men räknas inte som misslyckad: %+v", s)
+	}
+	touch(t, root, kernelRunning, "6.8.0-94-generic\n", time.Time{})
+	if s := Read(root); s.KernelFailed() {
+		t.Fatalf("kör den nya kärnan: %+v", s)
+	}
+}
+
 func TestStale(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	root := t.TempDir()

@@ -9,7 +9,7 @@ När företaget är uppbyggt ska det hållas uppdaterat utan att någon behöver
 | Vad | Var | Hur det kommer dit i dag |
 | --- | --- | --- |
 | Ubuntu-paketen | Dirigent och värdar | USB-imagen; ingen apt ([ADR 0016](0016-hardning.md) säger "ny image") |
-| Kärnan och initrd (en UKI på ESP) | Dirigent och värdar | USB-imagen |
+| Kärnan och initrd (en UKI på ESP) | Dirigent och värdar | USB-imagen (issue #146: nu också releasen) |
 | Våra program: `dirigent`, `vardagent`, `ec-svc`, `ec-klient` | Dirigent, värdar, tjänsterna, klienterna | USB-imagen |
 | Färdiga containeravbilder (Mattermost, Postgres, Samba) | Värdar | USB-minnet ([avbilder.txt](../../image/avbilder.txt)) eller registryt |
 | Operativsystemet | Klienter | Windows Update, macOS och apt/dnf via klienthanteringen ([ADR 0008](0008-windows-klienter.md), [ADR 0015](0015-mac-och-linux-klienter.md)) |
@@ -31,7 +31,7 @@ Nätterna är upptagna: backupen körs klockan 01.00 (går att ändra på sidan 
 ### Ubuntu-paketen på dirigent och värdar
 
 - Imagen får `apt` och `unattended-upgrades`, med Ubuntus arkiv i `/etc/apt/sources.list.d/ubuntu.sources`. `unattended-upgrades` installerar bara från `noble-security`, varje natt. Det ger samma säkerhetsfixar (OpenSSL, glibc, Podman, libvirt med mera) som Ubuntu ger alla andra, utan att vänta på en ny release.
-- Kärnpaketen (`linux-*`) hålls (`apt-mark hold`) och står på `unattended-upgrades` svarta lista. Kärnan startas från en UKI på ESP som byggs med vår egen initrd, så en kärna från apt skulle inte starta. Kärnan ska i stället uppdateras med releasen (nedan, inte byggt än).
+- Kärnpaketen (`linux-*`) hålls (`apt-mark hold`) och står på `unattended-upgrades` svarta lista. Kärnan startas från en UKI på ESP som byggs med vår egen initrd, så en kärna från apt skulle inte starta. Kärnan uppdateras i stället med releasen (nedan).
 - Startar ett paket om sig självt (till exempel `podman` eller `libvirt`) gör det det direkt, som i vanliga Ubuntu. Kräver ett paket omstart (`/run/reboot-required`) startas maskinen om i underhållsfönstret.
 - CCCP:s kontroller WC-LNX-UPD-002 och WC-LNX-UPD-003 går därmed igenom på dirigent och värdar; avvikelsen i ADR 0016 tas bort.
 
@@ -42,7 +42,12 @@ Nätterna är upptagna: backupen körs klockan 01.00 (går att ändra på sidan 
 - Dirigenten väntar tills värdagenten svarar med den nya versionen. Sedan har värdens tjänster en nyare `ec-svc` än de startade med, och de startas om en i taget (se containeravbilderna nedan). Sist installerar dirigenten programmen på sig själv och startar om.
 - Den förra versionen av `dirigent` och `vardagent` sparas som `.forra`. Startar den nya inte (fem försök på två minuter) återställer `ec-forra@.service` den förra. En värd som inte svarar med den nya versionen stoppar underhållet, så att inga fler värdar och inte dirigenten uppdateras, och dirigenten loggar `uppdatering misslyckades`.
 - Klienthanteringen delar ut `ec-klient` från tjänsternas rotkatalog, så klienterna får den nya agenten när programmen är installerade på värden (nedan).
-- **Kärnan** uppdateras inte än. Planen är en ny UKI med tillhörande `/usr/lib/modules/<version>` i releasen, som läggs bredvid den gamla på ESP med boot counting (`+3` i namnet) så att systemd-boot går tillbaka till den gamla om den nya inte startar. Till dess hålls kärnpaketen och kärnan uppdateras genom att installera om från ett nytt USB-minne.
+- **Kärnan** (issue #146) kommer med releasen som `ec-karna-linux-amd64.tar.zst`, signerad i samma versionsfil som programmen. `scripts/karnartefakt.sh` packar den ur den byggda imagen: UKI:n från ESP (kärnan, vår initrd och kommandoraden), modulerna från `/usr/lib/modules/<version>` och filen `karnversion`. Dirigenten hämtar den tillsammans med programmen 04.15.
+- I underhållsfönstret får varje värd kärnan efter programmen (`PUT /v1/karna`), om den kör en annan kärna och inte redan fått den. Värden kontrollerar signaturen själv och att releasen inte är äldre än dess program, så att en gammal signerad kärna inte kan skickas dit. `/usr/lib/emergencycompany/installera-karna` lägger modulerna på plats och UKI:n på ESP som `<prefix>-<version>+3.efi`, med samma prefix som UKI:n som körs så att systemd-boot väljer den nyaste versionen. Skriptet skriver `/run/reboot-required` som apt gör, så dirigenten startar om värden direkt efteråt (och väntar ut en pågående backup, som vid andra omstarter). Dirigenten får sin kärna sist, före sin egen omstart.
+- **Boot counting**: systemd-boot provar den nya kärnan tre gånger (`+3`). Kommandoraden har `panic=10 rd.emergency=reboot`, så en kärna som inte startar startar om maskinen i stället för att stanna i ett nödskal. Efter tre försök går systemd-boot tillbaka till den förra kärnan. `ec-start-klar.service` lyckas när maskinens agent har kört en halv minut utan att starta om; först då nås `boot-complete.target` och `systemd-bless-boot` tar bort räknaren ur namnet.
+- Startar värden om med en annan kärna än den nya stoppar dirigenten underhållet och loggar `uppdatering misslyckades` med `arbetslast=kärna`, som när programmen inte startar. En kärna som inte startade (`+0` i namnet) installeras inte igen; dirigenten larmar om den en gång per dygn tills en nyare release kommer.
+- Kärnan från USB-minnet tas aldrig bort, och av kärnorna från releaser behålls bara den som körs och den nya (ESP är 512 MB).
+- Kärnan byts bara i underhållsfönstret och bara när det finns en nyare release, som programmen. En kärna som hänger utan att panika (ingen omstart) startas inte om av sig själv; då måste någon starta om maskinen, och systemd-boot har redan räknat ner försöket.
 
 ### Containeravbilderna
 
@@ -60,7 +65,7 @@ Nätterna är upptagna: backupen körs klockan 01.00 (går att ändra på sidan 
 
 ### Vad som syns
 
-- Sidan Datorer visar för dirigenten och varje värd när säkerhetsuppdateringar senast installerades, om omstart väntar och vilken version av våra program som körs, och för varje klient agentens version och om datorn väntar på omstart. En version som är äldre än den senaste visas som *gammal*.
+- Sidan Datorer visar för dirigenten och varje värd när säkerhetsuppdateringar senast installerades, om omstart väntar, vilken kärna som körs (och om en ny kärna inte startade) och vilken version av våra program som körs, och för varje klient agentens version och om datorn väntar på omstart. En version som är äldre än den senaste visas som *gammal*.
 - Dirigenten loggar `uppdatering misslyckades`, `omstart misslyckades` och `ingen säkerhetsuppdatering` (när en maskin inte uppdaterats på tre dygn), och socd larmar på dem (`internal/services/socd/rules/uppdateringar.yml`).
 
 ## Konsekvenser
@@ -69,4 +74,4 @@ Nätterna är upptagna: backupen körs klockan 01.00 (går att ändra på sidan 
 - Utan internet uppdateras ingenting, och sidan Datorer visar det. Imagen fungerar som tidigare.
 - Söndagar 05.00 kan tjänsterna vara borta några minuter. Routervärden startas om sist bland värdarna, och dirigenten allra sist.
 - En release som inte startar på en värd stoppas av återställningen till `.forra`, och resten av värdarna uppdateras inte förrän felet är rättat; dirigenten loggar det.
-- Det går inte att prova kärnbytet helt i CI; det provas med `make image-test`.
+- Det går inte att prova kärnbytet helt i CI. Go-delen och `installera-karna` provas med enhetstester; själva starten med boot counting måste provas i QEMU.

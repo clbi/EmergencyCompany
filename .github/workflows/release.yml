@@ -107,6 +107,10 @@ jobs:
           zstd -T0 -10 -c out/emergencycompany.raw | split -b 1000M -d -a 2 - release/emergencycompany.raw.zst.
           # Programmen från samma bygge, för uppdatering av installerade maskiner.
           tar -C bin -c . | zstd -T0 -10 -o release/ec-program-linux-amd64.tar.zst
+          # Kärnan (UKI och moduler) från samma image, för kärnuppdatering av
+          # installerade maskiner (issue #146).
+          sudo scripts/karnartefakt.sh out/emergencycompany.raw release/ec-karna-linux-amd64.tar.zst
+          sudo chown "$(id -u):$(id -g)" release/ec-karna-linux-amd64.tar.zst
           ls -lh release
       - name: Signera
         if: steps.behov.outputs.bygg == 'ja'
@@ -115,7 +119,7 @@ jobs:
         run: |
           go run ./cmd/ec-release manifest -version ${{ steps.behov.outputs.tagg }} -commit "$GITHUB_SHA" \
             -raw out/emergencycompany.raw -out release \
-            release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst
+            release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst release/ec-karna-linux-amd64.tar.zst
           go run ./cmd/ec-release verify -key ${{ steps.pub.outputs.nyckel }} release
           cat release/manifest.json
       - name: Publicera
