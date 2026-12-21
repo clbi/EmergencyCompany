@@ -21,6 +21,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	winmedia "github.com/clbi/emergencycompany/internal/media"
 	"github.com/clbi/emergencycompany/internal/miljo"
@@ -92,7 +93,7 @@ func (env *Env) sambaImage() string {
 // windowsJoin asks how the Windows computers should be joined. Entra ID
 // requires Microsoft 365.
 func (env *Env) windowsJoin(ctx context.Context, sc *plan.StepContext) error {
-	m365, err := m365Enabled(ctx, sc)
+	m365, err := m365tenant.Enabled(ctx, sc)
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
 )
@@ -20,12 +21,12 @@ var gamlaVal = map[string]string{
 	"Posten är inlagd":                                      "The record is added",
 	"Posterna är inlagda":                                   "The records are added",
 	"Jag gör det senare":                                    "I will do it later",
-	"Ja, med passkey via företagets inloggning":             m365PasskeyYes,
-	"Nej, med egna lösenord i Microsoft 365":                m365PasskeyNo,
+	"Ja, med passkey via företagets inloggning":             m365tenant.PasskeyYes,
+	"Nej, med egna lösenord i Microsoft 365":                m365tenant.PasskeyNo,
 	"Windows 11 (engelska, kräver licens)":                  dlWindows11,
 	"Windows 11 Enterprise Evaluation (engelska, 90 dagar)": dlEval,
 	"Nej, jag anger ISO:n själv":                            dlOwn,
-	"Ingen licens":                                          noLicense,
+	"Ingen licens":                                          m365tenant.NoLicense,
 	"hoppa över":                                            skipMedia,
 }
 

@@ -284,7 +284,7 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	}
 	// Microsoft 365 (option): the same records as in the public DNS, so that
 	// e-mail, Teams and Windows join work from inside.
-	for _, r := range env.m365Records() {
+	for _, r := range env.M365.DNSRecords() {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: r.Name + ".", Type: r.Type, Value: r.Value, TTL: uint32(max(r.TTL, 0))})
 	}
 	// The export package (option): the company's own records from the old DNS,
