@@ -39,7 +39,7 @@ func TestCodeLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b, _ := New(dir, nil); b.code != a.code {
-		t.Fatal("koden ska vara densamma efter omstart")
+		t.Fatal("the code should be the same after a restart")
 	}
 	srv := httptest.NewServer(a.Wrap(protected()))
 	defer srv.Close()
@@ -47,11 +47,11 @@ func TestCodeLogin(t *testing.T) {
 
 	r, _ := c.Get(srv.URL + "/users.html")
 	if r.StatusCode != http.StatusFound || r.Header.Get("Location") != "/login?next=%2Fusers.html" {
-		t.Fatalf("sida utan inloggning: %d %s", r.StatusCode, r.Header.Get("Location"))
+		t.Fatalf("page without sign-in: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	r, _ = c.Get(srv.URL + "/api/steps")
 	if r.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("API utan inloggning: %d", r.StatusCode)
+		t.Fatalf("API without sign-in: %d", r.StatusCode)
 	}
 	r, _ = c.Get(srv.URL + "/login")
 	if page := read(r); !strings.Contains(page, "code shown") || strings.Contains(page, "company account") {
@@ -59,19 +59,19 @@ func TestCodeLogin(t *testing.T) {
 	}
 	r, _ = c.PostForm(srv.URL+"/login", url.Values{"code": {"00000000"}, "next": {"/users.html"}})
 	if r.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("fel kod: %d", r.StatusCode)
+		t.Fatalf("wrong code: %d", r.StatusCode)
 	}
 	r, _ = c.PostForm(srv.URL+"/login", url.Values{"code": {a.Code()}, "next": {"https://ond.example/"}})
 	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/" {
-		t.Fatalf("rätt kod: %d %s", r.StatusCode, r.Header.Get("Location"))
+		t.Fatalf("right code: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	r, _ = c.Get(srv.URL + "/api/steps")
 	if body := read(r); body != "hemligt:/api/steps" {
-		t.Fatalf("efter inloggning: %s", body)
+		t.Fatalf("after sign-in: %s", body)
 	}
 	_, _ = c.Get(srv.URL + "/logout")
 	if r, _ = c.Get(srv.URL + "/api/steps"); r.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("efter utloggning: %d", r.StatusCode)
+		t.Fatalf("after sign-out: %d", r.StatusCode)
 	}
 }
 
@@ -85,11 +85,11 @@ func TestCodeLockout(t *testing.T) {
 	}
 	r, _ := c.PostForm(srv.URL+"/login", url.Values{"code": {a.code}})
 	if r.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("spärr: %d", r.StatusCode)
+		t.Fatalf("lockout: %d", r.StatusCode)
 	}
 }
 
-type dir map[string][]string // uid -> grupper; lösenord = uid
+type dir map[string][]string // uid -> groups; password = uid
 
 func (d dir) Authenticate(uid, pw string) (idp.Identity, error) {
 	if pw != uid {
@@ -130,25 +130,25 @@ func TestOIDCLogin(t *testing.T) {
 
 	login := func(user string) (*http.Client, *http.Response) {
 		c := newClient()
-		c.Transport = idpTS.Client().Transport // litar på identitetstjänstens certifikat
+		c.Transport = idpTS.Client().Transport // trusts the identity service's certificate
 		r, _ := c.Get(gui.URL + "/login")
 		if !strings.Contains(read(r), "company account") {
-			t.Fatal("knappen för företagskonto saknas")
+			t.Fatal("the company account button is missing")
 		}
 		r, _ = c.Get(gui.URL + "/oidc/start?next=/users.html")
-		r, _ = c.Get(r.Header.Get("Location")) // identitetstjänstens inloggningssida
+		r, _ = c.Get(r.Header.Get("Location")) // the identity service's sign-in page
 		page := read(r)
 		i := strings.Index(page, `name="req" value="`)
 		req := page[i+18:]
 		req = req[:strings.IndexByte(req, '"')]
 		r, _ = c.PostForm(idpTS.URL+"/login", url.Values{"req": {req}, "username": {user}, "password": {user}})
-		if r.StatusCode == http.StatusOK { // erbjudande om passkey: hoppa över
+		if r.StatusCode == http.StatusOK { // passkey offer: skip
 			page := read(r)
 			i := strings.Index(page, `<a href="`)
 			href := page[i+9:]
 			r, _ = c.Get(idpTS.URL + html.UnescapeString(href[:strings.IndexByte(href, '"')]))
 		}
-		r, _ = c.Get(r.Header.Get("Location")) // tillbaka till dirigentens callback
+		r, _ = c.Get(r.Header.Get("Location")) // back to the conductor's callback
 		return c, r
 	}
 
@@ -190,17 +190,17 @@ func TestKioskLogin(t *testing.T) {
 	}
 	key := strings.TrimSpace(string(b))
 	if again, _ := New(dir, nil); again.kioskKey != key {
-		t.Fatal("nyckeln ska vara densamma efter omstart")
+		t.Fatal("the key should be the same after a restart")
 	}
 	h := a.Wrap(protected())
 
-	// Från en annan dator hjälper inte ens rätt nyckel.
+	// From another computer even the right key does not help.
 	req := httptest.NewRequest("GET", "/login/kiosk?nyckel="+url.QueryEscape(key), nil)
 	req.RemoteAddr = "192.0.2.10:4000"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Header().Get("Location") != "/login" || len(rec.Result().Cookies()) != 0 {
-		t.Fatalf("kioskinloggning utifrån: %d %v", rec.Code, rec.Header())
+		t.Fatalf("kiosk sign-in from outside: %d %v", rec.Code, rec.Header())
 	}
 
 	srv := httptest.NewServer(h)
@@ -208,14 +208,14 @@ func TestKioskLogin(t *testing.T) {
 	c := newClient()
 	r, _ := c.Get(srv.URL + "/login/kiosk?nyckel=fel")
 	if r.Header.Get("Location") != "/login" {
-		t.Fatalf("fel nyckel: %d %s", r.StatusCode, r.Header.Get("Location"))
+		t.Fatalf("wrong key: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	r, _ = c.Get(srv.URL + "/login/kiosk?nyckel=" + url.QueryEscape(key))
 	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/" {
 		t.Fatalf("kioskinloggning: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	if ck := r.Cookies(); len(ck) != 1 || ck[0].MaxAge < 24*3600*7 {
-		t.Fatalf("kioskens session ska vara lång: %+v", ck)
+		t.Fatalf("the kiosk's session should be long: %+v", ck)
 	}
 	r, _ = c.Get(srv.URL + "/api/me")
 	if page := read(r); !strings.Contains(page, "conductor screen") {

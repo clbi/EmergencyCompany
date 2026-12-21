@@ -1,12 +1,12 @@
-// Package guiauth skyddar dirigentens GUI. Innan identitetstjänsten finns
-// loggar teknikern in med en kod som visas på dirigentens skärm. När
-// identitetstjänsten är igång kan teknikern i stället logga in med sitt
-// företagskonto, om kontot är med i administratörsgruppen. Koden fungerar
-// alltid som reservväg för den som står vid maskinen.
+// Package guiauth protects the conductor's GUI. Before the identity service
+// exists, the technician signs in with a code shown on the conductor's screen.
+// Once the identity service is running the technician can sign in with their
+// company account instead, if the account is in the administrators group. The
+// code always works as a fallback for whoever stands at the machine.
 //
-// Kiosken som visar GUI:t på dirigentens egen skärm loggar in med en nyckel
-// som bara root och kiosktjänsten kan läsa, och bara från maskinen själv.
-// Den som står vid skärmen kan redan se koden, så det ger ingen ny åtkomst.
+// The kiosk that shows the GUI on the conductor's own screen signs in with a key
+// that only root and the kiosk service can read, and only from the machine itself.
+// Whoever stands at the screen can already see the code, so it gives no new access.
 package guiauth
 
 import (
@@ -45,30 +45,30 @@ const (
 	cookieName = "ec_dirigent"
 	flowCookie = "ec_dirigent_oidc"
 	sessionTTL = 12 * time.Hour
-	// Kiosken på dirigentens skärm ska inte behöva logga in igen under en
-	// återställning.
+	// The kiosk on the conductor's screen should not have to sign in again during a
+	// rebuild.
 	kioskTTL = 30 * 24 * time.Hour
-	// KioskKeyFile är filen i stateDir med kioskens nyckel.
+	// KioskKeyFile is the file in stateDir with the kiosk's key.
 	KioskKeyFile = "kiosk-nyckel"
-	// Spärr mot gissning av koden.
+	// Lockout against guessing the code.
 	maxFailures   = 10
 	failureWindow = 5 * time.Minute
 )
 
-// OIDCSettings är inställningarna för inloggning via identitetstjänsten.
-// Planen skriver dem när identitetstjänsten är driftsatt.
+// OIDCSettings are the settings for sign-in via the identity service.
+// The plan writes them when the identity service is deployed.
 type OIDCSettings struct {
 	oidcclient.Config
-	// AdminGroup är gruppen som får använda dirigenten.
+	// AdminGroup is the group allowed to use the conductor.
 	AdminGroup string `json:"adminGroup"`
-	// CAPEM är CA:n som identitetstjänstens certifikat är utfärdat av.
+	// CAPEM is the CA that issued the identity service's certificate.
 	CAPEM string `json:"caPEM,omitempty"`
-	// Hosts är adresser för namn som dirigentens egen DNS inte känner till,
-	// till exempel identitetstjänsten i det nya nätet.
+	// Hosts are addresses for names the conductor's own DNS does not know,
+	// for example the identity service in the new network.
 	Hosts map[string]string `json:"hosts,omitempty"`
 }
 
-// Auth är inloggningen.
+// Auth is the sign-in.
 type Auth struct {
 	code     string
 	kioskKey string
@@ -81,7 +81,7 @@ type Auth struct {
 	flows    map[string]flow
 	failures []time.Time
 	client   *oidcclient.Client
-	clientOf string // oidc.json-innehållet som client skapades från
+	clientOf string // the oidc.json content the client was created from
 }
 
 type session struct {
@@ -95,7 +95,7 @@ type flow struct {
 	expires time.Time
 }
 
-// New läser eller skapar inloggningskoden i stateDir.
+// New reads or creates the sign-in code in stateDir.
 func New(stateDir string, log *slog.Logger) (*Auth, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -136,10 +136,10 @@ func loadOrCreateKioskKey(path string) (string, error) {
 	return key, os.WriteFile(path, []byte(key+"\n"), 0o600)
 }
 
-// Code är koden som visas på skärmen, grupperad för att vara lätt att läsa.
+// Code is the code shown on the screen, grouped to be easy to read.
 func (a *Auth) Code() string { return a.code[:4] + " " + a.code[4:] }
 
-// SaveOIDC sparar inställningarna för inloggning via identitetstjänsten.
+// SaveOIDC saves the settings for sign-in via the identity service.
 func SaveOIDC(stateDir string, s OIDCSettings) error {
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -152,7 +152,7 @@ func SaveOIDC(stateDir string, s OIDCSettings) error {
 	return os.Rename(p+".tmp", p)
 }
 
-// oidc returnerar klienten och adminGroup om identitetstjänsten är inställd.
+// oidc returns the client and adminGroup if the identity service is configured.
 func (a *Auth) oidc() (*oidcclient.Client, string, error) {
 	b, err := os.ReadFile(a.oidcPath)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -196,7 +196,7 @@ func randomID() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// User returnerar inloggad användare, eller "" om ingen.
+// User returns the signed-in user, or "" if none.
 func (a *Auth) User(r *http.Request) string {
 	ck, err := r.Cookie(cookieName)
 	if err != nil {
@@ -231,7 +231,7 @@ func (a *Auth) startSessionTTL(w http.ResponseWriter, user string, ttl time.Dura
 		SameSite: http.SameSiteStrictMode, MaxAge: int(ttl.Seconds())})
 }
 
-// Wrap skyddar h. Inloggningssidorna och stilmallen är öppna.
+// Wrap protects h. The sign-in pages and the stylesheet are open.
 func (a *Auth) Wrap(h http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login", a.loginPage)
@@ -243,7 +243,7 @@ func (a *Auth) Wrap(h http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
 		u := a.User(r)
 		if u == "" {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "inte inloggad"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in"})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"user": u})
@@ -255,7 +255,7 @@ func (a *Auth) Wrap(h http.Handler) http.Handler {
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "inte inloggad, ladda om sidan"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in, reload the page"})
 			return
 		}
 		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
@@ -263,7 +263,7 @@ func (a *Auth) Wrap(h http.Handler) http.Handler {
 	return mux
 }
 
-// safeNext tillåter bara lokala sökvägar som mål efter inloggning.
+// safeNext only allows local paths as the target after sign-in.
 func safeNext(next string) string {
 	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, "\\") {
 		return "/"
@@ -329,7 +329,7 @@ func (a *Auth) loginCode(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
-// loginKiosk loggar in kiosken på dirigentens egen skärm.
+// loginKiosk signs in the kiosk on the conductor's own screen.
 func (a *Auth) loginKiosk(w http.ResponseWriter, r *http.Request) {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	ip := net.ParseIP(host)
@@ -381,7 +381,7 @@ func (a *Auth) oidcStart(w http.ResponseWriter, r *http.Request) {
 	}
 	a.flows[id] = flow{Flow: f, next: safeNext(r.URL.Query().Get("next")), expires: now.Add(10 * time.Minute)}
 	a.mu.Unlock()
-	// Lax, eftersom återkomsten från identitetstjänsten är en navigering från en annan sajt.
+	// Lax, because the return from the identity service is a navigation from another site.
 	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: id, Path: "/oidc/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 600})
 	http.Redirect(w, r, target, http.StatusFound)
 }

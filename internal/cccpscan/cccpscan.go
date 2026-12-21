@@ -1,11 +1,11 @@
-// Package cccpscan låter en maskin granska sig själv med CCCP
+// Package cccpscan lets a machine audit itself with CCCP
 // (ComplianceCheckerCrossPlatform, github.com/clbi/ComplianceCheckerCrossPlatform-CCCP)
-// och skicka rapporten och en SBOM till företagets CCCP-server (ADR 0017).
+// and send the report and an SBOM to the company's CCCP server (ADR 0017).
 //
-// Verktyget är skript (PowerShell på Windows, sh och awk på Mac och Linux)
-// som levereras som en zip-fil. Runner packar upp det, kör en skanning direkt
-// när den fått sina inställningar och sedan en gång per dygn. Dirigenten,
-// värdagenten och klientagenten använder samma kod.
+// The tool is scripts (PowerShell on Windows, sh and awk on Mac and Linux)
+// shipped as a zip file. Runner unpacks it, runs a scan as soon as it has
+// its settings and then once a day. The conductor, the host agent and the
+// client agent use the same code.
 package cccpscan
 
 import (
@@ -31,21 +31,21 @@ import (
 	"time"
 )
 
-// Settings är var rapporterna ska skickas.
+// Settings says where the reports are sent.
 type Settings struct {
-	// Server är CCCP-serverns adress, till exempel https://cccp.exempel.se.
+	// Server is the CCCP server's address, for example https://cccp.example.com.
 	Server string `json:"server"`
-	// Token är serverns registreringstoken. Den används första gången;
-	// sedan har maskinen en egen nyckel i nyckelfilen.
+	// Token is the server's enrolment token. It is used the first time;
+	// after that the machine has its own key in the key file.
 	Token string `json:"token"`
-	// CA är företagets CA (PEM). Tom betyder att systemets CA-lager räcker.
+	// CA is the company's CA (PEM). Empty means the system CA store is enough.
 	CA string `json:"ca,omitempty"`
-	// Address är serverns IP-adress, för maskiner vars DNS inte känner till
-	// serverns namn (dirigenten och värdarna). Den skrivs i Runner.HostsFile.
+	// Address is the server's IP address, for machines whose DNS does not know
+	// the server's name (the conductor and the hosts). It is written to Runner.HostsFile.
 	Address string `json:"address,omitempty"`
 }
 
-// Validate kontrollerar inställningarna.
+// Validate checks the settings.
 func (s Settings) Validate() error {
 	u, err := url.Parse(s.Server)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
@@ -62,36 +62,36 @@ func (s Settings) Validate() error {
 	return nil
 }
 
-// Status är senaste skanningen.
+// Status is the latest scan.
 type Status struct {
 	Server   string    `json:"server,omitempty"`
 	LastScan time.Time `json:"lastScan,omitzero"`
-	// OK säger att rapporten kom fram till servern.
+	// OK says that the report reached the server.
 	OK bool `json:"ok"`
-	// Error är felet om skanningen eller uppladdningen misslyckades.
+	// Error is the error if the scan or the upload failed.
 	Error string `json:"error,omitempty"`
 }
 
-// Utfall av en skanning, från verktygets slutkoder: 0 inga fel, 1 kontroller
-// som inte uppfylls (en lyckad skanning), 2 uppladdningen misslyckades.
+// Outcomes of a scan, from the tool's exit codes: 0 no failures, 1 checks
+// that are not met (a successful scan), 2 the upload failed.
 const (
 	exitFindings     = 1
 	exitUploadFailed = 2
 )
 
-// Runner kör skanningarna.
+// Runner runs the scans.
 type Runner struct {
-	// StateDir har inställningar, nyckelfil, uppackat verktyg och rapporter.
+	// StateDir holds settings, key file, unpacked tool and reports.
 	StateDir string
-	// Interval är tiden mellan skanningar, standard ett dygn.
+	// Interval is the time between scans, by default one day.
 	Interval time.Duration
-	// Timeout är längsta tid för en skanning, standard en timme.
+	// Timeout is the longest time for one scan, by default one hour.
 	Timeout time.Duration
 	Log     *slog.Logger
-	// HostsFile är /etc/hosts på maskiner där Settings.Address ska användas
-	// för serverns namn. Tom lämnar namnuppslagningen orörd.
+	// HostsFile is /etc/hosts on machines where Settings.Address is used
+	// for the server's name. Empty leaves name lookup alone.
 	HostsFile string
-	// Command skriver över hur verktyget startas, för tester.
+	// Command overrides how the tool is started, for tests.
 	Command func(ctx context.Context, toolDir string, args []string) *exec.Cmd
 
 	mu     sync.Mutex
@@ -121,9 +121,9 @@ func (r *Runner) init() {
 	}
 }
 
-// InstallTool packar upp verktyget ur zip-filen om den ändrats sedan sist.
-// Den översta katalogen i arkivet tas bort om allt ligger under den (som i
-// GitHubs arkiv).
+// InstallTool unpacks the tool from the zip file if it changed since last time.
+// The top directory of the archive is removed if everything is under it (as in
+// GitHub's archives).
 func (r *Runner) InstallTool(zipPath string) error {
 	sum, err := fileSHA256(zipPath)
 	if err != nil {
@@ -159,13 +159,13 @@ func (r *Runner) InstallTool(zipPath string) error {
 	return nil
 }
 
-// ToolSHA256 är kontrollsumman för det uppackade verktyget, eller tom.
+// ToolSHA256 is the checksum of the unpacked tool, or empty.
 func (r *Runner) ToolSHA256() string {
 	b, _ := os.ReadFile(filepath.Join(r.StateDir, toolSumFile))
 	return strings.TrimSpace(string(b))
 }
 
-// Configure sparar inställningarna och startar en skanning om de ändrats.
+// Configure saves the settings and starts a scan if they changed.
 func (r *Runner) Configure(s Settings) error {
 	if err := s.Validate(); err != nil {
 		return err
@@ -201,11 +201,11 @@ func (r *Runner) Configure(s Settings) error {
 	return nil
 }
 
-// hostsMarker märker raden som Runner lägger i hosts-filen.
+// hostsMarker marks the line Runner puts in the hosts file.
 const hostsMarker = "# emergencycompany cccp"
 
-// SetHostsEntry lägger "addr name" i hosts-filen och ersätter en tidigare
-// rad från Runner.
+// SetHostsEntry puts "addr name" in the hosts file and replaces an earlier
+// line from Runner.
 func SetHostsEntry(file, name, addr string) error {
 	b, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -227,7 +227,7 @@ func SetHostsEntry(file, name, addr string) error {
 	return os.WriteFile(file, []byte(strings.Join(out, "\n")+"\n"), 0o644)
 }
 
-// Kick startar en skanning så snart som möjligt.
+// Kick starts a scan as soon as possible.
 func (r *Runner) Kick() {
 	r.init()
 	select {
@@ -236,7 +236,7 @@ func (r *Runner) Kick() {
 	}
 }
 
-// Configured säger om inställningar finns.
+// Configured says whether settings exist.
 func (r *Runner) Configured() bool {
 	_, err := r.settings()
 	return err == nil
@@ -252,7 +252,7 @@ func (r *Runner) settings() (Settings, error) {
 	return s, err
 }
 
-// Status ger senaste skanningen.
+// Status returns the latest scan.
 func (r *Runner) Status() Status {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -271,9 +271,9 @@ func (r *Runner) interval() time.Duration {
 	return 24 * time.Hour
 }
 
-// Run skannar när inställningar finns och senaste skanningen är äldre än
-// intervallet, eller direkt efter Kick. Ett misslyckat försök görs om efter
-// en timme (eller intervallet, om det är kortare).
+// Run scans when settings exist and the latest scan is older than the
+// interval, or right after Kick. A failed attempt is retried after
+// an hour (or the interval, if that is shorter).
 func (r *Runner) Run(ctx context.Context) {
 	r.init()
 	for {
@@ -305,7 +305,7 @@ func (r *Runner) Run(ctx context.Context) {
 	}
 }
 
-// Scan kör en skanning nu och skickar rapporten och SBOM:en till servern.
+// Scan runs a scan now and sends the report and the SBOM to the server.
 func (r *Runner) Scan(ctx context.Context) Status {
 	s, err := r.settings()
 	st := Status{Server: s.Server, LastScan: time.Now().UTC()}
@@ -358,8 +358,8 @@ func (r *Runner) scan(ctx context.Context, s Settings) error {
 		"WINCOMPLIANCE_KEY_FILE="+filepath.Join(r.StateDir, "server-keys"),
 	)
 	if s.CA != "" {
-		// curl (Mac och Linux) litar då på företagets CA. På Windows ligger
-		// CA:n i datorns certifikatlager sedan anslutningen.
+		// curl (Mac and Linux) then trusts the company's CA. On Windows the CA is
+		// in the computer's certificate store since enrolment.
 		cmd.Env = append(cmd.Env, "CURL_CA_BUNDLE="+filepath.Join(r.StateDir, "ca.crt"))
 	}
 	out, err := cmd.CombinedOutput()
@@ -375,11 +375,11 @@ func (r *Runner) scan(ctx context.Context, s Settings) error {
 	case ctx.Err() != nil:
 		return fmt.Errorf("the scan took too long: %w", ctx.Err())
 	default:
-		return fmt.Errorf("skanningen misslyckades (%v): %s", err, lastLines(out, 3))
+		return fmt.Errorf("the scan failed (%v): %s", err, lastLines(out, 3))
 	}
 }
 
-// Command startar verktyget: Windows PowerShell på Windows, annars sh.
+// Command starts the tool: Windows PowerShell on Windows, otherwise sh.
 func Command(ctx context.Context, tool string, args []string) *exec.Cmd {
 	if runtime.GOOS == "windows" {
 		ps := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
@@ -389,7 +389,7 @@ func Command(ctx context.Context, tool string, args []string) *exec.Cmd {
 	return exec.CommandContext(ctx, "/bin/sh", append([]string{filepath.Join(tool, "unix", "wincompliance.sh")}, args...)...)
 }
 
-// pruneReports behåller de keep senaste filerna.
+// pruneReports keeps the keep newest files.
 func pruneReports(dir string, keep int) {
 	es, err := os.ReadDir(dir)
 	if err != nil {
@@ -440,7 +440,7 @@ func fileSHA256(p string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// unzip packar upp src i dst och tar bort en gemensam översta katalog.
+// unzip unpacks src into dst and removes a common top directory.
 func unzip(src, dst string) error {
 	zr, err := zip.OpenReader(src)
 	if err != nil {
@@ -458,7 +458,7 @@ func unzip(src, dst string) error {
 			return fmt.Errorf("invalid name in the archive: %q", f.Name)
 		}
 		if !f.Mode().IsRegular() {
-			continue // länkar och annat behövs inte
+			continue // links and the like are not needed
 		}
 		p := filepath.Join(dst, filepath.FromSlash(clean))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -492,7 +492,7 @@ func extract(f *zip.File, p string) error {
 	return w.Close()
 }
 
-// commonTop är "katalog/" om alla filer ligger under samma översta katalog.
+// commonTop is "dir/" if all files are under the same top directory.
 func commonTop(files []*zip.File) string {
 	top := ""
 	for _, f := range files {
@@ -509,13 +509,13 @@ func commonTop(files []*zip.File) string {
 	return top
 }
 
-// DefaultToolZip är CCCP-verktyget på USB-imagen.
+// DefaultToolZip is the CCCP tool on the USB image.
 const DefaultToolZip = "/usr/lib/emergencycompany/cccp/wincompliance-tool.zip"
 
-// StartLocal startar skanningen på dirigenten eller en värd: verktyget packas
-// upp från toolZip, serverns namn läggs i /etc/hosts och skanningarna körs i
-// bakgrunden tills ctx avslutas. Utan verktyget (utanför USB-imagen, till
-// exempel i demona) sparas bara inställningarna och inget skannas.
+// StartLocal starts scanning on the conductor or a host: the tool is unpacked
+// from toolZip, the server's name is put in /etc/hosts and the scans run in
+// the background until ctx ends. Without the tool (outside the USB image, for
+// example in the demos) only the settings are saved and nothing is scanned.
 func StartLocal(ctx context.Context, stateDir, toolZip string, log *slog.Logger) *Runner {
 	r := &Runner{StateDir: stateDir, Log: log}
 	if _, err := os.Stat(toolZip); err != nil {

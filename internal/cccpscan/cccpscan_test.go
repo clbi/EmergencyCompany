@@ -49,9 +49,9 @@ func TestInstallToolStripsTopDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r.ToolSHA256() == "" {
-		t.Error("kontrollsumman saknas")
+		t.Error("checksum missing")
 	}
-	// Samma zip igen packas inte upp på nytt.
+	// The same zip again is not unpacked again.
 	marker := filepath.Join(r.StateDir, "tool", "kvar")
 	if err := os.WriteFile(marker, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func TestInstallToolStripsTopDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(marker); err != nil {
-		t.Error("verktyget packades upp igen trots samma zip")
+		t.Error("the tool was unpacked again despite the same zip")
 	}
 }
 
@@ -68,7 +68,7 @@ func TestInstallToolRefusesPathTraversal(t *testing.T) {
 	r := &Runner{StateDir: t.TempDir()}
 	z := writeZip(t, map[string]string{"a/../../ut.sh": "x", "b/ok": "y"})
 	if err := r.InstallTool(z); err == nil {
-		t.Fatal("arkiv med ../ godtogs")
+		t.Fatal("archive with ../ accepted")
 	}
 }
 
@@ -76,10 +76,10 @@ func TestSettingsValidate(t *testing.T) {
 	for _, s := range []Settings{
 		{Server: "http://cccp.exempel.se", Token: token},
 		{Server: "https://cccp.exempel.se", Token: "kort"},
-		{Server: "https://cccp.exempel.se", Token: token, Address: "inte-en-ip"},
+		{Server: "https://cccp.example.com", Token: token, Address: "not-an-ip"},
 	} {
 		if s.Validate() == nil {
-			t.Errorf("%+v godtogs", s)
+			t.Errorf("%+v accepted", s)
 		}
 	}
 	if err := (Settings{Server: "https://cccp.exempel.se", Token: token, Address: "10.20.0.20"}).Validate(); err != nil {
@@ -87,8 +87,8 @@ func TestSettingsValidate(t *testing.T) {
 	}
 }
 
-// fakeTool skriver ett skript som ersätter verktyget och sparar argument och
-// miljö, och avslutas med code.
+// fakeTool writes a script that replaces the tool and saves its arguments and
+// environment, and exits with code.
 func fakeTool(t *testing.T, r *Runner, code int) string {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(r.StateDir, "tool"), 0o700); err != nil {
@@ -106,7 +106,7 @@ func fakeTool(t *testing.T, r *Runner, code int) string {
 
 func TestScanPassesSettingsAndToken(t *testing.T) {
 	r := &Runner{StateDir: t.TempDir()}
-	out := fakeTool(t, r, 1) // slutkod 1 = kontroller som inte uppfylls, en lyckad skanning
+	out := fakeTool(t, r, 1) // exit code 1 = checks not met, a successful scan
 	hosts := filepath.Join(t.TempDir(), "hosts")
 	if err := os.WriteFile(hosts, []byte("127.0.0.1 localhost\n\n::1 localhost\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -127,14 +127,14 @@ func TestScanPassesSettingsAndToken(t *testing.T) {
 	for _, want := range []string{"scan --server https://cccp.exempel.se --sbom --format json", "WINCOMPLIANCE_ENROLLMENT_TOKEN=" + token,
 		"WINCOMPLIANCE_KEY_FILE=" + filepath.Join(r.StateDir, "server-keys"), "CURL_CA_BUNDLE=" + filepath.Join(r.StateDir, "ca.crt")} {
 		if !strings.Contains(got, want) {
-			t.Errorf("saknar %q i\n%s", want, got)
+			t.Errorf("missing %q in\n%s", want, got)
 		}
 	}
 	h, _ := os.ReadFile(hosts)
 	if string(h) != "127.0.0.1 localhost\n\n::1 localhost\n10.20.0.20 cccp.exempel.se # emergencycompany cccp\n" {
 		t.Errorf("hosts:\n%s", h)
 	}
-	// Ny adress ersätter raden.
+	// A new address replaces the line.
 	if err := r.Configure(Settings{Server: "https://cccp.exempel.se", Token: token, Address: "10.20.0.21"}); err != nil {
 		t.Fatal(err)
 	}
@@ -142,9 +142,9 @@ func TestScanPassesSettingsAndToken(t *testing.T) {
 	if strings.Count(string(h), "cccp.exempel.se") != 1 || !strings.Contains(string(h), "10.20.0.21 cccp") {
 		t.Errorf("hosts:\n%s", h)
 	}
-	// Statusen finns kvar för en ny Runner.
+	// The status survives a new Runner.
 	if st := (&Runner{StateDir: r.StateDir}).Status(); !st.OK || st.Server != "https://cccp.exempel.se" {
-		t.Errorf("sparad status %+v", st)
+		t.Errorf("saved status %+v", st)
 	}
 }
 
@@ -166,7 +166,7 @@ func TestRunScansAfterConfigure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { r.Run(ctx); close(done) }()
-	// Run kan skriva i StateDir; vänta in den innan katalogen tas bort.
+	// Run may write in StateDir; wait for it before the directory is removed.
 	defer func() { cancel(); <-done }()
 	if err := r.Configure(Settings{Server: "https://cccp.exempel.se", Token: token}); err != nil {
 		t.Fatal(err)
@@ -178,5 +178,5 @@ func TestRunScansAfterConfigure(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatal("ingen skanning efter Configure")
+	t.Fatal("no scan after Configure")
 }
