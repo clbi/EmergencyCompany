@@ -14,8 +14,13 @@
 </header>
 <main>
   <section class="card">
+    <h2>Avstämning</h2>
+    <p id="takt" class="help"></p>
+    <table id="avstamningar"><thead><tr><th>När</th><th>Version</th><th>Steg som körs om</th><th>Läge</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section class="card">
     <h2>Historik</h2>
-    <p class="help">Varje ändring i GUI:t blir en commit i miljörepot, med den som var inloggad som författare. Planens egna ändringar står på Dirigenten.</p>
+    <p class="help">Varje ändring i GUI:t blir en commit i miljörepot, med den som var inloggad som författare. Planens egna ändringar står på Dirigenten. Backa gör en ny commit med filen som den var då, och den stäms av som vilken ändring som helst.</p>
     <table id="historik"><thead><tr><th>När</th><th>Vem</th><th>Ändring</th><th></th></tr></thead><tbody></tbody></table>
     <pre id="diff" class="log" hidden></pre>
   </section>

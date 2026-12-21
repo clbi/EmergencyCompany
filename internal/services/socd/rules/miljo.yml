@@ -1,0 +1,17 @@
+# Grundregler för EmergencyCompany: miljön som kod (ADR 0022). Dirigenten
+# loggar när en avstämning mot foretaget.yaml inte går igenom, högst en gång
+# per version av filen.
+id: ec-avstamning-misslyckades
+title: "Avstämningen mot foretaget.yaml ({{commit}}) misslyckades"
+description: >-
+  Dirigenten kunde inte göra miljön som i den senaste versionen av
+  foretaget.yaml: filen är ogiltig, ändrar något som inte går att ändra i
+  drift (till exempel domänen), eller så misslyckades ett steg. Felet står i
+  loggraden och på dirigentens sida Miljön. Miljön är kvar som i den senast
+  avstämda versionen tills felet är rättat eller ändringen backad.
+severity: high
+tags: [miljo]
+where:
+  app: dirigent
+regex:
+  message: '^avstämningen misslyckades(?: .*)? commit=(?P<commit>\S+)'

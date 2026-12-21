@@ -108,7 +108,7 @@ func TestMiljoSync(t *testing.T) {
 	ctx := context.Background()
 	_, ms, dir, answers := miljoEnv(t)
 	_, _ = dir.PutGroup(ctx, ldap.Group{CN: "ekonomi", Members: []string{"anna"}})
-	_, _ = dir.PutUser(ctx, ldap.User{UID: "anna", GivenName: "Anna", Mail: "anna@contoso.se", PasswordHash: "hemligt"})
+	_, _ = dir.PutUser(ctx, ldap.User{UID: "anna", GivenName: "Anna", Surname: "Andersson", Mail: "anna@contoso.se", PasswordHash: "hemligt"})
 
 	c1, err := ms.Sync(ctx, dirigentenForfattare)
 	if err != nil {
@@ -133,7 +133,7 @@ func TestMiljoSync(t *testing.T) {
 		t.Error("en commit utan ändringar")
 	}
 
-	_, _ = dir.PutUser(ctx, ldap.User{UID: "bo"})
+	_, _ = dir.PutUser(ctx, ldap.User{UID: "bo", GivenName: "Bo", Surname: "Berg"})
 	g := dir.groups["ekonomi"]
 	g.Members = append(g.Members, "bo")
 	dir.groups["ekonomi"] = g
@@ -186,11 +186,11 @@ func TestMiljoMiddleware(t *testing.T) {
 	}
 	h := ms.middleware(func(*http.Request) string { return "anna@contoso.se" }, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/fel" {
-			_, _ = dir.PutUser(ctx, ldap.User{UID: "nej"})
+			_, _ = dir.PutUser(ctx, ldap.User{UID: "nej", GivenName: "N", Surname: "N"})
 			http.Error(w, "nej", http.StatusBadRequest)
 			return
 		}
-		_, _ = dir.PutUser(ctx, ldap.User{UID: strings.TrimPrefix(r.URL.Path, "/api/katalog/users/")})
+		_, _ = dir.PutUser(ctx, ldap.User{UID: strings.TrimPrefix(r.URL.Path, "/api/katalog/users/"), GivenName: "B", Surname: "B"})
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	for _, p := range []string{"/api/fel", "/api/katalog/users/bo"} {
@@ -207,12 +207,12 @@ func TestMiljoMiddleware(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	ms.api().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/miljo/historik/"+log[0].Hash[:12], nil))
+	ms.api(func(*http.Request) string { return "" }).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/miljo/historik/"+log[0].Hash[:12], nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "+  - anvandarnamn: bo") {
 		t.Errorf("diff: %d %s", rec.Code, rec.Body)
 	}
 	rec = httptest.NewRecorder()
-	ms.api().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/miljo/historik/HEAD", nil))
+	ms.api(func(*http.Request) string { return "" }).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/miljo/historik/HEAD", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("ogiltig commit gav %d", rec.Code)
 	}

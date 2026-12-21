@@ -138,7 +138,13 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 		log.Error("miljörepot kan inte öppnas; ändringar sparas inte som commits", "fel", err)
 	} else {
 		env.Miljo = mstore
+		mstore.eng = eng
+		// Planens frågor besvaras från filen när svaret finns där.
+		if f, head, err := mstore.current(ctx); err == nil && head != "" {
+			eng.Preset(f.SvarIFilen())
+		}
 		go mstore.Watch(ctx, eng)
+		go mstore.RunAvstamning(ctx)
 	}
 
 	auth, err := guiauth.New(stateDir, log)
@@ -171,7 +177,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	mux.Handle("GET /api/backup/ogonblicksbilder", restoreAPI)
 	mux.Handle("POST /api/backup/aterstall", restoreAPI)
 	mux.Handle("/api/export/", exportAPI)
-	miljoAPI := auth.Wrap(mstore.api())
+	miljoAPI := auth.Wrap(mstore.api(auth.User))
 	mux.Handle("/api/miljo", miljoAPI)
 	mux.Handle("/api/miljo/", miljoAPI)
 	computersAPI := auth.Wrap(env.computersAPI(ctx))

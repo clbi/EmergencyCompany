@@ -33,7 +33,12 @@ type Step struct {
 	ID        string
 	Title     string
 	DependsOn []string
-	Run       func(ctx context.Context, sc *StepContext) error
+	// Reads är de delar av företagsbeskrivningen (foretaget.yaml, ADR 0022)
+	// som steget läser, till exempel "dns" eller "anvandare". När de ändras
+	// körs steget om vid avstämningen. Svar på frågor behöver inte stå här:
+	// stegen som ställt eller läst en fråga körs om när svaret ändras.
+	Reads []string
+	Run   func(ctx context.Context, sc *StepContext) error
 }
 
 // Question är en fråga som ett steg ställer till teknikern.
@@ -506,7 +511,12 @@ func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
 	e := sc.e
 	e.mu.Lock()
 	if v, ok := e.answers[q.ID]; ok {
-		if a := e.asked[q.ID]; a != nil && a.Step != sc.id && !contains(a.Readers, sc.id) {
+		if a := e.asked[q.ID]; a == nil {
+			// Svaret kom från företagsbeskrivningen (Preset): det första steget
+			// som frågar räknas som det som ställde frågan.
+			e.asked[q.ID] = &Asked{Step: sc.id, Prompt: q.Prompt, Choices: q.Choices}
+			e.saveLocked()
+		} else if a.Step != sc.id && !contains(a.Readers, sc.id) {
 			a.Readers = append(a.Readers, sc.id)
 			e.saveLocked()
 		}
@@ -657,7 +667,7 @@ func (e *Engine) affectedLocked(questionID string) ([]string, error) {
 		}
 	}
 	if len(used) > 0 {
-		return ids, fmt.Errorf("svaret har redan använts av %s, som har kört klart. Det kan inte ändras utan att installera om", strings.Join(used, ", "))
+		return ids, fmt.Errorf("svaret har redan använts av %s, som har kört klart. Ändra det i foretaget.yaml på sidan Miljön i stället, så körs stegen om vid avstämningen", strings.Join(used, ", "))
 	}
 	return ids, nil
 }

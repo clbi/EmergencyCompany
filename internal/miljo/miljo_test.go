@@ -26,6 +26,7 @@ grupper:
 anvandare:
   - anvandarnamn: anna
     fornamn: Anna
+    efternamn: Andersson
     epost: anna@contoso.se
     grupper: [ekonomi, admins]
 `
@@ -69,7 +70,7 @@ func TestSchemaFel(t *testing.T) {
 		{"posttyp", "version: 1\nforetag: {}\ndns: {poster: [{namn: a, typ: X, varde: b}]}\n", "dns.poster[0].typ"},
 		{"klockslag", "version: 1\nforetag: {}\nbackup: {klockslag: '25:00'}\n", "backup.klockslag"},
 		{"lista", "version: 1\nforetag: {}\nanvandare: anna\n", "anvandare: ska vara en lista"},
-		{"okänd grupp", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, grupper: [ekonomi]}]\n", "gruppen \"ekonomi\" som inte finns"},
+		{"okänd grupp", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, fornamn: A, efternamn: B, grupper: [ekonomi]}]\n", "gruppen \"ekonomi\" som inte finns"},
 		{"dubbel", "version: 1\nforetag: {}\ngrupper: [{namn: a}, {namn: a}]\n", "finns två gånger"},
 	} {
 		t.Run(tc.namn, func(t *testing.T) {
@@ -146,7 +147,7 @@ func TestSvar(t *testing.T) {
 func TestDiff(t *testing.T) {
 	a, _ := Parse([]byte(exempel))
 	b := a.Kopia()
-	b.Anvandare = append(b.Anvandare, Anvandare{Anvandarnamn: "bo", Grupper: []string{"ekonomi"}})
+	b.Anvandare = append(b.Anvandare, Anvandare{Anvandarnamn: "bo", Fornamn: "Bo", Efternamn: "Berg", Grupper: []string{"ekonomi"}})
 	b.Anvandare[0].Grupper = []string{"admins"}
 	b.Foretag.Doman = "fabrikam.se"
 	b.DNS.Poster = nil
@@ -226,5 +227,49 @@ func TestRepo(t *testing.T) {
 	}
 	if h, _ := r2.Head(ctx, Gren); h != c2 {
 		t.Error("repot skrevs över när det öppnades igen")
+	}
+}
+
+func TestCommitOnto(t *testing.T) {
+	ctx := context.Background()
+	r, err := OpenRepo(t.TempDir() + "/miljo.git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := Forfattare{Namn: "anna", Epost: "a@x"}
+	f, _ := Parse([]byte(exempel))
+	b, _ := f.Marshal()
+	c1, _ := r.Commit(ctx, Gren, "", b, who, "1", time.Time{})
+	// Någon annan byter namn på main.
+	g := f.Kopia()
+	g.Foretag.Namn = "Contoso Sverige AB"
+	b2, _ := g.Marshal()
+	if _, err := r.Commit(ctx, Gren, c1, b2, who, "namn", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	// Dirigenten lägger till en användare utifrån c1.
+	h := f.Kopia()
+	h.Anvandare = append(h.Anvandare, Anvandare{Anvandarnamn: "bo", Fornamn: "Bo", Efternamn: "Berg"})
+	b3, _ := h.Marshal()
+	c3, err := r.CommitOnto(ctx, Gren, c1, b3, who, "bo", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Load(ctx, c3)
+	if err != nil || got.Foretag.Namn != "Contoso Sverige AB" || len(got.Anvandare) != 2 {
+		t.Fatalf("sammanslaget: %v %+v", err, got)
+	}
+	if log, _ := r.Log(ctx, Gren, 5); len(log) != 3 || len(log[0].Foraldrar) != 1 {
+		t.Errorf("historiken är inte rak: %+v", log)
+	}
+	// Samma rad ändrad på båda håll krockar.
+	k := f.Kopia()
+	k.Foretag.Namn = "Fabrikam"
+	b4, _ := k.Marshal()
+	if _, err := r.CommitOnto(ctx, Gren, c1, b4, who, "krock", time.Time{}); err != ErrKrock {
+		t.Fatalf("krock gav %v", err)
+	}
+	if head, _ := r.Head(ctx, Gren); head != c3 {
+		t.Error("main flyttades vid krock")
 	}
 }

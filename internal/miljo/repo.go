@@ -131,36 +131,10 @@ func (r *Repo) Commit(ctx context.Context, ref, parent string, content []byte, w
 }
 
 func (r *Repo) commitLocked(ctx context.Context, ref, parent string, content []byte, who Forfattare, msg string, when time.Time) (string, error) {
-	blob, err := r.git(ctx, content, nil, "hash-object", "-w", "--stdin")
+	c, err := r.commitObject(ctx, parent, content, who, msg, when)
 	if err != nil {
 		return "", err
 	}
-	rd, err := r.git(ctx, []byte(readme), nil, "hash-object", "-w", "--stdin")
-	if err != nil {
-		return "", err
-	}
-	tree, err := r.git(ctx, []byte(fmt.Sprintf("100644 blob %s\tREADME.md\n100644 blob %s\t%s\n",
-		strings.TrimSpace(rd), strings.TrimSpace(blob), Filnamn)), nil, "mktree")
-	if err != nil {
-		return "", err
-	}
-	args := []string{"commit-tree", strings.TrimSpace(tree)}
-	if parent != "" {
-		args = append(args, "-p", parent)
-	}
-	if when.IsZero() {
-		when = time.Now()
-	}
-	date := "@" + strconv.FormatInt(when.Unix(), 10) + " +0000"
-	env := []string{
-		"GIT_AUTHOR_NAME=" + who.Namn, "GIT_AUTHOR_EMAIL=" + who.Epost, "GIT_AUTHOR_DATE=" + date,
-		"GIT_COMMITTER_NAME=Dirigenten", "GIT_COMMITTER_EMAIL=dirigenten@emergencycompany.invalid", "GIT_COMMITTER_DATE=" + date,
-	}
-	c, err := r.git(ctx, []byte(msg+"\n"), env, append(args, "-F", "-")...)
-	if err != nil {
-		return "", err
-	}
-	c = strings.TrimSpace(c)
 	old := parent
 	if old == "" {
 		old = strings.Repeat("0", 40)
@@ -211,4 +185,76 @@ func (r *Repo) Show(ctx context.Context, commit string) (string, error) {
 		return "", err
 	}
 	return r.git(ctx, nil, nil, "show", "--format=", "--no-color", "--first-parent", commit, "--", Filnamn)
+}
+
+// Avstamd är referensen till den version som dirigenten senast stämt av
+// mot: det läge som miljön faktiskt har.
+const Avstamd = "refs/ec/avstamd"
+
+// ErrKrock betyder att en ändring inte gick att göra ovanpå de ändringar som
+// kommit till main sedan, eftersom samma rader ändrats.
+var ErrKrock = errors.New("ändringen krockar med en annan ändring av samma rader i foretaget.yaml")
+
+// CommitOnto gör en commit med content ovanpå base och för in den i ref.
+// Har ref flyttats förbi base görs ändringen om ovanpå ref med en
+// trevägssammanslagning, så att historiken blir rak. Krockar den ges
+// ErrKrock och ref lämnas orörd.
+func (r *Repo) CommitOnto(ctx context.Context, ref, base string, content []byte, who Forfattare, msg string, when time.Time) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	head, err := r.Head(ctx, ref)
+	if errors.Is(err, ErrTomt) {
+		head = ""
+	} else if err != nil {
+		return "", err
+	}
+	if base == head {
+		return r.commitLocked(ctx, ref, head, content, who, msg, when)
+	}
+	// Ändringen görs först på base, utan att flytta någon gren.
+	own, err := r.commitObject(ctx, base, content, who, msg, when)
+	if err != nil {
+		return "", err
+	}
+	out, err := r.git(ctx, nil, nil, "merge-tree", "--write-tree", "--no-messages", "--merge-base="+base, head, own)
+	if err != nil {
+		return "", ErrKrock
+	}
+	tree := strings.TrimSpace(strings.SplitN(out, "\n", 2)[0])
+	b, err := r.git(ctx, nil, nil, "cat-file", "blob", tree+":"+Filnamn)
+	if err != nil {
+		return "", err
+	}
+	return r.commitLocked(ctx, ref, head, []byte(b), who, msg, when)
+}
+
+// commitObject skapar en commit utan att flytta någon referens.
+func (r *Repo) commitObject(ctx context.Context, parent string, content []byte, who Forfattare, msg string, when time.Time) (string, error) {
+	blob, err := r.git(ctx, content, nil, "hash-object", "-w", "--stdin")
+	if err != nil {
+		return "", err
+	}
+	rd, err := r.git(ctx, []byte(readme), nil, "hash-object", "-w", "--stdin")
+	if err != nil {
+		return "", err
+	}
+	tree, err := r.git(ctx, []byte(fmt.Sprintf("100644 blob %s\tREADME.md\n100644 blob %s\t%s\n",
+		strings.TrimSpace(rd), strings.TrimSpace(blob), Filnamn)), nil, "mktree")
+	if err != nil {
+		return "", err
+	}
+	args := []string{"commit-tree", strings.TrimSpace(tree)}
+	if parent != "" {
+		args = append(args, "-p", parent)
+	}
+	if when.IsZero() {
+		when = time.Now()
+	}
+	date := "@" + strconv.FormatInt(when.Unix(), 10) + " +0000"
+	env := []string{
+		"GIT_AUTHOR_NAME=" + who.Namn, "GIT_AUTHOR_EMAIL=" + who.Epost, "GIT_AUTHOR_DATE=" + date,
+		"GIT_COMMITTER_NAME=Dirigenten", "GIT_COMMITTER_EMAIL=dirigenten@emergencycompany.invalid", "GIT_COMMITTER_DATE=" + date,
+	}
+	c, err := r.git(ctx, []byte(msg+"\n"), env, append(args, "-F", "-")...)
+	return strings.TrimSpace(c), err
 }
