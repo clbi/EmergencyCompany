@@ -49,12 +49,12 @@ Backup som en angripare inte kan radera ([ADR 0014](adr/0014-backup.md)): USB-di
 
 Hela den önskade miljön beskrivs i `foretaget.yaml` i miljörepot, som ligger på en egen git-server (Forgejo på `git.<domän>`) ([ADR 0022](adr/0022-miljon-som-kod.md)). Ändringar i GUI:t blir commits, och andra kan ändra via pull requests som dirigenten provar. När `main` ändras stämmer dirigenten av och kör om de steg som påverkas. Avvikelser larmas i socd, och en administratör rättar dem med ett klick.
 
-1. Företagsbeskrivningen: schema, `foretaget.yaml` skrivs från dirigentens tillstånd och varje ändring i GUI:t blir en commit i ett lokalt repo.
-2. Avstämning: dirigenten läser filen, stegen deklarerar vad de läser och ändringar i filen kör om de steg som påverkas.
-3. Git-servern på `git.<domän>` med inloggning via identitetstjänsten, skyddad `main` och webhook till dirigenten.
-4. Granskning av pull requests med commit-status och vad som körs om.
-5. Avvikelser: kontroller per steg, sidan Avvikelser med Rätta och Ta in i repot, och larm i socd.
-6. Bygga om från `foretaget.yaml` vid installation, med ett fall i testet av hela återställningen.
+1. (#149) Företagsbeskrivningen: schema, `foretaget.yaml` skrivs från dirigentens tillstånd och varje ändring i GUI:t blir en commit i ett lokalt repo.
+2. (#150) Avstämning: dirigenten läser filen, stegen deklarerar vad de läser och ändringar i filen kör om de steg som påverkas.
+3. (#151) Git-servern på `git.<domän>` med inloggning via identitetstjänsten, skyddad `main` och webhook till dirigenten.
+4. (#152) Granskning av pull requests med commit-status och vad som körs om.
+5. (#153) Avvikelser: kontroller per steg, sidan Avvikelser med Rätta och Ta in i repot, och larm i socd.
+6. (#154) Bygga om från `foretaget.yaml` vid installation, med ett fall i testet av hela återställningen.
 
 **Demo:** en kollega lägger till en användare och en DNS-post i en pull request, dirigenten visar vad som körs om, och efter merge finns båda. Någon lägger sedan till en brandväggsregel direkt på routervärden. socd larmar, och regeln tas bort med Rätta.
 
