@@ -56,9 +56,13 @@ function secretsRow(c, cols) {
 }
 
 async function showLog(host, name, box) {
+  return fetchLog(`api/datorer/vardar/${encodeURIComponent(host)}/tjanster/${encodeURIComponent(name)}/logg?rader=200`, box);
+}
+
+async function fetchLog(url, box) {
   box.textContent = "getting the log…";
   try {
-    const r = await fetch(`api/datorer/vardar/${encodeURIComponent(host)}/tjanster/${encodeURIComponent(name)}/logg?rader=200`);
+    const r = await fetch(url);
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.statusText);
     box.textContent = j.text.trim() || "(the log is empty)";
@@ -116,11 +120,25 @@ function renderConductor(c) {
   const at = c.maintenance ? new Date(c.maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
   let release = c.releaseError ? `cannot download: ${c.releaseError}` : (c.checked ? `last checked ${when(c.checked)}` : "not checked yet");
   if (c.available) release = `${c.available} is downloaded and is installed ${at}` + (c.availableKernel ? `, with the kernel ${c.availableKernel}` : "");
+  // The log box survives the page's refreshes, so an open log stays open.
+  if (!conductorLog) {
+    conductorLog = el("pre", { class: "log" });
+    conductorLog.hidden = true;
+    const btn = el("button", { type: "button", onclick: () => {
+      conductorLog.hidden = !conductorLog.hidden;
+      btn.textContent = conductorLog.hidden ? "Show the conductor's log" : "Hide the conductor's log";
+      if (!conductorLog.hidden) fetchLog("api/datorer/dirigent/logg?rader=300", conductorLog);
+    } }, "Show the conductor's log");
+    conductorLogButton = el("p", {}, btn);
+  }
   $("conductor").replaceChildren(el("dl", { class: "facts" },
     el("dt", {}, "Version"), el("dd", {}, c.version || "–"),
     el("dt", {}, "New version"), el("dd", { class: c.releaseError && !c.available ? "err" : "" }, release),
-    ...updatesFacts(c.updates, c.maintenance)));
+    ...updatesFacts(c.updates, c.maintenance)), conductorLogButton, conductorLog);
 }
+
+let conductorLog = null;
+let conductorLogButton = null;
 
 // usageFact is a row with a bar for how much of the CPU or memory is in use.
 function usageFact(name, percent, text) {

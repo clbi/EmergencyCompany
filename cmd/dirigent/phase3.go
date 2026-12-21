@@ -227,6 +227,9 @@ func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := os.WriteFile(filepath.Join(env.StateDir, companyCAFile), caPEM, 0o644); err != nil {
 		return err
 	}
+	if _, err := trustSystemCA(ctx, caPEM); err != nil {
+		sc.Log.Warn("the conductor's machine could not trust the company CA", "error", err)
+	}
 	sc.Progress(1, fmt.Sprintf("the company CA is ready. The computers must trust it: https://%s/ca.crt (also in the conductor at /foretags-ca.crt)", s.Name(conductor.SvcPKI)))
 	return nil
 }

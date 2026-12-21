@@ -297,3 +297,24 @@ func TestNewGUIDCommands(t *testing.T) {
 		seen[g] = true
 	}
 }
+
+func TestKeyboard(t *testing.T) {
+	c := Config{Role: ConductorAndHost, Hostname: "server", Keyboard: "no", Network: Network{Address: SuggestedAddress(ConductorAndHost)}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if f := c.Files()["etc/systemd/system/ec-kiosk.service.d/keyboard.conf"]; !strings.Contains(f, "Environment=XKB_DEFAULT_LAYOUT=no\n") {
+		t.Fatalf("drop-in: %q", f)
+	}
+	h := Config{Role: Host, Hostname: "vard1", Keyboard: "no", Network: Network{Address: SuggestedAddress(Host)}}
+	if _, ok := h.Files()["etc/systemd/system/ec-kiosk.service.d/keyboard.conf"]; ok {
+		t.Fatal("a host has no kiosk")
+	}
+	c.Keyboard = "se;rm"
+	if c.Validate() == nil {
+		t.Fatal("an invalid layout was accepted")
+	}
+	if Keyboards[0].Layout != "se" {
+		t.Fatal("Swedish should be the default")
+	}
+}
