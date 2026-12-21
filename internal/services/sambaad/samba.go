@@ -152,8 +152,10 @@ func (s *Samba) SID(ctx context.Context, name string) (string, error) {
 
 // CreateJoinAccount creates the account that may join computers, and gives it the right
 // to create and manage computer accounts in CN=Computers, but nothing else.
+// The password is set with an option afterwards: as an argument of its own,
+// samba-tool reads a password that begins with a hyphen as an option.
 func (s *Samba) CreateJoinAccount(ctx context.Context, password string) error {
-	if _, err := s.tool(ctx, "", "user", "create", JoinAccount, password,
+	if _, err := s.tool(ctx, "", "user", "create", JoinAccount, "--random-password",
 		"--use-username-as-cn", "--description=Joins computers to the domain (EmergencyCompany)"); err != nil &&
 		!strings.Contains(err.Error(), "already exists") {
 		return err
@@ -168,8 +170,10 @@ func (s *Samba) CreateJoinAccount(ctx context.Context, password string) error {
 	// bf967a86-... is the object class computer.
 	const computer = "bf967a86-0de6-11d0-a285-00aa003049e2"
 	sddl := fmt.Sprintf("(OA;CI;CCDC;%s;;%s)(OA;CIIO;GA;;%s;%s)", computer, sid, computer, sid)
-	_, err = s.tool(ctx, "", "dsacl", "set", "--action=allow", "--objectdn=CN=Computers,"+s.baseDN(), "--sddl="+sddl)
-	return err
+	if _, err := s.tool(ctx, "", "dsacl", "set", "--action=allow", "--objectdn=CN=Computers,"+s.baseDN(), "--sddl="+sddl); err != nil {
+		return err
+	}
+	return s.SetJoinPassword(ctx, password)
 }
 
 // SetJoinPassword sets the join account's password.
