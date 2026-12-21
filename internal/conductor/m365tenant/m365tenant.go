@@ -926,7 +926,7 @@ func (cp *Capability) Page() Page {
 
 // ErrNotReady is returned when a sync cannot start: Microsoft 365 is not set
 // up, or a sync is already running.
-var ErrNotReady = errors.New("Microsoft 365 is not ready to sync, or a sync is already running")
+var ErrNotReady = errors.New("the Microsoft 365 option is not ready to sync, or a sync is already running")
 
 // ErrNotBlocked is returned when an account that is not blocked is to be deleted.
 var ErrNotBlocked = errors.New("only blocked accounts that have been removed from the directory can be deleted")
