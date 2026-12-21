@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
+	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
@@ -240,5 +242,72 @@ anvandare:
 	groups, _ = d.Groups(ctx)
 	if n, _ := dirfile.Apply(ctx, d, f, users, groups); n != 0 {
 		t.Errorf("the second time %d changes", n)
+	}
+}
+
+// While a change on main is being reconciled the plan deploys more services.
+// Each one changes the same item in the file, the host's list of services, and
+// must not clash with what the conductor wrote for the one before.
+func TestSyncPlanDuringReconciliation(t *testing.T) {
+	ctx := context.Background()
+	env, ms, _, _ := miljoEnv(t)
+	reg, err := hosts.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.AddInProcess("vard1", http.NotFoundHandler()); err != nil {
+		t.Fatal(err)
+	}
+	env.Hosts = reg
+	c1, err := ms.Sync(ctx, conductorAuthor)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A colleague adds a DNS record, which is not reconciled yet.
+	f, _ := ms.repo.Load(ctx, c1)
+	f.DNS.Records = []company.DNSPost{{Name: "www", Type: "A", Value: "10.20.0.50"}}
+	b, _ := f.Marshal()
+	c2, err := ms.repo.Commit(ctx, company.Branch, c1, b, company.Author{Name: "eva", Email: "eva@x"}, "www", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, w := range []string{"pki", "idp", "valv"} {
+		if err := env.updatePlacements(func(p *placements) { p.Deployed[w] = "vard1" }); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ms.SyncPlan(ctx); err != nil {
+			t.Fatalf("after %s: %v", w, err)
+		}
+	}
+	cur, head, err := ms.current(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cur.Hosts[0].Services, ","); got != "idp,pki,valv" || len(cur.DNS.Records) != 1 {
+		t.Fatalf("services = %s, DNS records = %v", got, cur.DNS.Records)
+	}
+	// Nothing changed: no new commit.
+	if c, err := ms.SyncPlan(ctx); err != nil || c != head {
+		t.Fatalf("a commit without changes: %s, %v", c, err)
+	}
+
+	// Once main is reconciled the state is compared with main again.
+	if last, _ := ms.repo.Head(ctx, company.Reconciled); last != c1 {
+		t.Fatalf("reconciled = %s, want %s (%s is not reconciled)", last, c1, c2)
+	}
+	if err := ms.repo.SetRef(ctx, company.Reconciled, head); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.updatePlacements(func(p *placements) { p.Deployed["socd"] = "vard1" }); err != nil {
+		t.Fatal(err)
+	}
+	c, err := ms.SyncPlan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last, _ := ms.repo.Head(ctx, company.Reconciled); last != c {
+		t.Fatal("the plan's own change on a reconciled main was not marked reconciled")
 	}
 }
