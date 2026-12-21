@@ -300,8 +300,14 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	users, err := d.Users(ctx)
-	if err != nil {
+	// The LDAP step is done when the workload runs, which can be a moment
+	// before its admin API listens (e2e saw "connection refused" here).
+	var users []ldap.User
+	if err := waitFor(ctx, time.Minute, func() error {
+		var err error
+		users, err = d.Users(ctx)
+		return err
+	}); err != nil {
 		return err
 	}
 	groups, err := d.Groups(ctx)
