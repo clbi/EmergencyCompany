@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/vpn"
@@ -130,24 +131,10 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog 
 	}
 	if m.env.Katalog != nil && katalog {
 		if d, err := m.env.Katalog.Directory(); err == nil {
-			users, uerr := d.Users(ctx)
-			groups, gerr := d.Groups(ctx)
-			if uerr == nil && gerr == nil {
-				f.Grupper, f.Anvandare = nil, nil
-				member := map[string][]string{}
-				for _, g := range groups {
-					f.Grupper = append(f.Grupper, miljo.Grupp{Namn: g.CN, Beskrivning: g.Description})
-					for _, uid := range g.Members {
-						member[uid] = append(member[uid], g.CN)
-					}
-				}
-				for _, u := range users {
-					f.Anvandare = append(f.Anvandare, miljo.Anvandare{Anvandarnamn: u.UID, Fornamn: u.GivenName,
-						Efternamn: u.Surname, Visningsnamn: u.DisplayName, Epost: u.Mail, Avstangd: u.Disabled,
-						Grupper: member[u.UID]})
-				}
+			if g, u, err := dirfile.Read(ctx, d); err == nil {
+				f.Grupper, f.Anvandare = g, u
 			} else {
-				m.log.Warn("the directory could not be read into the environment repo", "error", errors.Join(uerr, gerr))
+				m.log.Warn("the directory could not be read into the environment repo", "error", err)
 			}
 		}
 	}

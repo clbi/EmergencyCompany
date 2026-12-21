@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
-	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
 // reconciler is what the reconciliation needs from the plan engine.
@@ -320,7 +320,7 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, "foretaget.yaml has no users; the directory is left as it is")
 		return nil
 	}
-	n, err := applyDirectory(ctx, d, f, users, groups)
+	n, err := dirfile.Apply(ctx, d, f, users, groups)
 	if err != nil {
 		return err
 	}
@@ -328,83 +328,40 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// directory is the directory's API, like useradmin.Directory.
-type directory interface {
-	PutUser(ctx context.Context, u ldap.User) (ldap.User, error)
-	DeleteUser(ctx context.Context, uid string) error
-	PutGroup(ctx context.Context, g ldap.Group) (ldap.Group, error)
-	DeleteGroup(ctx context.Context, cn string) error
-}
-
-// applyDirectory makes the directory like f and gives the number of changes.
-func applyDirectory(ctx context.Context, d directory, f *miljo.Foretaget, users []ldap.User, groups []ldap.Group) (int, error) {
-	n := 0
-	have := map[string]ldap.User{}
-	for _, u := range users {
-		have[u.UID] = u
+// editMain makes one commit on main, under the repo's lock. change gets the
+// file on main and gives the new file and the commit message; the new file
+// must be a valid company description. With reconciled, a commit on top of a
+// main that was already reconciled is marked reconciled too, because the
+// environment already has its state.
+func (m *miljoStore) editMain(ctx context.Context, who miljo.Forfattare, reconciled bool, change func(cur []byte) ([]byte, string, error)) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	head, err := m.repo.Head(ctx, miljo.Gren)
+	if err != nil {
+		return "", err
 	}
-	members := map[string][]string{}
-	want := map[string]bool{}
-	for _, a := range f.Anvandare {
-		want[a.Anvandarnamn] = true
-		for _, g := range a.Grupper {
-			members[g] = append(members[g], a.Anvandarnamn)
-		}
-		u := ldap.User{UID: a.Anvandarnamn, GivenName: a.Fornamn, Surname: a.Efternamn, DisplayName: a.Visningsnamn,
-			Mail: a.Epost, Disabled: a.Avstangd}
-		if u.DisplayName == "" {
-			u.DisplayName = u.GivenName + " " + u.Surname
-		}
-		if old, ok := have[u.UID]; ok {
-			cmp := old
-			cmp.UIDNumber, cmp.PasswordHash, cmp.NTHash = 0, "", ""
-			if cmp == u {
-				continue
-			}
-		}
-		if _, err := d.PutUser(ctx, u); err != nil {
-			return n, fmt.Errorf("the user %s: %w", u.UID, err)
-		}
-		n++
+	cur, err := m.repo.Read(ctx, head)
+	if err != nil {
+		return "", err
 	}
-	haveGroup := map[string]ldap.Group{}
-	for _, g := range groups {
-		haveGroup[g.CN] = g
+	next, msg, err := change(cur)
+	if err != nil {
+		return "", err
 	}
-	wantGroup := map[string]bool{}
-	for _, g := range f.Grupper {
-		wantGroup[g.Namn] = true
-		m := members[g.Namn]
-		slices.Sort(m)
-		if old, ok := haveGroup[g.Namn]; ok {
-			om := slices.Clone(old.Members)
-			slices.Sort(om)
-			if old.Description == g.Beskrivning && slices.Equal(om, m) {
-				continue
-			}
-		}
-		if _, err := d.PutGroup(ctx, ldap.Group{CN: g.Namn, Description: g.Beskrivning, Members: nonNil(m)}); err != nil {
-			return n, fmt.Errorf("the group %s: %w", g.Namn, err)
-		}
-		n++
+	if _, err := miljo.Parse(next); err != nil {
+		return "", err
 	}
-	for _, u := range users {
-		if !want[u.UID] {
-			if err := d.DeleteUser(ctx, u.UID); err != nil {
-				return n, fmt.Errorf("delete the user %s: %w", u.UID, err)
-			}
-			n++
+	avst, _ := m.repo.Head(ctx, miljo.Avstamd)
+	c, err := m.repo.Commit(ctx, miljo.Gren, head, next, who, msg, m.now())
+	if err != nil {
+		return "", err
+	}
+	if reconciled && avst == head {
+		if err := m.repo.SetRef(ctx, miljo.Avstamd, c); err != nil {
+			return "", err
 		}
 	}
-	for _, g := range groups {
-		if !wantGroup[g.CN] {
-			if err := d.DeleteGroup(ctx, g.CN); err != nil {
-				return n, fmt.Errorf("delete the group %s: %w", g.CN, err)
-			}
-			n++
-		}
-	}
-	return n, nil
+	return c, nil
 }
 
 // backa makes a new commit with the file as it was in an earlier commit. It
@@ -421,13 +378,7 @@ func (m *miljoStore) backa(ctx context.Context, commit string, who miljo.Forfatt
 	if log, _ := m.repo.Log(ctx, commit, 1); len(log) == 1 {
 		rubrik += " (" + log[0].Rubrik + ")"
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	head, err := m.repo.Head(ctx, miljo.Gren)
-	if err != nil {
-		return "", err
-	}
-	c, err := m.repo.Commit(ctx, miljo.Gren, head, b, who, "Go back to "+rubrik, m.now())
+	c, err := m.editMain(ctx, who, false, func([]byte) ([]byte, string, error) { return b, "Go back to " + rubrik, nil })
 	if err != nil {
 		return "", err
 	}
