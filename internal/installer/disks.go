@@ -1,10 +1,10 @@
-// Package installer installerar EmergencyCompany från USB-minnet till en
-// maskins disk, i rollen dirigent eller värd.
+// Package installer installs EmergencyCompany from the USB stick to a
+// machine's disk, in the role of conductor or host.
 //
-// Installationen kopierar USB-minnets partitioner block för block till
-// måldisken. Det fungerar eftersom live-systemet kör med skrivskyddad rot, så
-// att det som kopieras inte ändras under tiden. Därefter monteras målets
-// rotfilsystem och roll, nätverk och värdnamn skrivs in.
+// The installation copies the USB stick's partitions block by block to the
+// target disk. That works because the live system runs with a read-only root,
+// so what is copied does not change meanwhile. Then the target's root file
+// system is mounted and the role, network and hostname are written in.
 package installer
 
 import (
@@ -16,15 +16,15 @@ import (
 	"strings"
 )
 
-// Disk är en blockenhet som kan väljas som mål.
+// Disk is a block device that can be chosen as the target.
 type Disk struct {
-	Name      string // till exempel sda eller nvme0n1
+	Name      string // for example sda or nvme0n1
 	SizeBytes int64
 	Model     string
 	Removable bool
 }
 
-// Dev är enhetens sökväg.
+// Dev is the device's path.
 func (d Disk) Dev() string { return "/dev/" + d.Name }
 
 func (d Disk) String() string {
@@ -33,12 +33,12 @@ func (d Disk) String() string {
 		s += "  " + d.Model
 	}
 	if d.Removable {
-		s += "  (flyttbar)"
+		s += "  (removable)"
 	}
 	return s
 }
 
-// HumanSize formaterar en storlek i byte.
+// HumanSize formats a size in bytes.
 func HumanSize(b int64) string {
 	const unit = 1000
 	if b < unit {
@@ -52,8 +52,8 @@ func HumanSize(b int64) string {
 	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "kMGTPE"[exp])
 }
 
-// ListDisks läser hela diskar från sysRoot (normalt /sys) och utelämnar
-// exclude (USB-minnet som systemet körs från) och virtuella enheter.
+// ListDisks reads whole disks from sysRoot (normally /sys) and leaves out
+// exclude (the USB stick the system runs from) and virtual devices.
 func ListDisks(sysRoot, exclude string) ([]Disk, error) {
 	entries, err := os.ReadDir(filepath.Join(sysRoot, "block"))
 	if err != nil {
@@ -93,7 +93,7 @@ func skipDevice(name string) bool {
 	return false
 }
 
-// Partition är en partition på en disk, i sektorer om 512 byte.
+// Partition is a partition on a disk, in sectors of 512 bytes.
 type Partition struct {
 	Name    string
 	Number  int
@@ -101,7 +101,7 @@ type Partition struct {
 	Sectors int64
 }
 
-// Partitions läser diskens partitioner från sysRoot.
+// Partitions reads the disk's partitions from sysRoot.
 func Partitions(sysRoot, disk string) ([]Partition, error) {
 	dir := filepath.Join(sysRoot, "block", disk)
 	entries, err := os.ReadDir(dir)
@@ -125,8 +125,8 @@ func Partitions(sysRoot, disk string) ([]Partition, error) {
 	return out, nil
 }
 
-// UsedBytes är hur mycket av disken som måste kopieras: fram till slutet av
-// sista partitionen.
+// UsedBytes is how much of the disk must be copied: up to the end of the last
+// partition.
 func UsedBytes(parts []Partition) int64 {
 	var end int64
 	for _, p := range parts {
@@ -135,8 +135,8 @@ func UsedBytes(parts []Partition) int64 {
 	return end * 512
 }
 
-// PartitionDev ger sökvägen till partition n på disk, med p-infix för
-// enheter vars namn slutar på en siffra (nvme0n1p1, mmcblk0p1).
+// PartitionDev gives the path to partition n on disk, with a p infix for
+// devices whose name ends in a digit (nvme0n1p1, mmcblk0p1).
 func PartitionDev(disk string, n int) string {
 	if disk != "" && disk[len(disk)-1] >= '0' && disk[len(disk)-1] <= '9' {
 		return fmt.Sprintf("/dev/%sp%d", disk, n)
@@ -144,14 +144,14 @@ func PartitionDev(disk string, n int) string {
 	return fmt.Sprintf("/dev/%s%d", disk, n)
 }
 
-// DiskOf ger hela disken som en partition (till exempel sdb2) ligger på.
+// DiskOf gives the whole disk a partition (for example sdb2) is on.
 func DiskOf(sysRoot, part string) (string, error) {
 	link, err := filepath.EvalSymlinks(filepath.Join(sysRoot, "class", "block", part))
 	if err != nil {
 		return "", err
 	}
 	if _, err := os.Stat(filepath.Join(link, "partition")); err != nil {
-		return part, nil // redan en hel disk
+		return part, nil // already a whole disk
 	}
 	return filepath.Base(filepath.Dir(link)), nil
 }

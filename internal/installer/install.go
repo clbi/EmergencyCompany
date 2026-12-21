@@ -11,54 +11,55 @@ import (
 	"time"
 )
 
-// Installer utför installationen. Fälten går att byta ut i tester.
+// Installer performs the installation. The fields can be replaced in tests.
 type Installer struct {
-	SysRoot string // normalt /sys
-	// Run kör ett kommando.
+	SysRoot string // normally /sys
+	// Run runs a command.
 	Run func(ctx context.Context, name string, args ...string) error
-	// Progress anropas med kopierade och totala byte.
+	// Progress is called with the copied and total bytes.
 	Progress func(done, total int64)
 }
 
-// BootDisk tar reda på vilken disk systemet startade från, genom att se var
-// rotfilsystemet ligger.
+// BootDisk finds out which disk the system booted from, by looking at where
+// the root file system is.
 func BootDisk(ctx context.Context, sysRoot string) (string, error) {
 	out, err := exec.CommandContext(ctx, "findmnt", "-nvo", "SOURCE", "/").Output()
 	if err != nil {
-		return "", fmt.Errorf("hitta rotfilsystemet: %w", err)
+		return "", fmt.Errorf("find the root file system: %w", err)
 	}
 	src := strings.TrimPrefix(strings.TrimSpace(string(out)), "/dev/")
 	if src == "" || strings.ContainsAny(src, "/[") {
-		return "", fmt.Errorf("oväntad rotenhet %q", src)
+		return "", fmt.Errorf("unexpected root device %q", src)
 	}
 	return DiskOf(sysRoot, src)
 }
 
-// ErrSource betyder att installationen avbröts för att källan inte gick att
-// läsa, till exempel att hämtningen av en ny version misslyckades. Måldisken
-// kan då installeras om från USB-minnet.
-var ErrSource = errors.New("kunde inte läsa källan")
+// ErrSource means the installation stopped because the source could not be
+// read, for example because downloading a new version failed. The target disk
+// can then be installed again from the USB stick.
+var ErrSource = errors.New("could not read the source")
 
-// Source är det som skrivs till måldisken: USB-minnet eller en nyare image
-// från internet. Om Source har en metod Finish() error anropas den när alla
-// Size byte är skrivna, och installationen avbryts om den ger ett fel.
+// Source is what is written to the target disk: the USB stick or a newer image
+// from the internet. If Source has a method Finish() error, it is called when
+// all Size bytes are written, and the installation stops if it returns an
+// error.
 type Source struct {
 	R    io.Reader
 	Size int64
-	Name string // för felmeddelanden
+	Name string // for error messages
 }
 
-// Install kopierar startdisken till target och skriver in konfigurationen.
+// Install copies the boot disk to target and writes in the configuration.
 func (in *Installer) Install(ctx context.Context, bootDisk, target string, cfg Config) error {
 	if bootDisk == target {
-		return errors.New("kan inte installera på USB-minnet som systemet körs från")
+		return errors.New("cannot install on the USB stick the system runs from")
 	}
 	parts, err := Partitions(in.SysRoot, bootDisk)
 	if err != nil {
 		return err
 	}
 	if len(parts) == 0 {
-		return errors.New("startdisken har inga partitioner")
+		return errors.New("the boot disk has no partitions")
 	}
 	from, err := os.Open("/dev/" + bootDisk)
 	if err != nil {
@@ -68,19 +69,19 @@ func (in *Installer) Install(ctx context.Context, bootDisk, target string, cfg C
 	return in.InstallFrom(ctx, Source{R: from, Size: UsedBytes(parts), Name: "/dev/" + bootDisk}, bootDisk, target, cfg)
 }
 
-// InstallFrom skriver src till target och skriver in konfigurationen.
+// InstallFrom writes src to target and writes in the configuration.
 func (in *Installer) InstallFrom(ctx context.Context, src Source, bootDisk, target string, cfg Config) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
 	if bootDisk == target {
-		return errors.New("kan inte installera på USB-minnet som systemet körs från")
+		return errors.New("cannot install on the USB stick the system runs from")
 	}
 	if err := in.copy(ctx, src, "/dev/"+target); err != nil {
 		return err
 	}
-	// Flytta GPT:ns reservhuvud till slutet av den (större) måldisken och läs
-	// om partitionstabellen.
+	// Move the GPT backup header to the end of the (larger) target disk and
+	// reread the partition table.
 	if err := in.Run(ctx, "sfdisk", "--relocate", "gpt-bak-std", "/dev/"+target); err != nil {
 		return err
 	}
@@ -113,15 +114,15 @@ func (in *Installer) InstallFrom(ctx context.Context, src Source, bootDisk, targ
 	if err := in.Run(ctx, "sync"); err != nil {
 		return err
 	}
-	// Lägg till en startpost i firmware så att maskinen startar från disken
-	// även om den inte letar efter \EFI\BOOT\BOOTX64.EFI själv. Firmware
-	// som inte går att skriva till är inget fel; den brukar hitta disken ändå.
+	// Add a boot entry in the firmware so the machine boots from the disk even
+	// if it does not look for \EFI\BOOT\BOOTX64.EFI itself. Firmware that
+	// cannot be written to is not an error; it usually finds the disk anyway.
 	_ = in.Run(ctx, "efibootmgr", "--create", "--disk", "/dev/"+target, "--part", "1",
 		"--label", "EmergencyCompany", "--loader", `\EFI\systemd\systemd-bootx64.efi`)
 	return nil
 }
 
-// rootPartition hittar rotpartitionen på target via GPT-typen.
+// rootPartition finds the root partition on target by its GPT type.
 func (in *Installer) rootPartition(ctx context.Context, target string) (string, error) {
 	out, err := exec.CommandContext(ctx, "lsblk", "-nlo", "PATH,PARTTYPE", "/dev/"+target).Output()
 	if err != nil {
@@ -129,12 +130,12 @@ func (in *Installer) rootPartition(ctx context.Context, target string) (string, 
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Fields(line)
-		// root-x86-64 enligt Discoverable Partitions Specification.
+		// root-x86-64 per the Discoverable Partitions Specification.
 		if len(f) == 2 && strings.EqualFold(f[1], "4f68bce3-e8cd-4db1-96e7-fbcaf984b709") {
 			return f[0], nil
 		}
 	}
-	return "", errors.New("hittade ingen rotpartition på måldisken")
+	return "", errors.New("found no root partition on the target disk")
 }
 
 func (in *Installer) copy(ctx context.Context, src Source, dst string) error {
@@ -159,7 +160,7 @@ func (in *Installer) copy(ctx context.Context, src Source, dst string) error {
 		if r > 0 {
 			if _, werr := to.Write(buf[:r]); werr != nil {
 				_ = to.Close()
-				return fmt.Errorf("skriva till %s: %w", dst, werr)
+				return fmt.Errorf("write to %s: %w", dst, werr)
 			}
 			done += int64(r)
 		}

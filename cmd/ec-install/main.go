@@ -1,6 +1,6 @@
-// Command ec-install är installationsprogrammet som visas när en maskin startar
-// från USB-minnet. Teknikern väljer roll (dirigent eller värd), disk,
-// värdnamn och nätverk, och installationen kopierar systemet till disken.
+// Command ec-install is the installer shown when a machine boots from the
+// USB stick. The technician chooses a role (conductor or host), a disk, a
+// hostname and the network, and the installer copies the system to the disk.
 package main
 
 import (
@@ -29,7 +29,7 @@ import (
 const lockPath = "/run/ec-install.lock"
 
 func main() {
-	showVersion := flag.Bool("version", false, "skriv ut version och avsluta")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
@@ -43,7 +43,7 @@ func main() {
 		if err == nil || errors.Is(err, io.EOF) || ctx.Err() != nil {
 			return
 		}
-		_, _ = fmt.Fprintf(ui.out, "\nFel: %v\n\nTryck Enter för att börja om.\n", err)
+		_, _ = fmt.Fprintf(ui.out, "\nError: %v\n\nPress Enter to start over.\n", err)
 		if _, err := ui.in.ReadString('\n'); err != nil {
 			return
 		}
@@ -53,8 +53,8 @@ func main() {
 type ui struct {
 	in  *bufio.Reader
 	out io.Writer
-	// checked är sant när sökningen efter en nyare version är gjord, och
-	// latest är den nyare versionen om teknikern valt att installera den.
+	// checked is true once the search for a newer version is done, and
+	// latest is the newer version if the technician chose to install it.
 	checked bool
 	latest  *release.Manifest
 	client  *release.Client
@@ -86,7 +86,7 @@ func (u *ui) choose(prompt string, options []string) (int, error) {
 		for i, o := range options {
 			u.printf("  %d) %s\n", i+1, o)
 		}
-		s, err := u.ask("Välj", "")
+		s, err := u.ask("Choose", "")
 		if err != nil {
 			return 0, err
 		}
@@ -94,7 +94,7 @@ func (u *ui) choose(prompt string, options []string) (int, error) {
 		if err == nil && n >= 1 && n <= len(options) {
 			return n - 1, nil
 		}
-		u.printf("Ange en siffra mellan 1 och %d.\n", len(options))
+		u.printf("Enter a number from 1 to %d.\n", len(options))
 	}
 }
 
@@ -118,13 +118,13 @@ func (u *ui) run(ctx context.Context) error {
 		return err
 	}
 	if len(disks) == 0 {
-		return errors.New("hittade ingen disk att installera på")
+		return errors.New("found no disk to install on")
 	}
 
 	var cfg installer.Config
-	r, err := u.choose("Vilken roll ska maskinen ha?", []string{
-		"Dirigent – visar gränssnittet och bygger upp miljön",
-		"Värd – kör företagets tjänster och virtuella maskiner",
+	r, err := u.choose("Which role should this machine have?", []string{
+		"Conductor – shows the interface and builds the environment",
+		"Host – runs the company's services and virtual machines",
 	})
 	if err != nil {
 		return err
@@ -135,13 +135,13 @@ func (u *ui) run(ctx context.Context) error {
 	for i, d := range disks {
 		labels[i] = d.String()
 	}
-	di, err := u.choose("Vilken disk ska systemet installeras på? ALLT PÅ DISKEN RADERAS.", labels)
+	di, err := u.choose("Which disk should the system be installed on? EVERYTHING ON THE DISK IS ERASED.", labels)
 	if err != nil {
 		return err
 	}
 	disk := disks[di]
 	if u.latest != nil && disk.SizeBytes < u.latest.Image.Size {
-		u.printf("\nDisken är för liten för den nya versionen (%s). USB-minnets version installeras.\n", installer.HumanSize(u.latest.Image.Size))
+		u.printf("\nThe disk is too small for the new version (%s). The USB stick's version is installed.\n", installer.HumanSize(u.latest.Image.Size))
 		u.latest = nil
 	}
 
@@ -150,7 +150,7 @@ func (u *ui) run(ctx context.Context) error {
 		def = "vard1"
 	}
 	for {
-		cfg.Hostname, err = u.ask("\nVärdnamn", def)
+		cfg.Hostname, err = u.ask("\nHostname", def)
 		if err != nil {
 			return err
 		}
@@ -168,29 +168,29 @@ func (u *ui) run(ctx context.Context) error {
 		return err
 	}
 
-	u.printf("\nSammanfattning\n")
+	u.printf("\nSummary\n")
 	if u.latest != nil {
-		u.printf("  Version:   %s (hämtas från internet)\n", u.latest.Version)
+		u.printf("  Version:   %s (downloaded from the internet)\n", u.latest.Version)
 	} else {
-		u.printf("  Version:   %s (från USB-minnet)\n", version.Version)
+		u.printf("  Version:   %s (from the USB stick)\n", version.Version)
 	}
-	u.printf("  Roll:      %s\n", cfg.Role)
+	u.printf("  Role:      %s\n", map[installer.Role]string{installer.Dirigent: "conductor", installer.Vard: "host"}[cfg.Role])
 	u.printf("  Disk:      %s\n", disk)
-	u.printf("  Värdnamn:  %s\n", cfg.Hostname)
+	u.printf("  Hostname:  %s\n", cfg.Hostname)
 	if cfg.Network.Interface != "" {
-		u.printf("  Kort:      %s\n", cfg.Network.Interface)
+		u.printf("  Card:      %s\n", cfg.Network.Interface)
 	}
 	if cfg.Network.DHCP {
-		u.printf("  Nätverk:   DHCP\n")
+		u.printf("  Network:   DHCP\n")
 	} else {
-		u.printf("  Nätverk:   %s via %s\n", cfg.Network.Address, cfg.Network.Gateway)
+		u.printf("  Network:   %s via %s\n", cfg.Network.Address, cfg.Network.Gateway)
 	}
-	confirm, err := u.ask(fmt.Sprintf("\nAllt på %s raderas. Skriv JA för att installera", disk.Dev()), "")
+	confirm, err := u.ask(fmt.Sprintf("\nEverything on %s is erased. Type YES to install", disk.Dev()), "")
 	if err != nil {
 		return err
 	}
-	if confirm != "JA" {
-		return errors.New("installationen avbröts")
+	if !strings.EqualFold(confirm, "YES") {
+		return errors.New("the installation was cancelled")
 	}
 
 	unlock, err := lock()
@@ -211,42 +211,43 @@ func (u *ui) run(ctx context.Context) error {
 		Progress: func(done, total int64) {
 			pct := int(done * 100 / total)
 			bar := strings.Repeat("#", pct/4) + strings.Repeat(".", 25-pct/4)
-			u.printf("\r  %s [%s] %3d%%  %s av %s ", u.label, bar, pct, installer.HumanSize(done), installer.HumanSize(total))
+			u.printf("\r  %s [%s] %3d%%  %s of %s ", u.label, bar, pct, installer.HumanSize(done), installer.HumanSize(total))
 		},
 	}
 	u.printf("\n")
 	if u.latest != nil {
-		u.label = "Hämtar"
+		u.label = "Downloading"
 		err := u.installLatest(ctx, in, boot, disk.Name, cfg)
 		if errors.Is(err, installer.ErrSource) && ctx.Err() == nil {
-			u.printf("\n\nHämtningen av den nya versionen misslyckades: %v\nUSB-minnets version installeras i stället.\n\n", err)
+			u.printf("\n\nDownloading the new version failed: %v\nThe USB stick's version is installed instead.\n\n", err)
 			u.latest = nil
 		} else if err != nil {
 			return err
 		}
 	}
 	if u.latest == nil {
-		u.label = "Kopierar"
+		u.label = "Copying"
 		if err := in.Install(ctx, boot, disk.Name, cfg); err != nil {
 			return err
 		}
 	}
-	u.printf("\n\nInstallationen är klar.")
+	u.printf("\n\nThe installation is complete.")
 	if u.latest != nil {
-		u.printf(" Maskinen har nu version %s.\nUSB-minnet har den äldre versionen %s; skriv gärna om det med den nya (se handboken).", u.latest.Version, version.Version)
+		u.printf(" The machine now has version %s.\nThe USB stick has the older version %s; consider rewriting it with the new one (see the handbook).", u.latest.Version, version.Version)
 	}
-	u.printf("\nTa ut USB-minnet och tryck Enter för att starta om.\n")
+	u.printf("\nRemove the USB stick and press Enter to restart.\n")
 	if _, err := u.in.ReadString('\n'); err != nil {
 		return err
 	}
 	return exec.Command("systemctl", "reboot").Run()
 }
 
-// checkLatest söker efter en nyare signerad release på internet (ADR 0019).
-// Utan internet, eller om något inte stämmer, installeras USB-minnets version.
+// checkLatest looks for a newer signed release on the internet (ADR 0019).
+// Without internet, or if anything does not check out, the USB stick's
+// version is installed.
 func (u *ui) checkLatest(ctx context.Context) {
 	if release.PublicKey == "" {
-		u.printf("\nDen här imagen är byggd utan releasenyckel och söker inte efter nyare versioner.\n")
+		u.printf("\nThis image was built without a release key and does not look for newer versions.\n")
 		return
 	}
 	u.client = &release.Client{HTTP: &http.Client{Transport: &http.Transport{
@@ -255,8 +256,8 @@ func (u *ui) checkLatest(ctx context.Context) {
 		TLSHandshakeTimeout:   15 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second,
 	}}}
-	u.printf("\nSöker efter en nyare version på internet ...\n")
-	// Nätverket kan behöva några sekunder på sig att få en adress via DHCP.
+	u.printf("\nLooking for a newer version on the internet ...\n")
+	// The network may need a few seconds to get an address via DHCP.
 	deadline := time.Now().Add(30 * time.Second)
 	var m *release.Manifest
 	var err error
@@ -271,31 +272,32 @@ func (u *ui) checkLatest(ctx context.Context) {
 	}
 	switch {
 	case errors.Is(err, release.ErrSignature):
-		u.printf("VARNING: versionsfilen på internet är inte signerad med projektets nyckel. USB-minnets version %s installeras.\n", version.Version)
+		u.printf("WARNING: the version file on the internet is not signed with the project's key. The USB stick's version %s is installed.\n", version.Version)
 		return
 	case err != nil:
-		u.printf("Ingen kontakt med releasesidan (%v).\nUSB-minnets version %s installeras.\n", err, version.Version)
+		u.printf("Could not reach the release page (%v).\nThe USB stick's version %s is installed.\n", err, version.Version)
 		return
 	case !m.HasImage() || !release.Newer(m.Version, version.Version):
-		u.printf("USB-minnet har den senaste versionen (%s).\n", version.Version)
+		u.printf("The USB stick has the latest version (%s).\n", version.Version)
 		return
 	}
-	u.printf("\nEn nyare version finns: %s, byggd %s. USB-minnet har %s.\n",
+	u.printf("\nA newer version is available: %s, built %s. The USB stick has %s.\n",
 		m.Version, m.Built.Local().Format("2006-01-02"), version.Version)
-	a, err := u.ask(fmt.Sprintf("Installera den nya versionen? Den hämtas under installationen (%s). Svara J eller N", installer.HumanSize(m.Image.Size)), "J")
+	a, err := u.ask(fmt.Sprintf("Install the new version? It is downloaded during the installation (%s). Answer Y or N", installer.HumanSize(m.Image.Size)), "Y")
 	if err != nil {
 		return
 	}
-	if strings.EqualFold(a, "n") || strings.EqualFold(a, "nej") {
-		u.printf("USB-minnets version %s installeras.\n", version.Version)
+	if strings.EqualFold(a, "n") || strings.EqualFold(a, "no") || strings.EqualFold(a, "nej") {
+		u.printf("The USB stick's version %s is installed.\n", version.Version)
 		return
 	}
 	u.latest = m
 }
 
-// installLatest hämtar den nya versionen och skriver den direkt till disken.
-// Varje del och hela imagen kontrolleras mot den signerade versionsfilen;
-// ett fel ger installer.ErrSource, och då installeras USB-minnet i stället.
+// installLatest downloads the new version and writes it straight to the disk.
+// Every part and the whole image are checked against the signed version
+// file; an error gives installer.ErrSource, and then the USB stick is
+// installed instead.
 func (u *ui) installLatest(ctx context.Context, in *installer.Installer, boot, target string, cfg installer.Config) error {
 	img, err := u.client.OpenImage(ctx, u.latest)
 	if err != nil {
@@ -305,18 +307,18 @@ func (u *ui) installLatest(ctx context.Context, in *installer.Installer, boot, t
 	return in.InstallFrom(ctx, installer.Source{R: img, Size: img.Size(), Name: "version " + u.latest.Version}, boot, target, cfg)
 }
 
-// nic frågar vilket kort som går till företagets nät, om det finns flera.
-// Övriga kort får DHCP, till exempel ett kort mot internet.
+// nic asks which card goes to the company network, if there are several.
+// The other cards get DHCP, for example a card facing the internet.
 func (u *ui) nic() (string, error) {
 	nics, err := installer.ListNICs("/sys")
 	if err != nil || len(nics) < 2 {
-		return "", nil //nolint:nilerr // ett eller inga kort: matcha alla som förut
+		return "", nil //nolint:nilerr // one card or none: match all, as before
 	}
 	labels := make([]string, len(nics))
 	for i, n := range nics {
 		labels[i] = n.String()
 	}
-	i, err := u.choose("Vilket nätverkskort går till företagets nya nät (LAN)? Övriga kort får adress via DHCP, till exempel ett kort mot internet.", labels)
+	i, err := u.choose("Which network card goes to the company's new network (LAN)? The other cards get an address via DHCP, for example a card facing the internet.", labels)
 	if err != nil {
 		return "", err
 	}
@@ -325,8 +327,8 @@ func (u *ui) nic() (string, error) {
 
 func (u *ui) network(role installer.Role) (installer.Network, error) {
 	var n installer.Network
-	c, err := u.choose("Hur ska maskinen få sin IP-adress?", []string{
-		"Statisk adress (rekommenderas, nätet har ännu ingen DHCP)",
+	c, err := u.choose("How should the machine get its IP address?", []string{
+		"Static address (recommended, the network has no DHCP yet)",
 		"DHCP",
 	})
 	if err != nil {
@@ -336,22 +338,22 @@ func (u *ui) network(role installer.Role) (installer.Network, error) {
 		n.DHCP = true
 		return n, nil
 	}
-	u.printf("\nFörslaget följer handboken: värden .2 och dirigenten .3 i 10.20.0.0/24. Routern får .1 och tjänsterna .10–.19.\n" +
-		"Dirigent och värd måste ligga i samma nät, och samma nät ska väljas i planen.\n")
+	u.printf("\nThe suggestion follows the handbook: the host .2 and the conductor .3 in 10.20.0.0/24. The router gets .1 and the services .10–.19.\n" +
+		"The conductor and the host must be in the same network, and the same network must be chosen in the plan.\n")
 	for {
-		s, err := u.ask("Adress med prefix", installer.SuggestedAddress(role).String())
+		s, err := u.ask("Address with prefix", installer.SuggestedAddress(role).String())
 		if err != nil {
 			return n, err
 		}
 		if n.Address, err = netip.ParsePrefix(s); err == nil {
 			break
 		}
-		u.printf("Ogiltig adress.\n")
+		u.printf("Invalid address.\n")
 	}
 	gw := installer.SuggestedGateway(role, n.Address)
-	def, hint := "", "lämna tomt om ingen"
+	def, hint := "", "leave empty for none"
 	if gw.IsValid() {
-		def, hint = gw.String(), "routerns adress; skriv - för ingen"
+		def, hint = gw.String(), "the router's address; type - for none"
 	}
 	for {
 		s, err := u.ask("Gateway ("+hint+")", def)
@@ -364,13 +366,13 @@ func (u *ui) network(role installer.Role) (installer.Network, error) {
 		if n.Gateway, err = netip.ParseAddr(s); err == nil {
 			break
 		}
-		u.printf("Ogiltig adress.\n")
+		u.printf("Invalid address.\n")
 	}
 	def = ""
 	if n.Gateway.IsValid() {
 		def = n.Gateway.String()
 	}
-	s, err := u.ask("DNS-server ("+hint+")", def)
+	s, err := u.ask("DNS server ("+hint+")", def)
 	if err != nil {
 		return n, err
 	}
@@ -380,7 +382,7 @@ func (u *ui) network(role installer.Role) (installer.Network, error) {
 	return n, nil
 }
 
-// lock ser till att bara en konsol installerar åt gången.
+// lock makes sure only one console installs at a time.
 func lock() (func(), error) {
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -388,7 +390,7 @@ func lock() (func(), error) {
 	}
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
-		return nil, errors.New("en installation pågår redan på en annan skärm")
+		return nil, errors.New("an installation is already running on another screen")
 	}
 	return func() { _ = f.Close() }, nil
 }

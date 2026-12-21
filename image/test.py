@@ -96,18 +96,18 @@ def main():
     print("1. Startar från USB-minnet", flush=True)
     c = Console(qemu(vars_file, usb + disk), log)
     try:
-        c.expect(r"Vilken roll ska maskinen ha\?.*?Välj: ", )
+        c.expect(r"Which role should this machine have\?.*?Choose: ", )
         c.send("1" if ROLE == "dirigent" else "2")
-        c.expect(r"Vilken disk.*?1\) /dev/vda.*?Välj: ")
+        c.expect(r"Which disk.*?1\) /dev/vda.*?Choose: ")
         c.send("1")
-        c.expect(r"Värdnamn \[[a-z0-9-]+\]: ")
+        c.expect(r"Hostname \[[a-z0-9-]+\]: ")
         c.send("")
-        c.expect(r"IP-adress\?.*?Välj: ")
+        c.expect(r"IP address\?.*?Choose: ")
         c.send("2")  # DHCP
-        c.expect(r"Skriv JA för att installera: ")
-        c.send("JA")
+        c.expect(r"Type YES to install: ")
+        c.send("YES")
         print("2. Installerar", flush=True)
-        c.expect(r"Installationen är klar")
+        c.expect(r"The installation is complete")
     finally:
         c.stop()
 

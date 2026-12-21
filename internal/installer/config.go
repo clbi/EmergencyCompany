@@ -10,28 +10,29 @@ import (
 	"strings"
 )
 
-// Role är maskinens roll.
+// Role is the machine's role.
 type Role string
 
-// Roller.
+// Roles.
 const (
 	Dirigent Role = "dirigent"
 	Vard     Role = "vard"
 )
 
-// Network är nätverksinställningen för den installerade maskinen.
+// Network is the network setting for the installed machine.
 type Network struct {
-	// Interface är nätverkskortet mot företagets nya nät. Tomt betyder alla
-	// trådbundna kort (maskiner med ett enda kort). Övriga kort får DHCP, till
-	// exempel ett kort mot internet på en värd som blir router.
+	// Interface is the network card facing the company's new network. Empty
+	// means all wired cards (machines with a single card). The other cards get
+	// DHCP, for example a card facing the internet on a host that becomes the
+	// router.
 	Interface string
 	DHCP      bool
-	Address   netip.Prefix // till exempel 10.20.0.2/24
-	Gateway   netip.Addr   // kan vara ogiltig (ingen)
+	Address   netip.Prefix // for example 10.20.0.2/24
+	Gateway   netip.Addr   // may be invalid (none)
 	DNS       []netip.Addr
 }
 
-// Config är allt som skrivs in på den installerade maskinen.
+// Config is everything written into the installed machine.
 type Config struct {
 	Role     Role
 	Hostname string
@@ -42,39 +43,39 @@ var ifaceRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,15}$`)
 
 var hostnameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// ValidHostname kontrollerar ett värdnamn.
+// ValidHostname checks a hostname.
 func ValidHostname(s string) error {
 	if !hostnameRE.MatchString(s) {
-		return errors.New("värdnamnet får bara innehålla a–z, 0–9 och bindestreck, högst 63 tecken")
+		return errors.New("the hostname may only contain a–z, 0–9 and hyphens, at most 63 characters")
 	}
 	return nil
 }
 
-// Validate kontrollerar konfigurationen.
+// Validate checks the configuration.
 func (c Config) Validate() error {
 	if c.Role != Dirigent && c.Role != Vard {
-		return fmt.Errorf("okänd roll %q", c.Role)
+		return fmt.Errorf("unknown role %q", c.Role)
 	}
 	if err := ValidHostname(c.Hostname); err != nil {
 		return err
 	}
 	if c.Network.Interface != "" && !ifaceRE.MatchString(c.Network.Interface) {
-		return fmt.Errorf("ogiltigt nätverkskort %q", c.Network.Interface)
+		return fmt.Errorf("invalid network card %q", c.Network.Interface)
 	}
 	if !c.Network.DHCP && !c.Network.Address.IsValid() {
-		return errors.New("statisk adress saknas")
+		return errors.New("the static address is missing")
 	}
 	return nil
 }
 
-// fstab monterar roten skrivbar (den växer till hela disken) och /dev/shm
-// utan körbara filer, enheter och setuid (ADR 0016).
-const fstab = "# Skapad av ec-install. Roten monteras skrivbar och växer till hela disken.\n" +
+// fstab mounts the root writable (it grows to the whole disk) and /dev/shm
+// without executables, devices and setuid (ADR 0016).
+const fstab = "# Created by ec-install. The root is mounted writable and grows to the whole disk.\n" +
 	"/dev/gpt-auto-root / auto rw,x-systemd.growfs 0 0\n" +
 	"tmpfs /dev/shm tmpfs rw,nosuid,nodev,noexec 0 0\n"
 
-// Files returnerar filerna som ska skrivas i målets rotfilsystem, med
-// sökvägar relativa till roten.
+// Files returns the files to write into the target's root file system, with
+// paths relative to the root.
 func (c Config) Files() map[string]string {
 	files := map[string]string{
 		"etc/hostname":                      c.Hostname + "\n",
@@ -84,15 +85,15 @@ func (c Config) Files() map[string]string {
 		"etc/systemd/network/10-ec.network": c.networkFile(),
 	}
 	if c.Role == Vard {
-		// VM:ar ansluts till bryggan br0, som får maskinens adress.
+		// VMs are attached to the bridge br0, which gets the machine's address.
 		files["etc/systemd/network/05-br0.netdev"] = "[NetDev]\nName=br0\nKind=bridge\n"
 		files["etc/systemd/network/06-uplink.network"] = "[Match]\n" + c.match() + "\n[Network]\nBridge=br0\n"
 	}
 	return files
 }
 
-// Links returnerar symlänkar som ska skapas (sökväg -> mål), för att slå på
-// rollens tjänst.
+// Links returns the symlinks to create (path -> target) that enable the
+// role's service.
 func (c Config) Links() map[string]string {
 	svc := "ec-" + string(c.Role) + ".service"
 	if c.Role == Vard {
@@ -102,10 +103,10 @@ func (c Config) Links() map[string]string {
 		"etc/systemd/system/multi-user.target.wants/" + svc: "/usr/lib/systemd/system/" + svc,
 	}
 	if c.Role == Dirigent {
-		// GUI:t visas också på dirigentens egen skärm.
+		// The GUI is also shown on the conductor's own screen.
 		links["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"] = "/usr/lib/systemd/system/ec-kiosk.service"
-		// Dirigenten har en egen brandvägg som bara släpper in GUI:t och
-		// värdarnas annonser (ADR 0016).
+		// The conductor has its own firewall that only lets in the GUI and the
+		// hosts' announcements (ADR 0016).
 		links["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"] = "/usr/lib/systemd/system/ec-brandvagg.service"
 	}
 	return links
@@ -141,7 +142,7 @@ func (c Config) networkFile() string {
 	return b.String()
 }
 
-// WriteRoot skriver konfigurationen i ett monterat rotfilsystem.
+// WriteRoot writes the configuration into a mounted root file system.
 func (c Config) WriteRoot(root string) error {
 	if err := c.Validate(); err != nil {
 		return err
@@ -165,14 +166,15 @@ func (c Config) WriteRoot(root string) error {
 			return err
 		}
 	}
-	// Den installerade maskinen ska få ett eget maskin-ID vid första start.
+	// The installed machine gets its own machine ID at first boot.
 	_ = os.Remove(filepath.Join(root, "etc/machine-id"))
 	return os.WriteFile(filepath.Join(root, "etc/machine-id"), []byte("uninitialized\n"), 0o444)
 }
 
-// SuggestedAddress är adressen installationsprogrammet föreslår för rollen i
-// standardnätet 10.20.0.0/24: värden (som blir router) får .2 och dirigenten
-// .3. Routern tar .1 när planen kört, och tjänsterna .10–.19.
+// SuggestedAddress is the address the installer suggests for the role in the
+// default network 10.20.0.0/24: the host (which becomes the router) gets .2
+// and the conductor .3. The router takes .1 once the plan has run, and the
+// services .10–.19.
 func SuggestedAddress(r Role) netip.Prefix {
 	if r == Vard {
 		return netip.MustParsePrefix("10.20.0.2/24")
@@ -180,9 +182,10 @@ func SuggestedAddress(r Role) netip.Prefix {
 	return netip.MustParsePrefix("10.20.0.3/24")
 }
 
-// SuggestedGateway är gateway och DNS som föreslås för en adress. Dirigenten
-// når internet (till exempel Microsoft 365) genom routern, som får nätets
-// första adress. Värden är själv routern och har ingen gateway på LAN.
+// SuggestedGateway is the gateway and DNS suggested for an address. The
+// conductor reaches the internet (for example Microsoft 365) through the
+// router, which gets the network's first address. The host is the router
+// itself and has no gateway on the LAN.
 func SuggestedGateway(r Role, addr netip.Prefix) netip.Addr {
 	if r == Vard || !addr.IsValid() || !addr.Addr().Is4() {
 		return netip.Addr{}

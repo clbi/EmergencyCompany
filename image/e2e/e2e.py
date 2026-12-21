@@ -255,30 +255,30 @@ def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_m
            "-device", "usb-storage,drive=usb,removable=on,bootindex=1"]
     vm = VM(name, mem, 2, nics, usb + ["-drive", f"if=none,id=disk,format=raw,file={disk}", "-device", "virtio-blk-pci,drive=disk,bootindex=2"], vars_file)
     try:
-        vm.expect(r"Vilken roll ska maskinen ha\?.*?Välj: ", timeout=900)
+        vm.expect(r"Which role should this machine have\?.*?Choose: ", timeout=900)
         vm.send("1" if role == "dirigent" else "2")
-        vm.expect(r"Vilken disk.*?1\) /dev/vda.*?Välj: ")
+        vm.expect(r"Which disk.*?1\) /dev/vda.*?Choose: ")
         vm.send("1")
-        vm.expect(r"Värdnamn \[[a-z0-9-]+\]: ")
+        vm.expect(r"Hostname \[[a-z0-9-]+\]: ")
         vm.send(name)
-        vm.expect(r"IP-adress\?.*?Välj: ")
+        vm.expect(r"IP address\?.*?Choose: ")
         vm.send("1")  # statisk: nätet har ännu ingen DHCP
-        vm.expect(r"Adress med prefix.*?: ")
+        vm.expect(r"Address with prefix.*?: ")
         vm.send(address)
         vm.expect(r"Gateway.*?: ")
         vm.send(gateway)
-        vm.expect(r"DNS-server.*?: ")
+        vm.expect(r"DNS server.*?: ")
         vm.send(dns)
         if lan_mac:
-            m = vm.expect(r"Vilket nätverkskort går till företagets nya nät \(LAN\)\?(.*?)Välj: ")
+            m = vm.expect(r"Which network card goes to the company.s new network \(LAN\)\?(.*?)Choose: ")
             opts = re.findall(r"(\d+)\) (\S+)\s+([0-9a-f:]{17})", m.group(1))
             choice = [n for n, _, mac in opts if mac == lan_mac]
             if not choice:
                 fail(f"{name}: hittade inte LAN-kortet {lan_mac} bland {opts}")
             vm.send(choice[0])
-        vm.expect(r"Skriv JA för att installera: ")
-        vm.send("JA")
-        vm.expect(r"Installationen är klar", timeout=1200)
+        vm.expect(r"Type YES to install: ")
+        vm.send("YES")
+        vm.expect(r"The installation is complete", timeout=1200)
     finally:
         vm.stop()
     info(f"{name}: installerad som {role}")
