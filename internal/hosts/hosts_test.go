@@ -20,12 +20,12 @@ func TestRegistryPersists(t *testing.T) {
 		t.Fatalf("%+v", l)
 	}
 	if r2.CA().Cert.SerialNumber.Cmp(r.CA().Cert.SerialNumber) != 0 {
-		t.Fatal("CA:n skapades om")
+		t.Fatal("the CA was recreated")
 	}
 	if _, err := r2.Client("vard1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r2.Client("okänd"); err == nil {
-		t.Fatal("väntade fel")
+	if _, err := r2.Client("unknown"); err == nil {
+		t.Fatal("expected an error")
 	}
 }

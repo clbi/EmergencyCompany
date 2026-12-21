@@ -1,5 +1,5 @@
-// Package hosts håller reda på dirigentens parade värdar och ger klienter till
-// dem.
+// Package hosts keeps track of the conductor's paired hosts and gives clients to
+// them.
 package hosts
 
 import (
@@ -21,7 +21,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/pki"
 )
 
-// Host är en parad värd.
+// Host is a paired host.
 type Host struct {
 	Name        string    `json:"name"`
 	APIAddr     string    `json:"apiAddr"` // host:port
@@ -29,7 +29,7 @@ type Host struct {
 	Paired      time.Time `json:"paired"`
 }
 
-// Registry är dirigentens lista över parade värdar, sparad i en fil.
+// Registry is the conductor's list of paired hosts, saved in a file.
 type Registry struct {
 	path string
 	ca   *pki.CA
@@ -39,8 +39,8 @@ type Registry struct {
 	hosts map[string]Host
 }
 
-// Open läser registret från dir och skapar vid behov dirigentens CA och
-// klientcertifikat där.
+// Open reads the registry from dir and creates the conductor's CA and
+// client certificate there if needed.
 func Open(dir string) (*Registry, error) {
 	ca, err := pki.LoadOrCreateCA(filepath.Join(dir, "pki"), "EmergencyCompany dirigent")
 	if err != nil {
@@ -85,8 +85,8 @@ func clientCert(dir string, ca *pki.CA) (tls.Certificate, error) {
 // CA returnerar dirigentens CA.
 func (r *Registry) CA() *pki.CA { return r.ca }
 
-// Add sparar en nyparad värd. En värd som paras om behåller sin plats i
-// ordningen.
+// Add saves a newly paired host. A host that is paired again keeps its place in
+// the order.
 func (r *Registry) Add(name, host string, port int, fingerprint string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -98,8 +98,8 @@ func (r *Registry) Add(name, host string, port int, fingerprint string) error {
 	return r.saveLocked()
 }
 
-// List returnerar alla parade värdar i den ordning de parades. Den första
-// är routervärden, där planens tjänster kör.
+// List returns all paired hosts in the order they were paired. The first
+// is the router host, where the plan's services run.
 func (r *Registry) List() []Host {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -116,8 +116,8 @@ func (r *Registry) List() []Host {
 	return out
 }
 
-// Primary är den först parade värden, som är router och kör planens
-// tjänster. ok är falskt om ingen värd är parad.
+// Primary is the first paired host, which is the router and runs the plan's
+// services. ok is false if no host is paired.
 func (r *Registry) Primary() (Host, bool) {
 	l := r.List()
 	if len(l) == 0 {
@@ -126,7 +126,7 @@ func (r *Registry) Primary() (Host, bool) {
 	return l[0], true
 }
 
-// Get ger en parad värd.
+// Get returns a paired host.
 func (r *Registry) Get(name string) (Host, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -134,7 +134,7 @@ func (r *Registry) Get(name string) (Host, bool) {
 	return h, ok
 }
 
-// Client ger en API-klient till en parad värd.
+// Client returns an API client for a paired host.
 func (r *Registry) Client(name string) (*agentapi.Client, error) {
 	r.mu.Lock()
 	h, ok := r.hosts[name]
@@ -145,8 +145,8 @@ func (r *Registry) Client(name string) (*agentapi.Client, error) {
 	return agentapi.NewClient("https://"+h.APIAddr, r.ClientTLS()), nil
 }
 
-// ClientTLS är TLS-konfigurationen dirigenten använder mot tjänster vars
-// certifikat dess CA har utfärdat: CA:n som rot och dirigentens klientcertifikat.
+// ClientTLS is the TLS configuration the conductor uses towards services whose
+// certificate its CA issued: the CA as root and the conductor's client certificate.
 func (r *Registry) ClientTLS() *tls.Config {
 	return &tls.Config{
 		RootCAs:      r.ca.Pool(),
