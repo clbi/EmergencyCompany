@@ -67,22 +67,22 @@ func TestChangeAnswerRerunsAskerAndReaders(t *testing.T) {
 	// about the WAN card (which nobody answers yet).
 	steps := []Step{
 		{ID: "natverk", Title: "Network plan", Run: func(ctx context.Context, sc *StepContext) error {
-			v, err := sc.Ask(ctx, Question{ID: "natverk.subnat", Prompt: "Which network?", Default: "10.20.0.0/24"})
+			v, err := sc.Ask(ctx, Question{ID: "network.subnet", Prompt: "Which network?", Default: "10.20.0.0/24"})
 			record("natverk", v)
 			return err
 		}},
 		{ID: "vard", Title: "Host", DependsOn: []string{"natverk"}, Run: func(context.Context, *StepContext) error { return nil }},
 		{ID: "router", Title: "Router", DependsOn: []string{"vard"}, Run: func(ctx context.Context, sc *StepContext) error {
-			v, err := sc.Ask(ctx, Question{ID: "natverk.subnat", Prompt: "natverk.subnat"})
+			v, err := sc.Ask(ctx, Question{ID: "network.subnet", Prompt: "network.subnet"})
 			if err != nil {
 				return err
 			}
 			record("router", v)
-			_, err = sc.Ask(ctx, Question{ID: "natverk.wan", Prompt: "WAN?"})
+			_, err = sc.Ask(ctx, Question{ID: "network.wan", Prompt: "WAN?"})
 			return err
 		}},
 		{ID: "dns", Title: "DNS", DependsOn: []string{"router"}, Run: func(ctx context.Context, sc *StepContext) error {
-			v, err := sc.Ask(ctx, Question{ID: "natverk.subnat", Prompt: "natverk.subnat"})
+			v, err := sc.Ask(ctx, Question{ID: "network.subnet", Prompt: "network.subnet"})
 			record("dns", v)
 			return err
 		}},
@@ -93,7 +93,7 @@ func TestChangeAnswerRerunsAskerAndReaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.WaitForRetry = true
-	a := &answerer{vals: map[string]string{"natverk.subnat": "10.30.0.0/24"}}
+	a := &answerer{vals: map[string]string{"network.subnet": "10.30.0.0/24"}}
 	a.run(t, e)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -108,11 +108,11 @@ func TestChangeAnswerRerunsAskerAndReaders(t *testing.T) {
 	}
 
 	// The technician sees that the network is wrong while the router waits for the WAN card.
-	a.set("natverk.subnat", "10.20.0.0/24")
-	if err := e.ChangeAnswer("natverk.subnat"); err != nil {
+	a.set("network.subnet", "10.20.0.0/24")
+	if err := e.ChangeAnswer("network.subnet"); err != nil {
 		t.Fatal(err)
 	}
-	a.set("natverk.wan", "eth1")
+	a.set("network.wan", "eth1")
 	select {
 	case err := <-runDone:
 		if err != nil {
@@ -130,12 +130,12 @@ func TestChangeAnswerRerunsAskerAndReaders(t *testing.T) {
 	}
 
 	// Now DNS has finished with the answer: it can no longer be changed.
-	err = e.ChangeAnswer("natverk.subnat")
+	err = e.ChangeAnswer("network.subnet")
 	if err == nil || !strings.Contains(err.Error(), "DNS") || !strings.Contains(err.Error(), "Router") {
 		t.Fatalf("change after use: %v", err)
 	}
 	for _, q := range e.AnsweredQuestions() {
-		if q.ID == "natverk.subnat" && q.Blocked == "" {
+		if q.ID == "network.subnet" && q.Blocked == "" {
 			t.Fatalf("should be blocked: %+v", q)
 		}
 	}
@@ -146,7 +146,7 @@ func TestChangeAnswerRerunsAskerAndReaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range e2.AnsweredQuestions() {
-		if q.ID == "natverk.wan" && (q.Step != "router" || q.Blocked != "") {
+		if q.ID == "network.wan" && (q.Step != "router" || q.Blocked != "") {
 			t.Fatalf("after restart: %+v", q)
 		}
 	}
@@ -154,14 +154,14 @@ func TestChangeAnswerRerunsAskerAndReaders(t *testing.T) {
 
 func TestChangeAnswerAfterPlanIsDone(t *testing.T) {
 	steps := []Step{{ID: "foretag", Title: "The company", Run: func(ctx context.Context, sc *StepContext) error {
-		_, err := sc.Ask(ctx, Question{ID: "foretag.doman", Prompt: "Domain?"})
+		_, err := sc.Ask(ctx, Question{ID: "company.domain", Prompt: "Domain?"})
 		return err
 	}}}
 	e, err := New(steps, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &answerer{vals: map[string]string{"foretag.doman": "wrong.se"}}
+	a := &answerer{vals: map[string]string{"company.domain": "wrong.se"}}
 	a.run(t, e)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -171,8 +171,8 @@ func TestChangeAnswerAfterPlanIsDone(t *testing.T) {
 	if err := e.ChangeAnswer("does.not.exist"); err == nil {
 		t.Fatal("expected an error for an unknown question")
 	}
-	a.set("foretag.doman", "ratt.se")
-	if err := e.ChangeAnswer("foretag.doman"); err != nil {
+	a.set("company.domain", "ratt.se")
+	if err := e.ChangeAnswer("company.domain"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -183,7 +183,7 @@ func TestChangeAnswerAfterPlanIsDone(t *testing.T) {
 	if err := e.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if v := e.Answers()["foretag.doman"]; v != "ratt.se" {
+	if v := e.Answers()["company.domain"]; v != "ratt.se" {
 		t.Fatalf("svar: %q", v)
 	}
 }

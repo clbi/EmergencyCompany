@@ -52,9 +52,9 @@ def main():
     sh("pkill -f 'wireguard-go wg0'", check=False)  # from an earlier run with --keep
     code = fas2.setup()
     fas2.answer_network(code)
-    q = fas2.wait_question("vpn.adress", timeout=600)
+    q = fas2.wait_question("vpn.address", timeout=600)
     print(f"   VPN address, suggestion {q.get('default')}")
-    answer("vpn.adress", q["default"])
+    answer("vpn.address", q["default"])
     fas2.wait_plan(timeout=1200)
     u = fas2.add_user()
     # socd only lets in the administrators.

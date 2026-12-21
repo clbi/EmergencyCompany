@@ -65,17 +65,17 @@ func TestParseOchMarshal(t *testing.T) {
 
 func TestSchemaFel(t *testing.T) {
 	for _, tc := range []struct{ namn, fil, fel string }{
-		{"version", "version: 2\nforetag: {}\n", "version: must be 1"},
+		{"version", "version: 3\ncompany: {}\n", "version: must be 2"},
 		{"saknad", "foretag: {}\n", "version is missing"},
 		{"unknown field", "version: 1\nforetag: {}\nskrivare: []\n", "skrivare: unknown field"},
-		{"domain", "version: 1\nforetag: {doman: Contoso}\n", "foretag.doman"},
-		{"port", "version: 1\nforetag: {}\nbrandvagg: {oppna: [{proto: tcp, port: 70000}]}\n", "brandvagg.oppna[0].port"},
-		{"posttyp", "version: 1\nforetag: {}\ndns: {poster: [{namn: a, typ: X, varde: b}]}\n", "dns.poster[0].typ"},
-		{"klockslag", "version: 1\nforetag: {}\nbackup: {klockslag: '25:00'}\n", "backup.klockslag"},
-		{"lista", "version: 1\nforetag: {}\nanvandare: anna\n", "anvandare: must be a list"},
-		{"unknown group", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, fornamn: A, efternamn: B, grupper: [ekonomi]}]\n", "the group \"ekonomi\", which is not under grupper"},
+		{"domain", "version: 1\nforetag: {doman: Contoso}\n", "company.domain"},
+		{"port", "version: 1\nforetag: {}\nbrandvagg: {oppna: [{proto: tcp, port: 70000}]}\n", "firewall.open[0].port"},
+		{"posttyp", "version: 1\nforetag: {}\ndns: {poster: [{namn: a, typ: X, varde: b}]}\n", "dns.records[0].type"},
+		{"time", "version: 1\nforetag: {}\nbackup: {klockslag: '25:00'}\n", "backup.time"},
+		{"lista", "version: 1\nforetag: {}\nanvandare: anna\n", "users: must be a list"},
+		{"unknown group", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, fornamn: A, efternamn: B, grupper: [ekonomi]}]\n", "the group \"ekonomi\", which is not under groups"},
 		{"dubbel", "version: 1\nforetag: {}\ngrupper: [{namn: a}, {namn: a}]\n", "appears twice"},
-		{"unknown service", "version: 1\nforetag: {}\nvarder: [{namn: vard2, tjanster: [dns]}]\n", "varder[0].tjanster[0]"},
+		{"unknown service", "version: 1\nforetag: {}\nvarder: [{namn: vard2, tjanster: [dns]}]\n", "hosts[0].services[0]"},
 		{"service twice", "version: 1\nforetag: {}\nvarder: [{namn: vard1, tjanster: [valv]}, {namn: vard2, tjanster: [valv]}]\n", "on both vard1 and vard2"},
 	} {
 		t.Run(tc.namn, func(t *testing.T) {
@@ -89,12 +89,12 @@ func TestSchemaFel(t *testing.T) {
 
 // The copy in docs is the one editors and reviewers read.
 func TestSchemaKopianIDocs(t *testing.T) {
-	b, err := os.ReadFile("../../docs/foretaget.schema.json")
+	b, err := os.ReadFile("../../docs/company.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(b, Schema) {
-		t.Fatal("docs/foretaget.schema.json differs from internal/miljo/foretaget.schema.json; copy it")
+		t.Fatal("docs/company.schema.json differs from internal/company/company.schema.json; copy it")
 	}
 }
 
@@ -119,7 +119,7 @@ func TestSvarenStammerMedSchemat(t *testing.T) {
 			fasta = append(fasta, fl.Path)
 		}
 	}
-	if got, want := strings.Join(FixedPaths(), ","), strings.Join(fasta, ","); got != "foretag.doman,natverk.subnat,windows.anslutning" || want != "foretag.doman,natverk.subnat,windows.anslutning" {
+	if got, want := strings.Join(FixedPaths(), ","), strings.Join(fasta, ","); got != "company.domain,network.subnet,windows.join" || want != "company.domain,network.subnet,windows.join" {
 		t.Errorf("fixed fields in the schema %s, in the code %s", got, want)
 	}
 }
@@ -139,12 +139,12 @@ func mustMap(t *testing.T, f *Description) any {
 
 func TestSvar(t *testing.T) {
 	f := New()
-	f.SetAnswers(map[string]string{"foretag.doman": "contoso.se", "backup.moln.hink": "b", "vard.kod": "123"})
+	f.SetAnswers(map[string]string{"company.domain": "contoso.se", "backup.cloud.bucket": "b", "vard.kod": "123"})
 	if f.Company.Domain != "contoso.se" || f.Backup.Bucket != "b" {
 		t.Fatalf("%+v", f)
 	}
 	got := f.AnswersInFile()
-	if len(got) != 2 || got["backup.moln.hink"] != "b" {
+	if len(got) != 2 || got["backup.cloud.bucket"] != "b" {
 		t.Fatalf("svar = %v", got)
 	}
 }
@@ -162,15 +162,15 @@ func TestDiff(t *testing.T) {
 		desc = append(desc, c.Path+"="+c.Description)
 	}
 	want := []string{
-		`foretag.doman=Change foretag.doman from "contoso.se" to "fabrikam.se"`,
-		"dns.poster.intranat A 10.20.0.50=Remove the DNS record intranat A 10.20.0.50",
-		"anvandare.anna=Remove anna from ekonomi",
-		"anvandare.bo=Add the user bo to ekonomi",
+		`company.domain=Change company.domain from "contoso.se" to "fabrikam.se"`,
+		"dns.records.intranat A 10.20.0.50=Remove the DNS record intranat A 10.20.0.50",
+		"users.anna=Remove anna from ekonomi",
+		"users.bo=Add the user bo to ekonomi",
 	}
 	if strings.Join(desc, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("diff:\n%s\nvill ha:\n%s", strings.Join(desc, "\n"), strings.Join(want, "\n"))
 	}
-	if f := FixedChanges(got); len(f) != 1 || f[0].Path != "foretag.doman" {
+	if f := FixedChanges(got); len(f) != 1 || f[0].Path != "company.domain" {
 		t.Errorf("fasta = %v", f)
 	}
 	// Setting a missing domain is answering the plan's question.
@@ -178,7 +178,7 @@ func TestDiff(t *testing.T) {
 	if f := FixedChanges(Diff(tom, b)); len(f) != 0 {
 		t.Errorf("fixed from an empty file = %v", f)
 	}
-	if m := CommitMessage(got); !strings.HasPrefix(m, "Change foretag.doman") || !strings.Contains(m, "- Add the user bo to ekonomi") {
+	if m := CommitMessage(got); !strings.HasPrefix(m, "Change company.domain") || !strings.Contains(m, "- Add the user bo to ekonomi") {
 		t.Errorf("meddelande = %q", m)
 	}
 	if len(Diff(a, a.Copy())) != 0 {
@@ -227,7 +227,7 @@ func TestRepo(t *testing.T) {
 		t.Errorf("log = %+v", log)
 	}
 	d, err := r.Show(ctx, c2)
-	if err != nil || !strings.Contains(d, "+  namn: Contoso Sverige AB") {
+	if err != nil || !strings.Contains(d, "+  name: Contoso Sverige AB") {
 		t.Errorf("show: %v\n%s", err, d)
 	}
 	// The repo is opened again without being overwritten.
@@ -254,7 +254,7 @@ func TestCommitOnto(t *testing.T) {
 	g := f.Copy()
 	g.Company.Name = "Contoso Sverige AB"
 	b2, _ := g.Marshal()
-	if _, err := r.Commit(ctx, Branch, c1, b2, who, "namn", time.Time{}); err != nil {
+	if _, err := r.Commit(ctx, Branch, c1, b2, who, "name", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	// The conductor adds a user based on c1.
@@ -301,7 +301,7 @@ func TestFjarr(t *testing.T) {
 	g := f.Copy()
 	g.Company.Name = "Contoso Sverige AB"
 	b2, _ := g.Marshal()
-	c2, err := server.Commit(ctx, Branch, c1, b2, who, "namn", time.Time{})
+	c2, err := server.Commit(ctx, Branch, c1, b2, who, "name", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +370,7 @@ func TestMerge(t *testing.T) {
 	o3.Users[0].Email = "x@contoso.se"
 	t3.Users[0].Email = "y@contoso.se"
 	var k *Conflict
-	if _, err := Merge(base, o3, t3); !errors.As(err, &k) || k.Paths[0] != "anvandare.anna" {
+	if _, err := Merge(base, o3, t3); !errors.As(err, &k) || k.Paths[0] != "users.anna" {
 		t.Errorf("krock = %v", err)
 	}
 }
@@ -384,7 +384,7 @@ func TestGamlaSvar(t *testing.T) {
 	if f.M365.Choice != "No" || f.Backup.Cloud != "Yes, to an S3 bucket with Object Lock" || f.Wifi.SSID != "none" {
 		t.Errorf("svar = %q %q %q", f.M365.Choice, f.Backup.Cloud, f.Wifi.SSID)
 	}
-	if NewAnswer("m365.val", "Ja") != "Yes" || NewAnswer("foretag.namn", "Ja") != "Ja" || NewAnswer("wifi.ssid", "Kontoret") != "Kontoret" {
+	if NewAnswer("m365.choice", "Ja") != "Yes" || NewAnswer("company.name", "Ja") != "Ja" || NewAnswer("wifi.ssid", "Kontoret") != "Kontoret" {
 		t.Error("NyttSvar")
 	}
 }
@@ -455,12 +455,12 @@ func TestKlienterVPNOchDiskar(t *testing.T) {
 	for _, c := range Diff(f, m) {
 		got[c.Path] = true
 	}
-	for _, want := range []string{"klienter.uppdateringar", "klienter.program.7zip.msi", "vpn.enheter.anna/3"} {
+	for _, want := range []string{"clients.updates", "clients.programs.7zip.msi", "vpn.devices.anna/3"} {
 		if !got[want] {
 			t.Errorf("diff lacks %s: %v", want, got)
 		}
 	}
-	if d := Diff(New(), f); !slices.ContainsFunc(d, func(a Change) bool { return a.Path == "klienter" }) {
+	if d := Diff(New(), f); !slices.ContainsFunc(d, func(a Change) bool { return a.Path == "clients" }) {
 		t.Errorf("setting the policy: %v", d)
 	}
 
@@ -489,11 +489,11 @@ func TestPlacement(t *testing.T) {
 	b.Hosts[0].Services = []string{"git"}
 	var got []string
 	for _, c := range Diff(a, b) {
-		if strings.HasPrefix(c.Path, "plats.") {
+		if strings.HasPrefix(c.Path, "placement.") {
 			got = append(got, c.Path+": "+c.Description)
 		}
 	}
-	want := []string{"plats.chatt: Move the service chatt back to the router", "plats.git: Move the service git to the host vard1"}
+	want := []string{"placement.chatt: Move the service chatt back to the router", "placement.git: Move the service git to the host vard1"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}
@@ -513,7 +513,7 @@ func TestMovableServicesInSchema(t *testing.T) {
 	if err := json.Unmarshal(Schema, &s); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Defs["vard"].Properties["tjanster"].Items.Enum; !slices.Equal(got, MovableServices) {
+	if got := s.Defs["host"].Properties["services"].Items.Enum; !slices.Equal(got, MovableServices) {
 		t.Fatalf("schema %v, code %v", got, MovableServices)
 	}
 }

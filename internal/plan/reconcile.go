@@ -119,7 +119,7 @@ func (e *Engine) Reconcile(c Change) ([]string, error) {
 			}
 		case Done, Failed:
 			st.State = Pending
-			st.Message, st.Error, st.Progress = "running again after a change in foretaget.yaml", "", 0
+			st.Message, st.Error, st.Progress = "running again after a change in company.yaml", "", 0
 			st.Finished = time.Time{}
 			e.changedLocked(id)
 		}

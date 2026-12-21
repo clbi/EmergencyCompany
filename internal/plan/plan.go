@@ -42,7 +42,7 @@ type Step struct {
 	ID        string
 	Title     string
 	DependsOn []string
-	// Reads are the parts of the company description (foretaget.yaml, ADR 0022)
+	// Reads are the parts of the company description (company.yaml, ADR 0022)
 	// that the step reads, for example "dns" or "anvandare". When they change
 	// the step is rerun at reconciliation. Answers to questions need not be listed here:
 	// the steps that asked or read a question are rerun when the answer changes.
@@ -690,7 +690,7 @@ func (e *Engine) affectedLocked(questionID string) ([]string, error) {
 		}
 	}
 	if len(used) > 0 {
-		return ids, fmt.Errorf("the answer has already been used by %s, which has finished. Change it in foretaget.yaml on the Environment page instead, and the steps run again at the reconciliation", strings.Join(used, ", "))
+		return ids, fmt.Errorf("the answer has already been used by %s, which has finished. Change it in company.yaml on the Environment page instead, and the steps run again at the reconciliation", strings.Join(used, ", "))
 	}
 	return ids, nil
 }

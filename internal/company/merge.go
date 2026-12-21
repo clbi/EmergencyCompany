@@ -70,52 +70,52 @@ func flatten(f *Description) map[string]string {
 		}
 	}
 	if f.Backup.Time != "" {
-		m["backup.klockslag"] = f.Backup.Time
+		m["backup.time"] = f.Backup.Time
 	}
 	put := func(prefix, key string, v any) {
 		b, _ := json.Marshal(v)
 		m[prefix+"/"+key] = string(b)
 	}
 	for _, p := range f.DNS.Records {
-		put("dns.poster", p.Name+" "+p.Type+" "+p.Value, p)
+		put("dns.records", p.Name+" "+p.Type+" "+p.Value, p)
 	}
 	for _, p := range f.Firewall.Open {
-		put("brandvagg.oppna", fmt.Sprintf("%s/%d", p.Proto, p.Port), p)
+		put("firewall.open", fmt.Sprintf("%s/%d", p.Proto, p.Port), p)
 	}
 	for _, v := range f.Hosts {
-		put("varder", v.Name, v)
+		put("hosts", v.Name, v)
 	}
 	for _, a := range f.Apps {
 		put("apps", a.Name, a)
 	}
 	for _, g := range f.Groups {
-		put("grupper", g.Name, g)
+		put("groups", g.Name, g)
 	}
 	for _, a := range f.Users {
-		put("anvandare", a.Username, a)
+		put("users", a.Username, a)
 	}
 	for _, h := range f.Secrets {
 		m["hemligheter/"+h] = h
 	}
 	for _, d := range f.VPN.Devices {
-		put("vpn.enheter", d.key(), d)
+		put("vpn.devices", d.key(), d)
 	}
 	for _, d := range f.Backup.Disks {
-		m["backup.diskar/"+d] = d
+		m["backup.disks/"+d] = d
 	}
 	if c := f.Clients; c != nil {
 		// The policy's parts merge separately, and the programs one by one.
-		m["klienter"] = "{}"
+		m["clients"] = "{}"
 		js := func(v any) string { b, _ := json.Marshal(v); return string(b) }
-		m["klienter.uppdateringar"] = js(c.Updates)
+		m["clients.updates"] = js(c.Updates)
 		if len(c.Registry) > 0 {
-			m["klienter.register"] = js(c.Registry)
+			m["clients.registry"] = js(c.Registry)
 		}
 		if c.CheckinMinutes != 0 {
-			m["klienter.incheckning"] = strconv.Itoa(c.CheckinMinutes)
+			m["clients.checkinMinutes"] = strconv.Itoa(c.CheckinMinutes)
 		}
 		for _, p := range c.Programs {
-			put("klienter.program", p.key(), p)
+			put("clients.programs", p.key(), p)
 		}
 	}
 	return m
@@ -135,15 +135,15 @@ func unflatten(m map[string]string) (*Description, error) {
 		switch {
 		case k == "version":
 			f.Version, err = strconv.Atoi(v)
-		case k == "backup.klockslag":
+		case k == "backup.time":
 			f.Backup.Time = v
-		case k == "klienter":
+		case k == "clients":
 			f.clients()
-		case k == "klienter.uppdateringar":
+		case k == "clients.updates":
 			err = json.Unmarshal([]byte(v), &f.clients().Updates)
-		case k == "klienter.register":
+		case k == "clients.registry":
 			err = json.Unmarshal([]byte(v), &f.clients().Registry)
-		case k == "klienter.incheckning":
+		case k == "clients.checkinMinutes":
 			f.clients().CheckinMinutes, err = strconv.Atoi(v)
 		case !list:
 			fl, ok := fieldForPath(k)
@@ -151,11 +151,11 @@ func unflatten(m map[string]string) (*Description, error) {
 				return nil, fmt.Errorf("unknown field %s", k)
 			}
 			fl.Set(f, v)
-		case prefix == "dns.poster":
+		case prefix == "dns.records":
 			var p DNSPost
 			err = json.Unmarshal([]byte(v), &p)
 			f.DNS.Records = append(f.DNS.Records, p)
-		case prefix == "brandvagg.oppna":
+		case prefix == "firewall.open":
 			var p Port
 			err = json.Unmarshal([]byte(v), &p)
 			f.Firewall.Open = append(f.Firewall.Open, p)
@@ -163,27 +163,27 @@ func unflatten(m map[string]string) (*Description, error) {
 			var x App
 			err = json.Unmarshal([]byte(v), &x)
 			f.Apps = append(f.Apps, x)
-		case prefix == "varder":
+		case prefix == "hosts":
 			var x Host
 			err = json.Unmarshal([]byte(v), &x)
 			f.Hosts = append(f.Hosts, x)
-		case prefix == "grupper":
+		case prefix == "groups":
 			var x Group
 			err = json.Unmarshal([]byte(v), &x)
 			f.Groups = append(f.Groups, x)
-		case prefix == "anvandare":
+		case prefix == "users":
 			var x User
 			err = json.Unmarshal([]byte(v), &x)
 			f.Users = append(f.Users, x)
-		case prefix == "hemligheter":
+		case prefix == "secrets":
 			f.Secrets = append(f.Secrets, v)
-		case prefix == "vpn.enheter":
+		case prefix == "vpn.devices":
 			var x VPNDevice
 			err = json.Unmarshal([]byte(v), &x)
 			f.VPN.Devices = append(f.VPN.Devices, x)
-		case prefix == "backup.diskar":
+		case prefix == "backup.disks":
 			f.Backup.Disks = append(f.Backup.Disks, v)
-		case prefix == "klienter.program":
+		case prefix == "clients.programs":
 			var x Program
 			err = json.Unmarshal([]byte(v), &x)
 			c := f.clients()

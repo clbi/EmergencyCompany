@@ -1,7 +1,7 @@
 package clientmgmt
 
 // Mac and Linux (ADR 0015): the installation script install.sh and the profile
-// foretaget.mobileconfig.
+// company.mobileconfig.
 
 import (
 	"bytes"
@@ -106,8 +106,8 @@ chmod 0755 "$tmp/ec-klient"
 if [ "$os" = darwin ]; then
   # Wi-Fi and the CA for the browsers come in a profile, which the user
   # approves in System Settings.
-  curl -fsS --cacert "$tmp/ca.crt" -o /Users/Shared/foretaget.mobileconfig "{{.URL}}/foretaget.mobileconfig" &&
-    if [ -n "${SUDO_USER:-}" ]; then sudo -u "$SUDO_USER" open /Users/Shared/foretaget.mobileconfig || true; fi
+  curl -fsS --cacert "$tmp/ca.crt" -o /Users/Shared/company.mobileconfig "{{.URL}}/company.mobileconfig" &&
+    if [ -n "${SUDO_USER:-}" ]; then sudo -u "$SUDO_USER" open /Users/Shared/company.mobileconfig || true; fi
   echo "Approve the profile \"Company network\" in System Settings > General > Device Management (or Privacy & Security > Profiles)."
 fi
 echo "Done. The computer shows in client management within a minute."

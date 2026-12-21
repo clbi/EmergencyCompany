@@ -98,7 +98,7 @@ func (env *Env) backupKeyStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if _, err := sc.Ask(ctx, plan.Question{
-		ID:     "backup.nyckel",
+		ID:     "backup.key",
 		Prompt: "Print the recovery key and give it to the company's management",
 		Help: "Without these 24 words no backup can be read, not even by you. Print them or copy them by hand, check them, and keep them off site together with the export package's passphrase. The key is shown only this once; a copy is put in the vault under \"Backup: recovery key\".\n\n" +
 			formatBackupKey(key),

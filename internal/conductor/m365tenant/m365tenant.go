@@ -246,14 +246,14 @@ func (cp *Capability) Client() (*m365.Client, error) {
 
 // Enabled is true if the technician chose M365.
 func Enabled(ctx context.Context, sc *plan.StepContext) (bool, error) {
-	v, err := conductor.Answer(ctx, sc, "m365.val")
+	v, err := conductor.Answer(ctx, sc, "m365.choice")
 	return v == Yes, err
 }
 
 // choose asks whether the company should use Microsoft 365.
 func (cp *Capability) choose(ctx context.Context, sc *plan.StepContext) error {
 	val, err := sc.Ask(ctx, plan.Question{
-		ID:      "m365.val",
+		ID:      "m365.choice",
 		Prompt:  "Should the company use Microsoft 365 (email, Teams and SharePoint)?",
 		Help:    "You get the tenant and the licences from Microsoft yourselves; the conductor handles the rest. With M365 the Windows computers can be joined to Entra ID. Without M365 only the company's own services are used. The sign-in at Microsoft happens when the router gives the conductor internet access.",
 		Choices: []string{"No", Yes},
@@ -340,7 +340,7 @@ func (cp *Capability) setup(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	tenant = strings.ToLower(strings.TrimSpace(tenant))
-	company, _ := conductor.Answer(ctx, sc, "foretag.namn")
+	company, _ := conductor.Answer(ctx, sc, "company.name")
 
 	// Already connected (for example after a restart)?
 	if c, err := cp.Client(); err == nil && cp.Store.Get().Tenant == tenant {
@@ -416,7 +416,7 @@ func (cp *Capability) deviceLogin(ctx context.Context, sc *plan.StepContext, ten
 			cancel()
 		}()
 		_, askErr := sc.Ask(qctx, plan.Question{
-			ID:     "m365.inloggning",
+			ID:     "m365.signin",
 			Prompt: "Sign in to Microsoft 365 as global administrator",
 			Help: fmt.Sprintf("Open %s on any computer or phone, enter the code %s and sign in with the tenant's global administrator. Approve the permissions for the whole organisation. This box disappears when the sign-in is done.",
 				dl.VerificationURI, dl.UserCode),
@@ -471,7 +471,7 @@ func (cp *Capability) domain(ctx context.Context, sc *plan.StepContext) error {
 		}
 		_ = cp.Store.Update(func(st *State) { st.VerifyRecord = &rec })
 		if _, err := sc.Ask(ctx, plan.Question{
-			ID:     "m365.verifiering",
+			ID:     "m365.verification",
 			Prompt: fmt.Sprintf("Add a TXT record for %s at your DNS provider", s.Domain),
 			Help: fmt.Sprintf("Microsoft needs to see that the company owns the domain. Add the record wherever the domain's public DNS is managed (where the domain is registered):\n\nName: @ (%s)\nType: TXT\nValue: %s\nTTL: 3600\n\nAnswer when the record is added. It can take a few minutes before it shows.",
 				rec.Name, rec.Value),
@@ -515,7 +515,7 @@ func (cp *Capability) domain(ctx context.Context, sc *plan.StepContext) error {
 		lines = append(lines, fmt.Sprintf("%s  %s  %s", r.Name, r.Type, r.Value))
 	}
 	if _, err := sc.Ask(ctx, plan.Question{
-		ID:     "m365.dnsposter",
+		ID:     "m365.dnsrecords",
 		Prompt: fmt.Sprintf("Add Microsoft's DNS records for %s at your DNS provider", s.Domain),
 		Help: "These records are needed for email to reach Microsoft 365 and for Windows to find Entra ID. The internal DNS already has them. The records are also on the Microsoft 365 page.\n\n" +
 			strings.Join(lines, "\n") + "\n\nIf the domain already has MX or SPF records for an old email service, they should be replaced.",
@@ -558,7 +558,7 @@ func (cp *Capability) users(ctx context.Context, sc *plan.StepContext) error {
 	}
 	choices = append(choices, NoLicense)
 	lic, err := sc.Ask(ctx, plan.Question{
-		ID:      "m365.licens",
+		ID:      "m365.license",
 		Prompt:  "Which licence should the users get in Microsoft 365?",
 		Help:    "All active users in the directory get the licence. Without a licence they get accounts but no email or Teams.",
 		Choices: choices,
@@ -567,7 +567,7 @@ func (cp *Capability) users(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	loc, err := sc.Ask(ctx, plan.Question{
-		ID:       "m365.land",
+		ID:       "m365.country",
 		Prompt:   "In which country are the licences used?",
 		Help:     "Microsoft requires a country code to assign licences.",
 		Default:  "SE",

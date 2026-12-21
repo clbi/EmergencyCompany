@@ -28,7 +28,7 @@ async function showDiff(c, btn) {
   btn.disabled = true;
   try {
     const d = await getJSON("api/miljo/historik/" + c.hash);
-    pre.textContent = (c.meddelande ? c.meddelande + "\n\n" : "") + (d.diff || "(no difference in foretaget.yaml)");
+    pre.textContent = (c.meddelande ? c.meddelande + "\n\n" : "") + (d.diff || "(no difference in company.yaml)");
     pre.dataset.hash = c.hash;
     pre.hidden = false;
     btn.closest("tr").after(el("tr", {}, el("td", { colspan: 4 }, pre)));
@@ -129,7 +129,7 @@ $("lasin-knapp").addEventListener("click", async () => {
     const r = await fetch("api/miljo/fil", { method: "POST", headers: { "Content-Type": "application/yaml" }, body: await file.text() });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.error || r.statusText);
-    $("status").textContent = "foretaget.yaml is loaded and is being reconciled.";
+    $("status").textContent = "company.yaml is loaded and is being reconciled.";
     load();
   } catch (e) {
     $("status").textContent = "Could not load the file: " + e.message;
