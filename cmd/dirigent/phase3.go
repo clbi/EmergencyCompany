@@ -228,6 +228,9 @@ func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := os.WriteFile(filepath.Join(env.StateDir, companyCAFile), caPEM, 0o644); err != nil {
 		return err
 	}
+	if _, err := trustSystemCA(ctx, caPEM); err != nil {
+		sc.Log.Warn("the conductor's machine could not trust the company CA", "error", err)
+	}
 	sc.Progress(1, fmt.Sprintf("the company CA is ready. The computers must trust it: https://%s/ca.crt (also in the conductor at /foretags-ca.crt)", s.Name(conductor.SvcPKI)))
 	return nil
 }
@@ -504,7 +507,7 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	endpoint, err := sc.Ask(ctx, plan.Question{
-		ID:      "vpn.adress",
+		ID:      "vpn.address",
 		Prompt:  "Which address reaches the VPN from the internet?",
 		Help:    fmt.Sprintf("The company's public IP address or a name that points to it. The firewall lets UDP %d through to the router.", vpnPort),
 		Default: wanAddress(s),

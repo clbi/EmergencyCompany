@@ -160,11 +160,11 @@ func TestAvvikelseKatalog(t *testing.T) {
 		t.Fatal("the sync took in the directory")
 	}
 	ms.checkDeviations(ctx)
-	a := ms.deviations.list["katalogen/anvandare.bo"]
+	a := ms.deviations.list["katalogen/users.bo"]
 	if a == nil || !a.CanTakeIn || !strings.Contains(a.Title, "add the user bo to ekonomi") {
 		t.Fatalf("avvikelser = %+v", ms.deviations.list)
 	}
-	c, err := ms.takeIn(ctx, "katalogen/anvandare.bo", ms.author("anna@contoso.se"))
+	c, err := ms.takeIn(ctx, "katalogen/users.bo", ms.author("anna@contoso.se"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestAvvikelseKatalog(t *testing.T) {
 	// Fix reruns the steps for the directory.
 	_ = dir.DeleteUser(ctx, "anna")
 	ms.checkDeviations(ctx)
-	if err := ms.fix(ctx, "katalogen/anvandare.anna"); err != nil {
+	if err := ms.fix(ctx, "katalogen/users.anna"); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(fp.reran, ",") != "anvandare" {
@@ -193,7 +193,7 @@ func TestAvvikelseKatalog(t *testing.T) {
 func TestAvvikelseDNS(t *testing.T) {
 	ctx := context.Background()
 	env, ms, _, answers := miljoEnv(t)
-	answers["natverk.subnat"] = "10.20.0.0/24"
+	answers["network.subnet"] = "10.20.0.0/24"
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +229,7 @@ func TestAvvikelseDNS(t *testing.T) {
 	}
 }
 
-// An opening in foretaget.yaml that the firewall does not accept is a
+// An opening in company.yaml that the firewall does not accept is a
 // deviation, and Fix reruns the router step.
 func TestAvvikelseBrandvaggOppning(t *testing.T) {
 	env, ms, _, _ := miljoEnv(t)

@@ -159,7 +159,7 @@ type backupCloud struct {
 // the secrets, not among the answers.
 func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*backupCloud, error) {
 	val, err := sc.Ask(ctx, plan.Question{
-		ID:      "backup.moln",
+		ID:      "backup.cloud",
 		Prompt:  "Should the backups also be copied to the cloud?",
 		Help:    "The backup disks are enough if they are swapped every week. A copy in an S3 bucket with Object Lock (compliance mode, at least 30 days) cannot be deleted even by whoever has the keys. You create the bucket yourselves at any provider, with Object Lock turned on when it is created.",
 		Choices: []string{"No", backupCloudYes},
@@ -168,7 +168,7 @@ func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*back
 		return nil, err
 	}
 	hink, err := sc.Ask(ctx, plan.Question{
-		ID:       "backup.moln.hink",
+		ID:       "backup.cloud.bucket",
 		Prompt:   "The bucket's address",
 		Help:     "The provider's S3 address and the bucket's name, for example s3.eu-north-1.amazonaws.com/example-backup.",
 		Validate: func(v string) error { _, err := normalizeBucket(v); return err },

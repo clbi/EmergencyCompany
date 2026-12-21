@@ -53,6 +53,6 @@ Accounts that already exist are left alone, so it can be done again with a newer
 - Lost passphrase means lost packages. There is no way around it.
 - An environment built before the receiver existed needs the step Firewall and router rerun.
 - Turning the receiver on or off restarts the firewall, which breaks connections for a few seconds.
-- The setting is in the conductor's state, not in `foretaget.yaml`.
+- The setting is in the conductor's state, not in `company.yaml`.
 - Entra ID needs an app registration with a secret, since nobody is there to sign in. The secret expires and has to be renewed; the guide shows the error when it has.
 - Not tried against a real domain, a real tenant or a real provider yet. The signature for S3 is tested against Amazon's published example.

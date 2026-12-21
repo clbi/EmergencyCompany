@@ -31,7 +31,10 @@ const (
 	FileUsersCSV = "anvandare.csv"
 	fileReport   = "rapport.txt"
 	// FileCompany is the company description, if it is included.
-	FileCompany = "foretaget.yaml"
+	FileCompany = "company.yaml"
+	// fileCompanyOld is the company description's name in packages from
+	// before the format got English keys.
+	fileCompanyOld = "foretaget.yaml"
 )
 
 // MaxSize is the largest package size that is read.
@@ -161,7 +164,11 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 			return nil, err
 		}
 	}
-	if f, ok := files[FileCompany]; ok {
+	f, ok := files[FileCompany]
+	if !ok {
+		f, ok = files[fileCompanyOld]
+	}
+	if ok {
 		rc, err := f.Open()
 		if err != nil {
 			return nil, err

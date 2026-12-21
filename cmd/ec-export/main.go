@@ -89,7 +89,7 @@ func main() {
 	flag.StringVar(&o.dhcpSrv, "dhcp-server", "", "Windows DHCP server to export from (runs Export-DhcpServer, only on Windows)")
 	flag.Var(&o.axfr, "dns-axfr", "zone@server to fetch with a zone transfer, can be given several times")
 	flag.StringVar(&o.company, "company", "", "the company's name, if it cannot be read out")
-	flag.StringVar(&o.companyFile, "foretaget", "", "foretaget.yaml to include, for example from an earlier environment's environment repo")
+	flag.StringVar(&o.companyFile, "company-file", "", "company.yaml to include, for example from an earlier environment's environment repo")
 	flag.BoolVar(&o.overwrite, "overwrite", false, "overwrite the output file if it exists")
 	flag.StringVar(&o.previous, "previous", "", "earlier package whose documents, and data that is not collected now, are brought along")
 	collectOnce := flag.Bool("collect", false, "one run of the automatic collection that the guide has set up; the computer's scheduler uses it")
@@ -98,7 +98,7 @@ func main() {
 	flag.BoolVar(&o.showVers, "version", false, "show the version")
 	// The Swedish flag names from older versions still work.
 	for old, cur := range map[string]string{"ut": "out", "krypterat": "encrypt", "ad-anvandare": "ad-user", "ad-bas": "ad-base",
-		"ad-okontrollerat-cert": "ad-insecure-cert", "ad-utan-dns": "ad-no-dns", "foretag": "company", "skriv-over": "overwrite"} {
+		"ad-okontrollerat-cert": "ad-insecure-cert", "ad-utan-dns": "ad-no-dns", "foretag": "company", "foretaget": "company-file", "skriv-over": "overwrite"} {
 		f := flag.Lookup(cur)
 		flag.Var(f.Value, old, "same as -"+cur)
 	}
@@ -228,8 +228,8 @@ func run(ctx context.Context, o options) error {
 			return err
 		}
 		b.Company = string(data)
-		b.Manifest.Sources = append(b.Manifest.Sources, "foretaget.yaml")
-		say("foretaget.yaml is included (%d bytes)", len(data))
+		b.Manifest.Sources = append(b.Manifest.Sources, "company.yaml")
+		say("company.yaml is included (%d bytes)", len(data))
 	}
 
 	if err := save(o.out, b, pass, o.overwrite); err != nil {

@@ -109,7 +109,7 @@ type Site struct {
 	LAN     string
 
 	// Host is the host the step deploys on: the router, or the host that
-	// foretaget.yaml places the step's service on (ADR 0024).
+	// company.yaml places the step's service on (ADR 0024).
 	Host   string // the host's name
 	HostIP string // the address the conductor reaches the host on
 	Info   agentapi.HostInfo
@@ -164,12 +164,12 @@ func MustJSON(v any) string {
 // The IDs of the plan's questions that the conductor reads outside the step
 // that asks them. They are stored in plan.json and the environment repo.
 const (
-	QCompanyName = "foretag.namn"
-	QDomain      = "foretag.doman"
-	QSubnet      = "natverk.subnat"
-	QWAN         = "natverk.wan"
-	QLAN         = "natverk.lan"
-	QWindowsJoin = "windows.anslutning"
+	QCompanyName = "company.name"
+	QDomain      = "company.domain"
+	QSubnet      = "network.subnet"
+	QWAN         = "network.wan"
+	QLAN         = "network.lan"
+	QWindowsJoin = "windows.join"
 )
 
 // Answer fetches a saved answer. The steps depend on the steps that asked the

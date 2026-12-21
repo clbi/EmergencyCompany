@@ -1,6 +1,6 @@
 package main
 
-// Building the environment from a foretaget.yaml (#154, ADR 0022): the file
+// Building the environment from a company.yaml (#154, ADR 0022): the file
 // can be on the USB stick, come with the export package or be read in in the
 // GUI. The environment repo in a backup is restored as it is and needs none
 // of this. The plan then only asks about what is not in the file.
@@ -24,9 +24,11 @@ import (
 	"github.com/clbi/emergencycompany/internal/httpjson"
 )
 
-// startFileName is the file read from the USB stick's EFI partition, the one
-// visible when the stick is inserted in an ordinary computer.
-const startFileName = "foretaget.yaml"
+// startFileNames are the files read from the USB stick's EFI partition, the
+// one visible when the stick is inserted in an ordinary computer. The first
+// that exists is used; foretaget.yaml is the name from before the format got
+// English keys.
+var startFileNames = []string{company.FileName, company.OldFileName}
 
 // startFileReceipt remembers which start file has already been read in, so it
 // is not read in again at the next start (the file stays on the disk).
@@ -40,7 +42,7 @@ const startFileReceipt = "startfil.json"
 func (m *envStore) importFile(ctx context.Context, data []byte, kalla string, who company.Author) (string, error) {
 	f, err := company.Parse(data)
 	if err != nil {
-		return "", fmt.Errorf("foretaget.yaml from %s: %w", kalla, err)
+		return "", fmt.Errorf("company.yaml from %s: %w", kalla, err)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -72,7 +74,7 @@ func (m *envStore) importFile(ctx context.Context, data []byte, kalla string, wh
 	if head != "" && company.Equal(cur, next) {
 		return head, nil
 	}
-	msg := "Load foretaget.yaml from " + kalla
+	msg := "Load company.yaml from " + kalla
 	if changes := company.Diff(cur, next); len(changes) > 0 {
 		msg += "\n\n" + strings.TrimSpace(company.CommitMessage(changes))
 	}
@@ -85,13 +87,13 @@ func (m *envStore) importFile(ctx context.Context, data []byte, kalla string, wh
 	if p, ok := m.eng.(interface{ Preset(map[string]string) }); ok {
 		p.Preset(next.AnswersInFile())
 	}
-	m.log.Info("foretaget.yaml read in", "source", kalla, "commit", c[:12], "author", who.Name)
+	m.log.Info("company.yaml read in", "source", kalla, "commit", c[:12], "author", who.Name)
 	m.Kick()
 	m.KickRemote()
 	return c, nil
 }
 
-// importStartFile reads in foretaget.yaml from the USB stick once, when the
+// importStartFile reads in company.yaml from the USB stick once, when the
 // conductor starts after the installation.
 func (m *envStore) importStartFile(ctx context.Context) {
 	read := m.usbFile
@@ -103,7 +105,7 @@ func (m *envStore) importStartFile(ctx context.Context) {
 		return
 	}
 	if err != nil {
-		m.log.Warn("foretaget.yaml on the USB stick could not be read", "error", err)
+		m.log.Warn("company.yaml on the USB stick could not be read", "error", err)
 		return
 	}
 	sum := sha256.Sum256(data)
@@ -117,7 +119,7 @@ func (m *envStore) importStartFile(ctx context.Context) {
 	}
 	if _, err := m.importFile(ctx, data, "the USB stick", conductorAuthor); err != nil {
 		// The error raises an alert in socd; the file is not read in again until it has changed.
-		m.log.Error("foretaget.yaml on the USB stick could not be read in", "error", err)
+		m.log.Error("company.yaml on the USB stick could not be read in", "error", err)
 	}
 	k.SHA256 = id
 	b, _ := json.Marshal(k)
@@ -129,12 +131,12 @@ func (m *envStore) importStartFile(ctx context.Context) {
 // espType is the EFI system partition's GPT type.
 const espType = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 
-// readESPFile reads foretaget.yaml from the EFI partition.
+// readESPFile reads company.yaml from the EFI partition.
 func readESPFile(ctx context.Context) ([]byte, error) {
 	var data []byte
 	found := false
 	err := withESP(ctx, func(dir string) (bool, error) {
-		b, err := readSmall(filepath.Join(dir, startFileName))
+		b, err := readFirst(dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			return false, nil
 		}
@@ -184,7 +186,17 @@ func withESP(ctx context.Context, f func(dir string) (done bool, err error)) err
 	return nil
 }
 
-// maxFile is the largest foretaget.yaml read in.
+// readFirst reads the first of startFileNames that exists in dir.
+func readFirst(dir string) ([]byte, error) {
+	for _, n := range startFileNames {
+		if b, err := readSmall(filepath.Join(dir, n)); !errors.Is(err, fs.ErrNotExist) {
+			return b, err
+		}
+	}
+	return nil, fs.ErrNotExist
+}
+
+// maxFile is the largest company.yaml read in.
 const maxFile = 4 << 20
 
 func readSmall(path string) ([]byte, error) {
@@ -200,7 +212,7 @@ func readSmall(path string) ([]byte, error) {
 	return b, err
 }
 
-// importFileAPI: POST /api/miljo/fil reads in a foretaget.yaml from the GUI.
+// importFileAPI: POST /api/miljo/fil reads in a company.yaml from the GUI.
 func (m *envStore) importFileAPI(mux *http.ServeMux, user func(*http.Request) string) {
 	mux.HandleFunc("POST /api/miljo/fil", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFile))

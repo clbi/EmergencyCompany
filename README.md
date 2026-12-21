@@ -121,6 +121,7 @@ Level 2 uses the ordinary installation. That it works after having been turned o
    - *Other devices:* open `http://klient.<domain>` on the company network and follow the steps.
 3. **They sign in at `https://id.<domain>`** and create a passkey. The same passkey then opens the chat, the vault, the VPN page and, if chosen, Microsoft 365.
 4. **They say hello in the chat** at `https://chatt.<domain>`. That is the sign that the person is reached. Tick off the name on the list.
+5. **They find the rest on the intranet** at `https://intranet.<domain>`: a contact list with everyone's phone number, role and chat, and a guide to where the services are and how to use them.
 
 People who work remotely get the phone profile first and reach the services through the VPN. A company computer that has been connected gets its own VPN tunnel outside the office automatically.
 
@@ -129,7 +130,7 @@ People who work remotely get the phone profile first and reach the services thro
 1. **The first evening:** prepare the backup disks and print the recovery key (24 words). Make sure the box *left to configure* on the Plan page is empty.
 2. **The first week:** follow the alerts in socd, onboard the rest, swap the backup disk and take one off site.
 3. **While the ordinary systems are restored:** keep the two environments apart. Files from the old one are only brought in after they have been checked, and never programs.
-4. **Moving back** is planned as an ordinary move and done by hand; there is no automatic migration back. Copy the files from the file server, save what is needed from the chat and the vault, and point the email (MX) back if it was moved. The list of users is in `foretaget.yaml` in the environment repo.
+4. **Moving back** is planned as an ordinary move and done by hand; there is no automatic migration back. Copy the files from the file server, save what is needed from the chat and the vault, and point the email (MX) back if it was moved. The list of users is in `company.yaml` in the environment repo.
 5. **Close it down:** take a last backup and lock it in, turn off the VPN and the port forwarding, remove the phone profiles and reinstall or reset the computers. Then erase the machines.
 6. **Prepare again:** write a new USB stick, run a new export and note what took time.
 
@@ -215,13 +216,12 @@ The host becomes the company's router and firewall and runs all services as cont
 |---|---|
 | Network | Firewall and router, DNS, DHCP, NTP, Wi-Fi with RADIUS, WireGuard VPN that is always up outside the office |
 | Identity | User directory (LDAP), sign-in with passkeys and SSO, internal PKI, secrets vault, Samba AD for Windows |
-| Collaboration | Mattermost chat, file server with one share per group, Microsoft 365 as an option |
+| Collaboration | Mattermost chat, file server with one share per group, a crisis intranet with a contact list and a guide to the services, Microsoft 365 as an option |
 | Computers and phones | Windows via network install or as a VM, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |
 | Security | Hardening according to CCCP's baseline, logs and alerts in socd, compliance auditing of all machines |
 | Backup | Nightly backup to a store that cannot be deleted, rotating backup disks, locked cloud copy, restore of everything from the USB stick |
 | Preparation | Guide that collects users, groups, DNS, DHCP and crisis documents, daily collection to USB, S3 or a one-way receiver |
 | Operations | Signed releases, security updates every night and restarts in a maintenance window, the environment as code, own apps as containers |
-| Being built | Crisis intranet with a contact list and a guide to the services |
 
 The base environment needs no licences. Microsoft 365 and Windows are options and need their own.
 

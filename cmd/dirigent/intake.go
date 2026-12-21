@@ -487,7 +487,7 @@ func (env *Env) loadExport(w http.ResponseWriter, r *http.Request, data []byte, 
 		httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return who, false
 	}
-	// A foretaget.yaml in the package becomes the desired environment (ADR 0022).
+	// A company.yaml in the package becomes the desired environment (ADR 0022).
 	if b.Company != "" && env.Env != nil {
 		if _, err := env.Env.importFile(r.Context(), []byte(b.Company), "the export package", who); err != nil {
 			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

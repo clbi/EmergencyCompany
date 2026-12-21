@@ -124,7 +124,7 @@ func (env *Env) remaining(ctx context.Context) []remainingItem {
 	var people, vpn, computers []remainingItem
 	wg.Add(3)
 	go func() { defer wg.Done(); people = env.remainingPeople(ctx, web("Sign-in service", conductor.SvcID)) }()
-	go func() { defer wg.Done(); vpn = env.remainingVPN(ctx, answers["vpn.adress"], environment) }()
+	go func() { defer wg.Done(); vpn = env.remainingVPN(ctx, answers["vpn.address"], environment) }()
 	go func() { defer wg.Done(); computers = env.remainingComputers(ctx) }()
 	wg.Wait()
 
@@ -274,7 +274,7 @@ func vpnItems(endpoint, wan string, environment remainingLink) []remainingItem {
 	addr, addrErr := netip.ParseAddr(endpoint)
 	if addrErr == nil && !publicAddr(addr) {
 		it.Help = fmt.Sprintf("The VPN address %s is private, so computers and phones outside the office cannot reach it. "+
-			"Change vpn.adress in foretaget.yaml to the company's public address or a name that points to it.", endpoint)
+			"Change vpn.address in company.yaml to the company's public address or a name that points to it.", endpoint)
 		it.Links = []remainingLink{environment}
 		// Marking this one must not hide the port forwarding once the address is changed.
 		it.ID = "vpn-address"
@@ -316,7 +316,7 @@ func (env *Env) remainingM365(answers map[string]string, environment remainingLi
 	}
 	page := remainingLink{"Microsoft 365", "m365.html"}
 	var out []remainingItem
-	if env.stepDone("m365doman") && answers["m365.dnsposter"] == m365tenant.DNSLater {
+	if env.stepDone("m365doman") && answers["m365.dnsrecords"] == m365tenant.DNSLater {
 		out = append(out, remainingItem{ID: "m365-dns", Title: "Add Microsoft's DNS records at the DNS provider",
 			Help:  "Email does not arrive until the records are in the domain's public DNS. Old MX and SPF records must be replaced.",
 			Links: []remainingLink{page}})
@@ -324,7 +324,7 @@ func (env *Env) remainingM365(answers map[string]string, environment remainingLi
 	if env.stepDone("m365anvandare") {
 		if st.SKU == "" {
 			out = append(out, remainingItem{ID: "m365-licence", Title: "Give the users a Microsoft 365 licence",
-				Help:  "The users have accounts but no email or Teams. Buy licences in the tenant and set m365.licens in foretaget.yaml.",
+				Help:  "The users have accounts but no email or Teams. Buy licences in the tenant and set m365.license in company.yaml.",
 				Links: []remainingLink{environment}, Detected: true})
 		}
 		if !st.Passkey {
@@ -358,12 +358,12 @@ func remainingWindows(answers map[string]string, environment remainingLink) []re
 	switch {
 	case strings.TrimSpace(answers["windows.media"]) == skipMedia:
 		return []remainingItem{{ID: "windows-media", Title: "Add the Windows media if Windows computers are to be installed",
-			Help:  "It was skipped, so Windows cannot be installed over the network or as VMs yet. Set windows.hamta in foretaget.yaml to one of the downloads.",
+			Help:  "It was skipped, so Windows cannot be installed over the network or as VMs yet. Set windows.download in company.yaml to one of the downloads.",
 			Links: []remainingLink{environment}}}
-	case answers["windows.hamta"] == dlEval:
+	case answers["windows.download"] == dlEval:
 		return []remainingItem{{ID: "windows-evaluation", Title: "Replace the evaluation version of Windows",
 			Help: "Windows 11 Enterprise Evaluation stops working 90 days after installation. Switch the computers to licensed Windows before then."}}
-	case answers["windows.hamta"] != "":
+	case answers["windows.download"] != "":
 		return []remainingItem{{ID: "windows-licence", Title: "Activate Windows",
 			Help: "Each installed Windows computer, also a VM, needs a licence to be activated."}}
 	}

@@ -154,7 +154,7 @@ func (g *getGoing) once(ctx context.Context) bool {
 	if s == nil || !s.Waiting {
 		return false
 	}
-	// The step before has made the directory match foretaget.yaml.
+	// The step before has made the directory match company.yaml.
 	if !g.env.stepDone("anvandare") {
 		return true
 	}
@@ -236,7 +236,7 @@ func (g *getGoing) importUsers(ctx context.Context, who company.Author) (*goingA
 	if err != nil && len(acc.Created) == 0 {
 		return nil, err
 	}
-	// The directory follows foretaget.yaml, so the new users go in there too.
+	// The directory follows company.yaml, so the new users go in there too.
 	if g.env.Env != nil {
 		_, serr := g.env.Env.Sync(ctx, who)
 		err = errors.Join(err, serr)

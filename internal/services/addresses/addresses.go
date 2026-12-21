@@ -1,5 +1,5 @@
 // Package addresses keeps the service addresses on a host's company network
-// card. foretaget.yaml can place a service on another host than the router
+// card. company.yaml can place a service on another host than the router
 // (ADR 0024); the service's own address then has to move with it. The router's
 // firewall service keeps the addresses of the services on the router; this
 // service keeps them on the other hosts.

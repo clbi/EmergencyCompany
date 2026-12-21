@@ -128,7 +128,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 	rec("dirigent", "ERROR", "the change in the GUI collided with a change on the git server", map[string]any{"commit": "abcdef012345", "change": "x", "by": "anna", "component": "dirigent"})
 	rec("dirigent", "WARN", "deviation", map[string]any{"check": "firewall", "id": "brandvaggen/router", "description": "The firewall on router has been changed past the conductor", "component": "dirigent"})
 	rec("dirigent", "ERROR", "reconciliation failed", map[string]any{"commit": "0123456789ab", "error": "foretag.doman cannot be changed", "component": "dirigent"})
-	rec("dirigent", "ERROR", "foretaget.yaml on the USB stick could not be read in", map[string]any{"error": "invalid file", "component": "dirigent"})
+	rec("dirigent", "ERROR", "company.yaml on the USB stick could not be read in", map[string]any{"error": "invalid file", "component": "dirigent"})
 	rec("dirigent", "ERROR", "no collected package has arrived", map[string]any{"since": "2026-12-15T02:00:00Z", "component": "dirigent"})
 	for range 3 {
 		rec("ec-backuplager", "WARN", "denied client", map[string]any{"from": "10.20.0.66:4444", "component": "backuplager"})
@@ -169,11 +169,11 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"vard2 has not had security updates in three days",
 		"The restart of router in the maintenance window failed",
 		"The update of chatt on router failed",
-		"The reconciliation against foretaget.yaml (0123456789ab) failed",
+		"The reconciliation against company.yaml (0123456789ab) failed",
 		"eva changed the environment on the git server (abcdef012345)",
 		"A change in the conductor's GUI collided with a change on the git server",
-		"Deviation from foretaget.yaml: brandvaggen/router",
-		"foretaget.yaml on the USB stick could not be read in",
+		"Deviation from company.yaml: brandvaggen/router",
+		"company.yaml on the USB stick could not be read in",
 		"The scheduled collection does not reach the receiver",
 	}
 	var alerts string

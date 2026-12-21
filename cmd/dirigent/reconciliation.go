@@ -33,7 +33,7 @@ const (
 	reconReplaced = "superseded"
 )
 
-// reconciliation is a reconciliation against a version of foretaget.yaml.
+// reconciliation is a reconciliation against a version of company.yaml.
 type reconciliation struct {
 	Commit  string           `json:"commit"`
 	Subject string           `json:"rubrik"`
@@ -292,7 +292,7 @@ func (a *reconciliations) alreadyFailed(commit string) bool {
 }
 
 // applyUsers is the step that makes the directory's users and groups as in
-// foretaget.yaml.
+// company.yaml.
 func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	f := env.desired(ctx)
 	if f == nil {
@@ -303,9 +303,17 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
+	// The LDAP step is done when the workload runs, which can be a moment
+	// before its admin API listens (e2e saw "connection refused" here).
 	users, err := d.Users(ctx)
 	if err != nil {
-		return err
+		if err := waitFor(ctx, time.Minute, func() error {
+			var lerr error
+			users, lerr = d.Users(ctx)
+			return lerr
+		}); err != nil {
+			return err
+		}
 	}
 	groups, err := d.Groups(ctx)
 	if err != nil {
@@ -314,7 +322,7 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	// A file without users and groups does not empty a directory that has them:
 	// it is almost always a file not filled in yet.
 	if len(f.Users) == 0 && len(f.Groups) == 0 && (len(users) > 0 || len(groups) > 0) {
-		sc.Progress(1, "foretaget.yaml has no users; the directory is left as it is")
+		sc.Progress(1, "company.yaml has no users; the directory is left as it is")
 		return nil
 	}
 	n, err := dirfile.Apply(ctx, d, f, users, groups)
@@ -331,7 +339,7 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 			}
 		}
 	}
-	sc.Progress(1, fmt.Sprintf("the directory matches foretaget.yaml (%d changes)", n))
+	sc.Progress(1, fmt.Sprintf("the directory matches company.yaml (%d changes)", n))
 	return nil
 }
 

@@ -34,7 +34,7 @@ type Bundle struct {
 	Domains []Domain `json:"domains"`
 	// Licenses are the licences in the M365 tenant.
 	Licenses []License `json:"licenses"`
-	// Company is a foretaget.yaml (ADR 0022) that the conductor reads in as
+	// Company is a company.yaml (ADR 0022) that the conductor reads in as
 	// the desired environment, for example from an earlier environment's environment repo.
 	Company string `json:"foretaget,omitempty"`
 	// Documents are the crisis documents from the guide.
@@ -58,11 +58,11 @@ type Manifest struct {
 
 // Suggestions are suggested answers to the plan's first questions.
 type Suggestions struct {
-	// Company is the company's name (foretag.namn).
+	// Company is the company's name (company.name).
 	Company string `json:"company,omitempty"`
-	// Domain is the company's email domain (foretag.doman).
+	// Domain is the company's email domain (company.domain).
 	Domain string `json:"domain,omitempty"`
-	// Subnet is the client network (natverk.subnat), from DHCP.
+	// Subnet is the client network (network.subnet), from DHCP.
 	Subnet string `json:"subnet,omitempty"`
 	// ADDomain is the old AD domain's DNS name, for example corp.exempel.se.
 	ADDomain string `json:"adDomain,omitempty"`
@@ -370,7 +370,7 @@ func union(a, b []string) []string {
 }
 
 // Update fills in what was not collected this time from an earlier package:
-// the documents, foretaget.yaml, and each of the directory, DHCP and other DNS
+// the documents, company.yaml, and each of the directory, DHCP and other DNS
 // servers that has no new data. Users who have left must not come back, so the
 // earlier directory is only used when neither AD nor Entra ID was read.
 func (b *Bundle) Update(prev *Bundle) {

@@ -21,7 +21,7 @@ import (
 // instead of a new one being written at every change to the pull request.
 const commentMarker = "<!-- dirigenten -->"
 
-// review is the conductor's assessment of a version of foretaget.yaml.
+// review is the conductor's assessment of a version of company.yaml.
 type review struct {
 	// State is the commit status's state: success or failure.
 	State       string
@@ -42,7 +42,7 @@ func (m *envStore) review(ctx context.Context, base, commit string) review {
 		if errors.As(err, &fel) {
 			msg = strings.Join(fel.Problem, "\n")
 		}
-		return review{State: "failure", Description: "foretaget.yaml is invalid", Errors: msg}
+		return review{State: "failure", Description: "company.yaml is invalid", Errors: msg}
 	}
 	old := company.New()
 	if base != "" {
@@ -84,9 +84,9 @@ func (g review) comment(commit string) string {
 	if g.State != "success" {
 		icon = "❌"
 	}
-	fmt.Fprintf(&b, "%s **The conductor has tested foretaget.yaml** in %s: %s.\n", icon, commit[:min(12, len(commit))], g.Description)
+	fmt.Fprintf(&b, "%s **The conductor has tested company.yaml** in %s: %s.\n", icon, commit[:min(12, len(commit))], g.Description)
 	if g.Errors != "" {
-		b.WriteString("\nThe file does not match the schema (`docs/foretaget.schema.json` in EmergencyCompany):\n\n")
+		b.WriteString("\nThe file does not match the schema (`docs/company.schema.json` in EmergencyCompany):\n\n")
 		for _, l := range strings.Split(g.Errors, "\n") {
 			b.WriteString("- " + l + "\n")
 		}

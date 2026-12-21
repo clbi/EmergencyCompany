@@ -52,7 +52,7 @@ func TestRoundTripAndCSV(t *testing.T) {
 			t.Fatal(err)
 		}
 		if b.Company != in.Company {
-			t.Fatalf("foretaget.yaml = %q", b.Company)
+			t.Fatalf("company.yaml = %q", b.Company)
 		}
 		if b.Manifest.Suggestions.Domain != "exempel.se" || len(b.Users) != 5 || len(b.DNS) != 1 {
 			t.Fatalf("paketet: %+v", b.Manifest)

@@ -83,7 +83,7 @@ func (d *fakeDirectory) DeleteGroup(_ context.Context, cn string) error {
 // miljoEnv is a conductor with answers, a directory and an environment repo.
 func miljoEnv(t *testing.T) (*Env, *envStore, *fakeDirectory, map[string]string) {
 	t.Helper()
-	answers := map[string]string{"foretag.namn": "Contoso AB", "foretag.doman": "contoso.se", "vard.kod": "123456"}
+	answers := map[string]string{"company.name": "Contoso AB", "company.domain": "contoso.se", "host.code": "123456"}
 	dir := newFakeDirectory()
 	env := &Env{StateDir: t.TempDir(), Directory: &directory{fake: dir}, Plan: &fakePlan{answers: answers,
 		// The steps the deviation checks need have run; the VPN has not.
@@ -132,7 +132,7 @@ func TestMiljoSync(t *testing.T) {
 	if _, err := ms.Sync(ctx, ms.author("eva@contoso.se")); err != nil {
 		t.Fatal(err)
 	}
-	answers["foretag.namn"] = "Contoso Sverige AB"
+	answers["company.name"] = "Contoso Sverige AB"
 	if _, err := ms.Sync(ctx, ms.author("technician at the conductor")); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestMiljoSync(t *testing.T) {
 		t.Errorf("commit = %+v", log[1])
 	}
 	if log[0].Author != "technician at the conductor" || log[0].Email != "technician.at.the.conductor@contoso.se" ||
-		log[0].Subject != `Change foretag.namn from "Contoso AB" to "Contoso Sverige AB"` {
+		log[0].Subject != `Change company.name from "Contoso AB" to "Contoso Sverige AB"` {
 		t.Errorf("commit = %+v", log[0])
 	}
 	if log[2].Author != "Conductor" {
@@ -200,7 +200,7 @@ func TestMiljoMiddleware(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	ms.api(func(*http.Request) string { return "" }).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/miljo/historik/"+log[0].Hash[:12], nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "+  - anvandarnamn: bo") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "+  - username: bo") {
 		t.Errorf("diff: %d %s", rec.Code, rec.Body)
 	}
 	rec = httptest.NewRecorder()

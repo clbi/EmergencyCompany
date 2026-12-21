@@ -41,10 +41,10 @@ func (h *moveHost) Update(_ context.Context, n string) (agentapi.WorkloadStatus,
 	return agentapi.WorkloadStatus{Name: n, State: agentapi.Running}, nil
 }
 
-const appsFile = `version: 1
-foretag: {namn: Contoso AB, doman: contoso.se}
-natverk: {subnat: 10.20.0.0/24}
-varder: [{namn: vard1}, {namn: vard2}]
+const appsFile = `version: 2
+company: {name: Contoso AB, domain: contoso.se}
+network: {subnet: 10.20.0.0/24}
+hosts: [{name: vard1}, {name: vard2}]
 `
 
 const wikiApp = "apps:\n  - {name: wiki, image: 'ghcr.io/contoso/wiki:1', port: 8080, data: /srv, owner: 1000, env: {LANG: sv}, secrets: {TOKEN: wiki-token}}\n"
@@ -99,7 +99,7 @@ func runAppsStep(t *testing.T, env *Env) plan.Status {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.Preset(map[string]string{"foretag.namn": "Contoso AB", "foretag.doman": "contoso.se", "natverk.subnat": "10.20.0.0/24"})
+	e.Preset(map[string]string{conductor.QCompanyName: "Contoso AB", conductor.QDomain: "contoso.se", conductor.QSubnet: "10.20.0.0/24"})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = e.Run(ctx)

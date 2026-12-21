@@ -72,7 +72,7 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 		return nil, err
 	}
 	// The services run on the first paired host, which is also the router,
-	// unless foretaget.yaml places them on another host.
+	// unless company.yaml places them on another host.
 	h, ok := env.Hosts.Primary()
 	if !ok {
 		return nil, errors.New("no host is paired")
@@ -83,7 +83,7 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 	}
 	if host != "" && host != h.Name {
 		if h, ok = env.Hosts.Get(host); !ok {
-			return nil, fmt.Errorf("foretaget.yaml places the service on the host %s, which is not paired. Pair it on the Computers page or change varder in the file", host)
+			return nil, fmt.Errorf("company.yaml places the service on the host %s, which is not paired. Pair it on the Computers page or change hosts in the file", host)
 		}
 	}
 	s.Host = h.Name
@@ -252,13 +252,13 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	if env.intakeSetting().On {
 		cfg.OpenPorts = append(cfg.OpenPorts, firewall.Port{Proto: "tcp", Port: intakePort})
 	}
-	// Own openings from foretaget.yaml (ADR 0022).
+	// Own openings from company.yaml (ADR 0022).
 	if f := env.desired(ctx); f != nil {
 		for _, p := range f.Firewall.Open {
 			cfg.OpenPorts = append(cfg.OpenPorts, firewall.Port{Proto: p.Proto, Port: uint16(p.Port)}) // 1–65535 enligt schemat
 		}
 	}
-	// The addresses of services that foretaget.yaml places on other hosts move
+	// The addresses of services that company.yaml places on other hosts move
 	// there (ADR 0024). The other hosts let go of theirs first.
 	cfg.ServiceAddresses, cfg.ReleaseAddresses = env.routerAddresses(ctx, s)
 	if err := env.syncAddresses(ctx, sc, s); err != nil {
@@ -323,7 +323,7 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	if n := addExportRecords(&cfg.Zones[0], carry); n > 0 {
 		sc.Log.Info("DNS records from the export package", "count", n)
 	}
-	// Own records from foretaget.yaml (ADR 0022).
+	// Own records from company.yaml (ADR 0022).
 	if f := env.desired(ctx); f != nil {
 		for _, p := range f.DNS.Records {
 			cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: p.Name, Type: p.Type, Value: p.Value, TTL: uint32(max(p.TTL, 0))})
@@ -520,7 +520,7 @@ var deployCheckInterval = 2 * time.Second
 
 func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload) error {
 	w.Kind = agentapi.Container
-	// A service that foretaget.yaml has moved here is backed up and stopped
+	// A service that company.yaml has moved here is backed up and stopped
 	// on its old host first, and its data restored here (ADR 0024).
 	moved, err := env.moveHere(ctx, sc, s, w)
 	if err != nil {

@@ -43,7 +43,7 @@ type Config struct {
 	// services with their own address (for example id and chatt), without prefix.
 	ServiceAddresses []string `json:"serviceAddresses,omitempty"`
 	// ReleaseAddresses are service addresses that are taken off the LAN card if they
-	// are there, since foretaget.yaml has placed their services on another host (ADR 0024).
+	// are there, since company.yaml has placed their services on another host (ADR 0024).
 	ReleaseAddresses []string `json:"releaseAddresses,omitempty"`
 	// OpenPorts are services on the host that should be reachable from the internet.
 	OpenPorts []Port `json:"openPorts,omitempty"`

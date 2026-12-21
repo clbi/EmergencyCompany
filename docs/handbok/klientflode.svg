@@ -96,7 +96,7 @@
 <text x="952" y="603" class="s">(se.emergencycompany.ec-klient).</text>
 <rect x="940" y="645" width="420" height="95" rx="9" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/>
 <text x="952" y="666" class="t">Mac: approve the profile</text>
-<text x="952" y="685" class="s">foretaget.mobileconfig (CA and Wi-Fi) opens;</text>
+<text x="952" y="685" class="s">company.mobileconfig (CA and Wi-Fi) opens;</text>
 <text x="952" y="703" class="s">the user approves it in System Settings.</text>
 <text x="952" y="721" class="s">Without MDM it can't be done silently.</text>
 <rect x="940" y="765" width="420" height="135" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>

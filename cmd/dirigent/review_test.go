@@ -119,7 +119,7 @@ func TestReviewPR(t *testing.T) {
 		t.Fatal(err)
 	}
 	st = fake.statuses[bad]
-	if st["state"] != "failure" || !strings.Contains(st["description"], "foretag.doman cannot be changed without reinstalling") {
+	if st["state"] != "failure" || !strings.Contains(st["description"], "company.domain cannot be changed without reinstalling") {
 		t.Errorf("status = %v", st)
 	}
 	// The comment is updated instead of a new one being written.
@@ -136,7 +136,7 @@ func TestReviewPR(t *testing.T) {
 	if err := ms.reviewPR(ctx, prBody(cInvalid)); err != nil {
 		t.Fatal(err)
 	}
-	if st := fake.statuses[cInvalid]; st["state"] != "failure" || st["description"] != "foretaget.yaml is invalid" {
+	if st := fake.statuses[cInvalid]; st["state"] != "failure" || st["description"] != "company.yaml is invalid" {
 		t.Errorf("status = %v", st)
 	}
 	if !strings.Contains(fake.comments[1], "skrivare: unknown field") {

@@ -336,7 +336,7 @@ func setupForgejo(ctx context.Context, api *forgejoAPI, companyName, adminTeam, 
 	repo := "/repos/" + gitOrg + "/" + gitRepo
 	if err := api.do(ctx, http.MethodGet, repo, nil, nil); errors.Is(err, errNotFound) {
 		if err := api.do(ctx, http.MethodPost, "/orgs/"+gitOrg+"/repos", map[string]any{"name": gitRepo,
-			"description": "The companyName's desired environment (foretaget.yaml). Change it with a pull request.",
+			"description": "The companyName's desired environment (company.yaml). Change it with a pull request.",
 			"private":     false, "default_branch": company.Branch, "auto_init": false}, nil); err != nil {
 			return err
 		}
