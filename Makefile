@@ -1,25 +1,25 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-# Releasenyckelns publika del (ADR 0019). Sätts av release.yml; utan den
-# söker installationsprogrammet inte efter nyare versioner.
+# The public part of the release key (ADR 0019). Set by release.yml; without it
+# the installer does not look for newer versions.
 RELEASE_PUBKEY ?=
 LDFLAGS := -s -w -X github.com/clbi/emergencycompany/internal/version.Version=$(VERSION) \
 	-X github.com/clbi/emergencycompany/internal/release.PublicKey=$(RELEASE_PUBKEY)
 BIN := bin
-# Använd den installerade Go-versionen; beroendena är valda för go.mod:s version.
+# Use the installed Go version; the dependencies are chosen for go.mod's version.
 export GOTOOLCHAIN := local
 
-# socd (Claes loggsystem, github.com/clbi/proxmoxsoc) byggs från en låst
-# version. Det kräver en nyare Go än resten, som hämtas vid behov.
+# socd (Claes' log system, github.com/clbi/proxmoxsoc) is built from a pinned
+# version. It needs a newer Go than the rest, which is downloaded when needed.
 SOCD_VERSION ?= 934bd41172ef92e90c41f07353e53087b02bbe35
 SOCD_GO ?= go1.26.0
 
-# restic tar backup av värdarnas arbetslaster (ADR 0014). Den läggs i
-# tjänsternas rotkatalog och i /usr/local/bin.
+# restic backs up the hosts' workloads (ADR 0014). It is put in the
+# services' root directory and in /usr/local/bin.
 RESTIC_VERSION ?= v0.18.1
 
-# CCCP (ADR 0017): CCCP-servern byggs från en låst version med den Go den
-# kräver, och granskningsverktyget (skript) hämtas som zip från samma låsta
-# version av klientrepot.
+# CCCP (ADR 0017): the CCCP server is built from a pinned version with the Go it
+# needs, and the auditing tool (scripts) is downloaded as a zip from the same pinned
+# version of the client repo.
 CCCP_SERVER_VERSION ?= 596c97aae2cfcfc50ae052638df3f4939ecb5a73
 CCCP_SERVER_GO ?= go1.27.0
 CCCP_TOOL_VERSION ?= a2c0715942491c469a5e4e5a875ddc005941e797
@@ -31,40 +31,40 @@ all: lint test build
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/ ./cmd/...
 
-# ec-usb skapar USB-minnet på teknikerns dator (scripts/usb.sh, scripts/usb.ps1).
-# Det publiceras i varje release.
+# ec-usb creates the USB stick on the technician's computer (scripts/usb.sh, scripts/usb.ps1).
+# It is published in every release.
 usb:
 	for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do \
 		GOOS=$${p%/*} GOARCH=$${p#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
 			-o $(BIN)/ec-usb-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-usb || exit 1; \
 	done
 
-# ec-export körs hos företaget i förväg, oftast på en Windows-dator i domänen.
+# ec-export runs at the company beforehand, usually on a Windows computer in the domain.
 export:
 	for p in windows/amd64 linux/amd64 darwin/arm64; do \
 		GOOS=$${p%/*} GOARCH=$${p#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
 			-o $(BIN)/ec-export-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-export; \
 	done
 
-# Klientagenten och socd-agent för företagets Windows-datorer (ADR 0008).
-# De läggs i tjänsternas rotkatalog under /windows, där klienthanteringen
-# delar ut dem. go install lägger korskompilerade program i GOPATH/bin/windows_amd64.
+# The client agent and socd-agent for the company's Windows computers (ADR 0008).
+# They are put in the services' root directory under /windows, where client management
+# hands them out. go install puts cross-compiled programs in GOPATH/bin/windows_amd64.
 WINDOWS_GOBIN = $(shell GOTOOLCHAIN=$(SOCD_GO) go env GOPATH)/bin/windows_amd64
-# wimboot startar Windows PE vid nätverksinstallation (windeploy).
+# wimboot starts Windows PE at network installation (windeploy).
 WIMBOOT_VERSION ?= v2.8.0
 WIMBOOT_SHA256 ?= 74d4bf3d09386ccbbe907d9db59030f8cd8c88f7b4ccb799d386f31def11b3fe
 
-# WireGuard för Windows ger Windows-datorerna deras VPN-tunnel (ADR 0018).
-# Klienthanteringen delar ut den som paket.
+# WireGuard for Windows gives the Windows computers their VPN tunnel (ADR 0018).
+# Client management hands it out as a package.
 WIREGUARD_VERSION ?= 1.1.1
 WIREGUARD_SHA256 ?= 7bfed60ad61b785c914b38b61555a975488e1d3ec472dbfb2fcdf498fca75242
 
-# Chattprogrammet (Mattermost Desktop) för alla datorer. Klienthanteringen
-# delar ut det och agenten installerar om det när versionen byts. Version och
-# kontrollsummor ändras tillsammans; se docs/adr/0020-chattprogrammet.md.
+# The chat app (Mattermost Desktop) for all computers. Client management
+# hands it out and the agent reinstalls it when the version changes. Version and
+# checksums change together; see docs/adr/0020-chattprogrammet.md.
 MATTERMOST_DESKTOP_VERSION ?= 6.4.3
 MATTERMOST_DESKTOP_URL = https://github.com/mattermost/desktop/releases/download/v$(MATTERMOST_DESKTOP_VERSION)
-# <fil uppströms> <namn på USB-minnet> <katalog> <sha256>
+# <upstream file> <name on the USB stick> <directory> <sha256>
 MATTERMOST_DESKTOP_FILES = \
 	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-win-x64.msi mattermost-windows-amd64.msi windows 58071accbfcd0a504f269b34e9adfc05243122570b4d9b44b03308010a53af1a \
 	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-mac-universal.dmg mattermost-darwin-universal.dmg klienter 4d6d7d8651072c70277b9efd7424fd03805cd003094893edef04dbe7d3193598 \
@@ -94,10 +94,10 @@ windows:
 	curl -sSfL -o $(BIN)/windows/wireguard-amd64.msi https://download.wireguard.com/windows-client/wireguard-amd64-$(WIREGUARD_VERSION).msi
 	echo "$(WIREGUARD_SHA256)  $(BIN)/windows/wireguard-amd64.msi" | sha256sum -c -
 
-# Klientagenten och socd-agent för Mac och Linux (ADR 0015), som
-# klienthanteringen delar ut från /klienter i tjänsternas rotkatalog.
-# socd-agent byggs i modulens katalog, eftersom go install inte kan lägga
-# korskompilerade program i GOBIN.
+# The client agent and socd-agent for Mac and Linux (ADR 0015), which
+# client management hands out from /klienter in the services' root directory.
+# socd-agent is built in the module's directory, because go install cannot put
+# cross-compiled programs in GOBIN.
 UNIX_PLATFORMS = linux-amd64 linux-arm64 darwin-amd64 darwin-arm64
 
 klienter:
@@ -140,20 +140,20 @@ fmt:
 clean:
 	rm -rf $(BIN)
 
-# Bygger den bootbara USB-imagen (kräver root och mkosi). Se image/README.md.
+# Builds the bootable USB image (needs root and mkosi). See image/README.md.
 image: build socd restic cccp windows klienter chattprogram avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 
-# Hämtar containeravbilderna som följer med på USB-minnet (kräver skopeo och zstd).
+# Downloads the container images that go on the USB stick (needs skopeo and zstd).
 avbilder:
 	scripts/hamta-avbilder.sh image/avbilder.txt out/avbilder
 
-# Startar imagen i QEMU och installerar den på en tom disk.
+# Boots the image in QEMU and installs it on an empty disk.
 image-test:
 	python3 image/test.py
 
-# Hela återställningen: dirigent och värd i QEMU, hela planen och kontroller
-# från en klient (kräver root och KVM). Se image/e2e/e2e.py.
+# The whole rebuild: conductor and host in QEMU, the whole plan and checks
+# from a client (needs root and KVM). See image/e2e/e2e.py.
 image-e2e:
 	python3 image/e2e/e2e.py

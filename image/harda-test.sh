@@ -1,12 +1,12 @@
 #!/bin/sh
-# Provar härdningen av imagen (ADR 0016) mot CCCP:s profil baseline i en
-# Ubuntu 24.04-container: samma paket, filerna i mkosi.extra och skriptet
-# harda. Kontroller av kärnan (sysctl), tjänster som körs och brandväggen
-# kan inte provas i en container och provas med `make image-test`.
+# Tries the image's hardening (ADR 0016) against CCCP's profile baseline in an
+# Ubuntu 24.04 container: the same packages, the files in mkosi.extra and the script
+# harda. Checks of the kernel (sysctl), running services and the firewall
+# cannot be tried in a container and are tried with `make image-test`.
 #
-#   sudo image/harda-test.sh /sökväg/till/ComplianceCheckerCrossPlatform-CCCP
+#   sudo image/harda-test.sh /path/to/ComplianceCheckerCrossPlatform-CCCP
 set -eu
-cccp=${1:?ange sökvägen till CCCP}
+cccp=${1:?give the path to CCCP}
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(mktemp -d)
 docker run --rm -v "$here:/src:ro" -v "$cccp:/cccp:ro" -v "$out:/out" ubuntu:24.04 sh -c '
@@ -22,7 +22,7 @@ python3 - "$out" <<'PY'
 import glob, json, sys
 d = json.load(open(glob.glob(sys.argv[1] + "/*.json")[0]))
 fail = [r for r in d["Results"] if r["Status"] in ("Fail", "Error")]
-print(f'{sum(r["Status"] == "Pass" for r in d["Results"])} godkända, {len(fail)} underkända:')
+print(f'{sum(r["Status"] == "Pass" for r in d["Results"])} passed, {len(fail)} failed:')
 for r in fail:
     print(f'  {r["Id"]}  {r["Title"]}')
 PY

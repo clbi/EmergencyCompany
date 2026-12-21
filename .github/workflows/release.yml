@@ -1,13 +1,13 @@
 name: Release
 
-# Bygger USB-imagen och publicerar den som en signerad release (ADR 0019).
-# Körs varje natt: en ny release görs om main har ändrats sedan den senaste,
-# och annars en gång i veckan så att Ubuntus säkerhetsuppdateringar och nya
-# containeravbilder kommer med. Installationsprogrammet på USB-minnet hämtar
-# den senaste releasen om det har internet.
+# Builds the USB image and publishes it as a signed release (ADR 0019).
+# Runs every night: a new release is made if main has changed since the latest,
+# and otherwise once a week so that Ubuntu's security updates and new
+# container images are included. The installer on the USB stick downloads
+# the latest release if it has internet.
 #
-# Kräver hemligheten EC_RELEASE_KEY (releasenyckelns privata del, base64),
-# se docs/adr/0019-uppdateringar.md.
+# Needs the secret EC_RELEASE_KEY (the private part of the release key, base64),
+# see docs/adr/0019-uppdateringar.md.
 
 on:
   schedule:
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       tvinga:
-        description: "Bygg en release även om inget har ändrats"
+        description: "Build a release even if nothing has changed"
         type: boolean
         default: false
 
@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Så många releaser sparas; äldre tas bort.
+  # This many releases are kept; older ones are removed.
   BEHALL: 10
 
 jobs:
@@ -37,14 +37,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Behövs en ny release?
+      - name: Is a new release needed?
         id: behov
         env:
           GH_TOKEN: ${{ github.token }}
           TVINGA: ${{ inputs.tvinga }}
         run: |
           if [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "::error::Releaser byggs bara från main."
+            echo "::error::Releases are only built from main."
             exit 1
           fi
           senaste=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
@@ -52,12 +52,12 @@ jobs:
           if [ "$TVINGA" = true ] || [ -z "$senaste" ]; then
             bygg=ja
           elif [ "$(git rev-list -n1 "$senaste" 2>/dev/null)" != "$GITHUB_SHA" ]; then
-            echo "main har ändrats sedan $senaste"
+            echo "main has changed since $senaste"
             bygg=ja
           else
             skapad=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .created_at)
             if [ $(( $(date +%s) - $(date -d "$skapad" +%s) )) -gt $(( 6 * 86400 )) ]; then
-              echo "$senaste är äldre än en vecka"
+              echo "$senaste is older than a week"
               bygg=ja
             fi
           fi
@@ -68,53 +68,53 @@ jobs:
           done
           echo "bygg=$bygg" >> "$GITHUB_OUTPUT"
           echo "tagg=$tagg" >> "$GITHUB_OUTPUT"
-          echo "Bygg: $bygg, version: $tagg"
-      - name: Releasenyckeln
+          echo "Build: $bygg, version: $tagg"
+      - name: The release key
         if: steps.behov.outputs.bygg == 'ja'
         id: nyckel
         env:
           EC_RELEASE_KEY: ${{ secrets.EC_RELEASE_KEY }}
         run: |
           if [ -z "$EC_RELEASE_KEY" ]; then
-            echo "::error::Hemligheten EC_RELEASE_KEY saknas. Se docs/adr/0019-uppdateringar.md."
+            echo "::error::The secret EC_RELEASE_KEY is missing. See docs/adr/0019-uppdateringar.md."
             exit 1
           fi
       - uses: actions/setup-go@v5
         if: steps.behov.outputs.bygg == 'ja'
         with:
           go-version-file: go.mod
-      - name: Publik nyckel
+      - name: Public key
         if: steps.behov.outputs.bygg == 'ja'
         id: pub
         env:
           EC_RELEASE_KEY: ${{ secrets.EC_RELEASE_KEY }}
         run: echo "nyckel=$(go run ./cmd/ec-release pubkey)" >> "$GITHUB_OUTPUT"
-      - name: Installera byggverktyg
+      - name: Install build tools
         if: steps.behov.outputs.bygg == 'ja'
         run: |
           sudo apt-get update
           sudo apt-get install -y mkosi systemd-ukify systemd-boot systemd-repart kmod cpio zstd mtools dosfstools e2fsprogs bubblewrap skopeo
-      - name: Bygg imagen
+      - name: Build the image
         if: steps.behov.outputs.bygg == 'ja'
         run: |
           sudo env "PATH=$PATH" make image VERSION=${{ steps.behov.outputs.tagg }} RELEASE_PUBKEY=${{ steps.pub.outputs.nyckel }}
           sudo chown -R "$(id -u):$(id -g)" out bin
-      - name: Packa
+      - name: Pack
         if: steps.behov.outputs.bygg == 'ja'
         run: |
           mkdir release
-          # Imagen delas i bitar under GitHubs gräns på 2 GiB per fil.
+          # The image is split into parts below GitHub's limit of 2 GiB per file.
           zstd -T0 -10 -c out/emergencycompany.raw | split -b 1000M -d -a 2 - release/emergencycompany.raw.zst.
-          # Programmen från samma bygge, för uppdatering av installerade maskiner.
+          # The programs from the same build, for updating installed machines.
           tar -C bin -c . | zstd -T0 -10 -o release/ec-program-linux-amd64.tar.zst
-          # Kärnan (UKI och moduler) från samma image, för kärnuppdatering av
-          # installerade maskiner (issue #146).
+          # The kernel (UKI and modules) from the same image, for kernel updates of
+          # installed machines (issue #146).
           sudo scripts/karnartefakt.sh out/emergencycompany.raw release/ec-karna-linux-amd64.tar.zst
           sudo chown "$(id -u):$(id -g)" release/ec-karna-linux-amd64.tar.zst
-          # ec-usb, som skapar USB-minnet från teknikerns dator (scripts/usb.sh och usb.ps1).
+          # ec-usb, which creates the USB stick from the technician's computer (scripts/usb.sh and usb.ps1).
           make usb BIN=release VERSION=${{ steps.behov.outputs.tagg }} RELEASE_PUBKEY=${{ steps.pub.outputs.nyckel }}
           ls -lh release
-      - name: Signera
+      - name: Sign
         if: steps.behov.outputs.bygg == 'ja'
         env:
           EC_RELEASE_KEY: ${{ secrets.EC_RELEASE_KEY }}
@@ -124,34 +124,34 @@ jobs:
             release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst release/ec-karna-linux-amd64.tar.zst release/ec-usb-*
           go run ./cmd/ec-release verify -key ${{ steps.pub.outputs.nyckel }} release
           cat release/manifest.json
-      - name: Publicera
+      - name: Publish
         if: steps.behov.outputs.bygg == 'ja'
         env:
           GH_TOKEN: ${{ github.token }}
           TAGG: ${{ steps.behov.outputs.tagg }}
         run: |
           cat > noter.md <<EOF
-          USB-imagen för EmergencyCompany $TAGG, byggd från $GITHUB_SHA.
+          The USB image for EmergencyCompany $TAGG, built from $GITHUB_SHA.
 
-          Ett USB-minne med en äldre version hämtar den här versionen själv vid installationen om det har internet.
-          Så skapar du ett nytt USB-minne (se image/README.md). Linux och macOS, i en terminal:
+          A USB stick with an older version downloads this version itself during installation if it has internet.
+          To create a new USB stick (see image/README.md), on Linux and macOS in a terminal:
 
           \`\`\`sh
           curl -fsSL https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.sh | sh
           \`\`\`
 
-          Windows, i PowerShell:
+          On Windows, in PowerShell:
 
           \`\`\`powershell
           irm https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.ps1 | iex
           \`\`\`
           EOF
-          # Utkastet blir synligt först när alla filer är uppladdade.
+          # The draft becomes visible only when all files are uploaded.
           gh release create "$TAGG" --target "$GITHUB_SHA" --title "EmergencyCompany $TAGG" \
             --notes-file noter.md --generate-notes --draft
           gh release upload "$TAGG" release/*
           gh release edit "$TAGG" --draft=false --latest
-      - name: Ta bort gamla releaser
+      - name: Remove old releases
         if: steps.behov.outputs.bygg == 'ja'
         env:
           GH_TOKEN: ${{ github.token }}

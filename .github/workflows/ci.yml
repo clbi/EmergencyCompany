@@ -9,7 +9,7 @@ jobs:
   go:
     runs-on: ubuntu-latest
     services:
-      # Databas för testet mot riktig CCCP-server (ADR 0017).
+      # Database for the test against a real CCCP server (ADR 0017).
       postgres:
         image: postgres:16-alpine
         env:
@@ -23,8 +23,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: go-direktivet är kvar på 1.24
-        # Beroenden som kräver en nyare Go ska inte mergas av Dependabot (ADR 0019).
+      - name: the go directive stays at 1.24
+        # Dependencies that need a newer Go must not be merged by Dependabot (ADR 0019).
         run: grep -qx 'go 1.24' go.mod
       - name: Testverktyg
         run: sudo apt-get update && sudo apt-get install -y eapoltest
@@ -32,18 +32,18 @@ jobs:
         run: go test -race ./...
       - name: Build
         run: make build
-      - name: Klientagenten för Windows
+      - name: The client agent for Windows
         run: GOOS=windows GOARCH=amd64 go vet ./cmd/ec-klient ./internal/klientagent && GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/ec-klient
-      - name: Klientagenten för Mac
+      - name: The client agent for Mac
         run: GOOS=darwin GOARCH=arm64 go vet ./cmd/ec-klient ./internal/klientagent && GOOS=darwin GOARCH=arm64 go build -o /dev/null ./cmd/ec-klient
-      - name: Värdens backup mot riktig restic och rest-server
+      - name: Host backup against real restic and rest-server
         run: |
           make restic
           GOBIN=$PWD/bin go install github.com/restic/rest-server/cmd/rest-server@v0.14.0
           PATH=$PWD/bin:$PATH go test -race -run TestBackupAgainstRestServer -v ./internal/vardbackup/
-      - name: Loggexport och grundregler mot riktig socd
+      - name: Log export and base rules against real socd
         run: make socd && EC_SOCD_BIN=$PWD/bin/socd go test -run 'TestRealSocd|TestRulesWithRealSocd' -v ./internal/logging/ ./internal/services/socd/
-      - name: CCCP-servern och granskningen av den här datorn på riktigt
+      - name: The CCCP server and the audit of this computer for real
         run: |
           make cccp
           EC_CCCP_BIN=$PWD/bin/cccp-server EC_CCCP_TOOL=$PWD/bin/cccp/wincompliance-tool.zip \

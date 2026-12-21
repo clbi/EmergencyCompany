@@ -1,8 +1,8 @@
-name: Hela återställningen
+name: Full rebuild
 
-# Startar USB-imagen i QEMU som dirigent och värd, kör hela planen och
-# kontrollerar resultatet från en klient (image/e2e/e2e.py). Tar runt en
-# timme, så det körs varje natt, manuellt och på PR:er som rör testet.
+# Boots the USB image in QEMU as conductor and host, runs the whole plan and
+# checks the result from a client (image/e2e/e2e.py). Takes around an
+# hour, so it runs every night, manually and on PRs that touch the test.
 on:
   schedule:
     - cron: "17 1 * * *"
@@ -38,9 +38,9 @@ jobs:
           ls -l /dev/kvm
       - name: Bygg imagen
         run: sudo env "PATH=$PATH" make image
-      - name: Kör hela återställningen
+      - name: Run the full rebuild
         run: sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers EC_E2E_DIR=/tmp/ec-e2e python3 image/e2e/e2e.py
-      - name: Spara loggar och skärmbilder
+      - name: Save logs and screenshots
         if: always()
         run: sudo chmod -R a+rX /tmp/ec-e2e || true
       - uses: actions/upload-artifact@v4

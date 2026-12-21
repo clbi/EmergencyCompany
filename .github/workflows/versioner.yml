@@ -1,9 +1,9 @@
-name: Låsta versioner
+name: Pinned versions
 
-# Kollar varje vecka om komponenterna som är låsta till en viss version
-# (socd, CCCP, restic, wimboot, Mattermost med flera) har nyare versioner, och
-# håller ett ärende med listan uppdaterat (ADR 0019). Ärendet stängs när
-# allt är aktuellt.
+# Checks every week whether the components pinned to a certain version
+# (socd, CCCP, restic, wimboot, Mattermost and more) have newer versions, and
+# keeps an issue with the list up to date (ADR 0019). The issue is closed when
+# everything is current.
 
 on:
   schedule:
@@ -19,32 +19,32 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Kolla versionerna
+      - name: Check the versions
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kolla-versioner.sh | tee tabell.md
-      - name: Uppdatera ärendet
+      - name: Update the issue
         env:
           GH_TOKEN: ${{ github.token }}
-          RUBRIK: Nya versioner av låsta komponenter
+          RUBRIK: New versions of pinned components
         run: |
           nr=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
-            --jq ".[] | select(.title == \"$RUBRIK\") | .number" | head -n1)
+            --jq ".[] | select(.title == \"$RUBRIK\" or .title == \"Nya versioner av låsta komponenter\") | .number" | head -n1)
           if [ ! -s tabell.md ]; then
             if [ -n "$nr" ]; then
               gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$nr" -f state=closed -f state_reason=completed >/dev/null
-              echo "Allt är aktuellt; stängde #$nr."
+              echo "Everything is current; closed #$nr."
             fi
             exit 0
           fi
           {
-            echo "Veckokontrollen ($(date -u +%Y-%m-%d)) hittade nyare versioner av komponenter som är låsta i \`Makefile\`, \`.github/workflows/ci.yml\` eller \`image/avbilder.txt\`. Uppdatera låsningen, kör CI och merga; nästa release tar med dem. Se ADR 0019."
+            echo "The weekly check ($(date -u +%Y-%m-%d)) found newer versions of components pinned in \`Makefile\`, \`.github/workflows/ci.yml\` or \`image/avbilder.txt\`. Update the pin, run CI and merge; the next release includes them. See ADR 0019."
             echo
             cat tabell.md
           } > text.md
           if [ -n "$nr" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$nr" -F body=@text.md >/dev/null
-            echo "Uppdaterade #$nr."
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$nr" -f title="$RUBRIK" -F body=@text.md >/dev/null
+            echo "Updated #$nr."
           else
             gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$RUBRIK" -F body=@text.md -f 'labels[]=ready-for-agent' --jq .html_url
           fi

@@ -1,12 +1,12 @@
-name: Merga Dependabot
+name: Merge Dependabot
 
-# Mergar Dependabots pull requests när CI har gått igenom (ADR 0019).
-# Dependabot föreslår bara patch- och minor-uppdateringar (dependabot.yml).
+# Merges Dependabot's pull requests when CI has passed (ADR 0019).
+# Dependabot only suggests patch and minor updates (dependabot.yml).
 
 on:
   workflow_run:
-    # Den kontroll som blir klar sist mergar.
-    workflows: ["CI", "USB-image", "Samba-avbild"]
+    # The check that finishes last merges.
+    workflows: ["CI", "USB image", "Samba image"]
     types: [completed]
 
 permissions:
@@ -30,16 +30,16 @@ jobs:
           nr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$GREN" \
             --jq ".[] | select(.user.login == \"dependabot[bot]\" and .head.sha == \"$SHA\") | .number")
           if [ -z "$nr" ]; then
-            echo "Ingen öppen pull request från Dependabot för $GREN på $SHA."
+            echo "No open pull request from Dependabot for $GREN at $SHA."
             exit 0
           fi
-          # CI ska ha gått igenom, och inga andra kontroller (USB-image,
-          # Samba-avbild) får vara pågående eller ha misslyckats.
+          # CI must have passed, and no other checks (USB image,
+          # Samba image) may be running or have failed.
           kontroller=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100")
           ci=$(echo "$kontroller" | jq '[.check_runs[] | select(.name == "go" and .conclusion == "success")] | length')
           ovriga=$(echo "$kontroller" | jq '[.check_runs[] | select(.status != "completed" or (.conclusion | IN("success", "skipped", "neutral") | not))] | length')
           if [ "$ci" = 0 ] || [ "$ovriga" != 0 ]; then
-            echo "CI klar: $ci, övriga ej klara eller misslyckade: $ovriga. Mergar inte nu."
+            echo "CI done: $ci, others not done or failed: $ovriga. Not merging now."
             exit 0
           fi
           gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$nr/merge" -f merge_method=squash -f sha="$SHA"
