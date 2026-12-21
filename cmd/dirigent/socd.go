@@ -56,8 +56,7 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "socd", Service: "socd", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(6514, 443), agentapi.UDP(514))},
-		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
-			"ca.crt": string(caPEM), "web-password": hash + "\n"},
+		Files:   withTLS(map[string]string{"config.json": mustJSON(cfg), "web-password": hash + "\n"}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}

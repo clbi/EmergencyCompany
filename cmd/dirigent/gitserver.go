@@ -446,29 +446,15 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "git", Kind: agentapi.Container, Image: img, Service: "git", Network: "ec", Data: true, Hosts: s.hosts("id"),
 		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: gitserver.Port}},
-		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM),
-			"client-secret": sec, "dirigent-password": pw},
+		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "client-secret": sec, "dirigent-password": pw}, crt, key, string(caPEM)),
 	}); err != nil {
-		return err
-	}
-	hc, err := env.companyClient(s)
-	if err != nil {
 		return err
 	}
 	web := "https://" + s.name("git")
 	sc.Progress(0.4, "waiting for the Git server to respond")
-	if err := waitFor(ctx, 3*time.Minute, func() error {
-		resp, err := hc.Get(web + "/api/healthz")
-		if err != nil {
-			return err
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return errors.New(resp.Status)
-		}
-		return nil
-	}); err != nil {
-		return withLog(ctx, s.Client, "git", fmt.Errorf("the Git server is not responding: %w", err))
+	hc, err := env.waitHealthy(ctx, s, "git", "the Git server", web+"/api/healthz", 3*time.Minute)
+	if err != nil {
+		return err
 	}
 	api := &forgejoAPI{base: web + "/api/v1", user: gitserver.DirigentUser, pw: pw, hc: hc}
 	sc.Progress(0.6, "creating the environment repo and the webhook to the conductor")

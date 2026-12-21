@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
@@ -82,27 +80,13 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "cccp", Kind: agentapi.Container, Service: "cccp", Network: "ec", Data: true, Hosts: s.hosts("id"),
 		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: 8443}},
-		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM)},
+		Files: withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, string(caPEM)),
 	}); err != nil {
-		return err
-	}
-	hc, err := env.companyClient(s)
-	if err != nil {
 		return err
 	}
 	sc.Progress(0.5, "waiting for the CCCP server to respond")
-	if err := waitFor(ctx, 3*time.Minute, func() error {
-		resp, err := hc.Get("https://" + s.name("cccp") + "/healthz")
-		if err != nil {
-			return err
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return errors.New(resp.Status)
-		}
-		return nil
-	}); err != nil {
-		return withLog(ctx, s.Client, "cccp", fmt.Errorf("the CCCP server is not responding: %w", err))
+	if _, err := env.waitHealthy(ctx, s, "cccp", "the CCCP server", "https://"+s.name("cccp")+"/healthz", 3*time.Minute); err != nil {
+		return err
 	}
 	if err := env.vaultPut(ctx, s, "delat/cccp", vault.Entry{Title: "CCCP server (fallback account)", Username: "admin", Value: adminpw,
 		URL: "https://" + s.name("cccp"), Note: "Sign in with a passkey via the sign-in service (group " + adminGroup + "). The account admin is a fallback if the sign-in service does not work.",

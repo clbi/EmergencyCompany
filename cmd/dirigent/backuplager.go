@@ -63,7 +63,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 		return err
 	}
 	cfg := backuplager.Config{Listen: net.JoinHostPort(ip, "443"), Clients: env.backupClients()}
-	files := map[string]string{"tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM), "restic-password": pw + "\n"}
+	files := withTLS(map[string]string{"restic-password": pw + "\n"}, crt, key, string(caPEM))
 	cloud, err := env.askBackupCloud(ctx, sc)
 	if err != nil {
 		return err

@@ -317,27 +317,12 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.4, "starting the sign-in service on "+s.issuer())
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "idp", Service: "idp", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
-		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
-			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
+		Files: withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
-	hc, err := env.companyClient(s)
-	if err != nil {
+	if _, err := env.waitHealthy(ctx, s, "idp", "the sign-in service", s.issuer()+"/.well-known/openid-configuration", time.Minute); err != nil {
 		return err
-	}
-	if err := waitFor(ctx, time.Minute, func() error {
-		resp, err := hc.Get(s.issuer() + "/.well-known/openid-configuration")
-		if err != nil {
-			return err
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return errors.New(resp.Status)
-		}
-		return nil
-	}); err != nil {
-		return withLog(ctx, s.Client, "idp", fmt.Errorf("the sign-in service is not responding: %w", err))
 	}
 	// The conductor itself now also signs in via the identity service.
 	caPEM, _, _ := env.companyCA()
@@ -430,8 +415,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.hosts("id"),
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
-		Files: map[string]string{"config.json": mustJSON(cfg), "vault.key": vkey, "tls.crt": crt, "tls.key": key,
-			"admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert)), "ca.crt": string(caPEM)},
+		Files:   withTLS(map[string]string{"config.json": mustJSON(cfg), "vault.key": vkey, "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}
@@ -484,8 +468,7 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, "starting RADIUS on "+r)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "radius", Service: "radius", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(1812)},
-		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
-			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
+		Files: withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
@@ -571,8 +554,7 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 		Name: "vpn", Service: "vpn", HostNetwork: true, Data: true, Capabilities: []string{"NET_ADMIN"},
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(vpnPort), agentapi.TCP(443, 7444))},
 		Devices: []string{"/dev/net/tun"}, Hosts: s.hosts("id"),
-		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM),
-			"admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
+		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
@@ -450,12 +451,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) e
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "ldap", Service: "ldap", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(389, 636, 7389)},
-		Files: map[string]string{
-			"config.json": mustJSON(cfg),
-			"tls.crt":     crt,
-			"tls.key":     key,
-			"ca.crt":      string(pki.EncodeCert(env.Hosts.CA().Cert)),
-		},
+		Files:   withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
@@ -602,6 +598,44 @@ func withLog(ctx context.Context, c *agentapi.Client, name string, err error) er
 		return fmt.Errorf("%w. The log for %s is on the Computers page", err, name)
 	}
 	return fmt.Errorf("%w. Last lines of the log for %s:\n%s", err, name, text)
+}
+
+// withTLS adds a service's certificate (tls.crt, tls.key) and, when ca is
+// not empty, the CA it trusts (ca.crt) to its files.
+func withTLS(files map[string]string, crt, key, ca string) map[string]string {
+	files["tls.crt"], files["tls.key"] = crt, key
+	if ca != "" {
+		files["ca.crt"] = ca
+	}
+	return files
+}
+
+// hostsCAPEM is the CA the conductor and the host agents use among themselves,
+// which the services trust for the conductor's calls.
+func (env *Env) hostsCAPEM() string { return string(pki.EncodeCert(env.Hosts.CA().Cert)) }
+
+// waitHealthy waits until url answers 200 OK through the company's CA.
+// Otherwise it fails with the workload's latest log lines, where what is
+// the service's name for the technician.
+func (env *Env) waitHealthy(ctx context.Context, s *site, workload, what, url string, limit time.Duration) (*http.Client, error) {
+	hc, err := env.companyClient(s)
+	if err != nil {
+		return nil, err
+	}
+	if err := waitFor(ctx, limit, func() error {
+		resp, err := hc.Get(url)
+		if err != nil {
+			return err
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return errors.New(resp.Status)
+		}
+		return nil
+	}); err != nil {
+		return nil, withLog(ctx, s.Client, workload, fmt.Errorf("%s is not responding: %w", what, err))
+	}
+	return hc, nil
 }
 
 func mustJSON(v any) string {

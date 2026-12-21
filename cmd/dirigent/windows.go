@@ -250,8 +250,7 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "sambaad", Image: env.sambaImage(), Service: "sambaad", HostNetwork: true, Data: true, Inbound: sambaADPorts,
 		Capabilities: []string{"SYS_ADMIN"},
-		Files: map[string]string{"config.json": mustJSON(cfg), "admin-password": adminPw, "join-password": joinPw,
-			"tls.crt": crt, "tls.key": key, "ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
+		Files:        withTLS(map[string]string{"config.json": mustJSON(cfg), "admin-password": adminPw, "join-password": joinPw}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
@@ -326,9 +325,8 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts("pki", "soc", "vpn"),
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
-		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
-			"foretags-ca.crt": string(caPEM), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert)),
-			"admin.crt": adminCrt, "admin.key": adminKey},
+		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
+			"admin.crt": adminCrt, "admin.key": adminKey}, crt, key, ""),
 	}); err != nil {
 		return err
 	}
