@@ -45,8 +45,8 @@ var testVPN = klientapi.VPN{Address: "10.99.0.2", ServerPublicKey: "x", Endpoint
 	Routes: []string{"10.99.0.0/22", "10.20.0.0/24"}, DNS: []string{"10.20.0.1"}, Domain: "exempel.se",
 	Office: []string{"10.20.0.0/24"}, Probe: "10.20.0.17:443", ProbeName: "klient.exempel.se"}
 
-// Tunneln är uppe utanför kontoret och nere på kontoret, och en adress i
-// kontorets nät räcker inte om klienthanteringen inte svarar där.
+// The tunnel is up outside the office and down at the office, and an address in
+// the office network is not enough if client management does not answer there.
 func TestVPNFollowsNetwork(t *testing.T) {
 	dir := t.TempDir()
 	tun := &fakeTunnel{}
@@ -58,23 +58,23 @@ func TestVPNFollowsNetwork(t *testing.T) {
 		Probe: func(_ context.Context, addr, name string) error {
 			probes++
 			if tun.up {
-				t.Error("frågan till kontoret gick medan tunneln var uppe")
+				t.Error("the query to the office went while the tunnel was up")
 			}
 			if addr != "10.20.0.17:443" || name != "klient.exempel.se" {
-				t.Errorf("fråga till %s %s", addr, name)
+				t.Errorf("query to %s %s", addr, name)
 			}
 			if !probeOK {
-				return errors.New("inget svar")
+				return errors.New("no answer")
 			}
 			return nil
 		}}
 	ctx := context.Background()
 	state := func() string { return a.vpnReport().State }
 
-	// Utan inställning finns ingen tunnel, men en nyckel.
+	// Without a setting there is no tunnel, but a key.
 	a.vpnStep(ctx)
 	if r := a.vpnReport(); r.State != klientapi.VPNOff || r.PublicKey == "" || tun.up {
-		t.Fatalf("utan inställning: %+v", r)
+		t.Fatalf("without a setting: %+v", r)
 	}
 	pub := a.vpnReport().PublicKey
 
@@ -86,7 +86,7 @@ func TestVPNFollowsNetwork(t *testing.T) {
 	}
 	a.vpnStep(ctx)
 	if tun.ups != 1 {
-		t.Fatal("tunneln startades om utan ändring")
+		t.Fatal("the tunnel was restarted without a change")
 	}
 
 	// Till kontoret, via Wi-Fi: tunneln tas ner.
@@ -97,11 +97,11 @@ func TestVPNFollowsNetwork(t *testing.T) {
 	}
 	a.vpnStep(ctx)
 	if probes != 1 {
-		t.Fatal("frågade igen utan att nätet ändrats")
+		t.Fatal("asked again without the network changing")
 	}
 
-	// Hotell med samma nät som kontoret: tunneln är uppe, och frågan görs
-	// om efter en stund.
+	// Hotel with the same network as the office: the tunnel is up, and the query is
+	// repeated after a while.
 	addrs, probeOK = []netip.Addr{netip.MustParseAddr("10.20.0.55")}, false
 	a.vpnStep(ctx)
 	if !tun.up || state() != klientapi.VPNUp || probes != 2 {
@@ -110,39 +110,39 @@ func TestVPNFollowsNetwork(t *testing.T) {
 	now = now.Add(vpnRecheck)
 	a.vpnStep(ctx)
 	if !tun.up || probes != 3 || tun.ups != 3 {
-		t.Fatalf("ny fråga på hotellet: %+v %d", tun, probes)
+		t.Fatalf("new query at the hotel: %+v %d", tun, probes)
 	}
 
-	// Ny agent efter omstart: inställningen och nyckeln finns kvar, så
-	// tunneln kommer upp innan agenten checkat in.
+	// New agent after a restart: the setting and the key remain, so
+	// the tunnel comes up before the agent has checked in.
 	tun2 := &fakeTunnel{}
 	b := &Agent{Dir: dir, Tunnel: tun2, Addrs: func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("192.168.1.10")} }}
 	b.vpnStep(ctx)
 	if !tun2.up || b.vpnReport().PublicKey != pub {
-		t.Fatalf("efter omstart: %+v", tun2)
+		t.Fatalf("after restart: %+v", tun2)
 	}
 
-	// Fel visas i rapporten och försöks igen.
-	tun3 := &fakeTunnel{fail: errors.New("WireGuard för Windows är inte installerat ännu")}
+	// Errors are shown in the report and retried.
+	tun3 := &fakeTunnel{fail: errors.New("WireGuard for Windows is not installed yet")}
 	c := &Agent{Dir: dir, Tunnel: tun3, Addrs: b.Addrs}
 	c.vpnStep(ctx)
 	if r := c.vpnReport(); r.State != klientapi.VPNError || !strings.Contains(r.Error, "WireGuard") {
-		t.Fatalf("fel: %+v", r)
+		t.Fatalf("error: %+v", r)
 	}
 	tun3.fail = nil
 	c.vpnStep(ctx)
 	if r := c.vpnReport(); r.State != klientapi.VPNUp || r.Error != "" {
-		t.Fatalf("efter fel: %+v", r)
+		t.Fatalf("after error: %+v", r)
 	}
 
-	// VPN:et tas bort: tunneln tas ner och inställningen raderas.
+	// The VPN is removed: the tunnel is taken down and the setting deleted.
 	a.setVPN(nil)
 	a.vpnStep(ctx)
 	if tun.up || state() != klientapi.VPNOff {
 		t.Fatalf("borttaget: %+v %s", tun, state())
 	}
 	if _, err := os.Stat(filepath.Join(dir, vpnFile)); !os.IsNotExist(err) {
-		t.Fatal("inställningen låg kvar")
+		t.Fatal("the setting remained")
 	}
 }
 
@@ -185,7 +185,7 @@ func TestTunnelCommands(t *testing.T) {
 	}
 	m.tunnelCleanup(&testVPN)
 	if _, err := os.Stat(filepath.Join(root, "/etc/resolver/exempel.se")); !os.IsNotExist(err) {
-		t.Error("resolverfilen togs inte bort")
+		t.Error("the resolver file was not removed")
 	}
 }
 
@@ -195,7 +195,7 @@ func TestWGQuickConfig(t *testing.T) {
 	for _, want := range []string{"PrivateKey = " + k.String(), "Address = 10.99.0.2/32", "DNS = 10.20.0.1, exempel.se",
 		"Endpoint = vpn.exempel.se:51820", "AllowedIPs = 10.99.0.0/22, 10.20.0.0/24", "PersistentKeepalive = 25"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("saknar %q i\n%s", want, got)
+			t.Errorf("missing %q in\n%s", want, got)
 		}
 	}
 }

@@ -1,7 +1,7 @@
 package klientagent
 
-// Uppdateringar av det klienthanteringen delar ut (ADR 0021): agenten
-// själv och socd-agent. Utdelade program installeras om när filen byts ut
+// Updates of what client management hands out (ADR 0021): the agent
+// itself and socd-agent. Handed-out programs are reinstalled when the file is replaced
 // (Package.Upgrade).
 
 import (
@@ -15,13 +15,13 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// ErrUpdated betyder att agenten har bytt ut sig själv och ska startas om.
-// Tjänstehanteraren (Windows-tjänsten, launchd eller systemd) startar den
-// nya.
-var ErrUpdated = errors.New("klientagenten är uppdaterad och startar om")
+// ErrUpdated means that the agent has replaced itself and should be restarted.
+// The service manager (the Windows service, launchd or systemd) starts the
+// new one.
+var ErrUpdated = errors.New("the client agent is updated and restarts")
 
-// installedFile är vad agenten har installerat: SHA-256 för socd-agent, så
-// att den installeras om när klienthanteringen får en ny version.
+// installedFile is what the agent has installed: the SHA-256 of socd-agent, so
+// that it is reinstalled when client management gets a new version.
 const installedFile = "installerat.json"
 
 type installed struct {
@@ -43,12 +43,12 @@ func (a *Agent) saveInstalled(in installed) {
 	}
 }
 
-// needsInstall säger om socd-agent ska installeras: om det
-// saknas, eller om det installerades från en annan fil än den
-// klienthanteringen delar ut nu. Är det installerat men okänt vilken fil
-// det kom från (installerat innan agenten började minnas, eller av någon
-// annan) räknas det som aktuellt, så att inte alla datorer installerar om
-// allt på en gång.
+// needsInstall says whether socd-agent should be installed: if it is
+// missing, or if it was installed from another file than the one
+// client management hands out now. If it is installed but it is unknown which file
+// it came from (installed before the agent started remembering, or by someone
+// else) it counts as current, so that not all computers reinstall
+// everything at once.
 func needsInstall(present bool, remembered *string, sum string) bool {
 	if !present {
 		return true
@@ -60,8 +60,8 @@ func needsInstall(present bool, remembered *string, sum string) bool {
 	return !strings.EqualFold(*remembered, sum)
 }
 
-// selfUpdate byter agenten mot u om den har en annan version. Den förra
-// sparas som .forra bredvid. Sant betyder att agenten ska startas om.
+// selfUpdate replaces the agent with u if it has another version. The previous one is
+// saved as .forra next to it. True means that the agent should be restarted.
 func (a *Agent) selfUpdate(ctx context.Context, u *klientapi.AgentUpdate) bool {
 	if u == nil || u.Version == "" || u.URL == "" || u.Version == a.Version || a.Exe == "" {
 		return false
@@ -69,26 +69,26 @@ func (a *Agent) selfUpdate(ctx context.Context, u *klientapi.AgentUpdate) bool {
 	tmp := a.Exe + ".ny"
 	if err := a.download(ctx, u.URL, u.SHA256, tmp); err != nil {
 		_ = os.Remove(tmp)
-		a.fail("ny klientagent %s: %v", u.Version, err)
+		a.fail("new client agent %s: %v", u.Version, err)
 		return false
 	}
 	if err := os.Chmod(tmp, 0o755); err != nil {
 		_ = os.Remove(tmp)
-		a.fail("ny klientagent %s: %v", u.Version, err)
+		a.fail("new client agent %s: %v", u.Version, err)
 		return false
 	}
 	old := a.Exe + ".forra"
 	_ = os.Remove(old)
-	// Windows tillåter att den körande filen byter namn men inte att den
-	// skrivs över.
+	// Windows allows the running file to be renamed but not to be
+	// overwritten.
 	if err := os.Rename(a.Exe, old); err != nil {
 		_ = os.Remove(tmp)
-		a.fail("ny klientagent %s: %v", u.Version, err)
+		a.fail("new client agent %s: %v", u.Version, err)
 		return false
 	}
 	if err := os.Rename(tmp, a.Exe); err != nil {
 		_ = os.Rename(old, a.Exe)
-		a.fail("ny klientagent %s: %v", u.Version, err)
+		a.fail("new client agent %s: %v", u.Version, err)
 		return false
 	}
 	a.log().Info("the client agent is updated, restarting", "version", a.Version, "new_version", u.Version)

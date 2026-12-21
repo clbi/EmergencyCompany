@@ -145,7 +145,7 @@ func TestAgentAgainstServer(t *testing.T) {
 	if len(sec) != 2 || sec[0].Kind != klientapi.EscrowBitLocker || sec[1].Kind != klientapi.EscrowAdmin || LocalAdminName+":"+sec[1].Secret != sim.Admin {
 		t.Errorf("hemligheter: %+v", sec)
 	}
-	if clients[0].Report.LocalAdmin != LocalAdminName || clients[0].Report.BitLocker != "krypterad" {
+	if clients[0].Report.LocalAdmin != LocalAdminName || clients[0].Report.BitLocker != "encrypted" {
 		t.Errorf("rapporten: %q %q", clients[0].Report.LocalAdmin, clients[0].Report.BitLocker)
 	}
 	if b, _ := json.Marshal(clients); strings.Contains(string(b), sec[1].Secret) {

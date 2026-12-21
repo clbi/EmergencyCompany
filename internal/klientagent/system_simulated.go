@@ -12,28 +12,28 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
-// Simulated är en låtsad dator för demo och tester: registret, installerade
-// program och inställningarna för Mac och Linux sparas som JSON i agentens
-// katalog.
+// Simulated is a pretend computer for demos and tests: the registry, installed
+// programs and the settings for Mac and Linux are saved as JSON in the agent's
+// directory.
 type Simulated struct {
 	Dir string
-	// Platform är den plattform datorn låtsas vara; tom betyder Windows.
+	// Platform is the platform the computer pretends to be; empty means Windows.
 	Platform string
 	mu       sync.Mutex
 }
 
 type simState struct {
-	Registry  map[string]string `json:"registry"` // nyckel\namn -> värde
+	Registry  map[string]string `json:"registry"` // key\name -> value
 	Installed []string          `json:"installed"`
 	Socd      *klientapi.Socd   `json:"socd,omitempty"`
-	// Configured är de senaste instruktionerna för Mac och Linux.
+	// Configured is the latest instructions for Mac and Linux.
 	Configured *klientapi.Instructions `json:"configured,omitempty"`
-	// Hardened är det härdningsskript som senast skulle ha körts.
+	// Hardened is the hardening script that would most recently have run.
 	Hardened string `json:"hardened,omitempty"`
-	// LocalAdmin är namn:lösenord för administratörskontot.
+	// LocalAdmin is name:password for the administrator account.
 	LocalAdmin      string `json:"localAdmin,omitempty"`
 	BuiltinDisabled bool   `json:"builtinDisabled,omitempty"`
-	// Tunnel är VPN-tunneln om den skulle ha varit uppe (ADR 0018).
+	// Tunnel is the VPN tunnel if it would have been up (ADR 0018).
 	Tunnel *klientapi.VPN `json:"tunnel,omitempty"`
 }
 
@@ -62,7 +62,7 @@ func (s *Simulated) Report() klientapi.Report {
 	return klientapi.Report{Hostname: h, Platform: p, Arch: goruntime.GOARCH, OS: "Simulerad " + p + " (" + goruntime.GOOS + ")", OSVersion: "0"}
 }
 
-// Configure implementerar Configurer för en simulerad Mac eller Linux.
+// Configure implements Configurer for a simulated Mac or Linux.
 func (s *Simulated) Configure(_ context.Context, in klientapi.Instructions) []error {
 	if s.Platform == "" || s.Platform == klientapi.Windows {
 		return nil
@@ -99,8 +99,8 @@ func (s *Simulated) KeyExists(key string) bool {
 	return false
 }
 
-// Install implementerar System. Paketets första argument används som
-// nyckeln som "installeras".
+// Install implements System. The package's first argument is used as
+// the key that is "installed".
 func (s *Simulated) Install(_ context.Context, _ string, args []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -132,8 +132,8 @@ func (s *Simulated) InstallSocd(_ context.Context, _, dir string, sd klientapi.S
 	return s.save(st)
 }
 
-// SimulatedTunnel är VPN-tunneln på en simulerad dator. Den sparar
-// inställningen i simulerad.json när den är uppe.
+// SimulatedTunnel is the VPN tunnel on a simulated computer. It saves
+// the setting in simulerad.json when it is up.
 type SimulatedTunnel struct{ Sim *Simulated }
 
 // Interface implementerar Tunnel.

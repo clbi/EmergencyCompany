@@ -2,8 +2,8 @@
 
 package klientagent
 
-// NewSystem ger en simulerad dator på system som agenten inte stöder.
+// NewSystem gives a simulated computer on systems the agent does not support.
 func NewSystem(dir string) System { return &Simulated{Dir: dir} }
 
-// DefaultDir är agentens katalog.
+// DefaultDir is the agent's directory.
 func DefaultDir() string { return "/var/lib/ec-klient" }

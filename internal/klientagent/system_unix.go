@@ -4,10 +4,10 @@ package klientagent
 
 import "runtime"
 
-// NewSystem ger systemet agenten körs på.
+// NewSystem gives the system the agent runs on.
 func NewSystem(string) System { return &Unix{OS: runtime.GOOS} }
 
-// DefaultDir är agentens katalog.
+// DefaultDir is the agent's directory.
 func DefaultDir() string {
 	if runtime.GOOS == "darwin" {
 		return "/var/db/ec-klient"

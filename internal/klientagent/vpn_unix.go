@@ -17,10 +17,10 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
-// vpnMTU passar de flesta uppkopplingar, även över PPPoE.
+// vpnMTU suits most connections, also over PPPoE.
 const vpnMTU = 1420
 
-// unixTunnel kör wireguard-go i agenten.
+// unixTunnel runs wireguard-go in the agent.
 type unixTunnel struct {
 	sys *Unix
 
@@ -30,7 +30,7 @@ type unixTunnel struct {
 	cfg  *klientapi.VPN
 }
 
-// NewTunnel ger datorns VPN-tunnel.
+// NewTunnel gives the computer's VPN tunnel.
 func NewTunnel(sys System) Tunnel {
 	u, ok := sys.(*Unix)
 	if !ok {
@@ -50,16 +50,16 @@ func (t *unixTunnel) Up(ctx context.Context, key wgtypes.Key, v klientapi.VPN) e
 	defer t.mu.Unlock()
 	pub, err := wgtypes.ParseKey(v.ServerPublicKey)
 	if err != nil {
-		return fmt.Errorf("serverns nyckel: %w", err)
+		return fmt.Errorf("the server's key: %w", err)
 	}
-	// wireguard-go vill ha en IP-adress.
+	// wireguard-go wants an IP address.
 	host, port, err := net.SplitHostPort(v.Endpoint)
 	if err != nil {
 		return err
 	}
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
 	if err != nil || len(ips) == 0 {
-		return fmt.Errorf("slå upp %s: %v", host, err)
+		return fmt.Errorf("look up %s: %v", host, err)
 	}
 	if t.dev == nil {
 		name := TunnelName
@@ -68,7 +68,7 @@ func (t *unixTunnel) Up(ctx context.Context, key wgtypes.Key, v klientapi.VPN) e
 		}
 		tdev, err := tun.CreateTUN(name, vpnMTU)
 		if err != nil {
-			return fmt.Errorf("skapa tunnelgränssnitt: %w", err)
+			return fmt.Errorf("create tunnel interface: %w", err)
 		}
 		if n, err := tdev.Name(); err == nil {
 			name = n

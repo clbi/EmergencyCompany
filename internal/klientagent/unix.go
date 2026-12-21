@@ -1,8 +1,8 @@
 package klientagent
 
-// Mac och Linux (ADR 0015). Logiken ligger utan byggvillkor så att den kan
-// testas på Linux för båda plattformarna, med en låtsad rotkatalog och
-// låtsade kommandon.
+// Mac and Linux (ADR 0015). The logic has no build constraints so that it can
+// be tested on Linux for both platforms, with a pretend root directory and
+// pretend commands.
 
 import (
 	"bufio"
@@ -25,27 +25,27 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// Unix är System och Configurer för Mac och Linux.
+// Unix is System and Configurer for Mac and Linux.
 type Unix struct {
-	// OS är darwin eller linux.
+	// OS is darwin or linux.
 	OS string
-	// Root läggs före alla sökvägar; tom betyder /. För tester.
+	// Root is put before all paths; empty means /. For tests.
 	Root string
-	// Run kör ett kommando och ger utdata; nil betyder exec.
+	// Run runs a command and gives the output; nil means exec.
 	Run func(ctx context.Context, name string, args ...string) ([]byte, error)
-	// Has säger om ett kommando finns; nil betyder exec.LookPath.
+	// Has says whether a command exists; nil means exec.LookPath.
 	Has func(name string) bool
 }
 
-// Sökvägar på datorn.
+// Paths on the computer.
 const (
-	// EtcDir har det som användarnas inloggningshjälp läser.
+	// EtcDir has what the users' sign-in helper reads.
 	EtcDir = "/etc/ec-klient"
-	// EnvFile är utdelningar och länkar för hjälpen, läsbar för alla.
+	// EnvFile is shares and links for the helper, readable by everyone.
 	EnvFile = EtcDir + "/miljo.json"
-	// PublicCA är företagets CA, läsbar för alla.
+	// PublicCA is the company CA, readable by everyone.
 	PublicCA = EtcDir + "/foretags-ca.crt"
-	// BinPath är agentens program.
+	// BinPath is the agent's program.
 	BinPath = "/usr/local/bin/ec-klient"
 )
 
@@ -72,8 +72,8 @@ func (u *Unix) has(name string) bool {
 	return err == nil
 }
 
-// writeIfChanged skriver en fil om innehållet skiljer sig, och säger om den
-// skrevs.
+// writeIfChanged writes a file if the content differs, and says whether it
+// was written.
 func (u *Unix) writeIfChanged(path string, data []byte, mode os.FileMode) (bool, error) {
 	full := u.p(path)
 	if old, err := os.ReadFile(full); err == nil && bytes.Equal(old, data) {
@@ -133,7 +133,7 @@ func (u *Unix) Report() klientapi.Report {
 			}
 		}
 	}
-	// Bara själva namnet; macOS kan ge till exempel claes-mbp.local.
+	// Just the name itself; macOS can give for example claes-mbp.local.
 	r.Hostname, _, _ = strings.Cut(r.Hostname, ".")
 	if addrs, err := net.InterfaceAddrs(); err == nil {
 		for _, a := range addrs {
@@ -162,17 +162,17 @@ func parseOSRelease(path string) map[string]string {
 	return m
 }
 
-// SetRegistry implementerar System; Mac och Linux har inget register.
+// SetRegistry implements System; Mac and Linux have no registry.
 func (u *Unix) SetRegistry(v klientapi.RegistryValue) error {
-	return fmt.Errorf("registervärden finns bara på Windows")
+	return fmt.Errorf("registry values exist only on Windows")
 }
 
 // KeyExists implementerar System.
 func (u *Unix) KeyExists(string) bool { return false }
 
-// Install implementerar System: .pkg med installer, .dmg genom att kopiera
-// programmet till /Applications, .deb med apt-get och .rpm med dnf. Annat
-// körs som ett program med argumenten.
+// Install implements System: .pkg with installer, .dmg by copying
+// the program to /Applications, .deb with apt-get and .rpm with dnf. Others
+// run as a program with the arguments.
 func (u *Unix) Install(ctx context.Context, file string, args []string) error {
 	var err error
 	switch strings.ToLower(filepath.Ext(file)) {
@@ -198,8 +198,8 @@ func (u *Unix) SocdInstalled() bool {
 	return err == nil
 }
 
-// InstallSocd implementerar System. socd-agent installerar sig själv som
-// tjänst (systemd eller launchd).
+// InstallSocd implements System. socd-agent installs itself as a
+// service (systemd or launchd).
 func (u *Unix) InstallSocd(ctx context.Context, exe, dir string, s klientapi.Socd) error {
 	if err := os.Chmod(exe, 0o755); err != nil {
 		return err
@@ -222,25 +222,25 @@ func (u *Unix) Configure(ctx context.Context, in klientapi.Instructions) []error
 		}
 	}
 	if in.CA != "" {
-		add("företagets CA", u.trustCA(ctx, in.CA))
+		add("the company CA", u.trustCA(ctx, in.CA))
 	}
 	if in.Updates != nil {
 		add("uppdateringar", u.updates(ctx, *in.Updates))
 	}
 	if u.OS == klientapi.Linux {
 		add("Wi-Fi", u.wifi(ctx, in.Wifi))
-		add("webbläsare", u.browsers(in))
+		add("browsers", u.browsers(in))
 	}
 	if u.OS == klientapi.Darwin {
 		add("chattprogrammet", u.chatMac(in.Chat))
 	}
-	add("utdelningar och bokmärken", u.userEnv(in))
+	add("shares and bookmarks", u.userEnv(in))
 	return errs
 }
 
-// trustCA lägger företagets CA bland systemets betrodda. På Mac gör
-// install.sh och profilen det, eftersom macOS kräver att en människa
-// godkänner nya rotcertifikat; agenten kontrollerar bara att den finns.
+// trustCA adds the company CA to the system's trusted ones. On Mac
+// install.sh and the profile do it, since macOS requires a human to
+// approve new root certificates; the agent only checks that it is there.
 func (u *Unix) trustCA(ctx context.Context, ca string) error {
 	changed, err := u.writeIfChanged(PublicCA, []byte(ca), 0o644)
 	if err != nil {
@@ -248,7 +248,7 @@ func (u *Unix) trustCA(ctx context.Context, ca string) error {
 	}
 	if u.OS == klientapi.Darwin {
 		if _, err := u.run(ctx, "security", "verify-cert", "-c", u.p(PublicCA)); err != nil {
-			return errors.New("macOS litar inte på den; godkänn profilen Företagets nät i Systeminställningar")
+			return errors.New("macOS does not trust it; approve the profile Company network in System Settings")
 		}
 		return nil
 	}
@@ -260,7 +260,7 @@ func (u *Unix) trustCA(ctx context.Context, ca string) error {
 	case u.has("update-ca-trust"):
 		dst, cmd, args = "/etc/pki/ca-trust/source/anchors/ec-foretags-ca.crt", "update-ca-trust", []string{"extract"}
 	default:
-		return errors.New("hittar varken update-ca-certificates eller update-ca-trust")
+		return errors.New("found neither update-ca-certificates nor update-ca-trust")
 	}
 	c2, err := u.writeIfChanged(dst, []byte(ca), 0o644)
 	if err != nil {
@@ -272,10 +272,10 @@ func (u *Unix) trustCA(ctx context.Context, ca string) error {
 	return err
 }
 
-// updates ställer in automatiska systemuppdateringar.
+// updates configures automatic system updates.
 func (u *Unix) updates(ctx context.Context, p klientapi.UpdatePolicy) error {
 	if u.OS == klientapi.Darwin {
-		// macOS väljer själv tiden; Hour gäller inte.
+		// macOS chooses the time itself; Hour does not apply.
 		for _, kv := range []struct {
 			domain, key string
 			on          bool
@@ -293,7 +293,7 @@ func (u *Unix) updates(ctx context.Context, p klientapi.UpdatePolicy) error {
 		}
 		return nil
 	}
-	timer := fmt.Sprintf("# Skapad av ec-klient (EmergencyCompany).\n[Timer]\nOnCalendar=\nOnCalendar=*-*-* %02d:00\nRandomizedDelaySec=30m\n", p.Hour)
+	timer := fmt.Sprintf("# Created by ec-klient (EmergencyCompany).\n[Timer]\nOnCalendar=\nOnCalendar=*-*-* %02d:00\nRandomizedDelaySec=30m\n", p.Hour)
 	on := "0"
 	if p.Automatic {
 		on = "1"
@@ -305,11 +305,11 @@ func (u *Unix) updates(ctx context.Context, p klientapi.UpdatePolicy) error {
 				return err
 			}
 		}
-		conf := "// Skapad av ec-klient (EmergencyCompany). Ändras i klienthanteringen.\n" +
+		conf := "// Created by ec-klient (EmergencyCompany). Changed in client management.\n" +
 			"APT::Periodic::Update-Package-Lists \"1\";\n" +
 			"APT::Periodic::Unattended-Upgrade \"" + on + "\";\n" +
 			"Unattended-Upgrade::Automatic-Reboot \"false\";\n" +
-			"// Alla uppdateringar, även från tredjepartsarkiv som datorn har (ADR 0021).\n" +
+			"// All updates, also from third-party repositories the computer has (ADR 0021).\n" +
 			"Unattended-Upgrade::Origins-Pattern { \"origin=*\"; };\n"
 		c1, err := u.writeIfChanged("/etc/apt/apt.conf.d/52ec-uppdateringar", []byte(conf), 0o644)
 		if err != nil {
@@ -337,7 +337,7 @@ func (u *Unix) updates(ctx context.Context, p klientapi.UpdatePolicy) error {
 			}
 		}
 		yes := map[bool]string{true: "yes", false: "no"}[p.Automatic]
-		conf := "# Skapad av ec-klient (EmergencyCompany). Ändras i klienthanteringen.\n[commands]\nupgrade_type = default\ndownload_updates = yes\napply_updates = " + yes + "\n"
+		conf := "# Created by ec-klient (EmergencyCompany). Changed in client management.\n[commands]\nupgrade_type = default\ndownload_updates = yes\napply_updates = " + yes + "\n"
 		c1, err := u.writeIfChanged("/etc/dnf/automatic.conf", []byte(conf), 0o644)
 		if err != nil {
 			return err
@@ -361,18 +361,18 @@ func (u *Unix) updates(ctx context.Context, p klientapi.UpdatePolicy) error {
 		}
 		return err
 	}
-	return errors.New("varken apt-get eller dnf finns; uppdatera datorn själv")
+	return errors.New("neither apt-get nor dnf exists; update the computer yourself")
 }
 
-// flatpak lägger till en timer som uppdaterar Flatpak-appar på samma tid
-// som systemet, om Flatpak finns (ADR 0021). Sant betyder att något ändrats.
+// flatpak adds a timer that updates Flatpak apps at the same time
+// as the system, if Flatpak exists (ADR 0021). True means that something changed.
 func (u *Unix) flatpak(p klientapi.UpdatePolicy, timer string) (bool, error) {
 	if !u.has("flatpak") || !p.Automatic {
 		return false, nil
 	}
-	svc := "# Skapad av ec-klient (EmergencyCompany).\n[Unit]\nDescription=Uppdatera Flatpak-appar\nWants=network-online.target\nAfter=network-online.target\n\n" +
+	svc := "# Created by ec-klient (EmergencyCompany).\n[Unit]\nDescription=Update Flatpak apps\nWants=network-online.target\nAfter=network-online.target\n\n" +
 		"[Service]\nType=oneshot\nExecStart=flatpak update --system --noninteractive -y\n"
-	tm := strings.Replace(timer, "[Timer]\nOnCalendar=\n", "[Unit]\nDescription=Uppdatera Flatpak-appar varje natt\n\n[Timer]\n", 1) + "Persistent=true\n\n[Install]\nWantedBy=timers.target\n"
+	tm := strings.Replace(timer, "[Timer]\nOnCalendar=\n", "[Unit]\nDescription=Update Flatpak apps every night\n\n[Timer]\n", 1) + "Persistent=true\n\n[Install]\nWantedBy=timers.target\n"
 	c1, err := u.writeIfChanged("/etc/systemd/system/ec-flatpak-uppdatering.service", []byte(svc), 0o644)
 	if err != nil {
 		return false, err
@@ -381,9 +381,9 @@ func (u *Unix) flatpak(p klientapi.UpdatePolicy, timer string) (bool, error) {
 	return c1 || c2, err
 }
 
-// RebootRequired implementerar RebootChecker: Debian och Ubuntu skriver
-// /run/reboot-required, Fedora och RHEL svarar med needs-restarting. macOS
-// startar om själv.
+// RebootRequired implements RebootChecker: Debian and Ubuntu write
+// /run/reboot-required, Fedora and RHEL answer with needs-restarting. macOS
+// restarts by itself.
 func (u *Unix) RebootRequired(ctx context.Context) bool {
 	if u.OS != klientapi.Linux {
 		return false
@@ -400,17 +400,17 @@ func (u *Unix) RebootRequired(ctx context.Context) bool {
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
 
-// wifi lägger in företagets Wi-Fi i NetworkManager. Lösenordet ägs av
-// användaren (password-flags=1), så NetworkManager frågar efter namn och
-// lösenord ur katalogen första gången.
+// wifi adds the company Wi-Fi to NetworkManager. The password is owned by
+// the user (password-flags=1), so NetworkManager asks for the name and
+// password from the directory the first time.
 func (u *Unix) wifi(ctx context.Context, w *klientapi.Wifi) error {
 	if w == nil {
 		return nil
 	}
 	if !u.has("nmcli") {
-		return errors.New("NetworkManager saknas; anslut till " + w.SSID + " med EAP-TTLS och PAP")
+		return errors.New("NetworkManager is missing; connect to " + w.SSID + " with EAP-TTLS and PAP")
 	}
-	conf := fmt.Sprintf(`# Skapad av ec-klient (EmergencyCompany).
+	conf := fmt.Sprintf(`# Created by ec-klient (EmergencyCompany).
 [connection]
 id=%[1]s
 uuid=%[2]s
@@ -452,10 +452,10 @@ func nmUUID(ssid string) string {
 	return fmt.Sprintf("%s-%s-%s-%s-%s", b[0:8], b[8:12], b[12:16], b[16:20], b[20:32])
 }
 
-// browsers ställer in Firefox och Chrome/Chromium: företagets CA och
-// bokmärken till företagets tjänster.
+// browsers configures Firefox and Chrome/Chromium: the company CA and
+// bookmarks to the company's services.
 func (u *Unix) browsers(in klientapi.Instructions) error {
-	bookmarks := []map[string]string{{"toplevel_name": "Företaget"}}
+	bookmarks := []map[string]string{{"toplevel_name": "Company"}}
 	for _, l := range in.Links {
 		bookmarks = append(bookmarks, map[string]string{"name": l.Name, "url": l.URL})
 	}
@@ -479,16 +479,16 @@ func (u *Unix) browsers(in klientapi.Instructions) error {
 	return nil
 }
 
-// UserEnv är det inloggningshjälpen läser ur EnvFile.
+// UserEnv is what the sign-in helper reads from EnvFile.
 type UserEnv struct {
 	Shares []klientapi.Share `json:"shares,omitempty"`
 	Links  []klientapi.Link  `json:"links,omitempty"`
-	// Chat ställer in chattprogrammet på Linux, som saknar policyer.
+	// Chat configures the chat program on Linux, which lacks policies.
 	Chat *klientapi.Chat `json:"chat,omitempty"`
 }
 
-// userEnv skriver EnvFile och startar inloggningshjälpen (ec-klient
-// anvandare) när någon loggar in: autostart på Linux, en LaunchAgent på Mac.
+// userEnv writes EnvFile and starts the sign-in helper (ec-klient
+// anvandare) when someone signs in: autostart on Linux, a LaunchAgent on Mac.
 func (u *Unix) userEnv(in klientapi.Instructions) error {
 	env := UserEnv{Shares: in.Shares, Links: in.Links}
 	if u.OS == klientapi.Linux {
@@ -518,24 +518,24 @@ func (u *Unix) userEnv(in klientapi.Instructions) error {
 		_, err := u.writeIfChanged("/Library/LaunchAgents/se.emergencycompany.ec-klient-anvandare.plist", []byte(plist), 0o644)
 		return err
 	}
-	desktop := "[Desktop Entry]\nType=Application\nName=Företagets utdelningar och certifikat\nExec=" + BinPath + " anvandare\nNoDisplay=true\nX-GNOME-Autostart-Phase=Applications\n"
+	desktop := "[Desktop Entry]\nType=Application\nName=Company shares and certificates\nExec=" + BinPath + " anvandare\nNoDisplay=true\nX-GNOME-Autostart-Phase=Applications\n"
 	_, err := u.writeIfChanged("/etc/xdg/autostart/ec-klient-anvandare.desktop", []byte(desktop), 0o644)
 	return err
 }
 
-// User är inloggningshjälpen, som körs som användaren när den loggar in.
+// User is the sign-in helper, which runs as the user when they sign in.
 type User struct {
 	OS   string
 	Home string
-	// Root läggs före EnvFile och PublicCA; för tester.
+	// Root is put before EnvFile and PublicCA; for tests.
 	Root string
 	Run  func(ctx context.Context, name string, args ...string) ([]byte, error)
 	Has  func(name string) bool
 }
 
-// Apply lägger till utdelningarna som bokmärken (GTK på Linux, genvägar i
-// mappen Filservern på Mac) och företagets CA i användarens NSS-databas,
-// som Chrome på Linux använder.
+// Apply adds the shares as bookmarks (GTK on Linux, shortcuts in
+// the folder Filservern on Mac) and the company CA to the user's NSS database,
+// which Chrome on Linux uses.
 func (h *User) Apply(ctx context.Context) error {
 	u := &Unix{OS: h.OS, Root: h.Root, Run: h.Run, Has: h.Has}
 	b, err := os.ReadFile(u.p(EnvFile))
@@ -569,7 +569,7 @@ func (h *User) Apply(ctx context.Context) error {
 		}
 		return nil
 	}
-	// GTK-bokmärken (Filer, Nautilus, Thunar med flera).
+	// GTK bookmarks (Files, Nautilus, Thunar and others).
 	bm := filepath.Join(h.Home, ".config", "gtk-3.0", "bookmarks")
 	old, _ := os.ReadFile(bm)
 	have := map[string]bool{}
@@ -595,14 +595,14 @@ func (h *User) Apply(ctx context.Context) error {
 			return err
 		}
 	}
-	// Chrome och Chromium på Linux litar på användarens NSS-databas, inte
-	// systemets CA-katalog.
+	// Chrome and Chromium on Linux trust the user's NSS database, not
+	// the system's CA directory.
 	if u.has("certutil") {
 		if _, err := os.Stat(u.p(PublicCA)); err == nil {
 			db := "sql:" + filepath.Join(h.Home, ".pki", "nssdb")
 			_ = os.MkdirAll(filepath.Join(h.Home, ".pki", "nssdb"), 0o700)
-			if _, err := u.run(ctx, "certutil", "-d", db, "-L", "-n", "Företagets CA"); err != nil {
-				if _, err := u.run(ctx, "certutil", "-d", db, "-A", "-t", "C,,", "-n", "Företagets CA", "-i", u.p(PublicCA)); err != nil {
+			if _, err := u.run(ctx, "certutil", "-d", db, "-L", "-n", "Company CA"); err != nil {
+				if _, err := u.run(ctx, "certutil", "-d", db, "-A", "-t", "C,,", "-n", "Company CA", "-i", u.p(PublicCA)); err != nil {
 					return err
 				}
 			}

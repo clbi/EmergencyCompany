@@ -15,8 +15,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// countingSys räknar installationerna och "installerar" genom att skapa
-// filen som paketet känns igen på.
+// countingSys counts the installations and "installs" by creating
+// the file the package is recognised by.
 type countingSys struct {
 	Simulated
 	detect   string
@@ -28,8 +28,8 @@ func (c *countingSys) Install(context.Context, string, []string) error {
 	return os.WriteFile(c.detect, nil, 0o644)
 }
 
-// Ett paket som ska hållas uppdaterat installeras om när filen byts ut,
-// men inte vid varje incheckning.
+// A package that is to be kept updated is reinstalled when the file is replaced,
+// but not at every check-in.
 func TestPackageUpgrade(t *testing.T) {
 	dir := t.TempDir()
 	content := []byte("version 1")
@@ -52,7 +52,7 @@ func TestPackageUpgrade(t *testing.T) {
 	a.apply(ctx, klientapi.Instructions{Packages: []klientapi.Package{pkg()}})
 	a.apply(ctx, klientapi.Instructions{Packages: []klientapi.Package{pkg()}})
 	if sys.installs != 2 {
-		t.Fatalf("uppdaterades %d gånger, väntade en", sys.installs-1)
+		t.Fatalf("updated %d times, expected once", sys.installs-1)
 	}
 	var saved map[string]string
 	b, _ := os.ReadFile(filepath.Join(dir, packagesFile))
@@ -60,26 +60,26 @@ func TestPackageUpgrade(t *testing.T) {
 		t.Fatalf("sparat: %s", b)
 	}
 
-	// Fanns programmet redan när agenten först såg paketet antas det vara
-	// den versionen.
+	// If the program already existed when the agent first saw the package, it is assumed to be
+	// that version.
 	_ = os.Remove(filepath.Join(dir, packagesFile))
 	a.apply(ctx, klientapi.Instructions{Packages: []klientapi.Package{pkg()}})
 	if sys.installs != 2 {
-		t.Fatal("installerade om ett program som redan fanns")
+		t.Fatal("reinstalled a program that already existed")
 	}
-	// Paket utan Upgrade installeras bara när de saknas.
+	// Packages without Upgrade are only installed when they are missing.
 	p := pkg()
 	p.Upgrade, p.Name = false, "annat"
 	content = []byte("version 3")
 	p.SHA256 = sum()
 	a.apply(ctx, klientapi.Instructions{Packages: []klientapi.Package{p}})
 	if sys.installs != 2 {
-		t.Fatal("installerade om ett paket utan Upgrade")
+		t.Fatal("reinstalled a package without Upgrade")
 	}
 }
 
 func TestChatUserConfig(t *testing.T) {
-	chat := klientapi.Chat{Name: "Företaget AB", URL: "https://chatt.exempel.se"}
+	chat := klientapi.Chat{Name: "The Company Ltd", URL: "https://chatt.exempel.se"}
 	path := filepath.Join(t.TempDir(), ".config", "Mattermost", "config.json")
 	load := func() map[string]any {
 		t.Helper()
@@ -91,38 +91,38 @@ func TestChatUserConfig(t *testing.T) {
 		return m
 	}
 
-	// Ny användare: en fil med bara servern.
+	// New user: a file with only the server.
 	if err := chatUserConfig(path, chat); err != nil {
 		t.Fatal(err)
 	}
 	m := load()
 	servers := m["servers"].([]any)
 	if m["version"] != 4.0 || len(servers) != 1 || servers[0].(map[string]any)["url"] != chat.URL || m["autoCheckForUpdates"] != false {
-		t.Fatalf("ny fil: %v", m)
+		t.Fatalf("new file: %v", m)
 	}
-	// Igen: ingen dubblett, även med snedstreck sist.
+	// Again: no duplicate, even with a trailing slash.
 	chat2 := chat
 	chat2.URL += "/"
 	if err := chatUserConfig(path, chat2); err != nil || len(load()["servers"].([]any)) != 1 {
 		t.Fatalf("dubblett: %v %v", err, load())
 	}
 
-	// Användarens egna servrar och inställningar behålls.
-	_ = os.WriteFile(path, []byte(`{"version":4,"darkMode":true,"servers":[{"name":"Egen","url":"https://egen.se","order":0}]}`), 0o600)
+	// The user's own servers and settings are kept.
+	_ = os.WriteFile(path, []byte(`{"version":4,"darkMode":true,"servers":[{"name":"Own","url":"https://egen.se","order":0}]}`), 0o600)
 	if err := chatUserConfig(path, chat); err != nil {
 		t.Fatal(err)
 	}
 	m = load()
 	servers = m["servers"].([]any)
 	if m["darkMode"] != true || len(servers) != 2 || servers[1].(map[string]any)["order"] != 1.0 || servers[1].(map[string]any)["name"] != chat.Name {
-		t.Fatalf("befintlig fil: %v", m)
+		t.Fatalf("existing file: %v", m)
 	}
 
-	// Ett annat format rörs inte.
+	// Another format is not touched.
 	old := `{"version":3,"teams":[]}`
 	_ = os.WriteFile(path, []byte(old), 0o600)
 	if err := chatUserConfig(path, chat); err != nil || read(t, "/", path) != old {
-		t.Fatalf("version 3 ändrades: %v", err)
+		t.Fatalf("version 3 was changed: %v", err)
 	}
 }
 
@@ -146,34 +146,34 @@ func TestChatMacAndDMG(t *testing.T) {
 	plist := read(t, root, ChatPrefsMac)
 	for _, want := range []string{"<string>Smith &amp; Co</string>", "<string>https://chatt.exempel.se</string>", "<key>EnableAutoUpdater</key>\n\t<false/>"} {
 		if !strings.Contains(plist, want) {
-			t.Errorf("inställningarna saknar %q:\n%s", want, plist)
+			t.Errorf("the settings lack %q:\n%s", want, plist)
 		}
 	}
 
-	// En gammal version ersätts.
+	// An old version is replaced.
 	_ = os.MkdirAll(filepath.Join(root, "Applications", "Mattermost.app", "gammal"), 0o755)
 	if err := u.Install(context.Background(), "/tmp/mattermost-darwin-universal.dmg", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "Applications", "Mattermost.app", "gammal")); !os.IsNotExist(err) {
-		t.Error("den gamla versionen finns kvar")
+		t.Error("the old version remains")
 	}
 	ran := strings.Join(f.ran, "\n")
 	for _, want := range []string{"hdiutil attach -nobrowse -readonly", "ditto ", filepath.Join(root, "Applications", "Mattermost.app"), "hdiutil detach"} {
 		if !strings.Contains(ran, want) {
-			t.Errorf("körde inte %q:\n%s", want, ran)
+			t.Errorf("did not run %q:\n%s", want, ran)
 		}
 	}
 
-	// Linux får servern via inloggningshjälpen, Mac inte.
+	// Linux gets the server via the sign-in helper, Mac does not.
 	if strings.Contains(read(t, root, EnvFile), "chatt.exempel.se") {
-		t.Error("Mac fick chatten i miljo.json")
+		t.Error("Mac got the chat in miljo.json")
 	}
 	lroot := t.TempDir()
 	lf := &fakeCmds{have: map[string]bool{"dnf": true}}
 	lu := &Unix{OS: klientapi.Linux, Root: lroot, Run: lf.run, Has: lf.has}
 	if lu.packageFormat() != "rpm" {
-		t.Error("Fedora borde få rpm")
+		t.Error("Fedora should get rpm")
 	}
 	_ = lu.Configure(context.Background(), in)
 	home := t.TempDir()
@@ -181,9 +181,9 @@ func TestChatMacAndDMG(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(read(t, home, ".config/Mattermost/config.json"), "https://chatt.exempel.se") {
-		t.Error("chattprogrammet på Linux fick ingen server")
+		t.Error("the chat program on Linux got no server")
 	}
 	if _, err := os.Stat(filepath.Join(lroot, ChatPrefsMac)); !os.IsNotExist(err) {
-		t.Error("Linux fick Macens inställningar")
+		t.Error("Linux got the Mac's settings")
 	}
 }
