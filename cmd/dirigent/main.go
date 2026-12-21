@@ -121,6 +121,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	}
 	go env.watchBackuplager(ctx)
 	backups := newBackupRunner(env, log)
+	env.backups = backups
 	go backups.Run(ctx)
 	// New programs from the release and restarts after security updates on
 	// Sundays at 05.00 (ADR 0021).

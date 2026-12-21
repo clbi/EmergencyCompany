@@ -412,6 +412,17 @@ func (c *Containers) Logs(ctx context.Context, name string, lines int) (string, 
 	return string(out), nil
 }
 
+// PurgeData deletes the data of a removed container (DataPurger).
+func (c *Containers) PurgeData(ctx context.Context, name string) error {
+	if err := ValidateName(name); err != nil {
+		return err
+	}
+	if _, err := c.Get(ctx, name); err == nil {
+		return fmt.Errorf("the workload %q still exists; remove it first", name)
+	}
+	return os.RemoveAll(filepath.Join(c.dataRoot(), name))
+}
+
 // Remove removes the container.
 func (c *Containers) Remove(ctx context.Context, name string) error {
 	if _, err := c.Get(ctx, name); err != nil {

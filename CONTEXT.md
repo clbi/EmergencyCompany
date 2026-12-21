@@ -23,6 +23,9 @@ The program on a host that receives and carries out tasks from the conductor.
 **Service** (_tjänst_)
 A company function deployed on a host, for example DNS, DHCP, LDAP, firewall, identity service or Mattermost. Our own services are small Go containers.
 
+**Placement** (_plats_)
+Which host a service runs on, set under `varder[].tjanster` in the company description. A service without a placement runs on the router. Moving a service moves its data through the backup and keeps its address (ADR 0024).
+
 **Plan** (_plan_)
 The ordered set of steps that the conductor runs to build the company's environment, with dependencies between the steps.
 

@@ -37,6 +37,22 @@ A program uploaded to client management needs no `url` and `sha256`. Every progr
 
 The conductor writes the users' VPN devices and the prepared backup disks to the file itself. Removing a device from the file removes it from the VPN, for example a lost phone. New devices are added on the VPN page and new disks on the Backup page, since they need a key or the disk itself.
 
+### Which host runs a service
+
+All services run on the router, the first host, until the file says otherwise. To move a service, list it under another host in `varder`:
+
+```yaml
+varder:
+  - namn: vard1
+    tjanster: [idp, pki, socd]
+  - namn: vard2
+    tjanster: [chatt, filserver, valv]
+```
+
+The services that can be moved are `pki`, `idp`, `valv`, `chatt`, `socd`, `cccp`, `git`, `filserver`, `sambaad`, `klienthantering` and `windeploy`. The router's own services (firewall, DNS, NTP, DHCP, the directory, RADIUS, VPN) and the backup store stay on the router. A service not listed runs on the router.
+
+When the change is merged the conductor backs the service up on the old host, stops it there, restores it on the new host and starts it. The service keeps its address and name, so the computers notice nothing but a short break. The old host keeps the data for 30 days and then deletes it; the backup has it as usual. If the old host does not answer, nothing moves and the step on the Plan page says why. The decisions are in [ADR 0024](../adr/0024-services-on-several-hosts.md).
+
 ## Pull requests
 
 Preferably make changes in a branch of your own and open a pull request against `main` on the Git server. The conductor reviews it right away and writes a comment with:
@@ -52,7 +68,7 @@ A push directly to `main` is blocked for everyone except the conductor. Every me
 
 ## Deviations
 
-Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router and the openings in `brandvagg.oppna`, the router's network cards (the LAN card is up with the router's and the services' addresses, the WAN card exists), that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Deviations** page and raises the alert *Deviation from foretaget.yaml* in socd. The conductor doesn't fix anything by itself; you choose:
+Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router and the openings in `brandvagg.oppna`, the router's network cards (the LAN card is up with the router's address and those of the services on the router, the WAN card exists), that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Deviations** page and raises the alert *Deviation from foretaget.yaml* in socd. The conductor doesn't fix anything by itself; you choose:
 
 - **Fix** makes the environment match the file again: reruns the affected step or restarts the service.
 - **Take into repo** makes the current state the desired one, with a commit in your name. This only works for things that are in the file, for example a user added directly in the directory.

@@ -9,6 +9,8 @@ import (
 	"github.com/google/nftables/expr"
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
+
+	"github.com/clbi/emergencycompany/internal/services/addresses"
 )
 
 // Table names. Everything we add is in these so that we can replace the rules
@@ -172,6 +174,9 @@ func ensureLANAddresses(r rules) error {
 		if err := ensureLANAddress(r.lan, p); err != nil {
 			return err
 		}
+	}
+	if len(r.release) > 0 {
+		return addresses.Ensure(addresses.Set{Card: r.lan, Release: r.release})
 	}
 	return nil
 }

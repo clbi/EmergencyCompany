@@ -386,6 +386,8 @@ func (m *miljoStore) missingOpenings(host string, fw agentapi.Firewall, f *miljo
 // LAN card (natverk.lan) is up and has the router's address and the
 // services' addresses in natverk.subnat, and the WAN card (natverk.wan)
 // exists. The firewall service sets the LAN card's addresses when it starts.
+// The address of a service that the file places on another host must not be
+// on the router (ADR 0024).
 func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
 	if (m.env.StepDone != nil && !m.env.StepDone("router")) || f.Natverk.Subnat == "" || strings.TrimSpace(f.Natverk.LAN) == "" {
 		return nil, nil
@@ -415,11 +417,26 @@ func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*a
 			problems = append(problems, "the LAN card "+lan+" is down")
 		}
 		bits := ap.Subnet.Bits()
-		want := []string{netip.PrefixFrom(ap.Router, bits).String()}
-		for _, n := range serviceNames {
-			want = append(want, netip.PrefixFrom(ap.Services[n], bits).String())
+		// Services that the file places on another host have their address there (ADR 0024).
+		away := map[string]string{}
+		placed := f.Placement()
+		for _, mv := range movables {
+			if h := placed[mv.name]; h != "" && h != host {
+				away[mv.address] = h
+			}
 		}
-		var missing []string
+		want := []string{netip.PrefixFrom(ap.Router, bits).String()}
+		var missing, extra []string
+		for _, n := range serviceNames {
+			a := netip.PrefixFrom(ap.Services[n], bits).String()
+			if h, ok := away[n]; ok {
+				if slices.Contains(card.Addresses, a) {
+					extra = append(extra, a+" (belongs to "+h+")")
+				}
+				continue
+			}
+			want = append(want, a)
+		}
 		for _, w := range want {
 			if !slices.Contains(card.Addresses, w) {
 				missing = append(missing, w)
@@ -427,6 +444,9 @@ func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*a
 		}
 		if len(missing) > 0 {
 			problems = append(problems, fmt.Sprintf("the LAN card %s lacks %s", lan, strings.Join(missing, ", ")))
+		}
+		if len(extra) > 0 {
+			problems = append(problems, fmt.Sprintf("the LAN card %s still has %s", lan, strings.Join(extra, ", ")))
 		}
 	}
 	if w := strings.TrimSpace(f.Natverk.WAN); w != "" {

@@ -22,3 +22,5 @@ In phase 2 the new network needs a router with firewall, DNS, DHCP, NTP and a di
 - WAN with a static address is not supported yet.
 - The directory's admin API is reached on the host's LAN address (port 7389) with the conductor's client certificate.
 - The demo `scripts/demo-fas2.py` shows the whole chain in network namespaces: the client gets an address via DHCP, resolves names, reaches the internet and signs in against LDAP, while traffic from the internet is stopped.
+
+Addendum: the services that are not the router's own can be placed on other hosts in `foretaget.yaml`, see [ADR 0024](0024-services-on-several-hosts.md).

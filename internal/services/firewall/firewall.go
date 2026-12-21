@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +42,9 @@ type Config struct {
 	// ServiceAddresses are more addresses in the LAN that are set on the LAN card, for
 	// services with their own address (for example id and chatt), without prefix.
 	ServiceAddresses []string `json:"serviceAddresses,omitempty"`
+	// ReleaseAddresses are service addresses that are taken off the LAN card if they
+	// are there, since foretaget.yaml has placed their services on another host (ADR 0024).
+	ReleaseAddresses []string `json:"releaseAddresses,omitempty"`
 	// OpenPorts are services on the host that should be reachable from the internet.
 	OpenPorts []Port `json:"openPorts,omitempty"`
 	// Forwards forward traffic from the internet to a computer in the LAN.
@@ -68,6 +72,7 @@ type rules struct {
 	wan, lan string
 	lanAddr  netip.Prefix
 	extra    []netip.Prefix
+	release  []netip.Prefix
 	open     []Port
 	forwards []forward
 }
@@ -112,6 +117,14 @@ func (c Config) validate() (rules, error) {
 			continue
 		}
 		r.extra = append(r.extra, netip.PrefixFrom(ad, p.Bits()))
+	}
+	for _, a := range c.ReleaseAddresses {
+		ad, err := netip.ParseAddr(a)
+		if err != nil || !p.Masked().Contains(ad) || ad == p.Addr() || slices.Contains(c.ServiceAddresses, a) {
+			errs = append(errs, fmt.Errorf("the address %q cannot be released", a))
+			continue
+		}
+		r.release = append(r.release, netip.PrefixFrom(ad, p.Bits()))
 	}
 	for _, o := range c.OpenPorts {
 		if _, err := protoNum(o.Proto); err != nil || o.Port == 0 {

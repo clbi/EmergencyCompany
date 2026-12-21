@@ -65,6 +65,8 @@ type Env struct {
 	// restoring is the backup disk served to the hosts while the whole company
 	// is restored.
 	restoring restorer
+	// backups takes the nightly backup; a moved service is backed up with it (ADR 0024).
+	backups *backupRunner
 }
 
 // Steps returnerar dirigentens plan.
@@ -162,7 +164,7 @@ func Steps(env *Env) []plan.Step {
 			Run:       env.summary,
 		},
 	}, append(append(append(phase3Steps(env), m365Steps(env)...), filserverSteps(env)...), backupSteps(env)...)...)
-	return withWindows(env, steps)
+	return addPlacementReads(withWindows(env, steps))
 }
 
 // network asks for the new environment's IP network. The suggestion is the

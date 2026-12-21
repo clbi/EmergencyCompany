@@ -184,6 +184,11 @@ func (c *Client) Remove(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/workloads/"+url.PathEscape(name), nil, nil)
 }
 
+// PurgeData deletes the data a removed workload left behind on the host (ADR 0024).
+func (c *Client) PurgeData(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodDelete, "/v1/workloads/"+url.PathEscape(name)+"/data", nil, nil)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {

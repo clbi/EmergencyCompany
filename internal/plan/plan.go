@@ -507,6 +507,9 @@ type StepContext struct {
 	Log *slog.Logger
 }
 
+// StepID is the ID of the step that runs.
+func (sc *StepContext) StepID() string { return sc.id }
+
 // Progress reports how far the step has got (0–1) and what it is doing.
 func (sc *StepContext) Progress(fraction float64, message string) {
 	sc.e.mu.Lock()

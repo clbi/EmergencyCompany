@@ -45,3 +45,12 @@ func (f Firewalled) Logs(ctx context.Context, name string, lines int) (string, e
 	}
 	return lr.Logs(ctx, name, lines)
 }
+
+// PurgeData passes on to the inner runtime.
+func (f Firewalled) PurgeData(ctx context.Context, name string) error {
+	p, ok := f.Runtime.(DataPurger)
+	if !ok {
+		return nil
+	}
+	return p.PurgeData(ctx, name)
+}
