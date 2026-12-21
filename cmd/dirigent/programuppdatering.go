@@ -29,8 +29,10 @@ type programUpdates struct {
 	client  *release.Client
 	current string
 
-	mu      sync.Mutex
-	staged  *release.Manifest
+	mu     sync.Mutex
+	staged *release.Manifest
+	// kernel är kärnan i den hämtade releasen, om den har någon.
+	kernel  string
 	checked time.Time
 	err     string
 }
@@ -40,6 +42,7 @@ func newProgramUpdates(stateDir string, log *slog.Logger) *programUpdates {
 	if b, err := programuppdatering.Load(p.dir); err == nil {
 		if m, err := b.Verify(""); err == nil && release.Newer(m.Version, p.current) {
 			p.staged = m
+			p.kernel = kernelOf(b)
 		}
 	}
 	return p
@@ -86,7 +89,23 @@ func (p *programUpdates) Check(ctx context.Context) {
 			p.log.Info("ny version av programmen hämtad, installeras i underhållsfönstret", "version", m.Version, "nu", p.current)
 		}
 		p.staged = m
+		p.kernel = ""
+		if m != nil {
+			if b, err := programuppdatering.Load(p.dir); err == nil {
+				p.kernel = kernelOf(b)
+			}
+		}
 	}
+}
+
+// kernelOf är kärnans version i en hämtad release, tom om den inte har
+// någon kärna.
+func kernelOf(b programuppdatering.Bundle) string {
+	if b.Kernel == "" {
+		return ""
+	}
+	v, _ := programuppdatering.KernelVersion(b.Kernel)
+	return v
 }
 
 // Staged ger den hämtade releasen, om den är nyare än dirigenten.
@@ -104,12 +123,12 @@ func (p *programUpdates) Staged() (programuppdatering.Bundle, *release.Manifest,
 	return b, m, true
 }
 
-// Status är det sidan Datorer visar.
-func (p *programUpdates) Status() (available string, checked time.Time, errText string) {
+// Status är det sidan Datorer visar: den hämtade versionen och dess kärna.
+func (p *programUpdates) Status() (available, kernel string, checked time.Time, errText string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.staged != nil {
-		available = p.staged.Version
+		available, kernel = p.staged.Version, p.kernel
 	}
-	return available, p.checked, p.err
+	return available, kernel, p.checked, p.err
 }

@@ -97,6 +97,14 @@ function updatesFacts(u, maintenance) {
     const at = maintenance ? new Date(maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
     out.push(el("dt", {}, "Ny version"), el("dd", {}, `${u.pendingWorkloads.join(", ")} startas om ${at}`));
   }
+  if (u.kernel) {
+    // Kärnan från releasen (issue #146). Startade den inte gick systemd-boot
+    // tillbaka till den förra.
+    const failed = u.kernelInstalled && u.kernelInstalled !== u.kernel && !u.rebootRequired;
+    out.push(el("dt", {}, "Kärna"), el("dd", { class: failed ? "err" : "" },
+      u.kernel + (failed ? ` (${u.kernelInstalled} startade inte, maskinen gick tillbaka till den förra kärnan)` : "") +
+      (u.rebootRequired && u.kernelInstalled && u.kernelInstalled !== u.kernel ? `, ${u.kernelInstalled} startas vid omstarten` : "")));
+  }
   if (u.rebootRequired) {
     const at = maintenance ? new Date(maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
     out.push(el("dt", {}, "Omstart"), el("dd", {}, `väntar, görs ${at}` + (u.rebootPackages && u.rebootPackages.length ? ` (${u.rebootPackages.join(", ")})` : "")));
@@ -107,7 +115,7 @@ function updatesFacts(u, maintenance) {
 function renderConductor(c) {
   const at = c.maintenance ? new Date(c.maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
   let release = c.releaseError ? `kan inte hämta: ${c.releaseError}` : (c.checked ? `senast kontrollerad ${when(c.checked)}` : "inte kontrollerad än");
-  if (c.available) release = `${c.available} är hämtad och installeras ${at}`;
+  if (c.available) release = `${c.available} är hämtad och installeras ${at}` + (c.availableKernel ? `, med kärnan ${c.availableKernel}` : "");
   $("conductor").replaceChildren(el("dl", { class: "facts" },
     el("dt", {}, "Version"), el("dd", {}, c.version || "–"),
     el("dt", {}, "Ny version"), el("dd", { class: c.releaseError && !c.available ? "err" : "" }, release),

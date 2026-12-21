@@ -40,6 +40,7 @@ type maintHost interface {
 	Restart(context.Context, string) (agentapi.WorkloadStatus, error)
 	Get(context.Context, string) (agentapi.WorkloadStatus, error)
 	InstallProgram(ctx context.Context, manifest, signature []byte, programs string) (agentapi.ProgramResult, error)
+	InstallKernel(ctx context.Context, manifest, signature []byte, kernel string) (agentapi.KernelResult, error)
 }
 
 // namedHost är en parad värd. Router är den först parade värden.
@@ -65,6 +66,10 @@ type maintenance struct {
 	program     func() (programuppdatering.Bundle, *release.Manifest, bool)
 	installSelf func(context.Context, programuppdatering.Bundle) error
 	restartSelf func()
+	// installSelfKernel lägger kärnan i releasen på plats på dirigenten
+	// (issue #146); dirigenten startar sedan om. Nil betyder att kärnan inte
+	// uppdateras på dirigenten.
+	installSelfKernel func(context.Context, programuppdatering.Bundle) (string, error)
 	// poll är hur ofta en värd frågas under omstarten, och down/up hur
 	// länge den får vara på väg ner och upp; backupWait hur länge en
 	// pågående backup får hålla tillbaka omstarten.
@@ -96,6 +101,9 @@ func newMaintenance(env *Env, log *slog.Logger) *maintenance {
 		installSelf: func(ctx context.Context, b programuppdatering.Bundle) error {
 			_, err := (&programuppdatering.Installer{Current: version.Version, TempDir: filepath.Join(env.StateDir, "program")}).Install(ctx, b)
 			return err
+		},
+		installSelfKernel: func(ctx context.Context, b programuppdatering.Bundle) (string, error) {
+			return (&programuppdatering.Installer{Current: version.Version, TempDir: filepath.Join(env.StateDir, "program")}).InstallKernel(ctx, b.Manifest, b.Signature, b.Kernel)
 		},
 		restartSelf: env.Restart,
 		rebootSelf:  osupdate.Reboot,
@@ -136,25 +144,33 @@ func (m *maintenance) Run(ctx context.Context) {
 }
 
 // CheckStale loggar "ingen säkerhetsuppdatering" för varje maskin som inte
-// fått säkerhetsuppdateringar på tre dygn, högst en gång per dygn och
-// maskin. socd larmar på raden.
+// fått säkerhetsuppdateringar på tre dygn, och "uppdatering misslyckades"
+// för en maskin vars nya kärna inte startade, högst en gång per dygn och
+// maskin. socd larmar på raderna.
 func (m *maintenance) CheckStale(ctx context.Context) {
 	now := m.now()
-	check := func(name string, s agentapi.UpdateStatus) {
-		if !osupdate.Stale(s, now, updatesStaleAfter) {
-			return
-		}
+	// once säger om key inte har larmats det senaste dygnet.
+	once := func(key string) bool {
 		m.mu.Lock()
+		defer m.mu.Unlock()
 		if m.warned == nil {
 			m.warned = map[string]time.Time{}
 		}
-		last := m.warned[name]
+		last := m.warned[key]
 		if !last.IsZero() && now.Sub(last) < 24*time.Hour {
-			m.mu.Unlock()
+			return false
+		}
+		m.warned[key] = now
+		return true
+	}
+	check := func(name string, s agentapi.UpdateStatus) {
+		if s.KernelFailed() && once(name+"/kärna") {
+			m.log.Error("uppdatering misslyckades", "värd", name, "arbetslast", "kärna",
+				"fel", fmt.Sprintf("kärnan %s startade inte, kör %s", s.KernelInstalled, s.Kernel))
+		}
+		if !osupdate.Stale(s, now, updatesStaleAfter) || !once(name) {
 			return
 		}
-		m.warned[name] = now
-		m.mu.Unlock()
 		senast := "aldrig"
 		if !s.LastUpgrade.IsZero() {
 			senast = s.LastUpgrade.Local().Format("2006-01-02 15:04")
@@ -196,6 +212,15 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 	if m.program != nil {
 		bundle, rel, haveProgram = m.program()
 	}
+	// kver är kärnan i releasen, om den har någon (issue #146).
+	kver := ""
+	if haveProgram && bundle.Kernel != "" {
+		v, err := programuppdatering.KernelVersion(bundle.Kernel)
+		if err != nil {
+			m.log.Error("uppdatering misslyckades", "värd", "dirigent", "arbetslast", "kärna", "version", rel.Version, "fel", err)
+		}
+		kver = v
+	}
 	for _, h := range ordered {
 		ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		info, err := h.C.Info(ictx)
@@ -216,6 +241,19 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			}
 			cancel()
 		}
+		newKernel := false
+		if kver != "" && needsKernel(info.Updates, kver) {
+			if err := m.installKernel(ctx, h, bundle, kver); err != nil {
+				m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", "kärna", "version", rel.Version, "fel", err)
+				return fmt.Errorf("%s: %w", h.Name, err)
+			}
+			newKernel = true
+			ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			if ni, err := h.C.Info(ictx); err == nil {
+				info = ni
+			}
+			cancel()
+		}
 		if info.Updates != nil {
 			for _, w := range info.Updates.PendingWorkloads {
 				m.restartWorkload(ctx, h, w)
@@ -228,6 +266,19 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			m.log.Error("omstart misslyckades", "värd", h.Name, "fel", err)
 			return fmt.Errorf("%s: %w", h.Name, err)
 		}
+		if newKernel {
+			// Startade den nya kärnan inte gick systemd-boot tillbaka till
+			// den förra (boot counting). Då uppdateras inga fler maskiner.
+			ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			ni, err := h.C.Info(ictx)
+			cancel()
+			if err == nil && ni.Updates != nil && ni.Updates.Kernel != kver {
+				err := fmt.Errorf("kärnan %s startade inte, värden kör %s", kver, ni.Updates.Kernel)
+				m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", "kärna", "version", rel.Version, "fel", err)
+				return fmt.Errorf("%s: %w", h.Name, err)
+			}
+			m.log.Info("värden kör den nya kärnan", "värd", h.Name, "kärna", kver)
+		}
 	}
 	if haveProgram && m.installSelf != nil {
 		if err := m.installSelf(ctx, bundle); err != nil && !errors.Is(err, programuppdatering.ErrNotNewer) {
@@ -235,6 +286,15 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			return err
 		}
 		m.log.Warn("nya program installerade på dirigenten", "version", rel.Version)
+		if kver != "" && m.installSelfKernel != nil && needsKernel(ptr(m.local()), kver) {
+			// En kärna som inte går att installera stoppar inte dirigentens
+			// nya program; den förra kärnan används och felet larmas.
+			if v, err := m.installSelfKernel(ctx, bundle); err != nil {
+				m.log.Error("uppdatering misslyckades", "värd", "dirigent", "arbetslast", "kärna", "version", rel.Version, "fel", err)
+			} else {
+				m.log.Warn("ny kärna installerad på dirigenten", "kärna", v)
+			}
+		}
 		if s := m.local(); !s.RebootRequired && m.restartSelf != nil {
 			m.restartSelf()
 			return nil
@@ -246,6 +306,29 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			m.log.Error("omstart misslyckades", "värd", "dirigent", "fel", err)
 			return err
 		}
+	}
+	return nil
+}
+
+// needsKernel säger om en maskin ska få kärnan kver: den kör en annan och
+// har inte redan fått den. En kärna som installerats men inte startade
+// installeras inte igen; CheckStale larmar om den.
+func needsKernel(s *agentapi.UpdateStatus, kver string) bool {
+	return s != nil && s.Kernel != "" && s.Kernel != kver && s.KernelInstalled != kver
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// installKernel skickar kärnan till värden, som lägger den på plats och
+// sedan väntar på omstart.
+func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programuppdatering.Bundle, kver string) error {
+	m.log.Info("installerar ny kärna på värden", "värd", h.Name, "kärna", kver)
+	res, err := h.C.InstallKernel(ctx, b.Manifest, b.Signature, b.Kernel)
+	if err != nil {
+		return err
+	}
+	if res.Kernel != kver {
+		return fmt.Errorf("värden installerade kärnan %q, väntade %s", res.Kernel, kver)
 	}
 	return nil
 }

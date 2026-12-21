@@ -15,6 +15,9 @@ find /etc/apt/sources.list.d -type f ! -name ubuntu.sources -delete
 rm -f /etc/apt/sources.list
 dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'linux-*' | awk '$1 == "ii" { print $2 }' | xargs -r apt-mark hold >/dev/null
 systemctl enable apt-daily.timer apt-daily-upgrade.timer
+# En ny kärna från releasen räknas som bra först när maskinens agent kör
+# (boot counting, issue #146).
+systemctl enable ec-start-klar.service
 
 # Härdning enligt ADR 0016 (CCCP:s profil baseline).
 /usr/lib/emergencycompany/harda

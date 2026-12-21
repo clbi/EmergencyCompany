@@ -1,0 +1,18 @@
+[Unit]
+Description=EmergencyCompany: kontrollera att maskinen startade
+Documentation=https://github.com/clbi/EmergencyCompany/issues/146
+# boot-complete.target nås bara om den här lyckas, och först då markerar
+# systemd-bless-boot en ny kärna (boot counting) som bra. Utan boot counting,
+# som på USB-minnet, körs den inte.
+Before=boot-complete.target
+After=network-online.target ec-dirigent.service ec-vardagent.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/emergencycompany/start-klar
+TimeoutStartSec=5min
+
+[Install]
+RequiredBy=boot-complete.target

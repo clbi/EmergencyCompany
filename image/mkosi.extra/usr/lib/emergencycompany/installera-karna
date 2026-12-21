@@ -1,0 +1,133 @@
+#!/bin/sh
+# Lägger en ny kärna från releasen på plats på en installerad dirigent eller
+# värd (issue #146). Maskinen startar med den när dirigenten startar om den i
+# underhållsfönstret.
+#
+#   installera-karna KÄLLA [ROT]
+#
+# KÄLLA är ec-karna-linux-amd64.tar.zst uppackad: karnversion, uki.efi och
+# modules/<version>. Modulerna läggs i /usr/lib/modules/<version> och UKI:n på
+# ESP som EFI/Linux/<prefix>-<version>+3.efi, med samma prefix som UKI:n för
+# kärnan som körs. systemd-boot väljer då den med högst version, alltså den
+# nya kärnan, och inte bara den vars namn råkar sorteras först. Med boot
+# counting (+3) provar
+# systemd-boot den nya kärnan tre gånger; startar den inte går systemd-boot
+# tillbaka till den förra. systemd-bless-boot tar bort räknaren när
+# ec-start-klar.service har sett att maskinens agent kör.
+#
+# Kärnan från USB-minnet tas aldrig bort, och av de kärnor som kommit med
+# releaser behålls bara den som körs och den nya.
+#
+# EC_ESP anger ESP:s katalog (för test); annars hittas ESP på samma disk som
+# roten och monteras vid behov.
+set -eu
+src=${1:?ange katalogen med kärnan}
+root=${2:-}
+mods=$root/usr/lib/modules
+state=$root/var/lib/emergencycompany/karna
+
+fail() {
+	echo "installera-karna: $*" >&2
+	exit 1
+}
+
+kver=$(cat "$src/karnversion")
+case $kver in
+"" | *[!0-9A-Za-z._-]* | [!0-9]*) fail "ogiltig kärnversion '$kver'" ;;
+esac
+[ -f "$src/uki.efi" ] || fail "uki.efi saknas"
+[ -d "$src/modules/$kver" ] || fail "modulerna för $kver saknas"
+running=$(cat "$root/proc/sys/kernel/osrelease" 2>/dev/null || uname -r)
+
+if [ "$kver" = "$running" ]; then
+	echo "kärnan $kver körs redan"
+	printf '%s\n' "$kver" > "$state.ny" && mv -f "$state.ny" "$state"
+	exit 0
+fi
+
+# ESP: den som angetts, eller EFI-systempartitionen på rotens disk.
+unmount=
+cleanup() {
+	if [ -n "$unmount" ]; then
+		umount "$unmount" 2>/dev/null || true
+		rmdir "$unmount" 2>/dev/null || true
+	fi
+}
+trap cleanup EXIT INT TERM
+if [ -n "${EC_ESP:-}" ]; then
+	esp=$EC_ESP
+else
+	rootdev=$(findmnt -nvo SOURCE /)
+	disk=$(lsblk -ndo PKNAME "$rootdev")
+	[ -n "$disk" ] || fail "hittar inte disken för $rootdev"
+	espdev=$(lsblk -nlo PATH,PARTTYPE "/dev/$disk" | awk 'tolower($2) == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" { print $1; exit }')
+	[ -n "$espdev" ] || fail "hittar ingen EFI-systempartition på /dev/$disk"
+	esp=$(findmnt -nfo TARGET --source "$espdev" 2>/dev/null || true)
+	if [ -z "$esp" ]; then
+		esp=$(mktemp -d /run/ec-esp.XXXXXX)
+		mount -o umask=0077 "$espdev" "$esp"
+		unmount=$esp
+	fi
+fi
+linux=$esp/EFI/Linux
+[ -d "$linux" ] || fail "$linux finns inte; startar maskinen med systemd-boot?"
+
+# Prefixet: UKI:n för kärnan som körs heter <prefix>-<version>[+räknare].efi.
+prefix=
+for f in "$linux"/*-"$running".efi "$linux"/*-"$running"+*.efi; do
+	[ -e "$f" ] || continue
+	n=${f##*/}
+	prefix=${n%%-"$running"*}
+	break
+done
+[ -n "$prefix" ] || fail "hittar ingen UKI för kärnan som körs ($running) i $linux"
+new=$prefix-$kver
+
+# En kärna som redan provats och inte startade (+0) installeras inte igen.
+for f in "$linux/$new".efi "$linux/$new"+*.efi; do
+	[ -e "$f" ] || continue
+	case ${f##*/} in
+	*+0-*.efi | *+0.efi) fail "kärnan $kver har redan provats och startade inte" ;;
+	esac
+	echo "kärnan $kver är redan installerad och väntar på omstart"
+	installed=1
+done
+
+# Städa: kärnor från tidigare releaser (moduler märkta .ec-karna) som varken
+# körs eller är den nya. Kärnan från USB-minnet är inte märkt och blir kvar.
+for d in "$mods"/*/; do
+	[ -f "$d/.ec-karna" ] || continue
+	v=$(basename "$d")
+	[ "$v" = "$running" ] || [ "$v" = "$kver" ] && continue
+	rm -f "$linux/$prefix-$v".efi "$linux/$prefix-$v"+*.efi
+	rm -rf "$d"
+done
+rm -f "$linux"/.ec-karna-*.tmp
+
+if [ -z "${installed:-}" ]; then
+	# Modulerna först, så att de finns när kärnan startar.
+	if [ ! -f "$mods/$kver/.ec-karna" ]; then
+		[ -e "$mods/$kver" ] && fail "$mods/$kver finns redan men kommer inte från en release"
+		rm -rf "$mods/.$kver.ny"
+		mkdir -p "$mods"
+		cp -a "$src/modules/$kver" "$mods/.$kver.ny"
+		: > "$mods/.$kver.ny/.ec-karna"
+		mv "$mods/.$kver.ny" "$mods/$kver"
+	fi
+	need=$(( $(stat -c %s "$src/uki.efi") + 1048576 ))
+	avail=$(df -P -B1 "$linux" | awk 'NR == 2 { print $4 }')
+	[ "$avail" -ge "$need" ] || fail "ESP har $avail byte ledigt, kärnan behöver $need"
+	cp "$src/uki.efi" "$linux/.ec-karna-$kver.tmp"
+	sync
+	mv "$linux/.ec-karna-$kver.tmp" "$linux/$new+3.efi"
+	sync
+	echo "kärnan $kver installerad, startas vid nästa omstart"
+fi
+
+mkdir -p "$(dirname "$state")" "$root/run"
+printf '%s\n' "$kver" > "$state.ny" && mv -f "$state.ny" "$state"
+# Som apt: omstarten görs i underhållsfönstret.
+echo "*** System restart required ***" > "$root/run/reboot-required"
+grep -qx "linux-ec-karna-$kver" "$root/run/reboot-required.pkgs" 2>/dev/null ||
+	echo "linux-ec-karna-$kver" >> "$root/run/reboot-required.pkgs"
+exit 0
