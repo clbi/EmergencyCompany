@@ -151,3 +151,65 @@ func TestPullPendingRestart(t *testing.T) {
 		t.Fatal("the specification with passwords remained after removal")
 	}
 }
+
+// A private image is pulled with its sign-in, which is gone from the disk
+// afterwards, and Update pulls again and recreates the container.
+func TestPrivateImage(t *testing.T) {
+	ctx := context.Background()
+	const ref = "ghcr.io/clbi/minapp:1.2"
+	f := &updPodman{images: map[string]string{}, remote: map[string]string{ref: "one"}, ctrs: map[string]*updCtr{}}
+	var authfile, auth string
+	run := func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if i := slices.Index(args, "--authfile"); i >= 0 {
+			authfile = args[i+1]
+			b, err := os.ReadFile(authfile)
+			if err != nil {
+				t.Error(err)
+			}
+			auth = string(b)
+		}
+		return f.run(ctx, name, args...)
+	}
+	c := &Containers{Run: run, DataRoot: t.TempDir(), ServiceRootfs: t.TempDir(), ImageDir: t.TempDir()}
+	w := agentapi.Workload{Name: "app-minapp", Image: ref, Network: "apps", Alias: "minapp", Data: true, DataPath: "/var/lib/minapp",
+		RegistryAuth: &agentapi.RegistryAuth{Registry: "ghcr.io", Username: "clbi", Password: "token"}}
+	if _, err := c.Apply(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	if auth != `{"auths":{"ghcr.io":{"auth":"Y2xiaTp0b2tlbg=="}}}` {
+		t.Fatalf("authfile: %s", auth)
+	}
+	if _, err := os.Stat(authfile); !os.IsNotExist(err) {
+		t.Fatal("the sign-in is still on the disk")
+	}
+	ran := strings.Join(f.ran, "\n")
+	if !strings.Contains(ran, "--network-alias minapp") || !strings.Contains(ran, "/data:/var/lib/minapp") || strings.Contains(ran, "token") {
+		t.Fatalf("podman:\n%s", ran)
+	}
+	h := specHash(w)
+	w.RegistryAuth = nil
+	if specHash(w) != h {
+		t.Fatal("a new token should not recreate the container")
+	}
+
+	f.remote[ref] = "two"
+	if _, err := c.Update(ctx, "app-minapp"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.ctrs["ec-app-minapp"].image; got != "two" {
+		t.Fatalf("image %s", got)
+	}
+	// Without internet the app keeps running.
+	f.offline = true
+	if _, err := c.Update(ctx, "app-minapp"); err == nil || f.ctrs["ec-app-minapp"] == nil {
+		t.Fatalf("offline: %v", err)
+	}
+	for _, bad := range []agentapi.Workload{
+		{Image: "x", DataPath: "/x"}, {Image: "x", Data: true, DataPath: "/"}, {Image: "x", Data: true, DataPath: "/a/../b"},
+		{Image: "x", Data: true, DataPath: "/a:ro"}, {Image: "x", Alias: "a"}, {Image: "x", RegistryAuth: &agentapi.RegistryAuth{}},
+	} {
+		if validate(bad) == nil {
+			t.Errorf("%+v was accepted", bad)
+		}
+	}
+}

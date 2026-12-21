@@ -163,6 +163,7 @@ func (r *backupRunner) RunOnce(ctx context.Context) error {
 func (env *Env) backupPlan(ctx context.Context, log *slog.Logger) (map[string][]string, map[string]*agentapi.Client) {
 	plan := map[string][]string{conductorWorkload: {conductorWorkload}}
 	clients := map[string]*agentapi.Client{}
+	apps := env.appsWithData(ctx)
 	for _, h := range env.Hosts.List() {
 		c, err := env.Hosts.Client(h.Name)
 		if err != nil {
@@ -176,7 +177,7 @@ func (env *Env) backupPlan(ctx context.Context, log *slog.Logger) (map[string][]
 		}
 		var names []string
 		for _, w := range list {
-			if slices.Contains(backupWorkloads, w.Name) {
+			if slices.Contains(backupWorkloads, w.Name) || apps[w.Name] {
 				names = append(names, w.Name)
 			}
 		}

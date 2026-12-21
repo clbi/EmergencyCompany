@@ -26,11 +26,11 @@ The email contains a personal VPN key, so check the address before you send. The
 
 ## The admins group
 
-Members of `admins` may sign in to the conductor with their account, become administrators in the vault and domain administrators in Samba AD. If the export package was used, Domain Admins in the old environment become members of `admins`. Go through the group: the old environment must be regarded as compromised. socd raises an alert every time someone is added to the group.
+Members of `admins` may sign in to the conductor, socd and CCCP with their account, become administrators in the vault and domain administrators in Samba AD. If the export package was used, Domain Admins in the old environment become members of `admins`. Go through the group: the old environment must be regarded as compromised. socd raises an alert every time someone is added to the group.
 
 ## Sign-in with passkey
 
-The sign-in service is at `https://id.<domain>`. The first time, the user signs in with username and initial password and is offered to create a passkey (Face ID, Touch ID, Windows Hello or a security key). After that they sign in with the passkey in all apps: the chat, the vault, the VPN page, the conductor and, if you chose it, Microsoft 365. Passkeys are managed at `https://id.<domain>/konto`.
+The sign-in service is at `https://id.<domain>`. The first time, the user signs in with username and initial password and is offered to create a passkey (Face ID, Touch ID, Windows Hello or a security key). After that they sign in with the passkey in all apps: the chat, the vault, the VPN page, the conductor, socd and, if you chose it, Microsoft 365. Passkeys are managed at `https://id.<domain>/konto`.
 
 Do it yourself first: add yourself to `admins`, sign in at `https://id.<domain>` and create a passkey. Then you can sign in to the conductor's GUI from any computer on the network without the sign-in code.
 
@@ -51,9 +51,8 @@ An environment built before the intranet existed needs the steps Firewall and ro
 `https://valv.<domain>` is the staff's place for shared passwords. The conductor adds:
 
 - *RADIUS for the Wi-Fi access points*: the secret for the access points
-- *socd (logs and alerts)*: the password for socd
 - *CCCP server (fallback account)*: the account `admin` in CCCP, in case the sign-in service doesn't work
 
-The conductor also stores the services' own secrets in the vault under `tjanster/`, among them Windows' local administrator and Samba AD's administrator. Members of the group `admins` see them on the vault's page under **The services' passwords**. They can be shown and copied but not changed there, and each viewing raises an alert in socd (*{user} viewed the service password …*). Vaults started before this change show them after the step Secrets vault has been rerun.
+The conductor also stores the services' own secrets in the vault under `tjanster/`, among them the fallback password for socd, Windows' local administrator and Samba AD's administrator. Members of the group `admins` see them on the vault's page under **The services' passwords**. They can be shown and copied but not changed there, and each viewing raises an alert in socd (*{user} viewed the service password …*). Vaults started before this change show them after the step Secrets vault has been rerun.
 
 Add yourself what you gathered by hand: sign-in at the domain registrar, the internet provider, the line-of-business systems.

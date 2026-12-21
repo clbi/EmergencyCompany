@@ -114,6 +114,10 @@ _Avoid_: backup (the package contains no data or secrets).
 Encrypted daily copies of everything in the company's environment that cannot be rebuilt from the USB stick: the conductor's state and the services' `/data`. Taken with restic.
 _Avoid_: backup (about the export package), snapshot.
 
+**Own app** (_egen app_)
+A container image of the company's own choice that the conductor deploys, listed under `apps` in the company description and on the Apps page (ADR 0026). The services are what the product brings with it; an own app is what the company adds.
+_Avoid_: service, plugin.
+
 **Backup disk** (_backupdisk_)
 A USB disk labelled `EC-BACKUP-<n>` with an encrypted repository. At least two take turns: one sits in the backup host, the other is kept off site.
 
