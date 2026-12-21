@@ -22,6 +22,8 @@ type katalog struct {
 	mu     sync.Mutex
 	url    string
 	client *dirclient.Client
+	// fake ersätter katalogen i tester.
+	fake useradmin.Directory
 }
 
 type katalogFile struct {
@@ -65,6 +67,9 @@ func (k *katalog) SetAdminURL(u string) error {
 func (k *katalog) Directory() (useradmin.Directory, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if k.fake != nil {
+		return k.fake, nil
+	}
 	if k.url == "" {
 		return nil, useradmin.ErrNotInstalled
 	}

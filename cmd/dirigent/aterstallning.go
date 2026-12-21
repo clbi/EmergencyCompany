@@ -51,7 +51,7 @@ const (
 // restoreFiles är det i dirigentens tillstånd som läses tillbaka. Värdarna
 // (hosts.json) paras om, och planens tillstånd byggs om med svaren.
 var restoreFiles = []string{"hemligheter.json", companyCAFile, "katalog.json", "m365.json", "exportpaket.json",
-	"oidc.json", "backup.json", backuplagerFile, backupDisksFile, "pki"}
+	"oidc.json", "backup.json", backuplagerFile, backupDisksFile, "pki", miljoDir}
 
 // restoreState är en pågående återställning.
 // restoreDiskDir är där backupdisken syns i dirigenten (samma udev-regel som
