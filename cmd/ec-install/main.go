@@ -340,21 +340,25 @@ func (u *ui) nic(role installer.Role) (string, error) {
 
 func (u *ui) network(role installer.Role) (installer.Network, error) {
 	var n installer.Network
-	c, err := u.choose("How should the machine get its IP address?", []string{
-		"Static address (recommended, the network has no DHCP yet)",
-		"DHCP",
-	})
-	if err != nil {
-		return n, err
-	}
-	if c == 1 {
-		n.DHCP = true
-		return n, nil
-	}
 	if role == installer.DirigentOchVard {
-		u.printf("\nThe suggestion follows the handbook: the machine gets .2 in 10.20.0.0/24. The router gets .1 and the services .10–.19.\n" +
-			"The same network must be chosen in the plan.\n")
+		// The machine becomes the router and the new network's DHCP server,
+		// so its LAN address must be static. DHCP here would give it an
+		// address in whatever network the LAN cable happens to be in.
+		u.printf("\nThe machine becomes the router, so its LAN address is static. The WAN card gets its address via DHCP.\n" +
+			"The suggestion follows the handbook: the machine gets .2 in 10.20.0.0/24. The router gets .1 and the services .10–.19.\n" +
+			"The same network must be chosen in the plan. Choose a network that is not already used by the old network.\n")
 	} else {
+		c, err := u.choose("How should the machine get its IP address?", []string{
+			"Static address (recommended, the network has no DHCP yet)",
+			"DHCP",
+		})
+		if err != nil {
+			return n, err
+		}
+		if c == 1 {
+			n.DHCP = true
+			return n, nil
+		}
 		u.printf("\nThe suggestion follows the handbook: the host .2 and the conductor .3 in 10.20.0.0/24. The router gets .1 and the services .10–.19.\n" +
 			"The conductor and the host must be in the same network, and the same network must be chosen in the plan.\n")
 	}

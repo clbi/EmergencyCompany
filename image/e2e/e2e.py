@@ -266,8 +266,9 @@ def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_m
         vm.send("1")
         vm.expect(r"Hostname \[[a-z0-9-]+\]: ")
         vm.send(name)
-        vm.expect(r"IP address\?.*?Choose: ")
-        vm.send("1")  # static: the network has no DHCP yet
+        if role != "samma":  # the router's LAN address is always static
+            vm.expect(r"IP address\?.*?Choose: ")
+            vm.send("1")  # static: the network has no DHCP yet
         vm.expect(r"Address with prefix.*?: ")
         vm.send(address)
         vm.expect(r"Gateway.*?: ")
