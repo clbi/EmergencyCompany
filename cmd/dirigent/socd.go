@@ -47,17 +47,22 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
+	sec, err := env.clientSecret("socd")
+	if err != nil {
+		return err
+	}
 	cfg := socdsvc.Config{
 		Syslog: net.JoinHostPort(ip, socdPort),
 		UDP:    net.JoinHostPort(ip, "514"),
 		Web:    net.JoinHostPort(ip, "443"),
 		Origin: "https://" + s.Name(conductor.SvcSOC),
+		OIDC:   &socdsvc.OIDC{Issuer: s.Issuer(), ClientID: "socd", Groups: []string{conductor.AdminGroup}},
 	}
 	sc.Progress(0.2, "starting socd on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "socd", Service: "socd", HostNetwork: true, Data: true,
+		Name: "socd", Service: "socd", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(6514, 443), agentapi.UDP(514))},
-		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "web-password": hash + "\n"}, crt, key, string(caPEM)),
+		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "web-password": hash + "\n", "oidc-secret": sec + "\n"}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}
@@ -86,13 +91,19 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 	}
 
-	if err := env.vaultPut(ctx, s, "delat/socd", vault.Entry{Title: "socd (logs and alerts)", Username: "password", Value: pw,
-		URL: "https://" + s.Name(conductor.SvcSOC), Note: "Sign in once with the password and add a passkey under Passkeys.",
+	// Only the administrators may see the password: it gives access to all
+	// logs, past the group check in the sign-in service.
+	if err := env.vaultPut(ctx, s, "tjanster/socd-password", vault.Entry{Title: "socd (logs and alerts): fallback password", Username: "password", Value: pw,
+		URL: "https://" + s.Name(conductor.SvcSOC), Note: "Only for when the sign-in service is down. Otherwise sign in with your company account.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("Logs and alerts are at https://%s; the password is in the vault under \"socd (logs and alerts)\". The conductor and %d host(s) send their logs there, with the logs from all containers. Devices that can only do unencrypted syslog (access points, switches) send to %s port 514 (UDP).",
-		s.Name(conductor.SvcSOC), len(env.Hosts.List()), ip))
+	// Before sign-in via the identity service it was shared with all staff.
+	if err := env.vaultDelete(ctx, s, "delat/socd"); err != nil {
+		return err
+	}
+	sc.Progress(1, fmt.Sprintf("Logs and alerts are at https://%s. Members of the group %s sign in with their account and passkey; a fallback password is in the vault under The services' passwords. The conductor and %d host(s) send their logs there, with the logs from all containers. Devices that can only do unencrypted syslog (access points, switches) send to %s port 514 (UDP).",
+		s.Name(conductor.SvcSOC), conductor.AdminGroup, len(env.Hosts.List()), ip))
 	return nil
 }
 
