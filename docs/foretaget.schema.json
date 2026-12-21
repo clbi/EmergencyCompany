@@ -140,7 +140,8 @@
       "properties": {
         "namn": {"type": "string", "minLength": 1},
         "adress": {"type": "string"},
-        "tjanster": {"type": "array", "items": {"type": "string"}}
+        "tjanster": {"type": "array", "uniqueItems": true, "description": "Services placed on this host (ADR 0024). A service listed under no host runs on the router.",
+          "items": {"enum": ["pki", "idp", "valv", "chatt", "socd", "cccp", "git", "filserver", "sambaad", "klienthantering", "windeploy"]}}
       }
     },
     "vpnenhet": {

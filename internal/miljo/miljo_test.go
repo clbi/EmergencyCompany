@@ -3,6 +3,7 @@ package miljo
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"slices"
@@ -74,6 +75,8 @@ func TestSchemaFel(t *testing.T) {
 		{"lista", "version: 1\nforetag: {}\nanvandare: anna\n", "anvandare: must be a list"},
 		{"unknown group", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, fornamn: A, efternamn: B, grupper: [ekonomi]}]\n", "the group \"ekonomi\", which is not under grupper"},
 		{"dubbel", "version: 1\nforetag: {}\ngrupper: [{namn: a}, {namn: a}]\n", "appears twice"},
+		{"unknown service", "version: 1\nforetag: {}\nvarder: [{namn: vard2, tjanster: [dns]}]\n", "varder[0].tjanster[0]"},
+		{"service twice", "version: 1\nforetag: {}\nvarder: [{namn: vard1, tjanster: [valv]}, {namn: vard2, tjanster: [valv]}]\n", "on both vard1 and vard2"},
 	} {
 		t.Run(tc.namn, func(t *testing.T) {
 			_, err := Parse([]byte(tc.fil))
@@ -469,5 +472,48 @@ func TestKlienterVPNOchDiskar(t *testing.T) {
 		if _, err := Parse([]byte(bad)); err == nil {
 			t.Errorf("accepted:\n%s", bad)
 		}
+	}
+}
+
+// Moving a service gives one change per service, so that only its steps are rerun.
+func TestPlacement(t *testing.T) {
+	a, err := Parse([]byte("version: 1\nforetag: {}\nvarder: [{namn: vard1}, {namn: vard2, tjanster: [chatt, valv]}]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := a.Placement(); p["valv"] != "vard2" || p["chatt"] != "vard2" || p["idp"] != "" {
+		t.Fatalf("%v", p)
+	}
+	b := a.Kopia()
+	b.Varder[1].Tjanster = []string{"valv"}
+	b.Varder[0].Tjanster = []string{"git"}
+	var got []string
+	for _, c := range Diff(a, b) {
+		if strings.HasPrefix(c.Sokvag, "plats.") {
+			got = append(got, c.Sokvag+": "+c.Beskrivning)
+		}
+	}
+	want := []string{"plats.chatt: Move the service chatt back to the router", "plats.git: Move the service git to the host vard1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%q", got)
+	}
+}
+
+// The schema lists the same services as the code.
+func TestMovableServicesInSchema(t *testing.T) {
+	var s struct {
+		Defs map[string]struct {
+			Properties map[string]struct {
+				Items struct {
+					Enum []string `json:"enum"`
+				} `json:"items"`
+			} `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(Schema, &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Defs["vard"].Properties["tjanster"].Items.Enum; !slices.Equal(got, MovableServices) {
+		t.Fatalf("schema %v, code %v", got, MovableServices)
 	}
 }

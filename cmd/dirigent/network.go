@@ -86,10 +86,16 @@ type site struct {
 	WAN     string
 	LAN     string
 
+	// Host is the host the step deploys on: the router, or the host that
+	// foretaget.yaml places the step's service on (ADR 0024).
 	Host   string // the host's name
 	HostIP string // the address the conductor reaches the host on
 	Info   agentapi.HostInfo
 	Client *agentapi.Client
+	// RouterHost and RouterIP are the router, the first paired host, where
+	// the directory and the other network services run.
+	RouterHost string
+	RouterIP   string
 }
 
 // answer fetches a saved answer. The steps depend on the steps that asked the
@@ -101,7 +107,7 @@ func answer(ctx context.Context, sc *plan.StepContext, id string) (string, error
 // site gathers answers and the host's details. WAN and LAN are empty before
 // the router step has asked for them.
 func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) (*site, error) {
-	return env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts)
+	return env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts, env.placedHost(ctx, sc.StepID()))
 }
 
 // savedSite is site outside the plan, for example for the GUI's pages, with
@@ -116,10 +122,12 @@ func (env *Env) savedSite(ctx context.Context, withPorts bool) (*site, error) {
 			return v, nil
 		}
 		return "", fmt.Errorf("the plan has not got that far (%s is missing)", id)
-	}, withPorts)
+	}, withPorts, "")
 }
 
-func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error), withPorts bool) (*site, error) {
+// siteWith gathers the site. host is the host the step deploys on; empty
+// means the router.
+func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error), withPorts bool, host string) (*site, error) {
 	s := &site{}
 	var err error
 	if s.Company, err = get("foretag.namn"); err != nil {
@@ -136,10 +144,20 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 	if s.Addr, err = planAddresses(subnet); err != nil {
 		return nil, err
 	}
-	// The services run on the first paired host, which is also the router.
+	// The services run on the first paired host, which is also the router,
+	// unless foretaget.yaml places them on another host.
 	h, ok := env.Hosts.Primary()
 	if !ok {
 		return nil, errors.New("no host is paired")
+	}
+	s.RouterHost = h.Name
+	if s.RouterIP, _, err = net.SplitHostPort(h.APIAddr); err != nil {
+		return nil, err
+	}
+	if host != "" && host != h.Name {
+		if h, ok = env.Hosts.Get(host); !ok {
+			return nil, fmt.Errorf("foretaget.yaml places the service on the host %s, which is not paired. Pair it on the Computers page or change varder in the file", host)
+		}
 	}
 	s.Host = h.Name
 	if s.HostIP, _, err = net.SplitHostPort(h.APIAddr); err != nil {
@@ -285,8 +303,11 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 			cfg.OpenPorts = append(cfg.OpenPorts, firewall.Port{Proto: p.Proto, Port: uint16(p.Port)}) // 1–65535 enligt schemat
 		}
 	}
-	for _, n := range serviceNames {
-		cfg.ServiceAddresses = append(cfg.ServiceAddresses, s.Addr.Services[n].String())
+	// The addresses of services that foretaget.yaml places on other hosts move
+	// there (ADR 0024). The other hosts let go of theirs first.
+	cfg.ServiceAddresses, cfg.ReleaseAddresses = env.routerAddresses(ctx, s)
+	if err := env.syncAddresses(ctx, sc, s); err != nil {
+		return err
 	}
 	sc.Progress(0.3, fmt.Sprintf("starting the firewall: %s to the internet, %s (%s) to the company network", cfg.WAN, cfg.LAN, cfg.LANAddress))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
@@ -514,8 +535,25 @@ func (env *Env) deploy(ctx context.Context, sc *plan.StepContext, s *site, w age
 	return nil
 }
 
+// deployCheckInterval is how often deployOnly checks that a new workload keeps running.
+var deployCheckInterval = 2 * time.Second
+
 func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
 	w.Kind = agentapi.Container
+	// A service that foretaget.yaml has moved here is backed up and stopped
+	// on its old host first, and its data restored here (ADR 0024).
+	moved, err := env.moveHere(ctx, sc, s, w)
+	if err != nil {
+		return err
+	}
+	if moved != nil || (s.RouterHost != "" && s.Host != s.RouterHost) {
+		if err := env.syncAddresses(ctx, sc, s); err != nil {
+			return err
+		}
+	}
+	if err := env.restoreMoveBefore(ctx, sc, s, w, moved); err != nil {
+		return err
+	}
 	if err := env.restoreBeforeDeploy(ctx, sc, s, w); err != nil {
 		return err
 	}
@@ -531,7 +569,7 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		case <-time.After(deployCheckInterval):
 		}
 		if st, err = s.Client.Get(ctx, w.Name); err != nil {
 			return err
@@ -539,6 +577,12 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 		if st.State != agentapi.Running || st.Restarts > first {
 			return withLog(ctx, s.Client, w.Name, fmt.Errorf("%s does not start", w.Name))
 		}
+	}
+	if err := env.recordDeployed(s, w.Name); err != nil {
+		return err
+	}
+	if err := env.restoreMoveAfter(ctx, sc, s, w, moved); err != nil {
+		return err
 	}
 	return env.restoreAfterDeploy(ctx, sc, s, w)
 }

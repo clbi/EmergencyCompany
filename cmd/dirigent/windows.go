@@ -245,7 +245,7 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	}
 	ip := s.svc("ad")
 	cfg := sambaad.Config{Realm: s.realm(), NetBIOS: netbiosName(s.Domain), IP: ip, DNSForwarder: s.Addr.Router.String(),
-		Katalog: "https://" + net.JoinHostPort(s.HostIP, ldapAdminPort), FileServer: fileServer}
+		Katalog: "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort), FileServer: fileServer}
 	sc.Progress(0.3, fmt.Sprintf("creating the Windows domain %s (%s) on %s", strings.ToUpper(cfg.Realm), cfg.NetBIOS, ip))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "sambaad", Image: env.sambaImage(), Service: "sambaad", HostNetwork: true, Data: true, Inbound: sambaADPorts,

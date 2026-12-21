@@ -407,6 +407,21 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// The data a removed workload left behind, for a service that has moved to
+	// another host (ADR 0024).
+	mux.HandleFunc("DELETE /v1/workloads/{name}/data", func(w http.ResponseWriter, r *http.Request) {
+		p, ok := rt.(runtime.DataPurger)
+		if !ok {
+			writeJSON(w, http.StatusNotImplemented, agentapi.Error{Message: "the host cannot delete workload data"})
+			return
+		}
+		log.Info("deleting the data of a removed workload", "name", r.PathValue("name"))
+		if err := p.PurgeData(r.Context(), r.PathValue("name")); err != nil {
+			writeJSON(w, http.StatusConflict, agentapi.Error{Message: err.Error()})
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	for _, o := range opts {
 		o(mux, log)
 	}

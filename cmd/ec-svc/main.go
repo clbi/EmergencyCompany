@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/clbi/emergencycompany/internal/services/addresses"
 	"github.com/clbi/emergencycompany/internal/services/backuplager"
 	"github.com/clbi/emergencycompany/internal/services/cccp"
 	"github.com/clbi/emergencycompany/internal/services/dhcp"
@@ -26,6 +27,7 @@ import (
 
 // services are all built-in services. New services are added here.
 var services = []svc.Service{
+	addresses.Service,
 	backuplager.Service,
 	cccp.Service,
 	dhcp.Service,

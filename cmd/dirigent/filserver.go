@@ -34,7 +34,7 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 	ip := s.svc("filer")
 	cfg := filserver.Config{
 		IP:          ip,
-		Katalog:     "https://" + net.JoinHostPort(s.HostIP, ldapAdminPort),
+		Katalog:     "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort),
 		Workgroup:   workgroup(s.Domain),
 		NetBIOSName: "FILER",
 	}

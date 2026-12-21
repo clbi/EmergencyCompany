@@ -124,6 +124,7 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog 
 			}
 			f.Varder = append(f.Varder, v)
 		}
+		f.Varder = m.env.exportPlacement(ctx, base, f.Varder)
 	}
 	if m.env.Secrets != nil {
 		f.Hemligheter = m.env.Secrets.names()

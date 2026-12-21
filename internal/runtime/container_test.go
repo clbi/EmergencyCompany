@@ -127,7 +127,7 @@ func TestRunArgs(t *testing.T) {
 	c := &Containers{DataRoot: "/d", ServiceRootfs: "/r"}
 	got := strings.Join(c.runArgs(agentapi.Workload{
 		Name: "dhcp", Image: "ec/dhcp:1", HostNetwork: true,
-		Env:          map[string]string{"B": "2", "A": "1"},
+		Env: map[string]string{"B": "2", "A": "1"},
 		Volumes: []agentapi.Volume{{Host: "/var/lib/ec/dhcp", Container: "/data", ReadOnly: true},
 			{Host: "/run/disk", Container: "/disk", Propagation: "rslave"}},
 		Capabilities: []string{"NET_ADMIN"},
@@ -477,5 +477,41 @@ func TestContainersApplyNetworkCreatedConcurrently(t *testing.T) {
 	}
 	if exists != 2 {
 		t.Fatalf("network exists was called %d times, want 2", exists)
+	}
+}
+
+func TestContainersPurgeData(t *testing.T) {
+	f := &fakePodman{ctr: map[string]map[string]string{}}
+	root := t.TempDir()
+	c := &Containers{Run: f.run, DataRoot: root}
+	ctx := context.Background()
+	w := agentapi.Workload{Name: "valv", Kind: agentapi.Container, Image: "ec/valv:1", Data: true}
+	if _, err := c.Apply(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "valv", "data"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "valv", "data", "x"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The data of a workload that exists is not deleted.
+	if err := c.PurgeData(ctx, "valv"); err == nil {
+		t.Fatal("the data of a running workload was deleted")
+	}
+	if err := c.Remove(ctx, "valv"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "valv", "data", "x")); err != nil {
+		t.Fatalf("Remove should keep the data: %v", err)
+	}
+	if err := c.PurgeData(ctx, "valv"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "valv")); !os.IsNotExist(err) {
+		t.Fatalf("the data is still there: %v", err)
+	}
+	if err := c.PurgeData(ctx, "../etc"); err == nil {
+		t.Fatal("an invalid name was accepted")
 	}
 }

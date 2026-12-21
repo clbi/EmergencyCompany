@@ -192,6 +192,25 @@ func (p Program) key() string {
 	return p.Platform + "/" + p.Name
 }
 
+// MovableServices are the services that varder[].tjanster can place on any
+// host (ADR 0024). A service that is listed under no host runs on the router,
+// the first paired host. The router's own services (firewall, DNS, NTP, DHCP,
+// the directory, RADIUS and the VPN) and the backup store, which is tied to
+// the backup disks, stay on the router and cannot be listed.
+var MovableServices = []string{"pki", "idp", "valv", "chatt", "socd", "cccp", "git",
+	"filserver", "sambaad", "klienthantering", "windeploy"}
+
+// Placement gives the host for each service listed under varder[].tjanster.
+func (f *Foretaget) Placement() map[string]string {
+	out := map[string]string{}
+	for _, v := range f.Varder {
+		for _, t := range v.Tjanster {
+			out[t] = v.Namn
+		}
+	}
+	return out
+}
+
 // Vard is a paired host.
 type Vard struct {
 	Namn     string   `yaml:"namn" json:"namn"`
@@ -374,11 +393,23 @@ func (f *Foretaget) kontrollera() []string {
 		}
 	}
 	varder := map[string]bool{}
+	placed := map[string]string{}
 	for _, v := range f.Varder {
 		if varder[v.Namn] {
 			errs = append(errs, fmt.Sprintf("varder: %q appears twice", v.Namn))
 		}
 		varder[v.Namn] = true
+		for _, t := range v.Tjanster {
+			switch {
+			case !slices.Contains(MovableServices, t):
+				errs = append(errs, fmt.Sprintf("varder: %s: the service %q cannot be placed on a host; choose among %s", v.Namn, t, strings.Join(MovableServices, ", ")))
+			case placed[t] == v.Namn:
+				errs = append(errs, fmt.Sprintf("varder: %s: the service %q appears twice", v.Namn, t))
+			case placed[t] != "":
+				errs = append(errs, fmt.Sprintf("varder: the service %q is on both %s and %s", t, placed[t], v.Namn))
+			}
+			placed[t] = v.Namn
+		}
 	}
 	enheter := map[string]bool{}
 	for _, d := range f.VPN.Devices {

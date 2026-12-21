@@ -52,6 +52,13 @@ type LogReader interface {
 	Logs(ctx context.Context, name string, lines int) (string, error)
 }
 
+// DataPurger is a runtime that can delete the data a removed workload left
+// behind. Remove keeps the data; a service that has moved to another host keeps it
+// on the old host for 30 days before the conductor purges it (ADR 0024).
+type DataPurger interface {
+	PurgeData(ctx context.Context, name string) error
+}
+
 // ErrNoLogs means that the workload has no log to show (for
 // example a VM, whose log is in its own console).
 var ErrNoLogs = errors.New("the workload has no log on the host")
@@ -184,4 +191,21 @@ func (m Multi) Remove(ctx context.Context, name string) error {
 		}
 	}
 	return ErrNotFound
+}
+
+// PurgeData implements DataPurger. It refuses while the workload exists on any runtime.
+func (m Multi) PurgeData(ctx context.Context, name string) error {
+	for _, r := range m {
+		if _, err := r.Get(ctx, name); err == nil {
+			return fmt.Errorf("the workload %q still exists; remove it first", name)
+		}
+	}
+	for _, r := range m {
+		if p, ok := r.(DataPurger); ok {
+			if err := p.PurgeData(ctx, name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
