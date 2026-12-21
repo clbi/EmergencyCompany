@@ -1,6 +1,9 @@
 package installer
 
 import (
+	"context"
+	"errors"
+	"io"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -171,5 +174,36 @@ func TestSuggestedNetwork(t *testing.T) {
 	}
 	if gw := SuggestedGateway(Vard, SuggestedAddress(Vard)); gw.IsValid() {
 		t.Errorf("värden ska inte ha gateway: %s", gw)
+	}
+}
+
+type finishReader struct {
+	io.Reader
+	err error
+}
+
+func (f finishReader) Finish() error { return f.err }
+
+func TestCopyChecksSource(t *testing.T) {
+	dst := filepath.Join(t.TempDir(), "disk")
+	if err := os.WriteFile(dst, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := &Installer{}
+	data := strings.Repeat("x", 1000)
+	src := Source{R: finishReader{Reader: strings.NewReader(data)}, Size: 1000, Name: "test"}
+	if err := in.copy(context.Background(), src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(dst); string(b) != data {
+		t.Fatal("fel innehåll på måldisken")
+	}
+	src = Source{R: finishReader{Reader: strings.NewReader(data), err: errors.New("fel kontrollsumma")}, Size: 1000, Name: "test"}
+	if err := in.copy(context.Background(), src, dst); !errors.Is(err, ErrSource) {
+		t.Fatalf("fel från Finish gav %v", err)
+	}
+	src = Source{R: strings.NewReader(data[:10]), Size: 1000, Name: "test"}
+	if err := in.copy(context.Background(), src, dst); !errors.Is(err, ErrSource) {
+		t.Fatalf("för kort källa gav %v", err)
 	}
 }

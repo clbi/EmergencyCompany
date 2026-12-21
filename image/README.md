@@ -10,14 +10,34 @@ Kräver Linux, root, mkosi (version 20 eller senare), skopeo, zstd och nätåtko
 sudo make image          # bygger out/emergencycompany.raw
 ```
 
-Imagen byggs också av GitHub Actions (arbetsflödet USB-image, manuellt eller vid en `v*`-tagg) och laddas upp som `emergencycompany.raw.zst`.
+En image som byggs lokalt söker inte efter nyare versioner, eftersom den saknar releasenyckeln (se nedan).
+
+## Releaser
+
+Arbetsflödet Release bygger imagen varje natt om `main` har ändrats, och annars en gång i veckan så att Ubuntus säkerhetsuppdateringar och nya containeravbilder kommer med. Varje release på [releasesidan](https://github.com/clbi/EmergencyCompany/releases) har imagen i delar (`emergencycompany.raw.zst.00`, `.01` …), programmen (`ec-program-linux-amd64.tar.zst`) och en versionsfil (`manifest.json`) som är signerad med releasenyckeln. Se [ADR 0019](../docs/adr/0019-uppdateringar.md).
+
+### Releasenyckeln
+
+Arbetsflödet behöver hemligheten `EC_RELEASE_KEY` (ed25519-nyckelns frö, base64). Skapa den en gång, utan att nyckeln syns på skärmen:
+
+```sh
+openssl genpkey -algorithm ed25519 -outform DER | tail -c 32 | base64 | gh secret set EC_RELEASE_KEY -R clbi/EmergencyCompany
+```
+
+Byt inte nyckeln i onödan: USB-minnen med den gamla nyckeln slutar då hämta nya versioner och behöver skrivas om.
 
 ## Skriva till USB-minne
 
 ```sh
-# från GitHub Actions: zstd -d emergencycompany.raw.zst
+# den senaste releasen
+cat emergencycompany.raw.zst.* | zstd -d | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+# eller ett eget bygge
 sudo dd if=out/emergencycompany.raw of=/dev/sdX bs=4M conv=fsync status=progress
 ```
+
+## Nyare version vid installation
+
+När installationsprogrammet startar söker det i upp till 30 sekunder efter den senaste releasen på internet. Om den är nyare än USB-minnet och versionsfilens signatur stämmer frågar det om den ska installeras i stället. Imagen hämtas då och skrivs direkt till måldisken, och varje del och hela imagen kontrolleras mot versionsfilen. Om hämtningen avbryts eller något inte stämmer installeras USB-minnets version, så installationen fungerar alltid utan internet.
 
 ## Så fungerar det
 

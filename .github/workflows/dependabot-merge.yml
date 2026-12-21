@@ -1,0 +1,45 @@
+name: Merga Dependabot
+
+# Mergar Dependabots pull requests när CI har gått igenom (ADR 0019).
+# Dependabot föreslår bara patch- och minor-uppdateringar (dependabot.yml).
+
+on:
+  workflow_run:
+    # Den kontroll som blir klar sist mergar.
+    workflows: ["CI", "USB-image", "Samba-avbild"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merga:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merga
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GREN: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          nr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$GREN" \
+            --jq ".[] | select(.user.login == \"dependabot[bot]\" and .head.sha == \"$SHA\") | .number")
+          if [ -z "$nr" ]; then
+            echo "Ingen öppen pull request från Dependabot för $GREN på $SHA."
+            exit 0
+          fi
+          # CI ska ha gått igenom, och inga andra kontroller (USB-image,
+          # Samba-avbild) får vara pågående eller ha misslyckats.
+          kontroller=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100")
+          ci=$(echo "$kontroller" | jq '[.check_runs[] | select(.name == "go" and .conclusion == "success")] | length')
+          ovriga=$(echo "$kontroller" | jq '[.check_runs[] | select(.status != "completed" or (.conclusion | IN("success", "skipped", "neutral") | not))] | length')
+          if [ "$ci" = 0 ] || [ "$ovriga" != 0 ]; then
+            echo "CI klar: $ci, övriga ej klara eller misslyckade: $ovriga. Mergar inte nu."
+            exit 0
+          fi
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$nr/merge" -f merge_method=squash -f sha="$SHA"
