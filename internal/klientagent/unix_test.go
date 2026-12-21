@@ -151,3 +151,38 @@ func TestMacConfigure(t *testing.T) {
 		t.Error("genväg till utdelningen")
 	}
 }
+
+func TestLinuxUpdatesEverything(t *testing.T) {
+	root := t.TempDir()
+	f := &fakeCmds{have: map[string]bool{"apt-get": true, "unattended-upgrade": true, "flatpak": true}}
+	u := &Unix{OS: klientapi.Linux, Root: root, Run: f.run, Has: f.has}
+	if err := u.updates(context.Background(), klientapi.UpdatePolicy{Automatic: true, Hour: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(read(t, root, "/etc/apt/apt.conf.d/52ec-uppdateringar"), `Origins-Pattern { "origin=*"; }`) {
+		t.Error("tredjepartsarkiven uppdateras inte")
+	}
+	tm := read(t, root, "/etc/systemd/system/ec-flatpak-uppdatering.timer")
+	if !strings.Contains(tm, "OnCalendar=*-*-* 02:00") || !strings.Contains(tm, "WantedBy=timers.target") || strings.Contains(tm, "OnCalendar=\n") {
+		t.Errorf("Flatpak-timern:\n%s", tm)
+	}
+	if !strings.Contains(read(t, root, "/etc/systemd/system/ec-flatpak-uppdatering.service"), "flatpak update --system --noninteractive -y") {
+		t.Error("Flatpak-tjänsten")
+	}
+	if got := strings.Join(f.ran, "\n"); !strings.Contains(got, "systemctl enable --now ec-flatpak-uppdatering.timer") {
+		t.Errorf("timern slogs inte på:\n%s", got)
+	}
+}
+
+func TestLinuxRebootRequired(t *testing.T) {
+	root := t.TempDir()
+	u := &Unix{OS: klientapi.Linux, Root: root, Has: func(string) bool { return false }}
+	if u.RebootRequired(context.Background()) {
+		t.Fatal("omstart utan /run/reboot-required")
+	}
+	_ = os.MkdirAll(filepath.Join(root, "run"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "run/reboot-required"), nil, 0o644)
+	if !u.RebootRequired(context.Background()) {
+		t.Fatal("/run/reboot-required syns inte")
+	}
+}

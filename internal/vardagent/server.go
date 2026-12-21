@@ -4,16 +4,22 @@ package vardagent
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/backupdisk"
 	"github.com/clbi/emergencycompany/internal/media"
+	"github.com/clbi/emergencycompany/internal/programuppdatering"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/vardbackup"
 )
@@ -51,6 +57,67 @@ func WithReboot(reboot func(context.Context) error) Option {
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+}
+
+// WithProgram tar emot PUT /v1/program: våra program från en signerad
+// release (ADR 0021). Värden kontrollerar signaturen och versionen själv,
+// installerar programmen och anropar restart, så att värdagenten startar om
+// med den nya versionen.
+func WithProgram(inst *programuppdatering.Installer, dir string, restart func()) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		var mu sync.Mutex
+		mux.HandleFunc("PUT /v1/program", func(w http.ResponseWriter, r *http.Request) {
+			if !mu.TryLock() {
+				writeJSON(w, http.StatusConflict, agentapi.Error{Message: "en uppdatering pågår redan"})
+				return
+			}
+			defer mu.Unlock()
+			man, err1 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderManifest))
+			sig, err2 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderSignature))
+			if err1 != nil || err2 != nil || len(man) == 0 || len(sig) == 0 {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "versionsfilen eller signaturen saknas"})
+				return
+			}
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				writeErr(w, err)
+				return
+			}
+			p := filepath.Join(dir, programuppdatering.Artifact)
+			f, err := os.Create(p)
+			if err != nil {
+				writeErr(w, err)
+				return
+			}
+			_, err = io.Copy(f, http.MaxBytesReader(w, r.Body, 4<<30))
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			defer func() { _ = os.Remove(p) }()
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ta emot programmen: " + err.Error()})
+				return
+			}
+			m, err := inst.Install(r.Context(), programuppdatering.Bundle{Manifest: man, Signature: sig, Programs: p})
+			if errors.Is(err, programuppdatering.ErrNotNewer) {
+				writeJSON(w, http.StatusConflict, agentapi.Error{Message: err.Error()})
+				return
+			}
+			if err != nil {
+				log.Error("uppdatering misslyckades", "arbetslast", "vardagent", "fel", err)
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
+				return
+			}
+			log.Warn("nya program installerade, värdagenten startar om", "version", m.Version)
+			writeJSON(w, http.StatusOK, agentapi.ProgramResult{Version: m.Version})
+			if fl, ok := w.(http.Flusher); ok {
+				fl.Flush()
+			}
+			go func() {
+				time.Sleep(time.Second)
+				restart()
+			}()
 		})
 	}
 }
@@ -226,6 +293,21 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 			return
 		}
 		writeJSON(w, http.StatusOK, s)
+	})
+	mux.HandleFunc("POST /v1/workloads/{name}/restart", func(w http.ResponseWriter, r *http.Request) {
+		rs, ok := rt.(runtime.Restarter)
+		if !ok {
+			writeJSON(w, http.StatusNotImplemented, agentapi.Error{Message: "värden kan inte skapa om arbetslaster"})
+			return
+		}
+		st, err := rs.Restart(r.Context(), r.PathValue("name"))
+		if err != nil {
+			log.Error("uppdatering misslyckades", "arbetslast", r.PathValue("name"), "fel", err)
+			writeErr(w, err)
+			return
+		}
+		log.Info("arbetslasten omstartad med ny version", "arbetslast", r.PathValue("name"), "avbild", st.Image)
+		writeJSON(w, http.StatusOK, st)
 	})
 	mux.HandleFunc("GET /v1/workloads/{name}/logs", func(w http.ResponseWriter, r *http.Request) {
 		lr, ok := rt.(runtime.LogReader)

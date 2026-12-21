@@ -29,3 +29,17 @@ where:
   app: dirigent
 regex:
   message: '^omstart misslyckades(?: .*)? värd=(?P<server>\S+)'
+---
+id: ec-uppdatering-misslyckades
+title: "Uppdateringen av {{workload}} på {{server}} misslyckades"
+description: >-
+  Tjänsten skapades om med en ny avbild eller en ny version av våra program i
+  underhållsfönstret, men den kom inte igång. Läs tjänstens logg på
+  dirigentens sida Datorer. En ny avbild med samma tagg kan ha ändrat något;
+  felet står i loggraden.
+severity: high
+tags: [uppdateringar]
+where:
+  app: dirigent
+regex:
+  message: '^uppdatering misslyckades(?: .*)? arbetslast=(?P<workload>\S+).*(?:^| )värd=(?P<server>\S+)'

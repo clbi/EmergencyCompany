@@ -67,6 +67,12 @@ type conductorView struct {
 	Updates agentapi.UpdateStatus `json:"updates"`
 	// Maintenance är nästa underhållsfönster, då omstarter görs.
 	Maintenance time.Time `json:"maintenance"`
+	// Available är en hämtad nyare version av programmen, som installeras i
+	// underhållsfönstret. Checked är när dirigenten senast letade och
+	// ReleaseError varför det inte gick.
+	Available    string    `json:"available,omitempty"`
+	Checked      time.Time `json:"checked,omitzero"`
+	ReleaseError string    `json:"releaseError,omitempty"`
 }
 
 // computersView är allt sidan Datorer visar.
@@ -90,6 +96,9 @@ func (env *Env) computers(ctx context.Context) computersView {
 	v.Conductor = conductorView{Version: version.Version, Maintenance: nextMaintenance(time.Now())}
 	if env.LocalUpdates != nil {
 		v.Conductor.Updates = env.LocalUpdates()
+	}
+	if env.Programs != nil {
+		v.Conductor.Available, v.Conductor.Checked, v.Conductor.ReleaseError = env.Programs.Status()
 	}
 	hs := env.Hosts.List()
 	v.Hosts = make([]hostView, len(hs))

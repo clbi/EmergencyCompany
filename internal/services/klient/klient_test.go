@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/services/klient/harda"
+	"github.com/clbi/emergencycompany/internal/version"
 )
 
 func TestAgentAgainstServer(t *testing.T) {
@@ -155,6 +157,42 @@ func TestAgentAgainstServer(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(adir, "paket", "firefox.msi")); !os.IsNotExist(err) {
 		t.Error("installationsfilen låg kvar")
 	}
+	if sim.Registry[auKey+`\AllowMUUpdateService`] != "1" {
+		t.Errorf("Microsofts andra program uppdateras inte: %v", sim.Registry)
+	}
+
+	// En ny version av socd-agent installeras om (ADR 0021).
+	_ = os.WriteFile(filepath.Join(builtin, SocdAgentFile), []byte("socd-agent 2"), 0o644)
+	if _, err := a.Checkin(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var inst struct{ Socd string }
+	ib, _ := os.ReadFile(filepath.Join(adir, "installerat.json"))
+	_ = json.Unmarshal(ib, &inst)
+	if s2 := sha256.Sum256([]byte("socd-agent 2")); inst.Socd != hex.EncodeToString(s2[:]) {
+		t.Errorf("den nya socd-agent installerades inte: %q", inst.Socd)
+	}
+
+	// Klientagenten byter ut sig själv när klienthanteringen har en annan
+	// version.
+	defer func(v string) { version.Version = v }(version.Version)
+	version.Version = "v2026.12.20"
+	a.Exe = filepath.Join(dir, "ec-klient.exe")
+	_ = os.WriteFile(a.Exe, []byte("gammal agent"), 0o755)
+	if _, err := a.Checkin(context.Background()); !errors.Is(err, klientagent.ErrUpdated) {
+		t.Fatalf("agenten uppdaterade sig inte: %v", err)
+	}
+	if b, _ := os.ReadFile(a.Exe); string(b) != "agent" {
+		t.Errorf("programmet är %q efter uppdateringen", b)
+	}
+	if b, _ := os.ReadFile(a.Exe + ".forra"); string(b) != "gammal agent" {
+		t.Errorf("den förra versionen sparades inte: %q", b)
+	}
+	a.Version = "v2026.12.20"
+	if _, err := a.Checkin(context.Background()); err != nil {
+		t.Fatalf("agent med rätt version: %v", err)
+	}
+
 	// Spärrad dator får inte checka in.
 	_ = store.Revoke(clients[0].ID)
 	if _, err := a.Checkin(context.Background()); err == nil {

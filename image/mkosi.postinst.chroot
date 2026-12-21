@@ -23,32 +23,15 @@ systemctl enable apt-daily.timer apt-daily-upgrade.timer
 # som värdagenten kör med `podman run --rootfs`.
 r=/usr/lib/emergencycompany/rootfs
 install -d -m 0755 "$r" "$r/etc/ec" "$r/etc/ssl/certs" "$r/data" "$r/proc" "$r/sys" "$r/dev" "$r/tmp" "$r/run"
-install -m 0755 /usr/local/bin/ec-svc "$r/ec-svc"
-# socd (loggar och larm) startas av `ec-svc socd`.
-install -m 0755 /usr/local/bin/socd "$r/socd"
-# CCCP-servern startas av `ec-svc cccp`. Granskningsverktyget används av
-# dirigenten och värdarna själva och delas ut till klienterna (ADR 0017).
-install -m 0755 /usr/local/bin/cccp-server "$r/cccp-server"
-rm -f /usr/local/bin/cccp-server
-install -d -m 0755 /usr/lib/emergencycompany/cccp "$r/cccp"
-install -m 0644 /usr/local/bin/cccp/wincompliance-tool.zip /usr/lib/emergencycompany/cccp/
-install -m 0644 /usr/local/bin/cccp/wincompliance-tool.zip "$r/cccp/"
-rm -rf /usr/local/bin/cccp
-# restic för backupen (ADR 0014): värdagenten kör den och backuplagret rensar med den.
-install -m 0755 /usr/local/bin/restic "$r/restic"
-# Klientagenten, socd-agent, WireGuard (VPN-tunneln, ADR 0018) och
-# chattprogrammet (ADR 0020) för Windows, som klienthanteringen delar ut.
-install -d -m 0755 "$r/windows"
-install -m 0644 /usr/local/bin/windows/ec-klient.exe /usr/local/bin/windows/socd-agent.exe \
-	/usr/local/bin/windows/wireguard-amd64.msi /usr/local/bin/windows/mattermost-windows-amd64.msi "$r/windows/"
-# Klientagenten, socd-agent och chattprogrammet för Mac och Linux (ADR 0015
-# och 0020).
-install -d -m 0755 "$r/klienter"
-install -m 0644 /usr/local/bin/klienter/* "$r/klienter/"
-# Chattprogrammet är stort och behövs bara i rotkatalogen.
+# Programmen läggs på plats med samma skript som uppdateringarna i drift
+# använder (ADR 0021): ec-svc, socd, CCCP-servern och restic i rotkatalogen,
+# granskningsverktyget (ADR 0017), det klienthanteringen delar ut till
+# Windows, Mac och Linux, och wimboot för nätverksinstallationen.
+install -d -m 0755 "$r/cccp" "$r/windows" "$r/klienter" /usr/lib/emergencycompany/cccp
+/usr/lib/emergencycompany/installera-program /usr/local/bin
+rm -rf /usr/local/bin/cccp-server /usr/local/bin/cccp
+# Chattprogrammet (ADR 0020) är stort och behövs bara i rotkatalogen.
 rm -f /usr/local/bin/windows/mattermost-* /usr/local/bin/klienter/mattermost-*
-# wimboot för nätverksinstallationen; windeploy får den inmonterad.
-install -m 0644 /usr/local/bin/windows/wimboot /usr/lib/emergencycompany/wimboot
 cp /etc/ssl/certs/ca-certificates.crt "$r/etc/ssl/certs/"
 echo "root:x:0:0::/:/ec-svc" > "$r/etc/passwd"
 echo "root:x:0:" > "$r/etc/group"

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/programuppdatering"
+	"github.com/clbi/emergencycompany/internal/release"
 )
 
 // rebootHostFake är en värd som startar om: efter Reboot svarar den inte
@@ -35,6 +37,18 @@ func (f *rebootHostFake) Info(context.Context) (agentapi.HostInfo, error) {
 	}
 	return agentapi.HostInfo{Hostname: f.name, Updates: &agentapi.UpdateStatus{Apt: true, RebootRequired: f.required && !f.rebooted,
 		RebootPackages: []string{"libc6"}}}, nil
+}
+
+func (f *rebootHostFake) Restart(context.Context, string) (agentapi.WorkloadStatus, error) {
+	return agentapi.WorkloadStatus{}, errors.New("ska inte startas om")
+}
+
+func (f *rebootHostFake) Get(context.Context, string) (agentapi.WorkloadStatus, error) {
+	return agentapi.WorkloadStatus{}, errors.New("finns inte")
+}
+
+func (f *rebootHostFake) InstallProgram(context.Context, []byte, []byte, string) (agentapi.ProgramResult, error) {
+	return agentapi.ProgramResult{}, errors.New("ska inte uppdateras")
 }
 
 func (f *rebootHostFake) Backup(context.Context) (agentapi.BackupStatus, error) {
@@ -143,15 +157,105 @@ func TestCheckStale(t *testing.T) {
 	}
 }
 
-type staleHost struct{ s agentapi.UpdateStatus }
+type staleHost struct {
+	s         agentapi.UpdateStatus
+	restarted []string
+	version   string
+	// broken: den nya versionen startar inte.
+	broken    bool
+	installed []string
+}
 
 func (h *staleHost) Info(context.Context) (agentapi.HostInfo, error) {
-	return agentapi.HostInfo{Updates: &h.s}, nil
+	return agentapi.HostInfo{Version: h.version, Updates: &h.s}, nil
+}
+
+func (h *staleHost) InstallProgram(_ context.Context, _, _ []byte, _ string) (agentapi.ProgramResult, error) {
+	h.installed = append(h.installed, "v2026.12.21")
+	if !h.broken {
+		h.version = "v2026.12.21"
+		// Den nya ec-svc gör att tjänsterna väntar på omstart.
+		h.s.PendingWorkloads = []string{"dns", "dhcp"}
+	}
+	return agentapi.ProgramResult{Version: "v2026.12.21"}, nil
+}
+
+func TestMaintenanceInstallsPrograms(t *testing.T) {
+	var order []string
+	router := &staleHost{version: "v2026.12.14", s: agentapi.UpdateStatus{Apt: true}}
+	v2 := &staleHost{version: "v2026.12.14", s: agentapi.UpdateStatus{Apt: true}}
+	uptodate := &staleHost{version: "v2026.12.21", s: agentapi.UpdateStatus{Apt: true}}
+	m, buf := testMaintenance([]namedHost{{"router", true, router}, {"vard2", false, v2}, {"vard3", false, uptodate}}, agentapi.UpdateStatus{Apt: true}, &order)
+	rel := &release.Manifest{Version: "v2026.12.21"}
+	m.program = func() (programuppdatering.Bundle, *release.Manifest, bool) {
+		return programuppdatering.Bundle{}, rel, true
+	}
+	var self []string
+	m.installSelf = func(context.Context, programuppdatering.Bundle) error { self = append(self, "installerad"); return nil }
+	m.restartSelf = func() { self = append(self, "omstartad") }
+	if err := m.RunOnce(context.Background()); err != nil {
+		t.Fatalf("%v\n%s", err, buf)
+	}
+	if len(router.installed) != 1 || len(v2.installed) != 1 || len(uptodate.installed) != 0 {
+		t.Fatalf("installerat: router %v, vard2 %v, vard3 %v", router.installed, v2.installed, uptodate.installed)
+	}
+	if got := strings.Join(router.restarted, ","); got != "dns,dhcp" {
+		t.Fatalf("tjänsterna startades inte om med ny ec-svc: %s", got)
+	}
+	if strings.Join(self, ",") != "installerad,omstartad" {
+		t.Fatalf("dirigenten: %v", self)
+	}
+
+	// En värd som inte kommer upp med den nya versionen stoppar resten.
+	router = &staleHost{version: "v2026.12.14", s: agentapi.UpdateStatus{Apt: true}}
+	v2 = &staleHost{version: "v2026.12.14", broken: true, s: agentapi.UpdateStatus{Apt: true}}
+	self = nil
+	m, buf = testMaintenance([]namedHost{{"router", true, router}, {"vard2", false, v2}}, agentapi.UpdateStatus{Apt: true}, &order)
+	m.program = func() (programuppdatering.Bundle, *release.Manifest, bool) {
+		return programuppdatering.Bundle{}, rel, true
+	}
+	m.installSelf = func(context.Context, programuppdatering.Bundle) error { self = append(self, "installerad"); return nil }
+	m.down, m.up = 10*time.Millisecond, 10*time.Millisecond
+	if err := m.RunOnce(context.Background()); err == nil {
+		t.Fatal("underhållet skulle avbrytas")
+	}
+	if len(router.installed) != 0 || len(self) != 0 {
+		t.Fatalf("routern %v eller dirigenten %v uppdaterades trots felet", router.installed, self)
+	}
+	if !strings.Contains(buf.String(), `msg="uppdatering misslyckades" värd=vard2 arbetslast=vardagent`) {
+		t.Fatalf("larmet saknas:\n%s", buf)
+	}
 }
 func (h *staleHost) Backup(context.Context) (agentapi.BackupStatus, error) {
 	return agentapi.BackupStatus{}, nil
 }
 func (h *staleHost) Reboot(context.Context) error { return errors.New("ska inte startas om") }
+func (h *staleHost) Restart(_ context.Context, name string) (agentapi.WorkloadStatus, error) {
+	h.restarted = append(h.restarted, name)
+	if name == "trasig" {
+		return agentapi.WorkloadStatus{Name: name, State: agentapi.Stopped, Detail: "exited"}, nil
+	}
+	return agentapi.WorkloadStatus{Name: name, State: agentapi.Running}, nil
+}
+func (h *staleHost) Get(_ context.Context, name string) (agentapi.WorkloadStatus, error) {
+	return agentapi.WorkloadStatus{Name: name, State: agentapi.Stopped, Detail: "exited"}, nil
+}
+
+func TestMaintenanceRestartsWorkloads(t *testing.T) {
+	var order []string
+	h := &staleHost{s: agentapi.UpdateStatus{Apt: true, PendingWorkloads: []string{"chatt-db", "trasig", "dns"}}}
+	m, buf := testMaintenance([]namedHost{{"router", true, h}}, agentapi.UpdateStatus{Apt: true}, &order)
+	m.up = 20 * time.Millisecond
+	if err := m.RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(h.restarted, ","); got != "chatt-db,trasig,dns" {
+		t.Fatalf("omstartade %s", got)
+	}
+	if n := strings.Count(buf.String(), `msg="uppdatering misslyckades"`); n != 1 || !strings.Contains(buf.String(), "arbetslast=trasig") {
+		t.Fatalf("larmet för tjänsten som inte startar:\n%s", buf)
+	}
+}
 
 func TestNextMaintenance(t *testing.T) {
 	loc := time.FixedZone("CET", 3600)

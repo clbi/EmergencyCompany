@@ -25,6 +25,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/services/klient/harda"
 	pkisvc "github.com/clbi/emergencycompany/internal/services/pki"
+	"github.com/clbi/emergencycompany/internal/version"
 )
 
 // AgentFile är klientagentens namn bland de inbyggda filerna.
@@ -375,6 +376,13 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 			in.Chat = s.Chat
 		}
 	}
+	in.Agent = s.agentFor(platform, rep.Arch)
+	if in.Agent != nil && rep.AgentVersion != "" && rep.AgentVersion != in.Agent.Version {
+		s.log().Info("datorn får en ny klientagent", "namn", c.Hostname, "version", rep.AgentVersion, "ny_version", in.Agent.Version)
+	}
+	if rep.RebootRequired {
+		s.log().Info("datorn väntar på omstart efter uppdateringar", "namn", c.Hostname)
+	}
 	writeJSON(w, http.StatusOK, in)
 }
 
@@ -387,6 +395,25 @@ func (s *Server) wireguardPackage() *klientapi.Package {
 	}
 	return &klientapi.Package{Name: WireGuardMSI, Platform: klientapi.Windows, SHA256: sum,
 		URL: strings.TrimRight(s.BaseURL, "/") + "/v1/paket/" + WireGuardMSI, Args: []string{"DO_NOT_LAUNCH=1"}, DetectFile: WireGuardExe}
+}
+
+// agentFor ger klientagenten för plattformen, med samma version som
+// klienthanteringen (de byggs tillsammans), eller nil om den saknas eller
+// är ett utvecklingsbygge (ADR 0021).
+func (s *Server) agentFor(platform, arch string) *klientapi.AgentUpdate {
+	if version.Version == "" || version.Version == "dev" {
+		return nil
+	}
+	file, p := AgentFile, filepath.Join(s.BuiltinDir, AgentFile)
+	if platform != klientapi.Windows {
+		file = "ec-klient-" + platform + "-" + arch
+		p = filepath.Join(s.UnixDir, file)
+	}
+	sum, err := s.fileHash(p)
+	if err != nil {
+		return nil
+	}
+	return &klientapi.AgentUpdate{Version: version.Version, URL: strings.TrimRight(s.BaseURL, "/") + "/agent/" + file, SHA256: sum}
 }
 
 // cccp ger CCCP-servern och var verktyget finns, eller nil om servern eller

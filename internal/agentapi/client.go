@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"time"
 )
@@ -104,6 +106,56 @@ func (c *Client) Logs(ctx context.Context, name string, lines int) (string, erro
 	var l Logs
 	err := c.do(ctx, http.MethodGet, "/v1/workloads/"+url.PathEscape(name)+"/logs?lines="+strconv.Itoa(lines), nil, &l)
 	return l.Text, err
+}
+
+// Restart skapar om en arbetslast med nyaste avbilden (ADR 0021).
+func (c *Client) Restart(ctx context.Context, name string) (WorkloadStatus, error) {
+	var s WorkloadStatus
+	err := c.do(ctx, http.MethodPost, "/v1/workloads/"+url.PathEscape(name)+"/restart", nil, &s)
+	return s, err
+}
+
+// Rubriker för PUT /v1/program: den signerade versionsfilen, base64-kodad.
+const (
+	HeaderManifest  = "X-EC-Manifest"
+	HeaderSignature = "X-EC-Signature"
+)
+
+// ProgramResult är svaret på PUT /v1/program.
+type ProgramResult struct {
+	Version string `json:"version"`
+}
+
+// InstallProgram skickar våra program från en signerad release till
+// värden, som kontrollerar signaturen själv, installerar dem och startar om
+// värdagenten (ADR 0021).
+func (c *Client) InstallProgram(ctx context.Context, manifest, signature []byte, programs string) (ProgramResult, error) {
+	var res ProgramResult
+	f, err := os.Open(programs)
+	if err != nil {
+		return res, err
+	}
+	defer func() { _ = f.Close() }()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.base+"/v1/program", f)
+	if err != nil {
+		return res, err
+	}
+	req.Header.Set(HeaderManifest, base64.StdEncoding.EncodeToString(manifest))
+	req.Header.Set(HeaderSignature, base64.StdEncoding.EncodeToString(signature))
+	req.Header.Set("Content-Type", "application/zstd")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return res, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		var e Error
+		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&e) == nil && e.Message != "" {
+			return res, &e
+		}
+		return res, fmt.Errorf("värdagenten svarade %s", resp.Status)
+	}
+	return res, json.NewDecoder(resp.Body).Decode(&res)
 }
 
 // Remove tar bort en arbetslast.

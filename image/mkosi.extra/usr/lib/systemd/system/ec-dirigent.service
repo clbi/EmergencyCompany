@@ -2,6 +2,11 @@
 Description=EmergencyCompany dirigent
 Wants=network-online.target
 After=network-online.target
+# Startar den inte efter en uppdatering återställs den förra versionen
+# (ADR 0021).
+StartLimitIntervalSec=120
+StartLimitBurst=5
+OnFailure=ec-forra@dirigent.service
 
 [Service]
 ExecStart=/usr/local/bin/dirigent -listen :8080 -state-dir /var/lib/emergencycompany/dirigent -banner-tty /dev/tty1,/dev/ttyS0

@@ -2,6 +2,11 @@
 Description=EmergencyCompany värdagent
 Wants=network-online.target libvirtd.service
 After=network-online.target libvirtd.service
+# Startar den inte efter en uppdatering återställs den förra versionen
+# (ADR 0021).
+StartLimitIntervalSec=120
+StartLimitBurst=5
+OnFailure=ec-forra@vardagent.service
 
 [Service]
 ExecStart=/usr/local/bin/vardagent -listen :7443 -state-dir /var/lib/emergencycompany/vardagent -container-binary podman -banner-tty /dev/tty1,/dev/ttyS0

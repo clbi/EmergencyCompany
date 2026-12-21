@@ -24,6 +24,7 @@ Egna regler läggs i `/data/rules/` bredvid grundreglerna och lämnas orörda vi
 | hög | **En tjänst kunde inte startas på {värd}** | Se planen och [Felsökning](08-felsokning.md). |
 | hög | **SSH-bruteforce mot {värd}** / **Ny lokal användare på {värd}** | Ska inte hända på en värd. Utred som intrång. |
 | hög | **Omstarten av {värd} i underhållsfönstret misslyckades** | Maskinen kom inte tillbaka efter omstarten söndag 05.00, och underhållet avbröts. Kontrollera maskinen på plats; välj den förra posten i startmenyn om den nya inte startar. |
+| hög | **Uppdateringen av {tjänst} på {värd} misslyckades** | Tjänsten fick en ny avbild eller version i underhållsfönstret men startade inte. Läs tjänstens logg på sidan Datorer. |
 | medel | **{värd} har inte fått säkerhetsuppdateringar på tre dygn** | Oftast saknas internet. Se sidan Datorer och `/var/log/unattended-upgrades/` på maskinen. |
 | medel | **{användare} försökte logga in i dirigenten utan att vara administratör** | Ofarligt om det var en nyfiken användare. |
 | medel | **Ny SSH-inloggning** / **Fel lösenord till sudo på {värd}** | Kontrollera vem som var inne. |

@@ -104,6 +104,13 @@ func (Windows) KeyExists(key string) bool {
 	return false
 }
 
+// RebootRequired implementerar RebootChecker: Windows Update och
+// komponentuppdateringar som väntar på omstart (ADR 0021).
+func (w Windows) RebootRequired(context.Context) bool {
+	return w.KeyExists(`SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired`) ||
+		w.KeyExists(`SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending`)
+}
+
 // Install implementerar System.
 func (Windows) Install(ctx context.Context, file string, args []string) error {
 	var cmd *exec.Cmd

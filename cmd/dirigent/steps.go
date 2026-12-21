@@ -52,6 +52,8 @@ type Env struct {
 	// LocalUpdates ger dirigentens egna säkerhetsuppdateringar (ADR 0021).
 	// Nil i tester.
 	LocalUpdates func() agentapi.UpdateStatus
+	// Programs är nya versioner av våra program från releasen (ADR 0021).
+	Programs *programUpdates
 	// restoring är backupdisken som delas ut till värdarna medan hela
 	// företaget återställs.
 	restoring restorer
