@@ -170,11 +170,24 @@ func (c *Containers) prepare(w agentapi.Workload) error {
 		return err
 	}
 	if len(w.Files) > 0 {
-		if err := os.MkdirAll(etc, 0o700); err != nil {
+		dirMode, mode := fs.FileMode(0o700), fs.FileMode(0o600)
+		if strings.HasPrefix(w.Name, agentapi.AppPrefix) {
+			// An app may run as any user and only gets the company CA here.
+			dirMode, mode = 0o755, 0o644
+		}
+		if err := os.MkdirAll(etc, dirMode); err != nil {
+			return err
+		}
+		// Not subject to the umask.
+		if err := os.Chmod(etc, dirMode); err != nil {
 			return err
 		}
 		for name, content := range w.Files {
-			if err := os.WriteFile(filepath.Join(etc, name), []byte(content), 0o600); err != nil {
+			p := filepath.Join(etc, name)
+			if err := os.WriteFile(p, []byte(content), mode); err != nil {
+				return err
+			}
+			if err := os.Chmod(p, mode); err != nil {
 				return err
 			}
 		}

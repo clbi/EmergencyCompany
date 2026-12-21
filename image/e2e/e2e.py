@@ -37,7 +37,9 @@ The checks:
     reconciliation afterwards changes nothing and finds no deviations;
   * two of the company's own apps (ADR 0026) are deployed via the Apps page's API, from
     ghcr.io and another registry: HTTPS with the company's CA, a secret, data that is
-    kept when the app is updated, one app that reaches the other, and removal.
+    kept when the app is updated, one app that reaches the other, and removal;
+  * the ready-made apps ProWiki and TootitHR are added with their databases, and Anna
+    signs in to both with her company account as their administrator.
 
 Needs root, KVM (works without, but takes hours), qemu-system-x86, OVMF,
 dnsmasq, iptables, busybox, ldap-utils, eapoltest, wireguard-tools,
@@ -123,6 +125,7 @@ anvandare:
   - anvandarnamn: anna.svensson
     fornamn: Anna
     efternamn: Svensson
+    epost: anna.svensson@{DOMAIN}
     grupper: [ekonomi, admins]
 dns:
   poster:
@@ -137,6 +140,9 @@ APPS = {
     "demo": {"image": "ghcr.io/stefanprodan/podinfo:7.1.0", "port": 9898, "data": "/data", "owner": 100,
              "env": {"PODINFO_CACHE_SERVER": "tcp://cache:6379"}, "secrets": {"PODINFO_UI_MESSAGE": "demo.message"}},
 }
+# The ready-made apps, with the name each gets.
+READY_MADE = {"prowiki": "wiki", "tootithr": "hr"}
+ANNA_MAIL = f"anna.svensson@{DOMAIN}"
 APP_SECRET = "hemligt-meddelande-4711"
 
 I_FILEN = ["foretag.namn", "foretag.doman", "natverk.subnat"]
@@ -434,7 +440,7 @@ def run_plan(code):
 # Workloads that belong to a step with another name.
 STEP_WORKLOADS = {"chatt": ["mattermost", "mattermost-db"], "router": ["brandvagg"], "socd": ["socd"],
                   "klienthantering": ["klient"], "windeploy": ["deploy"], "filserver": ["filer"],
-                  "apps": ["app-cache", "app-demo", "appproxy"]}
+                  "apps": ["app-cache", "app-demo", "app-wiki", "app-wiki-db", "app-hr", "app-hr-db", "appproxy"]}
 
 
 def service_logs(step_id=None):
@@ -499,7 +505,7 @@ def main():
     run_plan(code)
     info(f"from the USB stick to a finished environment: {int(time.time() - t0)} s")
     check_file()
-    u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "newPassword": True})
+    u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "mail": ANNA_MAIL, "newPassword": True})
     pw = u["password"]
     info("anna.svensson has got a password via the GUI")
 
@@ -626,10 +632,13 @@ def own_apps():
     api("PUT", "/api/apps/secrets/demo.message", {"value": APP_SECRET})
     for name, app in APPS.items():
         api("PUT", f"/api/apps/app/{name}", app)
-    wait_for(settled, "the apps are deployed", 900)
+    for template, name in READY_MADE.items():
+        api("POST", f"/api/apps/templates/{template}", {"name": name, "admin": ANNA_MAIL})
+    wait_for(settled, "the apps are deployed", 1200)
     v = api("GET", "/api/apps")
     states = {a["name"]: a["state"] for a in v["apps"]}
-    ok = check(v["step"]["state"] == "done" and states == {n: "running" for n in APPS},
+    ok = check(v["step"]["state"] == "done" and set(states.values()) == {"running"} and
+               len(states) == len(APPS) + 2 * len(READY_MADE),
                f"the apps run: {states}, the step is {v['step']['state']} {v['step'].get('error', '')}")
     check(APP_SECRET not in json.dumps(v), "the Apps page does not show the secret")
     if not ok:
@@ -656,8 +665,8 @@ def own_apps():
 
 def remove_apps():
     step("the company's own apps are removed")
-    for name in APPS:
-        api("DELETE", f"/api/apps/app/{name}")
+    for app in api("GET", "/api/apps")["apps"]:
+        api("DELETE", f"/api/apps/app/{app['name']}")
     wait_for(settled, "the apps are removed", 600)
     left = [w["name"] for h in api("GET", "/api/datorer").get("hosts") or [] for w in h.get("workloads") or []
             if w["name"].startswith("app")]

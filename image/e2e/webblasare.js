@@ -4,6 +4,7 @@
 //
 // 1. The chat: sign in with a password via the sign-in service, create a passkey
 //    in a virtual authenticator, sign out and sign in again with only the passkey.
+//    Then ProWiki and TootitHR with the same account.
 // 2. The VPN page: add a device and save the WireGuard configuration.
 // 3. The vault: read the shared passwords for Wi-Fi (RADIUS).
 // 4. socd: sign in via the sign-in service and check that logs from
@@ -95,6 +96,17 @@ async function signedIn(page, url) {
     me = await inChat(page);
     check(me.username === user, `chat: signed in again with only a passkey as ${me.username}`);
     await shot(page, 'chatt-passkey-inloggning');
+
+    // 1b. The ready-made apps. Anna is their first administrator.
+    for (const name of ['wiki', 'hr']) {
+      await page.goto(`https://${name}.${domain}/auth/login/company`);
+      await page.waitForURL((u) => u.hostname === `${name}.${domain}` && !u.pathname.startsWith('/auth/'), { timeout: 60000 });
+      await page.waitForLoadState('networkidle').catch(() => {});
+      const r = await page.evaluate(async () => { const x = await fetch('/api/v1/me'); return { status: x.status, text: await x.text() }; });
+      check(r.status === 200 && r.text.includes(`${user}@${domain}`) && /"globalRole":\s*"superadmin"|"admin":\s*true/.test(r.text),
+        `${name}: signed in with the company account as administrator (HTTP ${r.status}) ${r.text.slice(0, 200)}`);
+      await shot(page, `app-${name}`);
+    }
 
     // 2. VPN
     await signedIn(page, `https://vpn.${domain}/`);

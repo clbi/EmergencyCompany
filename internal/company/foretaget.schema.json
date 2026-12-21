@@ -159,6 +159,16 @@
         "env": {"type": "object", "description": "Environment variables. Not for secrets."},
         "secrets": {"type": "object", "description": "Environment variables whose values are secrets: the variable and the secret's name. The value is set on the Apps page and is never in the file."},
         "args": {"type": "array", "items": {"type": "string"}, "description": "Arguments to the container."},
+        "signIn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["redirects"],
+          "description": "Registers the app in the identity service (OpenID Connect): issuer https://id.<domain>, client ID app-<name>, client secret in the secret <name>.sign-in, which the conductor makes.",
+          "properties": {
+            "redirects": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^/[A-Za-z0-9._~/-]*$"}, "description": "The paths in the app that people come back to after signing in, for example /oauth2/callback."},
+            "groups": {"type": "array", "items": {"type": "string"}, "description": "Only members of these groups may sign in. Without it everyone may."}
+          }
+        },
         "host": {"type": "string", "description": "The host the app runs on. Without it the app runs on the router, the first host."}
       }
     },

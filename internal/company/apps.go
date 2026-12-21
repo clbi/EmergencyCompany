@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,9 +28,24 @@ type App struct {
 	// their values from.
 	Secrets map[string]string `yaml:"secrets,omitempty" json:"secrets,omitempty"`
 	Args    []string          `yaml:"args,omitempty" json:"args,omitempty"`
+	// SignIn registers the app in the identity service.
+	SignIn *AppSignIn `yaml:"signIn,omitempty" json:"signIn,omitempty"`
 	// Host is where the app runs; empty means the router.
 	Host string `yaml:"host,omitempty" json:"host,omitempty"`
 }
+
+// AppSignIn lets an app sign people in with their company account (OpenID
+// Connect). The app gets its client secret from the secret SignInSecret.
+type AppSignIn struct {
+	// Redirects are the paths in the app that people come back to.
+	Redirects []string `yaml:"redirects" json:"redirects"`
+	// Groups limits who may sign in. An empty list means everyone.
+	Groups []string `yaml:"groups,omitempty" json:"groups,omitempty"`
+}
+
+// SignInSecret is the name of the secret with the app's client secret. The
+// conductor makes the value.
+func (a App) SignInSecret() string { return a.Name + ".sign-in" }
 
 // AppPort is a port of an app on its host's address.
 type AppPort struct {
@@ -98,6 +114,9 @@ func (f *Description) checkApps() []string {
 				}
 			}
 		}
+		if a.SignIn != nil && a.Port == 0 {
+			fail("signIn needs port: people come back to the app's web address")
+		}
 		if a.Data != "" {
 			if path.Clean(a.Data) != a.Data || a.Data == "/" {
 				fail("data must be a directory without .. or a trailing slash, for example /var/lib/%s", a.Name)
@@ -135,7 +154,9 @@ func (f *Description) checkApps() []string {
 	return errs
 }
 
-// diffApps describes a new image more clearly than "Change the app".
+// diffApps describes a new image more clearly than "Change the app", and gives
+// a change "signIn.<app>" when what the identity service knows about the app
+// changes, so that only then is the identity service touched.
 func diffApps(a, b []App) []Change {
 	out := diffList("apps", "the app", a, b, func(x App) string { return x.Name })
 	image := func(list []App, name string) string {
@@ -153,6 +174,26 @@ func diffApps(a, b []App) []Change {
 			out[i].Description += " (" + y + ")"
 		case y != "" && x != y:
 			out[i].Description += " from " + x + " to " + y
+		}
+	}
+	signIns := func(list []App) map[string]*AppSignIn {
+		m := map[string]*AppSignIn{}
+		for _, x := range list {
+			if x.SignIn != nil {
+				m[x.Name] = x.SignIn
+			}
+		}
+		return m
+	}
+	am, bm := signIns(a), signIns(b)
+	for _, n := range sortedKeys(bm) {
+		if !reflect.DeepEqual(am[n], bm[n]) {
+			out = append(out, Change{Path: "signIn." + n, Description: "Let people sign in to " + n + " with their company account"})
+		}
+	}
+	for _, n := range sortedKeys(am) {
+		if bm[n] == nil {
+			out = append(out, Change{Path: "signIn." + n, Description: "Remove the sign-in to " + n + " with the company account"})
 		}
 	}
 	return out
