@@ -60,7 +60,7 @@ It works without preparation too, but then the first day goes to finding compute
 | Level | What you have ready | What is left when it happens |
 |---|---|---|
 | **1. The kit** (a few hours) | USB stick, two computers or one, a switch, and an export package with users and groups | Install, answer the questions, onboard |
-| **2. Installed computer** | The same, with EmergencyCompany already installed and all questions answered on a separate computer | Start it if it is off, update the users, onboard |
+| **2. Installed computer** | The same, with EmergencyCompany already installed and all questions answered on a separate computer, whose receiver gets a new package every day | Start it if it is off, press *Load and start* on the latest package, onboard |
 | **3. Rehearsed** | The same, and a few people have signed in, connected a computer and a phone, and used the chat | The same, but nobody does it for the first time |
 
 **We recommend at least level 1 for everyone, and level 2 if a day's standstill is expensive.** One computer is enough: the role *Conductor and host on the same machine* needs 6 cores, 12 GB memory, 80 GB disk and two network cards (recommended 8 cores, 32 GB and 512 GB SSD).
@@ -69,6 +69,7 @@ For level 2, the computer must not be possible to reach from the ordinary networ
 
 - Give it its own switch and its own way out to the internet. Never join it to the ordinary domain, and don't reuse any passwords.
 - Leave it on, or start it at least every other week and leave it on from Saturday evening to Sunday noon. It then installs its updates (Sundays at 05:00) and renews its certificates, which are valid for 90 days.
+- Let the collector in the ordinary network [send its packages](docs/export.md#automatic-collection) to the computer's receiver over the internet. It only works one way: from the ordinary network nothing can be read or changed.
 - Don't move the company's email (the MX records) to it in advance. That is done if something happens.
 
 Level 2 uses the ordinary installation. That it works after having been turned off for a long time has not been tested yet.

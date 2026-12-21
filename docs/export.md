@@ -79,7 +79,7 @@ Where the packages go. Choose at least one place an attacker in the company's ne
 |---|---|
 | USB stick | Every EmergencyCompany stick that is plugged in gets the package and keeps the latest two. Have two sticks and swap them, so that one is always unplugged. The conductor finds the packages on the stick it is installed from. |
 | S3 | A bucket at any provider, in an account that has nothing to do with the company's other sign-ins. Give the key only `s3:PutObject`, turn on Object Lock, and let a lifecycle rule remove old packages. |
-| A running EmergencyCompany | Turn on the receiver on the conductor's **Export package** page and paste the code into the guide. The router then takes in packages on TCP 7446 from the internet, one way only. If the router is behind another firewall, forward the port there. |
+| A running EmergencyCompany | The receiver is installed with it and is on from the start. Copy the code from the conductor's **Export package** page and paste it into the guide. The router then takes in packages on TCP 7446 from the internet, one way only. If the router is behind another firewall, forward the port there. |
 | Folder | For example a share, or the sending side of a data diode. Keeps the latest five. |
 
 The first run starts right away, and the step shows how the latest one went for each source and target. If a source cannot be read, the package gets what it gave the last time and a warning. **Turn off and remove from this computer** removes the schedule and everything that was saved.
@@ -104,7 +104,7 @@ Turn on automatic collection, or run the export once a month and when many peopl
 
 ## Loading the package in the conductor
 
-On the GUI's **Exportpaket** (Export package) page the technician chooses the file and enters the passphrase if the package is encrypted. Packages from the automatic collection, on the USB stick the conductor was installed from or in the receiver, are listed there and are loaded with only the passphrase. Do this before the plan's first questions are answered:
+On the GUI's **Exportpaket** (Export package) page the technician chooses the file and enters the passphrase if the package is encrypted. Packages from the automatic collection, on the USB stick the conductor was installed from or in the receiver, are listed there. **Load and start** with the passphrase also creates the accounts, see [ADR 0029](adr/0029-scheduled-collection.md). Do this before the plan's first questions are answered:
 
 - The company's name and domain are filled in as suggestions. The new network is suggested so that it does not clash with the old one.
 - On the **Users** page there is the button *Get the users from the export package*, which shows the same preview as a CSV file. Everyone gets new passwords.

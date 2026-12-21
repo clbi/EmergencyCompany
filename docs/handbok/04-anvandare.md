@@ -4,6 +4,7 @@
 
 The **Users** page works as soon as the step **User directory (LDAP)** is done. There are three ways:
 
+- **From a collected package**: *Load and start* on the Export package page creates the accounts and shows the initial passwords there.
 - **From the export package**: the button *Get the users from the export package* shows a preview. Inactive accounts and built-in accounts are not included.
 - **From CSV**: a file with a header row, first name and last name, optional username, email, phone, role and groups. Semicolon, comma or tab as separator. If the username is missing, `firstname.lastname` is suggested.
 - **One at a time**: first name, last name, username, email, phone number and role, *Create and generate password*.

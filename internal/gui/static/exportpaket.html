@@ -13,6 +13,7 @@
   <div id="status" class="conn" aria-live="polite"></div>
 </header>
 <main>
+  <section id="going" class="secret" hidden aria-live="polite"></section>
   <section class="card">
     <h2>Load an export package</h2>
     <p class="help">The package that <code>ec-export</code> took out of the company's old environment (.zip or encrypted .ecx). Load it before you answer the plan's first questions, and the answers are filled in for you.</p>
@@ -27,6 +28,7 @@
   <section class="card" id="collected">
     <h2>Packages from the scheduled collection</h2>
     <p class="help"><code>ec-export</code> can collect every day on a computer in the company and put the packages on USB sticks or send them to the receiver below. The passphrase is the one chosen when the collection was set up.</p>
+    <p class="help"><b>Load and start</b> fills in the company's name and domain in the plan, creates accounts for the users, puts them in their groups, adds the DNS records and takes in the crisis documents. Accounts that already exist are left alone. After an attack: choose the newest package from <b>before</b> it.</p>
     <form id="load-collected">
       <table id="packages"><thead><tr><th>Collected</th><th>From</th><th>Size</th><th></th></tr></thead><tbody></tbody></table>
       <p id="collected-pass-row" hidden><input type="password" id="collected-pass" placeholder="passphrase" aria-label="Passphrase for the collected packages" autocomplete="off"></p>
@@ -34,7 +36,7 @@
     <div class="err" role="alert" id="collected-err"></div>
 
     <h3>Receiver on the internet side</h3>
-    <p class="help">Takes in packages from a collector in another network, for example the ordinary network that this environment stands by for. It only goes one way: the collector can hand in new packages, but not read, change or remove any. Turning it on or off restarts the firewall, which breaks connections to the internet for a few seconds.</p>
+    <p class="help">Takes in packages from a collector in another network, for example the ordinary network that this environment stands by for. It only goes one way: the collector can hand in new packages, but not read, change or remove any. It is on from the start. Turning it on or off restarts the firewall, which breaks connections to the internet for a few seconds.</p>
     <form id="receiver" class="inline">
       <input type="text" id="receiver-addr" aria-label="Address that reaches the router from the internet" placeholder="203.0.113.7 or a name" spellcheck="false">
       <button type="submit" id="receiver-save"></button>

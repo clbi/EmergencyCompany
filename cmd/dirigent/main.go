@@ -145,7 +145,11 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	eng.WaitForRetry = true
 	env.Plan = eng
 	go docs.run(ctx, env.syncDocuments)
-	packages := newCollected(env, log)
+	going, err := openGetGoing(env, log)
+	if err != nil {
+		return err
+	}
+	packages := newCollected(env, log, going)
 	go packages.Run(ctx)
 
 	// The company description foretaget.yaml in the environment repo (ADR 0022).
@@ -168,6 +172,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		go mstore.RunDeviations(ctx)
 		mstore.CheckSoon()
 	}
+	go going.Run(ctx)
 
 	auth, err := guiauth.New(stateDir, log)
 	if err != nil {

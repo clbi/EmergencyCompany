@@ -341,7 +341,9 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 			httpjson.Write(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
 			return
 		}
-		env.loadExport(w, r, data, domain, user)
+		if _, ok := env.loadExport(w, r, data, user); ok {
+			httpjson.Write(w, http.StatusOK, env.exportSummary(domain()))
+		}
 	})
 	mux.HandleFunc("DELETE /api/export", func(w http.ResponseWriter, _ *http.Request) {
 		if err := env.Export.set(nil); err != nil {

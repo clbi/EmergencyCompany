@@ -106,26 +106,23 @@ func TestIntakeOnRouter(t *testing.T) {
 	}
 	opening := firewall.Port{Proto: "tcp", Port: intakePort}
 
+	// Installed and running from the start.
 	run()
-	if _, ok := rt.applied[intakeWorkload]; ok || slices.Contains(openPorts(), opening) {
-		t.Fatal("the receiver is on from the start")
+	if _, ok := rt.applied[intakeWorkload]; !ok || !slices.Contains(openPorts(), opening) {
+		t.Fatal("the receiver is not running from the start")
 	}
 	pl := &fakePlan{answers: answers, done: map[string]bool{"router": true}}
 	env.Plan = pl
-	c := newCollected(env, slog.New(slog.DiscardHandler))
+	c := newCollected(env, slog.New(slog.DiscardHandler), &getGoing{})
 	if got := env.publicAddress(t.Context()); got != "203.0.113.7" {
 		t.Fatalf("suggested address %q", got)
 	}
 	if err := c.turn(true, "203.0.113.7:7446"); err == nil {
 		t.Fatal("an address with a port was accepted")
 	}
-	if err := c.turn(true, "crisis.contoso.se"); err != nil {
-		t.Fatal(err)
+	if err := c.turn(true, "crisis.contoso.se"); err != nil || len(pl.reran) != 0 {
+		t.Fatalf("%v, reran %v", err, pl.reran)
 	}
-	if !slices.Equal(pl.reran, []string{"router", "intake"}) {
-		t.Fatalf("reran %v", pl.reran)
-	}
-	run()
 	w := rt.applied[intakeWorkload]
 	if !slices.Contains(openPorts(), opening) || !w.HostNetwork || !w.Data || w.Files["tls.key"] == "" || w.Files["admin-ca.crt"] != env.hostsCAPEM() {
 		t.Fatalf("on: %v %+v", openPorts(), w)
@@ -142,7 +139,7 @@ func TestIntakeOnRouter(t *testing.T) {
 		t.Fatal("the receiver got the token itself, not only its hash")
 	}
 	// Another address is only another code.
-	if err := c.turn(true, "203.0.113.7"); err != nil || len(pl.reran) != 2 {
+	if err := c.turn(true, "203.0.113.7"); err != nil || len(pl.reran) != 0 {
 		t.Fatalf("%v, reran %v", err, pl.reran)
 	}
 	st, _ = c.state(t.Context())
@@ -150,8 +147,8 @@ func TestIntakeOnRouter(t *testing.T) {
 		t.Fatalf("the new code: %+v", again)
 	}
 
-	if err := c.turn(false, ""); err != nil {
-		t.Fatal(err)
+	if err := c.turn(false, ""); err != nil || !slices.Equal(pl.reran, []string{"router", "intake"}) {
+		t.Fatalf("%v, reran %v", err, pl.reran)
 	}
 	run()
 	if slices.Contains(openPorts(), opening) || !slices.Contains(rt.removed, intakeWorkload) {
@@ -197,8 +194,13 @@ func TestCollectedPackages(t *testing.T) {
 		t.Fatal(err)
 	}
 	received := "20261202T020000000-" + "emergencycompany-export-20261202-020000.ecx"
+	env.Directory = &directory{fake: newFakeDirectory()}
+	going, err := openGetGoing(env, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var logged bytes.Buffer
-	c := newCollected(env, slog.New(slog.NewTextHandler(&logged, nil)))
+	c := newCollected(env, slog.New(slog.NewTextHandler(&logged, nil)), going)
 	c.stick = func(_ context.Context, f func(string) (bool, error)) error { _, err := f(stick); return err }
 	c.receiver = func() (receivedPackages, error) { return fakeReceiver{received: data}, nil }
 	c.lookAtStick(t.Context())
@@ -217,7 +219,7 @@ func TestCollectedPackages(t *testing.T) {
 		}
 		return s
 	}
-	if s := state(do("GET", "/api/intake", "")); s.On || s.Code != "" || len(s.Packages) != 1 || s.Packages[0].Name != onStick {
+	if s := state(do("PUT", "/api/intake", `{"on":false}`)); s.On || s.Code != "" || len(s.Packages) != 1 || s.Packages[0].Name != onStick {
 		t.Fatalf("off: %+v", s)
 	}
 	s := state(do("PUT", "/api/intake", `{"on":true,"address":"203.0.113.7"}`))
@@ -241,14 +243,57 @@ func TestCollectedPackages(t *testing.T) {
 		}
 	}
 
-	// An alert when nothing has come for a few days, counted from when the
-	// receiver was turned on if that is later.
-	set := env.intakeSetting()
-	c.checkSilence(t.Context(), set.Since.Add(intakeSilence-time.Hour))
-	if logged.Len() > 0 && strings.Contains(logged.String(), "no collected package") {
+	// Load and start on an installation on standby: the user gets an account.
+	pl := env.Plan.(*fakePlan)
+	pl.done["dns"], pl.done["anvandare"] = true, false
+	path := "/api/intake/receiver/" + received + "?start"
+	if w := do("POST", path, ""); w.Code != http.StatusOK || !slices.Contains(pl.reran, "dns") {
+		t.Fatalf("%d %s, reran %v", w.Code, w.Body, pl.reran)
+	}
+	if !going.once(t.Context()) || !state(do("GET", "/api/intake", "")).Going.Waiting {
+		t.Fatal("did not wait for the directory")
+	}
+	// The conductor restarts before the directory is running, and again
+	// before anyone has seen the passwords.
+	reopen := func() {
+		t.Helper()
+		if going, err = openGetGoing(env, slog.New(slog.DiscardHandler)); err != nil {
+			t.Fatal(err)
+		}
+		c.going = going
+		h = c.api(func() string { return "" }, nil)
+	}
+	reopen()
+	pl.done["anvandare"] = true
+	if going.once(t.Context()) {
+		t.Fatalf("not done: %+v", going.get())
+	}
+	reopen()
+	g := state(do("GET", "/api/intake", "")).Going
+	if g == nil || g.Waiting || g.Error != "" || len(g.Accounts.Created) != 1 || g.Accounts.Created[0].UID != "anna" || g.Accounts.Created[0].Password == "" {
+		t.Fatalf("%+v", g)
+	}
+	if w := do("POST", path, ""); w.Code != http.StatusConflict {
+		t.Fatalf("the passwords would be lost: %d %s", w.Code, w.Body)
+	}
+	if w := do("DELETE", "/api/intake/passwords", ""); w.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	// Once more: nobody gets a new password.
+	if w := do("POST", path, ""); w.Code != http.StatusOK || going.once(t.Context()) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if a := going.get().Accounts; len(a.Created) != 0 || a.Existing != 1 || len(a.Gone) != 0 {
+		t.Fatalf("the second time: %+v", a)
+	}
+
+	// An alert when nothing has come for a few days.
+	last := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	c.checkSilence(t.Context(), last.Add(intakeSilence-time.Hour))
+	if strings.Contains(logged.String(), "no collected package") {
 		t.Fatalf("alerted too early: %s", &logged)
 	}
-	c.checkSilence(t.Context(), set.Since.Add(intakeSilence+time.Hour))
+	c.checkSilence(t.Context(), last.Add(intakeSilence+time.Hour))
 	if !strings.Contains(logged.String(), "no collected package has arrived") {
 		t.Fatalf("no alert: %s", &logged)
 	}

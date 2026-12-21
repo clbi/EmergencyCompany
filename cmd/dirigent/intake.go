@@ -28,6 +28,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/collector"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/export"
 	"github.com/clbi/emergencycompany/internal/httpjson"
@@ -48,18 +49,21 @@ const (
 	intakeSilence = 72 * time.Hour
 )
 
-// intakeSetting is the receiver as chosen on the Export package page.
+// intakeSetting is the receiver as chosen on the Export package page. It is
+// installed and on from the start, so that an installation on standby is
+// ready to take in packages.
 type intakeSetting struct {
 	On bool `json:"on"`
 	// Address is how collectors reach the receiver, without the port.
 	Address string `json:"address,omitempty"`
-	// Since is when it was turned on.
-	Since time.Time `json:"since,omitzero"`
 }
 
 func (env *Env) intakeSetting() intakeSetting {
 	var s intakeSetting
 	b, err := os.ReadFile(filepath.Join(env.StateDir, intakeFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return intakeSetting{On: true}
+	}
 	if err != nil || json.Unmarshal(b, &s) != nil {
 		return intakeSetting{}
 	}
@@ -87,7 +91,7 @@ func (env *Env) intakeStep(ctx context.Context, sc *plan.StepContext) error {
 				return err
 			}
 		}
-		sc.Progress(1, "not turned on. Turn it on under Export package if another network should send its packages here.")
+		sc.Progress(1, "turned off under Export package.")
 		return nil
 	}
 	crt, key, err := env.intakeCert()
@@ -167,8 +171,9 @@ func (env *Env) intakeAdmin() (intake.Admin, error) {
 
 // collected are the packages the conductor can load without an upload.
 type collected struct {
-	env *Env
-	log *slog.Logger
+	env   *Env
+	log   *slog.Logger
+	going *getGoing
 	// receiver is how the received packages are reached; replaced in the tests.
 	receiver func() (receivedPackages, error)
 	// stick runs f with the visible partition of the USB stick, or of the
@@ -187,8 +192,8 @@ type receivedPackages interface {
 	Get(ctx context.Context, name string) ([]byte, error)
 }
 
-func newCollected(env *Env, log *slog.Logger) *collected {
-	return &collected{env: env, log: log, stick: withESP,
+func newCollected(env *Env, log *slog.Logger, going *getGoing) *collected {
+	return &collected{env: env, log: log, going: going, stick: withESP,
 		receiver: func() (receivedPackages, error) { return env.intakeAdmin() }}
 }
 
@@ -271,11 +276,13 @@ type intakeState struct {
 	// Waiting says why the receiver does not accept packages yet.
 	Waiting  string             `json:"waiting,omitempty"`
 	Packages []collectedPackage `json:"packages"`
+	// Going is how it goes to get going from a package.
+	Going *goingState `json:"going,omitempty"`
 }
 
 func (c *collected) state(ctx context.Context) (intakeState, error) {
 	set := c.env.intakeSetting()
-	s := intakeState{On: set.On, Address: set.Address, Port: intakePort, Packages: []collectedPackage{}}
+	s := intakeState{On: set.On, Address: set.Address, Port: intakePort, Packages: []collectedPackage{}, Going: c.going.get()}
 	c.stickN.Lock()
 	s.Packages = append(s.Packages, c.stickN.list...)
 	c.stickN.Unlock()
@@ -293,7 +300,9 @@ func (c *collected) state(ctx context.Context) (intakeState, error) {
 	if err != nil {
 		return s, err
 	}
-	s.Code = intake.Code{Addr: net.JoinHostPort(s.Address, fmt.Sprint(intakePort)), Fingerprint: fp, Token: token}.String()
+	if s.Address != "" {
+		s.Code = intake.Code{Addr: net.JoinHostPort(s.Address, fmt.Sprint(intakePort)), Fingerprint: fp, Token: token}.String()
+	}
 	if !c.env.stepDone("router") || !c.env.stepDone("intake") {
 		s.Waiting = "The receiver is being started. Follow it on the Plan page."
 		return s, nil
@@ -351,10 +360,7 @@ func (c *collected) turn(on bool, address string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	old := c.env.intakeSetting()
-	next := intakeSetting{On: on, Address: address, Since: old.Since}
-	if on && !old.On {
-		next.Since = time.Now().UTC()
-	}
+	next := intakeSetting{On: on, Address: address}
 	if err := writeJSONFile(filepath.Join(c.env.StateDir, intakeFile), next); err != nil {
 		return err
 	}
@@ -383,7 +389,8 @@ func (c *collected) Run(ctx context.Context) {
 }
 
 // checkSilence logs an error, which becomes an alert in socd, when the
-// collection has stopped. Otherwise nobody notices until it is needed.
+// collection has stopped. Otherwise nobody notices until it is needed. An
+// installation that has never got a package is not on standby for anybody.
 func (c *collected) checkSilence(ctx context.Context, now time.Time) {
 	set := c.env.intakeSetting()
 	if !set.On || !c.env.stepDone("intake") {
@@ -394,12 +401,8 @@ func (c *collected) checkSilence(ctx context.Context, now time.Time) {
 		c.log.Error("the receiver for collected packages is not answering", "error", err)
 		return
 	}
-	last := set.Since
-	if len(list) > 0 && list[0].Received.After(last) {
-		last = list[0].Received
-	}
-	if now.Sub(last) > intakeSilence {
-		c.log.Error("no collected package has arrived", "since", last.Format(time.RFC3339))
+	if len(list) > 0 && now.Sub(list[0].Received) > intakeSilence {
+		c.log.Error("no collected package has arrived", "since", list[0].Received.Format(time.RFC3339))
 	}
 }
 
@@ -430,8 +433,15 @@ func (c *collected) api(domain func() string, user func(*http.Request) string) h
 		}
 		state(w, r)
 	})
-	// Loading a collected package is the same as uploading it.
+	mux.HandleFunc("DELETE /api/intake/passwords", c.going.done)
+	// Loading a collected package is the same as uploading it. With start it
+	// is also put to use.
 	mux.HandleFunc("POST /api/intake/{from}/{name}", func(w http.ResponseWriter, r *http.Request) {
+		start := r.URL.Query().Has("start")
+		if g := c.going.get(); start && g != nil && g.Accounts != nil && len(g.Accounts.Created) > 0 {
+			httpjson.Error(w, http.StatusConflict, errPasswordsLeft)
+			return
+		}
 		data, err := c.fetch(r.Context(), r.PathValue("from"), r.PathValue("name"))
 		if errors.Is(err, fs.ErrNotExist) {
 			httpjson.Error(w, http.StatusNotFound, errors.New("the package is no longer there"))
@@ -441,14 +451,28 @@ func (c *collected) api(domain func() string, user func(*http.Request) string) h
 			httpjson.Error(w, http.StatusBadGateway, err)
 			return
 		}
-		c.env.loadExport(w, r, data, domain, user)
+		who, ok := c.env.loadExport(w, r, data, user)
+		if !ok {
+			return
+		}
+		if start {
+			if err := c.going.start(who); err != nil {
+				httpjson.Error(w, http.StatusInternalServerError, err)
+				return
+			}
+		}
+		httpjson.Write(w, http.StatusOK, c.env.exportSummary(domain()))
 	})
 	return mux
 }
 
 // loadExport reads in a package with the passphrase in the request and
-// answers with what is in it.
-func (env *Env) loadExport(w http.ResponseWriter, r *http.Request, data []byte, domain func() string, user func(*http.Request) string) {
+// says who did it. When it fails it has answered the request.
+func (env *Env) loadExport(w http.ResponseWriter, r *http.Request, data []byte, user func(*http.Request) string) (who company.Author, ok bool) {
+	who = conductorAuthor
+	if user != nil && env.Env != nil {
+		who = env.Env.author(user(r))
+	}
 	// The passphrase may contain åäö and is therefore sent URL-encoded.
 	pass, err := url.PathUnescape(r.Header.Get("X-Losenfras"))
 	if err != nil {
@@ -457,32 +481,28 @@ func (env *Env) loadExport(w http.ResponseWriter, r *http.Request, data []byte, 
 	b, err := export.Read(data, pass)
 	if errors.Is(err, export.ErrPassphrase) {
 		httpjson.Write(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
-		return
+		return who, false
 	}
 	if err != nil {
 		httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
+		return who, false
 	}
 	// A foretaget.yaml in the package becomes the desired environment (ADR 0022).
 	if b.Company != "" && env.Env != nil {
-		who := conductorAuthor
-		if user != nil {
-			who = env.Env.author(user(r))
-		}
 		if _, err := env.Env.importFile(r.Context(), []byte(b.Company), "the export package", who); err != nil {
 			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
+			return who, false
 		}
 	}
 	// The documents are kept apart: they stay when the package is removed.
 	if err := env.Documents.add(b.Documents); err != nil {
 		httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+		return who, false
 	}
 	b.Documents = nil
 	if err := env.Export.set(b); err != nil {
 		httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+		return who, false
 	}
-	httpjson.Write(w, http.StatusOK, env.exportSummary(domain()))
+	return who, true
 }

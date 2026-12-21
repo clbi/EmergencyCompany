@@ -114,7 +114,7 @@ _Avoid_: backup (the package contains no secrets and no data from the file serve
 `ec-export` when it is set up to make a package every day on a computer in the company. It seals the packages with a public key, so it cannot open them itself (ADR 0029).
 
 **Receiver** (_mottagare_)
-The service `intake` on the router, which takes in packages from collectors in other networks. One way: packages can be handed in from the internet but only be read by the conductor. Off from the start (ADR 0029).
+The service `intake` on the router, which takes in packages from collectors in other networks. One way: packages can be handed in from the internet but only be read by the conductor. On from the start (ADR 0029).
 _Avoid_: data diode (it is one-way in software, not physically).
 
 **Crisis documents** (_krisdokument_)
