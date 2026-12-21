@@ -103,7 +103,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	}
 	go bs.Watch(ctx)
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
-		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
+		GUIURLs: func() []string { return guiURLs(listen, guiAddrs(sm)) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
 	if sm != nil {
 		log.Info("the conductor runs on the same machine as the host")
 		env.SammaMaskin = sm
@@ -169,7 +169,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	if err != nil {
 		return err
 	}
-	go showAddress(ctx, listen, ttys, auth.Code())
+	go showAddress(ctx, listen, ttys, auth.Code(), guiAddrs(sm))
 
 	mux := http.NewServeMux()
 	// The company's root CA is public and needed before you can sign in.
@@ -242,19 +242,36 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	return srv.Shutdown(shutdown)
 }
 
+// guiAddrs gives the addresses the GUI can be reached on. On a machine that
+// is also a host, the firewall only lets the GUI in from the LAN (br0), so
+// only the installed LAN address is shown, not the WAN card's DHCP address.
+// The installed address is shown even before the LAN card has a cable.
+func guiAddrs(sm *sammaMaskin) func() []string {
+	if sm == nil {
+		return banner.Addresses
+	}
+	return func() []string {
+		var out []string
+		for _, p := range sm.Addrs() {
+			out = append(out, p.Addr().String())
+		}
+		return out
+	}
+}
+
 // guiURLs gives the GUI's addresses: the given listen address if it is
-// specific, otherwise the machine's addresses.
-func guiURLs(listen string) []string {
+// specific, otherwise the machine's addresses from addrs.
+func guiURLs(listen string, addrs func() []string) []string {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
 		return nil
 	}
-	addrs := []string{host}
+	hosts := []string{host}
 	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
-		addrs = banner.Addresses()
+		hosts = addrs()
 	}
-	out := make([]string, 0, len(addrs))
-	for _, a := range addrs {
+	out := make([]string, 0, len(hosts))
+	for _, a := range hosts {
 		out = append(out, "http://"+net.JoinHostPort(a, port))
 	}
 	return out
@@ -262,11 +279,11 @@ func guiURLs(listen string) []string {
 
 // showAddress shows the GUI's address on the screen, and again if the
 // addresses change (for example when DHCP is ready).
-func showAddress(ctx context.Context, listen string, ttys []string, code string) {
+func showAddress(ctx context.Context, listen string, ttys []string, code string, guiAddrs func() []string) {
 	_, port, _ := net.SplitHostPort(listen)
 	last := ""
 	for {
-		addrs := banner.Addresses()
+		addrs := guiAddrs()
 		cur := strings.Join(addrs, ",")
 		if cur != last && len(addrs) > 0 {
 			lines := []string{"EmergencyCompany conductor is running.", "Open the interface in a web browser:", ""}

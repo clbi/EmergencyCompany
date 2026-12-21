@@ -165,3 +165,20 @@ func TestMaintenanceSammaMaskin(t *testing.T) {
 		t.Fatalf("host %v, conductor %v: the programs must be installed once", local.installed, self)
 	}
 }
+
+// On a machine that is also a host the GUI is only shown on the LAN address,
+// not on the WAN card's DHCP address that the firewall blocks.
+func TestGUIURLsSameMachine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "10-ec.network")
+	if err := os.WriteFile(p, []byte("[Match]\nName=br0\n\n[Network]\nAddress=10.20.0.2/24\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sm := &sammaMaskin{NetworkFile: p, Bridge: "finnsinte0"}
+	got := guiURLs(":8080", guiAddrs(sm))
+	if len(got) != 1 || got[0] != "http://10.20.0.2:8080" {
+		t.Fatalf("got %v", got)
+	}
+	if got := guiURLs("10.0.0.9:8080", guiAddrs(sm)); len(got) != 1 || got[0] != "http://10.0.0.9:8080" {
+		t.Fatalf("a specific listen address should win: %v", got)
+	}
+}
