@@ -106,14 +106,19 @@ func Workloads(s Settings) ([]agentapi.Workload, error) {
 			"MM_GITLABSETTINGS_AUTHENDPOINT":                       issuer + "/authorize",
 			"MM_GITLABSETTINGS_TOKENENDPOINT":                      issuer + "/token",
 			"MM_GITLABSETTINGS_USERAPIENDPOINT":                    issuer + "/api/v4/user",
-			"MM_EMAILSETTINGS_ENABLESIGNUPWITHEMAIL":               "false",
-			"MM_EMAILSETTINGS_ENABLESIGNINWITHEMAIL":               "false",
-			"MM_EMAILSETTINGS_ENABLESIGNINWITHUSERNAME":            "false",
-			"MM_TEAMSETTINGS_ENABLEOPENSERVER":                     "true",
-			"MM_SERVICESETTINGS_ENABLEONBOARDINGFLOW":              "false",
-			"MM_LOGSETTINGS_CONSOLELEVEL":                          "INFO",
-			"MM_LOCALIZATIONSETTINGS_DEFAULTSERVERLOCALE":          "sv",
-			"MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE":          "sv",
+			// Mattermost's free edition only has the GitLab button for single
+			// sign-on, so the button says GitLab although it goes to the
+			// company's sign-in service. The login page says so.
+			"MM_TEAMSETTINGS_ENABLECUSTOMBRAND":           "true",
+			"MM_TEAMSETTINGS_CUSTOMDESCRIPTIONTEXT":       "Sign in with your company account: press GitLab. It takes you to the company's sign-in service, not to GitLab.",
+			"MM_EMAILSETTINGS_ENABLESIGNUPWITHEMAIL":      "false",
+			"MM_EMAILSETTINGS_ENABLESIGNINWITHEMAIL":      "false",
+			"MM_EMAILSETTINGS_ENABLESIGNINWITHUSERNAME":   "false",
+			"MM_TEAMSETTINGS_ENABLEOPENSERVER":            "true",
+			"MM_SERVICESETTINGS_ENABLEONBOARDINGFLOW":     "false",
+			"MM_LOGSETTINGS_CONSOLELEVEL":                 "INFO",
+			"MM_LOCALIZATIONSETTINGS_DEFAULTSERVERLOCALE": "sv",
+			"MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE": "sv",
 			// The company's CA is added to the system's, so that Mattermost trusts
 			// the identity service but still reaches the internet.
 			"SSL_CERT_DIR": "/etc/ssl/certs:/etc/ec",
