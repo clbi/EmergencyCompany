@@ -155,7 +155,7 @@ func TestMiljoSync(t *testing.T) {
 		log[0].Rubrik != `Change foretag.namn from "Contoso AB" to "Contoso Sverige AB"` {
 		t.Errorf("commit = %+v", log[0])
 	}
-	if log[2].Forfattare != "Dirigenten" {
+	if log[2].Forfattare != "Conductor" {
 		t.Errorf("första commiten = %+v", log[2])
 	}
 }

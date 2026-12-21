@@ -26,11 +26,11 @@ import (
 	"github.com/clbi/emergencycompany/internal/vardbackup"
 )
 
-// Återställ hela företaget från en backupdisk när dirigenten installeras
-// (ADR 0014). Teknikern sätter i backupdisken i dirigenten och väljer
-// "Restore from backup" i planens första fråga. Dirigenten läser
-// tillbaka sitt eget tillstånd, startar om och kör planen som vanligt, men
-// varje tjänst med data får sin /data återställd innan den startar.
+// Restore the whole company from a backup disk when the conductor is
+// installed (ADR 0014). The technician inserts the backup disk in the
+// conductor and chooses "Restore from backup" in the plan's first question.
+// The conductor reads back its own state, restarts and runs the plan as
+// usual, but every service with data gets its /data restored before it starts.
 
 const (
 	restoreStateFile = "aterstallning.json"
@@ -38,35 +38,35 @@ const (
 	startRestore     = "Restore from backup"
 	startFromDisk    = "The backup disk"
 	startFromCloud   = "The cloud copy in the S3 bucket"
-	// cloudCopyDir är där molnkopian hämtas i dirigentens tillstånd.
+	// cloudCopyDir is where the cloud copy is fetched in the conductor's state.
 	cloudCopyDir = "molnkopia"
-	// restorePort är där dirigenten delar ut backupdisken till värdarna
-	// medan företaget återställs.
+	// restorePort is where the conductor serves the backup disk to the hosts
+	// while the company is restored.
 	restorePort = "7445"
-	// restoreWindow är hur långt efter dirigentens backup en tjänsts backup
-	// får vara tagen för att höra till samma natt.
+	// restoreWindow is how long after the conductor's backup a service's backup
+	// may have been taken to belong to the same night.
 	restoreWindow = 12 * time.Hour
 )
 
-// restoreFiles är det i dirigentens tillstånd som läses tillbaka. Värdarna
-// (hosts.json) paras om, och planens tillstånd byggs om med svaren.
+// restoreFiles is what in the conductor's state is read back. The hosts
+// (hosts.json) are paired again, and the plan's state is rebuilt with the answers.
 var restoreFiles = []string{"hemligheter.json", companyCAFile, "katalog.json", "m365.json", "exportpaket.json",
 	"oidc.json", "backup.json", backuplagerFile, backupDisksFile, "pki", miljoDir}
 
-// restoreState är en pågående återställning.
-// restoreDiskDir är där backupdisken syns i dirigenten (samma udev-regel som
-// på värdarna). Byts ut i testerna.
+// restoreState is an ongoing restore.
+// restoreDiskDir is where the backup disk shows up in the conductor (the same
+// udev rule as on the hosts). Replaced in the tests.
 var restoreDiskDir = backupDiskHostDir
 
 type restoreState struct {
-	// Time är när dirigentens backup togs.
+	// Time is when the conductor's backup was taken.
 	Time time.Time `json:"time"`
-	// Snapshots är ögonblicksbilden för varje arbetslast.
+	// Snapshots is the snapshot for each workload.
 	Snapshots map[string]string `json:"snapshots"`
-	// Done är arbetslaster som redan återställts.
+	// Done are workloads already restored.
 	Done map[string]bool `json:"done,omitempty"`
-	// Dir är katalogen med förrådet som delas ut till värdarna: tom för
-	// backupdisken, annars kopian av molnkopian i dirigenten.
+	// Dir is the directory with the repository served to the hosts: empty for
+	// the backup disk, otherwise the copy of the cloud copy in the conductor.
 	Dir string `json:"dir,omitempty"`
 }
 
@@ -94,11 +94,11 @@ func (env *Env) loadRestoreState() (*restoreState, error) {
 	return &st, nil
 }
 
-// resticSource är ett förråd att återställa från: backupdisken, molnkopian
-// eller kopian av den i dirigenten.
+// resticSource is a repository to restore from: the backup disk, the cloud
+// copy or the copy of it in the conductor.
 type resticSource struct {
 	Repo string
-	// Env är S3-nycklarna för molnkopian.
+	// Env is the S3 keys for the cloud copy.
 	Env []string
 }
 
@@ -106,14 +106,14 @@ func diskSource() resticSource {
 	return resticSource{Repo: filepath.Join(restoreDiskDir, backuplager.RepoName)}
 }
 
-// localRepo kör restic mot förrådet på backupdisken i dirigenten.
+// localRepo runs restic against the repository on the backup disk in the conductor.
 func localRepo(ctx context.Context, password string, args ...string) ([]byte, error) {
 	return diskSource().run(ctx, password, args...)
 }
 
-// run kör restic mot förrådet. Lösenordet gäller också --from-repo.
+// run runs restic against the repository. The password also applies to --from-repo.
 func (src resticSource) run(ctx context.Context, password string, args ...string) ([]byte, error) {
-	f, err := os.CreateTemp("", "ec-nyckel-")
+	f, err := os.CreateTemp("", "ec-key-")
 	if err != nil {
 		return nil, err
 	}
@@ -166,8 +166,8 @@ func (s resticSnapshot) workload() string {
 	return ""
 }
 
-// pickSnapshots väljer för varje arbetslast den senaste backupen som togs
-// senast restoreWindow efter dirigentens.
+// pickSnapshots chooses for each workload the latest backup taken at most
+// restoreWindow after the conductor's.
 func pickSnapshots(all []resticSnapshot, at time.Time) map[string]string {
 	best := map[string]resticSnapshot{}
 	for _, s := range all {
@@ -186,7 +186,7 @@ func pickSnapshots(all []resticSnapshot, at time.Time) map[string]string {
 	return out
 }
 
-// startStep är planens första steg: blankt papper eller återställning.
+// startStep is the plan's first step: blank slate or restore.
 func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	val, err := sc.Ask(ctx, plan.Question{
 		ID:      "start.val",
@@ -199,7 +199,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if st, err := env.loadRestoreState(); err != nil || st != nil {
-		// Tillståndet är redan tillbakaläst (dirigenten har startat om).
+		// The state has already been read back (the conductor has restarted).
 		if st != nil {
 			sc.Progress(1, fmt.Sprintf("Restoring the company as it was %s. The services' data is read back when they start.", st.Time.Local().Format("2006-01-02 15:04")))
 		}
@@ -298,15 +298,15 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	picked := pickSnapshots(all, snap.Time)
 	dir := ""
 	if kalla == startFromCloud {
-		// Värdarna når inte hinken förrän brandväggen är uppe, så natten
-		// kopieras till dirigenten och delas ut därifrån som en backupdisk.
+		// The hosts do not reach the bucket until the firewall is up, so the night
+		// is copied to the conductor and served from there as a backup disk.
 		sc.Progress(0.2, "downloading the backup from "+when+" from the cloud copy; this can take a while")
 		dir = filepath.Join(env.StateDir, cloudCopyDir)
 		if snap, picked, err = copyFromCloud(ctx, src, key, dir, snap, picked); err != nil {
 			return fmt.Errorf("download the cloud copy: %w", err)
 		}
 		src = resticSource{Repo: filepath.Join(dir, backuplager.RepoName)}
-		// Före applyRestoredState: planen sparas när frågan besvaras.
+		// Before applyRestoredState: the plan is saved when the question is answered.
 		if _, err := sc.Ask(ctx, plan.Question{
 			ID:      "start.natet",
 			Prompt:  "Connect the conductor to the new network's switch",
@@ -338,8 +338,8 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// applyRestoredState kopierar in det tillbakalästa tillståndet från old,
-// skriver återställningen och bygger en ny plan med de gamla svaren.
+// applyRestoredState copies in the state read back from old, writes the
+// restore and builds a new plan with the old answers.
 func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]string, dir string) error {
 	for _, n := range restoreFiles {
 		src := filepath.Join(old, n)
@@ -365,7 +365,7 @@ func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]st
 	}
 	answers := map[string]string{"start.val": startRestore}
 	for k, v := range saved.Answers {
-		// Värdarna och deras nätverkskort är nya.
+		// The hosts and their network cards are new.
 		if strings.HasPrefix(k, "vard.") || strings.HasSuffix(k, "vard") || k == "natverk.lan" || k == "natverk.wan" || strings.HasPrefix(k, "start.") {
 			continue
 		}
@@ -377,9 +377,9 @@ func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]st
 	})
 }
 
-// restoreBeforeDeploy läser tillbaka en arbetslasts /data innan den startar,
-// när hela företaget återställs. Postgres läses tillbaka efteråt
-// (restoreAfterDeploy), eftersom psql behöver en databas som kör.
+// restoreBeforeDeploy reads back a workload's /data before it starts, when
+// the whole company is restored. Postgres is read back afterwards
+// (restoreAfterDeploy), because psql needs a running database.
 func (env *Env) restoreBeforeDeploy(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
 	if !w.Data || vardbackup.MethodFor(w.Name) == agentapi.BackupPgDump {
 		return nil
@@ -391,7 +391,7 @@ func (env *Env) restoreAfterDeploy(ctx context.Context, sc *plan.StepContext, s 
 	if !w.Data || vardbackup.MethodFor(w.Name) != agentapi.BackupPgDump {
 		return nil
 	}
-	// Databasen tar en stund att starta första gången.
+	// The database takes a while to start the first time.
 	return waitFor(ctx, 3*time.Minute, func() error { return env.restoreWorkload(ctx, sc, s, w.Name) })
 }
 
@@ -440,9 +440,9 @@ func (env *Env) restoreWorkload(ctx context.Context, sc *plan.StepContext, s *si
 	return nil
 }
 
-// finishRestore tar bort kopian av molnkopian i dirigenten och slutar dela
-// ut förrådet när alla tjänster är återställda, eller senast vid första
-// nattliga backupen efter återställningen.
+// finishRestore removes the copy of the cloud copy in the conductor and stops
+// serving the repository when all services are restored, or at the latest at
+// the first nightly backup after the restore.
 func (env *Env) finishRestore(log *slog.Logger) error {
 	st, err := env.loadRestoreState()
 	if err != nil || st == nil || st.Dir == "" {
@@ -464,16 +464,16 @@ func (env *Env) finishRestore(log *slog.Logger) error {
 	return writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), st)
 }
 
-// restoreServer delar ut backupdisken (eller kopian av molnkopian) i
-// dirigenten till värdarna, med
-// dirigentens CA, så länge återställningen pågår.
+// restoreServer serves the backup disk (or the copy of the cloud copy) in the
+// conductor to the hosts, with
+// the conductor's CA, while the restore is ongoing.
 func (env *Env) restoreServer(s *site) (string, error) {
 	env.restoring.mu.Lock()
 	defer env.restoring.mu.Unlock()
 	if env.restoring.url != "" {
 		return env.restoring.url, nil
 	}
-	// Dirigentens adress mot värden.
+	// The conductor's address towards the host.
 	c, err := net.Dial("udp", net.JoinHostPort(s.HostIP, "9"))
 	if err != nil {
 		return "", err
@@ -521,8 +521,8 @@ func (src resticSource) snapshots(ctx context.Context, password string) ([]resti
 	return all, nil
 }
 
-// askCloudSource frågar efter hinken och nycklarna. Dirigenten behöver
-// internet för att nå den.
+// askCloudSource asks for the bucket and the keys. The conductor needs
+// internet to reach it.
 func (env *Env) askCloudSource(ctx context.Context, sc *plan.StepContext) (resticSource, error) {
 	hink, err := sc.Ask(ctx, plan.Question{
 		ID:     "start.moln.hink",
@@ -551,8 +551,8 @@ func (env *Env) askCloudSource(ctx context.Context, sc *plan.StepContext) (resti
 		Env: []string{"AWS_ACCESS_KEY_ID=" + vals["AWS_ACCESS_KEY_ID"], "AWS_SECRET_ACCESS_KEY=" + vals["AWS_SECRET_ACCESS_KEY"]}}, nil
 }
 
-// copyFromCloud kopierar dirigentens backup och tjänsternas från samma natt
-// till ett förråd i dir. Kopiorna får nya id:n; de nya ges tillbaka.
+// copyFromCloud copies the conductor's backup and the services' from the same
+// night to a repository in dir. The copies get new ids; the new ones are returned.
 func copyFromCloud(ctx context.Context, cloud resticSource, key, dir string, own resticSnapshot, picked map[string]string) (resticSnapshot, map[string]string, error) {
 	if err := os.RemoveAll(dir); err != nil {
 		return resticSnapshot{}, nil, err
@@ -560,7 +560,7 @@ func copyFromCloud(ctx context.Context, cloud resticSource, key, dir string, own
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return resticSnapshot{}, nil, err
 	}
-	// Markeringen gör att backuplagret delar ut katalogen som en disk.
+	// The marker makes the backup store serve the directory as a disk.
 	if err := writeJSONFile(filepath.Join(dir, backuplager.MarkerFile), backuplager.Marker{Label: "molnkopian", Prepared: time.Now()}); err != nil {
 		return resticSnapshot{}, nil, err
 	}

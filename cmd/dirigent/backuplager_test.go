@@ -40,12 +40,12 @@ func TestApplyLagerStatus(t *testing.T) {
 
 func TestBackupKey(t *testing.T) {
 	if len(backupWords) != 256 {
-		t.Fatalf("%d ord", len(backupWords))
+		t.Fatalf("%d words", len(backupWords))
 	}
 	seen := map[string]bool{}
 	for _, w := range backupWords {
 		if seen[w] || strings.ContainsAny(w, "åäö") {
-			t.Fatalf("ord %q", w)
+			t.Fatalf("word %q", w)
 		}
 		seen[w] = true
 	}
@@ -54,14 +54,14 @@ func TestBackupKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := len(strings.Fields(k)); n != 24 {
-		t.Fatalf("%d ord", n)
+		t.Fatalf("%d words", n)
 	}
 	in := "  " + strings.ToUpper(strings.ReplaceAll(k, " ", "\n ")) + " "
 	if got, err := normalizeBackupKey(in); err != nil || got != k {
 		t.Fatalf("%q %v", got, err)
 	}
-	if _, err := normalizeBackupKey("apa bil"); err == nil {
-		t.Fatal("för kort nyckel godtogs")
+	if _, err := normalizeBackupKey("apple bike"); err == nil {
+		t.Fatal("a too short key was accepted")
 	}
 	if !strings.Contains(formatBackupKey(k), "24. ") {
 		t.Fatal(formatBackupKey(k))

@@ -26,38 +26,39 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/vault"
 )
 
-// Miljörepot på git-servern (ADR 0022).
+// The environment repo on the git server (ADR 0022).
 const (
 	gitOrg      = "foretaget"
 	gitRepo     = "miljo"
 	gitFjarrFil = "miljo-fjarr.json"
-	// gitStatusContext är namnet på dirigentens commit-status (#152).
+	// gitStatusContext is the name of the conductor's commit status (#152). It
+	// is required by the protection of main, so it keeps its Swedish name.
 	gitStatusContext = "dirigenten"
 )
 
-// gitRedirect är git-serverns återhoppsadress i identitetstjänsten. Forgejo
-// använder inloggningskällans namn ("id") i adressen.
+// gitRedirect is the git server's return address in the identity service.
+// Forgejo uses the sign-in source's name ("id") in the address.
 func gitRedirect(s *site) string { return "https://" + s.name("git") + "/user/oauth2/id/callback" }
 
-// fjarrFil är det dirigenten minns om git-servern. Lösenordet finns bland
-// hemligheterna.
+// fjarrFil is what the conductor remembers about the git server. The password
+// is among the secrets.
 type fjarrFil struct {
-	// URL är repots adress med git-serverns IP-adress, som dirigenten når
-	// utan företagets DNS. Certifikatet har adressen.
+	// URL is the repo's address with the git server's IP address, which the
+	// conductor reaches without the company's DNS. The certificate has the address.
 	URL string `json:"url"`
-	// API är git-serverns API, till exempel https://10.20.0.22/api/v1.
+	// API is the git server's API, for example https://10.20.0.22/api/v1.
 	API string `json:"api"`
-	// Web är adressen som människor använder, till exempel https://git.exempel.se.
+	// Web is the address people use, for example https://git.exempel.se.
 	Web string `json:"web"`
 }
 
-// remoteState är hur det gick senast repot hölls i takt med git-servern.
+// remoteState is how it went the last time the repo was kept in step with the git server.
 type remoteState struct {
 	mu      sync.Mutex
 	Web     string    `json:"web,omitempty"`
 	Senast  time.Time `json:"senast,omitzero"`
 	Fel     string    `json:"fel,omitempty"`
-	Fore    bool      `json:"fore"` // lokala commits som inte skickats än
+	Fore    bool      `json:"fore"` // local commits not sent yet
 	Krockar []string  `json:"krockar,omitempty"`
 }
 
@@ -89,7 +90,7 @@ func (m *miljoStore) saveFjarr(f fjarrFil) error {
 	return os.WriteFile(filepath.Join(m.env.StateDir, gitFjarrFil), b, 0o600)
 }
 
-// KickRemote ber dirigenten hålla repot i takt med git-servern nu.
+// KickRemote asks the conductor to keep the repo in step with the git server now.
 func (m *miljoStore) KickRemote() {
 	select {
 	case m.kickRemote <- struct{}{}:
@@ -97,9 +98,9 @@ func (m *miljoStore) KickRemote() {
 	}
 }
 
-// RunRemote håller repot i takt med git-servern: vid varje ändring, när
-// git-servern skickar en webhook och varje minut. Är git-servern nere ligger
-// dirigentens commits kvar lokalt tills den är uppe igen.
+// RunRemote keeps the repo in step with the git server: at every change, when
+// the git server sends a webhook and every minute. If the git server is down,
+// the conductor's commits stay locally until it is up again.
 func (m *miljoStore) RunRemote(ctx context.Context) {
 	for {
 		if err := m.remoteSync(ctx); err != nil && ctx.Err() == nil {
@@ -114,8 +115,8 @@ func (m *miljoStore) RunRemote(ctx context.Context) {
 	}
 }
 
-// remoteSync hämtar main från git-servern och skickar dit dirigentens egna
-// commits. Har båda ändrats görs dirigentens commits om ovanpå git-serverns.
+// remoteSync fetches main from the git server and sends the conductor's own
+// commits there. If both have changed, the conductor's commits are redone on top of the git server's.
 func (m *miljoStore) remoteSync(ctx context.Context) error {
 	ff, fj := m.loadFjarr()
 	if fj == nil {
@@ -151,14 +152,14 @@ func (m *miljoStore) remoteSyncLocked(ctx context.Context, fj *miljo.Fjarr) erro
 	rem, err := m.repo.Head(ctx, miljo.RemoteMain)
 	switch {
 	case errors.Is(err, miljo.ErrTomt):
-		// Repot på git-servern är tomt: dirigentens repo skickas dit.
+		// The repo on the git server is empty: the conductor's repo is sent there.
 		return m.repo.Push(ctx, *fj)
 	case err != nil:
 		return err
 	case local == rem:
 		return nil
 	case m.repo.IsAncestor(ctx, local, rem):
-		// Någon har mergat till main: main följer git-servern och stäms av.
+		// Someone has merged to main: main follows the git server and is reconciled.
 		if err := m.repo.MoveRef(ctx, "refs/heads/"+miljo.Gren, rem, local); err != nil {
 			return err
 		}
@@ -188,8 +189,8 @@ func (m *miljoStore) remoteSyncLocked(ctx context.Context, fj *miljo.Fjarr) erro
 	return m.repo.Push(ctx, *fj)
 }
 
-// webhook tar emot git-serverns meddelanden om ändrade grenar och pull
-// requests. Den kräver ingen inloggning men är signerad med en hemlighet.
+// webhook receives the git server's messages about changed branches and pull
+// requests. It requires no sign-in but is signed with a secret.
 func (m *miljoStore) webhook() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
@@ -233,8 +234,8 @@ func (m *miljoStore) webhook() http.Handler {
 				return
 			}
 			if p.Ref == "refs/heads/"+miljo.Gren && p.Pusher.Login != gitserver.DirigentUser && len(p.After) >= 12 {
-				// Bara pull requests kan mergas till main (och dirigenten
-				// skriver dit). Varje sådan ändring loggas i socd.
+				// Only pull requests can be merged to main (and the conductor
+				// writes there). Every such change is logged in socd.
 				m.log.Info("environment changed on the git server", "by", p.Pusher.Login, "commit", p.After[:12],
 					"change", strings.SplitN(strings.TrimSpace(p.HeadCommit.Message), "\n", 2)[0])
 			}
@@ -258,14 +259,14 @@ func (m *miljoStore) webhook() http.Handler {
 	})
 }
 
-// forgejoAPI är git-serverns API med dirigentens konto.
+// forgejoAPI is the git server's API with the conductor's account.
 type forgejoAPI struct {
 	base     string // https://.../api/v1
 	user, pw string
 	hc       *http.Client
 }
 
-var errNotFound = errors.New("finns inte")
+var errNotFound = errors.New("does not exist")
 
 func (f *forgejoAPI) do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
@@ -298,9 +299,9 @@ func (f *forgejoAPI) do(ctx context.Context, method, path string, in, out any) e
 	return nil
 }
 
-// setupForgejo skapar organisationen med teamet för administratörerna,
-// miljörepot, skyddet av main och webhooken till dirigenten. Den kan köras
-// flera gånger.
+// setupForgejo creates the organisation with the team for the administrators,
+// the environment repo, the protection of main and the webhook to the
+// conductor. It can run several times.
 func setupForgejo(ctx context.Context, api *forgejoAPI, company, adminTeam, hookURL, hookSecret string) error {
 	if err := api.do(ctx, http.MethodGet, "/orgs/"+gitOrg, nil, nil); errors.Is(err, errNotFound) {
 		if err := api.do(ctx, http.MethodPost, "/orgs", map[string]any{"username": gitOrg, "full_name": company,
@@ -365,8 +366,8 @@ func setupForgejo(ctx context.Context, api *forgejoAPI, company, adminTeam, hook
 	return nil
 }
 
-// protectMain gör att bara pull requests (och dirigenten) kan ändra main, och
-// att dirigentens granskning måste vara grön (#152).
+// protectMain makes only pull requests (and the conductor) able to change
+// main, and requires the conductor's review to be green (#152).
 func protectMain(ctx context.Context, api *forgejoAPI) error {
 	repo := "/repos/" + gitOrg + "/" + gitRepo
 	rule := map[string]any{"branch_name": miljo.Gren, "rule_name": miljo.Gren,
@@ -384,8 +385,8 @@ func protectMain(ctx context.Context, api *forgejoAPI) error {
 	return api.do(ctx, http.MethodPatch, repo+"/branch_protections/"+miljo.Gren, rule, nil)
 }
 
-// webhookURL är dirigentens adress i företagets nät, dit git-servern skickar
-// sina webhooks.
+// webhookURL is the conductor's address in the company network, where the
+// git server sends its webhooks.
 func (env *Env) webhookURL(s *site) (string, string, error) {
 	for _, u := range env.GUIURLs() {
 		pu, err := url.Parse(u)
@@ -399,8 +400,8 @@ func (env *Env) webhookURL(s *site) (string, string, error) {
 	return "", "", errors.New("the conductor has no address in the company network that the Git server can reach")
 }
 
-// gitStep driftsätter git-servern på git.<domän> och flyttar miljörepot dit
-// (ADR 0022). Därefter gäller main på git-servern.
+// gitStep deploys the git server on git.<domain> and moves the environment
+// repo there (ADR 0022). After that, main on the git server applies.
 func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
@@ -488,8 +489,8 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if err := env.vaultPut(ctx, s, "delat/git", vault.Entry{Title: "Git-servern (dirigentens konto)", Username: gitserver.DirigentUser, Value: pw,
-		URL: web, Note: "Logga in med passkey via inloggningstjänsten. Gruppen " + adminGroup + " får skriva i miljörepot. Dirigentens konto används av dirigenten och är en reserv om inloggningstjänsten inte fungerar.",
-		Updated: time.Now().UTC(), UpdatedBy: "dirigenten"}); err != nil {
+		URL: web, Note: "Sign in with a passkey via the sign-in service. The group " + adminGroup + " may write in the environment repo. The conductor's account is used by the conductor and is a fallback if the sign-in service does not work.",
+		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err
 	}
 	sc.Progress(1, fmt.Sprintf("the Git server is running at %s. The environment repo is at %s/%s/%s; change it with a pull request (the group %s), and the conductor reconciles when it is merged.",

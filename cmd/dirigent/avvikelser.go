@@ -23,18 +23,18 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
-// Avvikelser (ADR 0022): kontroller som jämför det verkliga läget med
-// foretaget.yaml. Dirigenten rättar aldrig själv; en administratör väljer
-// Rätta eller Ta in i repot på sidan Avvikelser.
+// Deviations (ADR 0022): checks that compare the real state with
+// foretaget.yaml. The conductor never fixes anything itself; an administrator
+// chooses Fix or Take into the repo on the Deviations page.
 
-// avvikelserFil är det kontrollerna minns: brandväggens läge när den senast
-// var som planen satte upp den.
+// avvikelserFil is what the checks remember: the firewall's state when it was
+// last as the plan set it up.
 const avvikelserFil = "avvikelser.json"
 
-// Brandväggens egna tabeller (internal/services/firewall).
+// The firewall's own tables (internal/services/firewall).
 var firewallTables = []string{"inet ec_firewall", "ip ec_nat"}
 
-// avvikelse är något i miljön som inte stämmer med filen.
+// avvikelse is something in the environment that does not match the file.
 type avvikelse struct {
 	ID       string    `json:"id"`
 	Kontroll string    `json:"kontroll"`
@@ -46,13 +46,13 @@ type avvikelse struct {
 	taIn     func(f *miljo.Foretaget)
 }
 
-// avvikelseState är kontrollernas läge.
+// avvikelseState is the checks' state.
 type avvikelseState struct {
 	mu     sync.Mutex
 	lista  map[string]*avvikelse
 	senast time.Time
 	fel    []string
-	baseFW map[string]string // värd -> brandväggens fingeravtryck
+	baseFW map[string]string // host -> the firewall's fingerprint
 }
 
 type avvikelseFile struct {
@@ -84,7 +84,7 @@ func (m *miljoStore) saveAvvikelserLocked() {
 	}
 }
 
-// RunAvvikelser kör kontrollerna varje timme och efter varje avstämning.
+// RunAvvikelser runs the checks every hour and after every reconciliation.
 func (m *miljoStore) RunAvvikelser(ctx context.Context) {
 	for {
 		select {
@@ -97,7 +97,7 @@ func (m *miljoStore) RunAvvikelser(ctx context.Context) {
 	}
 }
 
-// CheckSoon ber kontrollerna köra nu, till exempel efter en avstämning.
+// CheckSoon asks the checks to run now, for example after a reconciliation.
 func (m *miljoStore) CheckSoon() {
 	select {
 	case m.checkNow <- struct{}{}:
@@ -105,8 +105,8 @@ func (m *miljoStore) CheckSoon() {
 	}
 }
 
-// checkAvvikelser kör alla kontroller. Nya avvikelser loggas, så att socd
-// larmar (regeln ec-avvikelse).
+// checkAvvikelser runs all checks. New deviations are logged, so socd raises
+// an alert (the rule ec-avvikelse).
 func (m *miljoStore) checkAvvikelser(ctx context.Context) {
 	m.loadAvvikelser()
 	f, head, err := m.current(ctx)
@@ -143,7 +143,7 @@ func (m *miljoStore) checkAvvikelser(ctx context.Context) {
 	}
 }
 
-// kontroll är en kontroll av en del av miljön.
+// kontroll is a check of a part of the environment.
 type kontroll struct {
 	name  string
 	check func(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error)
@@ -160,7 +160,7 @@ func (m *miljoStore) kontroller() []kontroll {
 	return ks
 }
 
-// checkKatalog jämför katalogens användare och grupper med filen.
+// checkKatalog compares the directory's users and groups with the file.
 func (m *miljoStore) checkKatalog(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
 	if m.env.Katalog == nil || (m.env.StepDone != nil && !m.env.StepDone("anvandare")) {
 		return nil, nil
@@ -177,7 +177,7 @@ func (m *miljoStore) checkKatalog(ctx context.Context, f *miljo.Foretaget) ([]*a
 	if err != nil {
 		return nil, err
 	}
-	// Katalogen beskriven som i filen.
+	// The directory described as in the file.
 	real := miljo.Ny()
 	member := map[string][]string{}
 	for _, g := range groups {
@@ -224,7 +224,7 @@ func (m *miljoStore) checkKatalog(ctx context.Context, f *miljo.Foretaget) ([]*a
 				f.Anvandare = slices.DeleteFunc(f.Anvandare, func(x miljo.Anvandare) bool { return x.Anvandarnamn == key })
 				if ru != nil {
 					f.Anvandare = append(f.Anvandare, *ru)
-					// Grupper som användaren är med i måste finnas i filen.
+					// Groups the user is a member of must exist in the file.
 					for _, g := range ru.Grupper {
 						if !slices.ContainsFunc(f.Grupper, func(x miljo.Grupp) bool { return x.Namn == g }) {
 							f.Grupper = append(f.Grupper, miljo.Grupp{Namn: g})
@@ -261,7 +261,7 @@ func lowerFirst(s string) string {
 	return strings.ToLower(string(r[0])) + string(r[1:])
 }
 
-// routerHost är värden där brandväggen och DNS körs.
+// routerHost is the host where the firewall and DNS run.
 func (env *Env) routerHost() (string, *agentapi.Client, error) {
 	if env.Hosts == nil {
 		return "", nil, fmt.Errorf("no hosts registered")
@@ -269,7 +269,7 @@ func (env *Env) routerHost() (string, *agentapi.Client, error) {
 	return env.backupHost()
 }
 
-// fingerprint är ett avtryck av brandväggens egna tabeller.
+// fingerprint is a fingerprint of the firewall's own tables.
 func fingerprint(fw agentapi.Firewall) (string, []string) {
 	h := sha256.New()
 	var names []string
@@ -284,9 +284,9 @@ func fingerprint(fw agentapi.Firewall) (string, []string) {
 	return hex.EncodeToString(h.Sum(nil)), names
 }
 
-// checkBrandvagg jämför brandväggens tabeller på routervärden med hur de
-// var när brandväggen senast sattes upp av planen. Första gången sparas
-// läget som det rätta.
+// checkBrandvagg compares the firewall's tables on the router host with how
+// they were when the firewall was last set up by the plan. The first time,
+// the state is saved as the correct one.
 func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]*avvikelse, error) {
 	if m.env.StepDone != nil && !m.env.StepDone("router") {
 		return nil, nil
@@ -321,7 +321,7 @@ func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]
 			if _, err := c.Restart(ctx, "brandvagg"); err != nil {
 				return err
 			}
-			// Brandväggen lägger in reglerna när den startar.
+			// The firewall puts in the rules when it starts.
 			deadline := time.Now().Add(30 * time.Second)
 			for {
 				fw, err := c.Firewall(ctx)
@@ -346,7 +346,7 @@ func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]
 		}}}, nil
 }
 
-// checkTjanster tittar efter tjänster som inte kör på värdarna.
+// checkTjanster looks for services that are not running on the hosts.
 func (m *miljoStore) checkTjanster(ctx context.Context, _ *miljo.Foretaget) ([]*avvikelse, error) {
 	var out []*avvikelse
 	var errs []error
@@ -378,7 +378,7 @@ func (m *miljoStore) checkTjanster(ctx context.Context, _ *miljo.Foretaget) ([]*
 	return out, errors.Join(errs...)
 }
 
-// checkDNS frågar företagets DNS efter de egna posterna i filen.
+// checkDNS asks the company's DNS for the own records in the file.
 func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
 	if len(f.DNS.Poster) == 0 || f.Natverk.Subnat == "" || f.Foretag.Doman == "" ||
 		(m.env.StepDone != nil && !m.env.StepDone("dns")) {
@@ -434,7 +434,7 @@ func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvik
 	return out, nil
 }
 
-// rerunSteps kör om steg i planen.
+// rerunSteps reruns steps in the plan.
 func (env *Env) rerunSteps(ids []string) error {
 	if env.Rerun == nil {
 		return errors.New("the plan is not running")
@@ -442,7 +442,7 @@ func (env *Env) rerunSteps(ids []string) error {
 	return env.Rerun(ids)
 }
 
-// ratta rättar en avvikelse så att miljön blir som i filen.
+// ratta fixes a deviation so the environment becomes as in the file.
 func (m *miljoStore) ratta(ctx context.Context, id string) error {
 	m.drift.mu.Lock()
 	a := m.drift.lista[id]
@@ -463,7 +463,7 @@ func (m *miljoStore) ratta(ctx context.Context, id string) error {
 	return nil
 }
 
-// taIn skriver det verkliga läget i filen som en commit.
+// taIn writes the real state into the file as a commit.
 func (m *miljoStore) taIn(ctx context.Context, id string, who miljo.Forfattare) (string, error) {
 	m.drift.mu.Lock()
 	a := m.drift.lista[id]
@@ -496,9 +496,9 @@ func (m *miljoStore) taIn(ctx context.Context, id string, who miljo.Forfattare) 
 		return "", err
 	}
 	avst, _ := m.repo.Head(ctx, miljo.Avstamd)
-	c, err := m.repo.Commit(ctx, miljo.Gren, head, b, who, "Ta in i repot: "+lowerFirst(strings.SplitN(miljo.Meddelande(miljo.Diff(f, next)), "\n", 2)[0]), m.now())
+	c, err := m.repo.Commit(ctx, miljo.Gren, head, b, who, "Take into the repo: "+lowerFirst(strings.SplitN(miljo.Meddelande(miljo.Diff(f, next)), "\n", 2)[0]), m.now())
 	if err == nil && avst == head {
-		// Miljön har redan det läget, så commiten är avstämd.
+		// The environment already has that state, so the commit is reconciled.
 		err = m.repo.SetRef(ctx, miljo.Avstamd, c)
 	}
 	m.mu.Unlock()
@@ -513,7 +513,7 @@ func (m *miljoStore) taIn(ctx context.Context, id string, who miljo.Forfattare) 
 	return c, nil
 }
 
-// avvikelserAPI är sidan Avvikelsers API.
+// avvikelserAPI is the Deviations page's API.
 func (m *miljoStore) avvikelserAPI(mux *http.ServeMux, user func(*http.Request) string) {
 	mux.HandleFunc("GET /api/miljo/avvikelser", func(w http.ResponseWriter, _ *http.Request) {
 		m.drift.mu.Lock()

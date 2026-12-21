@@ -16,14 +16,14 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
-// reconciler är det avstämningen behöver av planmotorn.
+// reconciler is what the reconciliation needs from the plan engine.
 type reconciler interface {
 	Reconcile(plan.Change) ([]string, error)
 	States(ids []string) map[string]plan.Status
 	AffectedTitles(plan.Change) []string
 }
 
-// Avstämningens tillstånd.
+// The reconciliation's states.
 const (
 	avstKor        = "running"
 	avstKlar       = "done"
@@ -32,7 +32,7 @@ const (
 	avstErsatt     = "superseded"
 )
 
-// avstamning är en avstämning mot en version av foretaget.yaml.
+// avstamning is a reconciliation against a version of foretaget.yaml.
 type avstamning struct {
 	Commit     string          `json:"commit"`
 	Rubrik     string          `json:"rubrik"`
@@ -45,12 +45,12 @@ type avstamning struct {
 	Fel        string          `json:"fel,omitempty"`
 }
 
-// avstamningar är de senaste avstämningarna, nyast först.
+// avstamningar are the latest reconciliations, newest first.
 type avstamningar struct {
 	mu    sync.Mutex
 	lista []*avstamning
-	// larmat är commiten vars fel redan loggats, så att samma fel inte
-	// larmas varje minut.
+	// larmat is the commit whose error has already been logged, so the same
+	// error does not raise an alert every minute.
 	larmat string
 }
 
@@ -79,7 +79,7 @@ func (a *avstamningar) snapshot() []avstamning {
 	return out
 }
 
-// Kick ber avstämningen titta efter en ny version på main.
+// Kick asks the reconciliation to look for a new version on main.
 func (m *miljoStore) Kick() {
 	select {
 	case m.kick <- struct{}{}:
@@ -87,7 +87,7 @@ func (m *miljoStore) Kick() {
 	}
 }
 
-// RunAvstamning stämmer av varje gång main ändras (ADR 0022).
+// RunAvstamning reconciles every time main changes (ADR 0022).
 func (m *miljoStore) RunAvstamning(ctx context.Context) {
 	for {
 		m.reconcileOnce(ctx)
@@ -100,8 +100,8 @@ func (m *miljoStore) RunAvstamning(ctx context.Context) {
 	}
 }
 
-// desired ger den önskade miljön: filen på main, eller nil om det inte finns
-// någon.
+// desired gives the desired environment: the file on main, or nil if there is
+// none.
 func (env *Env) desired(ctx context.Context) *miljo.Foretaget {
 	if env.Miljo == nil {
 		return nil
@@ -113,7 +113,7 @@ func (env *Env) desired(ctx context.Context) *miljo.Foretaget {
 	return f
 }
 
-// change gör en ändring i planen av skillnaden mellan två versioner.
+// change makes a change in the plan from the difference between two versions.
 func change(old, cur *miljo.Foretaget, changes []miljo.Andring) plan.Change {
 	c := plan.Change{Answers: map[string]string{}}
 	for _, fl := range miljo.Svar {
@@ -127,8 +127,8 @@ func change(old, cur *miljo.Foretaget, changes []miljo.Andring) plan.Change {
 	return c
 }
 
-// reconcileOnce stämmer av mot main om main ändrats sedan förra
-// avstämningen, och väntar tills de berörda stegen är klara.
+// reconcileOnce reconciles against main if main has changed since the last
+// reconciliation, and waits until the affected steps are done.
 func (m *miljoStore) reconcileOnce(ctx context.Context) {
 	if m.eng == nil {
 		return
@@ -139,7 +139,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 	}
 	last, err := m.repo.Head(ctx, miljo.Avstamd)
 	if errors.Is(err, miljo.ErrTomt) {
-		// Repot skapades från dirigentens tillstånd, så main är miljön.
+		// The repo was created from the conductor's state, so main is the environment.
 		_ = m.repo.SetRef(ctx, miljo.Avstamd, head)
 		return
 	}
@@ -190,7 +190,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 	m.avst.add(rec)
 	m.log.Info("reconciliation starting", "commit", head[:12], "changes", len(changes))
 
-	// Backupens klockslag läses av schemaläggningen och har inget steg.
+	// The backup time is read by the scheduling and has no step.
 	if old.Backup.Klockslag != cur.Backup.Klockslag && m.env.Backup != nil && cur.Backup.Klockslag != "" {
 		if err := m.env.Backup.SetSchedule(cur.Backup.Klockslag); err != nil {
 			fail(avstMisslyckad, "the backup time: "+err.Error())
@@ -211,8 +211,8 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 
 	for {
 		if h, err := m.repo.Head(ctx, miljo.Gren); err == nil && h != head && !m.planCommits(ctx, head, h) {
-			// En nyare version stäms av i stället, med alla ändringar sedan
-			// den senast avstämda.
+			// A newer version is reconciled instead, with all changes since the last
+			// reconciled one.
 			m.avst.update(rec, func(a *avstamning) { a.Tillstand, a.Slut = avstErsatt, m.now() })
 			return
 		}
@@ -231,7 +231,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 			break
 		}
 		if failed != "" && rec.Tillstand == avstKor {
-			// Stegen kan köras om från planen; lyckas de blir avstämningen klar.
+			// The steps can be rerun from the plan; if they succeed the reconciliation is done.
 			fail(avstMisslyckad, failed)
 		}
 		select {
@@ -246,7 +246,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 	}
 	m.avst.update(rec, func(a *avstamning) { a.Tillstand, a.Fel, a.Slut = avstKlar, "", m.now() })
 	m.log.Info("reconciliation done", "commit", head[:12], "steps", strings.Join(titles, ", "))
-	// Brandväggens läge efter en omkörd router är det nya rätta.
+	// The firewall's state after a rerun router is the new correct one.
 	for _, id := range ids {
 		if id == "router" {
 			m.loadAvvikelser()
@@ -257,15 +257,15 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 		}
 	}
 	m.CheckSoon()
-	// Har planen gjort egna commits under tiden stäms de av för sig.
+	// If the plan has made its own commits meanwhile, they are reconciled on their own.
 	m.Kick()
 }
 
-// planCommits är sant om alla commits efter from fram till to är planens
-// egna, det vill säga dirigentens tillstånd efter ett klart steg. De ändrar
-// inget som ska köras om, så avstämningen av from behöver inte börja om för
-// dem; annars skulle ett steg som just körts om köras om igen för varje steg
-// som planen blir klar med.
+// planCommits is true if all commits after from up to to are the plan's own,
+// that is the conductor's state after a finished step. They change nothing
+// that needs rerunning, so the reconciliation of from does not need to start
+// over for them; otherwise a step just rerun would run again for every step
+// the plan finishes.
 func (m *miljoStore) planCommits(ctx context.Context, from, to string) bool {
 	log, err := m.repo.Log(ctx, to, 100)
 	if err != nil {
@@ -288,7 +288,7 @@ func (a *avstamningar) alreadyFailed(commit string) bool {
 	return a.larmat == commit
 }
 
-// applyUsers är steget som gör katalogens användare och grupper som i
+// applyUsers is the step that makes the directory's users and groups as in
 // foretaget.yaml.
 func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	f := env.desired(ctx)
@@ -308,8 +308,8 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	// En fil utan användare och grupper tömmer inte en katalog som har
-	// sådana: det är nästan alltid en fil som inte fyllts i än.
+	// A file without users and groups does not empty a directory that has them:
+	// it is almost always a file not filled in yet.
 	if len(f.Anvandare) == 0 && len(f.Grupper) == 0 && (len(users) > 0 || len(groups) > 0) {
 		sc.Progress(1, "foretaget.yaml has no users; the directory is left as it is")
 		return nil
@@ -322,7 +322,7 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// directory är katalogens API, som useradmin.Directory.
+// directory is the directory's API, like useradmin.Directory.
 type directory interface {
 	PutUser(ctx context.Context, u ldap.User) (ldap.User, error)
 	DeleteUser(ctx context.Context, uid string) error
@@ -330,7 +330,7 @@ type directory interface {
 	DeleteGroup(ctx context.Context, cn string) error
 }
 
-// applyDirectory gör katalogen som f och ger antalet ändringar.
+// applyDirectory makes the directory like f and gives the number of changes.
 func applyDirectory(ctx context.Context, d directory, f *miljo.Foretaget, users []ldap.User, groups []ldap.Group) (int, error) {
 	n := 0
 	have := map[string]ldap.User{}
@@ -401,8 +401,8 @@ func applyDirectory(ctx context.Context, d directory, f *miljo.Foretaget, users 
 	return n, nil
 }
 
-// backa gör en ny commit med filen som den var i en tidigare commit. Den
-// stäms av som vilken ändring som helst.
+// backa makes a new commit with the file as it was in an earlier commit. It
+// is reconciled like any other change.
 func (m *miljoStore) backa(ctx context.Context, commit string, who miljo.Forfattare) (string, error) {
 	b, err := m.repo.Read(ctx, commit)
 	if err != nil {
@@ -430,7 +430,7 @@ func (m *miljoStore) backa(ctx context.Context, commit string, who miljo.Forfatt
 	return c, nil
 }
 
-// avstamningAPI är avstämningarnas och Backas API på sidan Miljön.
+// avstamningAPI is the API for the reconciliations and Revert on the Environment page.
 func (m *miljoStore) avstamningAPI(mux *http.ServeMux, user func(*http.Request) string) {
 	mux.HandleFunc("GET /api/miljo/avstamningar", func(w http.ResponseWriter, r *http.Request) {
 		head, _ := m.repo.Head(r.Context(), miljo.Gren)

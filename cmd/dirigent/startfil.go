@@ -1,9 +1,9 @@
 package main
 
-// Att bygga upp miljön från en foretaget.yaml (#154, ADR 0022): filen kan
-// ligga på USB-minnet, följa med i exportpaketet eller läsas in i GUI:t.
-// Miljörepot i en backup återställs som det är och behöver inget av det här.
-// Planen frågar sedan bara om det som inte står i filen.
+// Building the environment from a foretaget.yaml (#154, ADR 0022): the file
+// can be on the USB stick, come with the export package or be read in in the
+// GUI. The environment repo in a backup is restored as it is and needs none
+// of this. The plan then only asks about what is not in the file.
 
 import (
 	"context"
@@ -23,19 +23,19 @@ import (
 	"github.com/clbi/emergencycompany/internal/miljo"
 )
 
-// startfilNamn är filen som läses från USB-minnets EFI-partition, den som
-// syns när minnet sätts in i en vanlig dator.
+// startfilNamn is the file read from the USB stick's EFI partition, the one
+// visible when the stick is inserted in an ordinary computer.
 const startfilNamn = "foretaget.yaml"
 
-// startfilKvitto minns vilken startfil som redan lästs in, så att den inte
-// läses in igen vid nästa start (filen ligger kvar på disken).
+// startfilKvitto remembers which start file has already been read in, so it
+// is not read in again at the next start (the file stays on the disk).
 const startfilKvitto = "startfil.json"
 
-// lasIn gör filen till den önskade miljön: en commit på main och svar till
-// planens frågor. Det som bara dirigenten vet (värdarna och hemligheternas
-// namn) tas från miljön och inte från filen, och svar som filen saknar men
-// planen redan har behålls. Fasta fält som redan är satta till något annat
-// kräver en ny installation och stoppar inläsningen.
+// lasIn makes the file the desired environment: a commit on main and answers
+// to the plan's questions. What only the conductor knows (the hosts and the
+// secrets' names) is taken from the environment and not from the file, and
+// answers the file lacks but the plan already has are kept. Fixed fields
+// already set to something else require a new installation and stop the read-in.
 func (m *miljoStore) lasIn(ctx context.Context, data []byte, kalla string, who miljo.Forfattare) (string, error) {
 	f, err := miljo.Parse(data)
 	if err != nil {
@@ -82,8 +82,8 @@ func (m *miljoStore) lasIn(ctx context.Context, data []byte, kalla string, who m
 	if err != nil {
 		return "", err
 	}
-	// Planens frågor som inte ställts än får svaret direkt. Resten sköter
-	// avstämningen, som vanligt när main ändras.
+	// The plan's questions not asked yet get the answer directly. The rest is
+	// handled by the reconciliation, as usual when main changes.
 	if p, ok := m.eng.(interface{ Preset(map[string]string) }); ok {
 		p.Preset(next.SvarIFilen())
 	}
@@ -93,8 +93,8 @@ func (m *miljoStore) lasIn(ctx context.Context, data []byte, kalla string, who m
 	return c, nil
 }
 
-// importStartfil läser in foretaget.yaml från USB-minnet en gång, när
-// dirigenten startar efter installationen.
+// importStartfil reads in foretaget.yaml from the USB stick once, when the
+// conductor starts after the installation.
 func (m *miljoStore) importStartfil(ctx context.Context) {
 	read := m.usbFil
 	if read == nil {
@@ -118,7 +118,7 @@ func (m *miljoStore) importStartfil(ctx context.Context) {
 		return
 	}
 	if _, err := m.lasIn(ctx, data, "the USB stick", dirigentenForfattare); err != nil {
-		// Felet larmas i socd; filen läses inte in igen förrän den ändrats.
+		// The error raises an alert in socd; the file is not read in again until it has changed.
 		m.log.Error("foretaget.yaml on the USB stick could not be read in", "error", err)
 	}
 	k.SHA256 = id
@@ -128,12 +128,12 @@ func (m *miljoStore) importStartfil(ctx context.Context) {
 	}
 }
 
-// espType är EFI-systempartitionens GPT-typ.
+// espType is the EFI system partition's GPT type.
 const espType = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 
-// readESPFile läser foretaget.yaml från EFI-partitionen. Installationen
-// kopierar hela USB-minnet till disken, så filen som lades på minnet finns
-// också på den installerade maskinens EFI-partition.
+// readESPFile reads foretaget.yaml from the EFI partition. The installation
+// copies the whole USB stick to the disk, so the file put on the stick is
+// also on the installed machine's EFI partition.
 func readESPFile(ctx context.Context) ([]byte, error) {
 	out, err := exec.CommandContext(ctx, "lsblk", "-nlo", "PATH,PARTTYPE,MOUNTPOINT").Output()
 	if err != nil {
@@ -168,7 +168,7 @@ func readESPFile(ctx context.Context) ([]byte, error) {
 	return nil, fs.ErrNotExist
 }
 
-// maxFil är den största foretaget.yaml som läses in.
+// maxFil is the largest foretaget.yaml read in.
 const maxFil = 4 << 20
 
 func readSmall(path string) ([]byte, error) {
@@ -184,7 +184,7 @@ func readSmall(path string) ([]byte, error) {
 	return b, err
 }
 
-// lasInAPI: POST /api/miljo/fil läser in en foretaget.yaml från GUI:t.
+// lasInAPI: POST /api/miljo/fil reads in a foretaget.yaml from the GUI.
 func (m *miljoStore) lasInAPI(mux *http.ServeMux, user func(*http.Request) string) {
 	mux.HandleFunc("POST /api/miljo/fil", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFil))

@@ -1,10 +1,10 @@
 package main
 
-// Underhållsfönstret (ADR 0021): säkerhetsuppdateringarna installeras varje
-// natt av unattended-upgrades på dirigent och värdar. Kräver en uppdatering
-// omstart gör dirigenten den söndagar 05.00, en maskin i taget: övriga
-// värdar först, routervärden sist bland värdarna och dirigenten allra sist.
-// Ingen värd startas om medan den tar backup.
+// The maintenance window (ADR 0021): the security updates are installed every
+// night by unattended-upgrades on the conductor and the hosts. If an update
+// requires a restart, the conductor does it on Sundays at 05.00, one machine
+// at a time: the other hosts first, the router host last among the hosts and
+// the conductor very last. No host is restarted while it takes a backup.
 
 import (
 	"context"
@@ -23,16 +23,16 @@ import (
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
-// Tider för underhållet.
+// Times for the maintenance.
 const (
 	maintenanceWeekday = time.Sunday
 	maintenanceHour    = 5
-	// updatesStaleAfter är hur länge en maskin får gå utan
-	// säkerhetsuppdateringar innan dirigenten larmar.
+	// updatesStaleAfter is how long a machine may go without security updates
+	// before the conductor raises an alert.
 	updatesStaleAfter = 72 * time.Hour
 )
 
-// maintHost är det underhållet behöver av en värd (agentapi.Client).
+// maintHost is what the maintenance needs from a host (agentapi.Client).
 type maintHost interface {
 	Info(context.Context) (agentapi.HostInfo, error)
 	Backup(context.Context) (agentapi.BackupStatus, error)
@@ -43,41 +43,41 @@ type maintHost interface {
 	InstallKernel(ctx context.Context, manifest, signature []byte, kernel string) (agentapi.KernelResult, error)
 }
 
-// namedHost är en parad värd. Router är den först parade värden.
+// namedHost is a paired host. Router is the first paired host.
 type namedHost struct {
 	Name   string
 	Router bool
 	C      maintHost
 }
 
-// maintenance är underhållsfönstret.
+// maintenance is the maintenance window.
 type maintenance struct {
 	log *slog.Logger
-	// hosts ger de parade värdarna i parningsordning.
+	// hosts gives the paired hosts in pairing order.
 	hosts func() []namedHost
-	// local ger dirigentens eget läge, och rebootSelf startar om den.
+	// local gives the conductor's own state, and rebootSelf restarts it.
 	local      func() agentapi.UpdateStatus
 	rebootSelf func(context.Context) error
 	now        func() time.Time
-	// program ger den hämtade releasen, om det finns en nyare (ADR 0021).
-	// installSelf installerar den på dirigenten och restartSelf startar om
-	// dirigenten med de nya programmen. Nil betyder att programmen inte
-	// uppdateras.
+	// program gives the downloaded release, if there is a newer one (ADR 0021).
+	// installSelf installs it on the conductor and restartSelf restarts the
+	// conductor with the new programs. Nil means the programs are not
+	// updated.
 	program     func() (programuppdatering.Bundle, *release.Manifest, bool)
 	installSelf func(context.Context, programuppdatering.Bundle) error
 	restartSelf func()
-	// installSelfKernel lägger kärnan i releasen på plats på dirigenten
-	// (issue #146); dirigenten startar sedan om. Nil betyder att kärnan inte
-	// uppdateras på dirigenten.
+	// installSelfKernel puts the kernel in the release in place on the conductor
+	// (issue #146); the conductor then restarts. Nil means the kernel is not
+	// updated on the conductor.
 	installSelfKernel func(context.Context, programuppdatering.Bundle) (string, error)
-	// poll är hur ofta en värd frågas under omstarten, och down/up hur
-	// länge den får vara på väg ner och upp; backupWait hur länge en
-	// pågående backup får hålla tillbaka omstarten.
+	// poll is how often a host is asked during the restart, and down/up how long
+	// it may take to go down and come up; backupWait how long an ongoing backup
+	// may hold back the restart.
 	poll, down, up, backupWait time.Duration
 
 	mu sync.Mutex
-	// warned är när dirigenten senast larmade om en maskin utan
-	// säkerhetsuppdateringar, så att det sker högst en gång per dygn.
+	// warned is when the conductor last raised an alert about a machine without
+	// security updates, so that it happens at most once a day.
 	warned map[string]time.Time
 }
 
@@ -112,7 +112,7 @@ func newMaintenance(env *Env, log *slog.Logger) *maintenance {
 	}
 }
 
-// nextMaintenance är nästa söndag 05.00 efter now.
+// nextMaintenance is the next Sunday 05.00 after now.
 func nextMaintenance(now time.Time) time.Time {
 	t := time.Date(now.Year(), now.Month(), now.Day(), maintenanceHour, 0, 0, 0, now.Location())
 	for t.Weekday() != maintenanceWeekday || !t.After(now) {
@@ -121,8 +121,8 @@ func nextMaintenance(now time.Time) time.Time {
 	return t
 }
 
-// Run väntar på underhållsfönstret varje vecka och kontrollerar varje timme
-// att maskinerna får sina säkerhetsuppdateringar.
+// Run waits for the maintenance window every week and checks every hour that
+// the machines get their security updates.
 func (m *maintenance) Run(ctx context.Context) {
 	check := time.NewTicker(time.Hour)
 	defer check.Stop()
@@ -143,13 +143,13 @@ func (m *maintenance) Run(ctx context.Context) {
 	}
 }
 
-// CheckStale loggar "ingen säkerhetsuppdatering" för varje maskin som inte
-// fått säkerhetsuppdateringar på tre dygn, och "uppdatering misslyckades"
-// för en maskin vars nya kärna inte startade, högst en gång per dygn och
-// maskin. socd larmar på raderna.
+// CheckStale logs "no security update" for every machine that has not had
+// security updates in three days, and "update failed" for a machine whose
+// new kernel did not start, at most once a day and machine. socd raises
+// alerts on the lines.
 func (m *maintenance) CheckStale(ctx context.Context) {
 	now := m.now()
-	// once säger om key inte har larmats det senaste dygnet.
+	// once says whether key has not been alerted in the last day.
 	once := func(key string) bool {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -164,7 +164,7 @@ func (m *maintenance) CheckStale(ctx context.Context) {
 		return true
 	}
 	check := func(name string, s agentapi.UpdateStatus) {
-		if s.KernelFailed() && once(name+"/kärna") {
+		if s.KernelFailed() && once(name+"/kernel") {
 			m.log.Error("update failed", "host", name, "workload", "kernel",
 				"error", fmt.Sprintf("the kernel %s did not start, running %s", s.KernelInstalled, s.Kernel))
 		}
@@ -188,13 +188,13 @@ func (m *maintenance) CheckStale(ctx context.Context) {
 	}
 }
 
-// RunOnce startar om de maskiner som väntar på omstart, en i taget. En värd
-// som inte kommer tillbaka stoppar underhållet, så att inte fler värdar går
-// ner.
+// RunOnce restarts the machines waiting for a restart, one at a time. A host
+// that does not come back stops the maintenance, so no more hosts go
+// down.
 func (m *maintenance) RunOnce(ctx context.Context) error {
 	hs := m.hosts()
-	// Routervärden sist, eftersom de andra värdarna och dirigenten når
-	// internet och varandra genom den.
+	// The router host last, because the other hosts and the conductor reach
+	// the internet and each other through it.
 	ordered := make([]namedHost, 0, len(hs))
 	for _, h := range hs {
 		if !h.Router {
@@ -212,7 +212,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 	if m.program != nil {
 		bundle, rel, haveProgram = m.program()
 	}
-	// kver är kärnan i releasen, om den har någon (issue #146).
+	// kver is the kernel in the release, if it has one (issue #146).
 	kver := ""
 	if haveProgram && bundle.Kernel != "" {
 		v, err := programuppdatering.KernelVersion(bundle.Kernel)
@@ -234,7 +234,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 				m.log.Error("update failed", "host", h.Name, "workload", "vardagent", "version", rel.Version, "error", err)
 				return fmt.Errorf("%s: %w", h.Name, err)
 			}
-			// Tjänsterna med ec-svc väntar nu på omstart.
+			// The services with ec-svc are now waiting for a restart.
 			ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			if ni, err := h.C.Info(ictx); err == nil {
 				info = ni
@@ -267,8 +267,8 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			return fmt.Errorf("%s: %w", h.Name, err)
 		}
 		if newKernel {
-			// Startade den nya kärnan inte gick systemd-boot tillbaka till
-			// den förra (boot counting). Då uppdateras inga fler maskiner.
+			// If the new kernel did not start, systemd-boot went back to the previous
+			// one (boot counting). Then no more machines are updated.
 			ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			ni, err := h.C.Info(ictx)
 			cancel()
@@ -287,8 +287,8 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		}
 		m.log.Warn("new programs installed on the conductor", "version", rel.Version)
 		if kver != "" && m.installSelfKernel != nil && needsKernel(ptr(m.local()), kver) {
-			// En kärna som inte går att installera stoppar inte dirigentens
-			// nya program; den förra kärnan används och felet larmas.
+			// A kernel that cannot be installed does not stop the conductor's new
+			// programs; the previous kernel is used and the error raises an alert.
 			if v, err := m.installSelfKernel(ctx, bundle); err != nil {
 				m.log.Error("update failed", "host", "dirigent", "workload", "kernel", "version", rel.Version, "error", err)
 			} else {
@@ -310,17 +310,17 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 	return nil
 }
 
-// needsKernel säger om en maskin ska få kärnan kver: den kör en annan och
-// har inte redan fått den. En kärna som installerats men inte startade
-// installeras inte igen; CheckStale larmar om den.
+// needsKernel says whether a machine should get the kernel kver: it runs
+// another one and has not already got it. A kernel that was installed but
+// did not start is not installed again; CheckStale raises an alert about it.
 func needsKernel(s *agentapi.UpdateStatus, kver string) bool {
 	return s != nil && s.Kernel != "" && s.Kernel != kver && s.KernelInstalled != kver
 }
 
 func ptr[T any](v T) *T { return &v }
 
-// installKernel skickar kärnan till värden, som lägger den på plats och
-// sedan väntar på omstart.
+// installKernel sends the kernel to the host, which puts it in place and then
+// waits for a restart.
 func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programuppdatering.Bundle, kver string) error {
 	m.log.Info("installing a new kernel on the host", "host", h.Name, "kernel", kver)
 	res, err := h.C.InstallKernel(ctx, b.Manifest, b.Signature, b.Kernel)
@@ -333,9 +333,9 @@ func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programu
 	return nil
 }
 
-// restartWorkload skapar om en tjänst med dess nya avbild eller ec-svc och
-// väntar tills den kör. En tjänst som inte startar loggas och socd larmar;
-// underhållet fortsätter med nästa.
+// restartWorkload recreates a service with its new image or ec-svc and waits
+// until it runs. A service that does not start is logged and socd raises an
+// alert; the maintenance continues with the next.
 func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name string) {
 	m.log.Info("restarting the service with a new version", "host", h.Name, "workload", name)
 	st, err := h.C.Restart(ctx, name)
@@ -354,8 +354,8 @@ func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name str
 	}
 }
 
-// installProgram skickar programmen till värden och väntar tills
-// värdagenten svarar med den nya versionen.
+// installProgram sends the programs to the host and waits until the host
+// agent answers with the new version.
 func (m *maintenance) installProgram(ctx context.Context, h namedHost, b programuppdatering.Bundle, want string) error {
 	m.log.Info("updating the programs on the host", "host", h.Name, "version", want)
 	if _, err := h.C.InstallProgram(ctx, b.Manifest, b.Signature, b.Programs); err != nil {
@@ -377,8 +377,8 @@ func (m *maintenance) installProgram(ctx context.Context, h namedHost, b program
 	return fmt.Errorf("the host agent did not answer with version %s", want)
 }
 
-// rebootHost väntar ut en pågående backup, startar om värden och väntar
-// tills den svarar igen.
+// rebootHost waits out an ongoing backup, restarts the host and waits until
+// it answers again.
 func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string) error {
 	deadline := m.now().Add(m.backupWait)
 	for {
@@ -400,8 +400,8 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 	if err := h.C.Reboot(ctx); err != nil {
 		return err
 	}
-	// Vänta tills värden har gått ner, eller redan kommit upp utan att
-	// längre vänta på omstart, och sedan tills den svarar igen.
+	// Wait until the host has gone down, or already come up without waiting for
+	// a restart any longer, and then until it answers again.
 	wentDown := false
 	end := m.now().Add(m.down)
 	for !wentDown && m.now().Before(end) {
