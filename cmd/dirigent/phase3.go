@@ -22,6 +22,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,6 +44,9 @@ import (
 const (
 	// vpnPort är WireGuards port, den enda som är öppen från internet.
 	vpnPort = 51820
+	// vpnComputersPort är VPN-tjänstens API där klienthanteringen lägger in
+	// företagets datorer (ADR 0018).
+	vpnComputersPort = "7444"
 	// adminGroup får logga in i dirigenten via identitetstjänsten.
 	adminGroup = "admins"
 	// companyCAFile är företagets CA-certifikat i dirigentens tillstånd.
@@ -186,7 +190,7 @@ func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
 		BaseURL: "https://" + s.name("pki"), Listen: net.JoinHostPort(ip, "443"), ServerNames: []string{s.name("pki"), ip}}
 	sc.Progress(0.2, "startar företagets certifikatutfärdare på "+s.name("pki"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "pki", Service: "pki", HostNetwork: true, Data: true,
+		Name: "pki", Service: "pki", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {
 		return err
@@ -310,7 +314,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(0.4, "startar inloggningstjänsten på "+s.issuer())
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "idp", Service: "idp", HostNetwork: true, Data: true,
+		Name: "idp", Service: "idp", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
 			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {
@@ -423,6 +427,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, "startar valvet på https://"+s.name("valv"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.hosts("id"),
+		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "vault.key": vkey, "tls.crt": crt, "tls.key": key,
 			"admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert)), "ca.crt": string(caPEM)},
 	}); err != nil {
@@ -476,7 +481,7 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(0.3, "startar RADIUS på "+r)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "radius", Service: "radius", HostNetwork: true,
+		Name: "radius", Service: "radius", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(1812)},
 		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key,
 			"ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {
@@ -491,15 +496,16 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// tunnelNet är VPN:ets nät, som inte får krocka med LAN.
+// tunnelNet är VPN:ets nät, som inte får krocka med LAN. Det rymmer
+// drygt tusen datorer och enheter.
 func tunnelNet(lan netip.Prefix) string {
-	for _, c := range []string{"10.99.0.1/24", "10.98.0.1/24", "172.31.255.1/24"} {
+	for _, c := range []string{"10.99.0.1/22", "10.98.0.1/22", "172.31.252.1/22"} {
 		p := netip.MustParsePrefix(c)
 		if !p.Overlaps(lan) {
 			return c
 		}
 	}
-	return "192.168.255.1/24"
+	return "192.168.252.1/22"
 }
 
 // wanAddress är värdens adress på WAN-kortet, som förslag på VPN:ets adress.
@@ -555,17 +561,21 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	cfg := vpn.Config{Interface: "wg0", ListenPort: vpnPort, Address: tunnelNet(s.Addr.Subnet), Endpoint: endpoint,
 		DNS: []string{s.Addr.Router.String()}, Routes: []string{s.Addr.Subnet.String()}, Web: net.JoinHostPort(s.svc("vpn"), "443"),
+		Computers: net.JoinHostPort(s.svc("vpn"), vpnComputersPort),
 		OIDC: &oidcclient.Config{Issuer: s.issuer(), ClientID: "vpn", ClientSecret: sec,
 			RedirectURL: "https://" + s.name("vpn") + "/oidc/callback", Scopes: []string{"profile", "groups"}}}
 	sc.Progress(0.3, "startar VPN:et, klienterna ansluter till "+endpoint)
 	if err := env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "vpn", Service: "vpn", HostNetwork: true, Data: true, Capabilities: []string{"NET_ADMIN"},
+		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(vpnPort), agentapi.TCP(443, 7444))},
 		Devices: []string{"/dev/net/tun"}, Hosts: s.hosts("id"),
-		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM)},
+		Files: map[string]string{"config.json": mustJSON(cfg), "tls.crt": crt, "tls.key": key, "ca.crt": string(caPEM),
+			"admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("VPN:et är igång. Användarna lägger till sina enheter på https://%s och skannar QR-koden i WireGuard-appen.", s.name("vpn")))
+	sc.Progress(1, fmt.Sprintf("VPN:et är igång. Företagets datorer får en egen tunnel som alltid är uppe utanför kontoret; "+
+		"användarna lägger till telefoner och egna enheter på https://%s och skannar QR-koden i WireGuard-appen.", s.name("vpn")))
 	return nil
 }
 

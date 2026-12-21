@@ -24,6 +24,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/banner"
 	"github.com/clbi/emergencycompany/internal/cccpscan"
+	"github.com/clbi/emergencycompany/internal/hostfw"
 	"github.com/clbi/emergencycompany/internal/hostnet"
 	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
@@ -70,6 +71,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 	log := logging.New(logging.Options{Component: "vardagent", Output: os.Stderr, Exporter: exp})
 
 	rt := runtime.Multi{}
+	var apiRT runtime.Runtime = rt
 	kinds := []agentapi.Kind{}
 	if _, err := exec.LookPath(ctrBinary); err == nil {
 		rt[agentapi.Container] = &runtime.Containers{
@@ -125,13 +127,35 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 		backup.Restic = "" // restic i PATH
 	}
 
+	// Värdens egen brandvägg (ADR 0016). Den laddas efter parningen, så att
+	// parningsporten är öppen tills dess.
+	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json")}
+	if _, err := exec.LookPath("nft"); err == nil {
+		if c, ok := rt[agentapi.Container]; ok {
+			if list, err := c.List(ctx); err == nil {
+				var names []string
+				for _, w := range list {
+					names = append(names, w.Name)
+				}
+				fw.Adopt(names)
+			}
+		}
+		if err := fw.Apply(ctx); err != nil {
+			log.Warn("värdens brandvägg kunde inte laddas", "fel", err)
+		}
+		log.Info("värdens brandvägg", "läge", fw.Status())
+		apiRT = runtime.Firewalled{Runtime: rt, FW: fw}
+	} else {
+		log.Warn("nft saknas, värden har ingen egen brandvägg")
+	}
+
 	tlsConf, err := serverTLS(tlsDir)
 	if err != nil {
 		return fmt.Errorf("värden är inte parad med en dirigent (%w)", err)
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: vardagent.Handler(rt, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithReboot(osupdate.Reboot), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
+		Handler: vardagent.Handler(apiRT, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithReboot(osupdate.Reboot), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
 			err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 			if err == nil {
 				go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()

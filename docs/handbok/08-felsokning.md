@@ -6,7 +6,7 @@
 - Dirigenten sparar svar och tillstånd. En omstart av dirigenten eller värden gör inget; planen fortsätter.
 - Ett felaktigt svar ändras under **Besvarade frågor** på sidan Plan, så länge inget annat steg har kört klart med det (se [kapitel 3](03-planen.md)). Har svaret redan använts säger listan av vilka steg, och då måste dirigent och värd installeras om.
 - När socd är igång finns alla loggar där, sökbara, även från uppbyggnaden (de buffras tills socd svarar).
-- Dirigent och värdar är härdade ([ADR 0016](../adr/0016-hardning.md)). Dirigentens GUI nås bara på port 8080 och allt annat in till dirigenten är stängt. Ett lokalt konto spärras i 15 minuter efter fem felaktiga lösenord, och ett inaktivt skal loggas ut efter 15 minuter.
+- Dirigent och värdar är härdade ([ADR 0016](../adr/0016-hardning.md)). Dirigentens GUI nås bara på port 8080 och allt annat in till dirigenten är stängt. Värdarna släpper bara in värdagenten (7443) och portarna som tjänsterna på dem behöver. Svarar en tjänst inte från nätet men är igång: se efter rader med `ec-brandvagg nekad` i värdens logg i socd, där syns porten som stoppas. Ett lokalt konto spärras i 15 minuter efter fem felaktiga lösenord, och ett inaktivt skal loggas ut efter 15 minuter.
 - När en tjänst inte startar visar stegets fel de sista raderna i tjänstens logg. Hela loggen för varje tjänst finns på sidan **Datorer** (*Visa logg*), även innan socd är igång. Du behöver aldrig ett skal på värden.
 
 ## Installationen
@@ -57,3 +57,5 @@
 | "domänkontrollanten svarar inte" | Samba AD:s första start tar någon minut. **Försök igen**. |
 | Användaren kan inte logga in på en Samba AD-dator | Lösenordet byts i katalogen och synkas varje minut. Vänta en minut efter ett nytt lösenord. |
 | Inga Windows-VM:ar installeras | Värden saknar virtualisering (VT-x/AMD-V i firmware). |
+| En dator har *fel* i kolumnen VPN | Felet står i kolumnen Fel. *WireGuard för Windows är inte installerat ännu* går över efter nästa incheckning på kontoret. Kommer tunneln inte upp hemifrån: kontrollera att UDP 51820 når routern och att adressen i VPN-steget är den publika. |
+| En dator säger *uppe* fast den sitter på kontoret | Datorn hittar inte klienthanteringen på dess LAN-adress. Kontrollera att klienthanteringen är igång; agenten frågar igen inom tio minuter. Tunneln fungerar även på kontoret, men trafiken tar en omväg genom routern. |

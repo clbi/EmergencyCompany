@@ -49,6 +49,11 @@ type Config struct {
 	MaxDevices int `json:"maxDevices,omitempty"`
 	// Userspace tvingar wireguard-go även om kärnan har WireGuard.
 	Userspace bool `json:"userspace,omitempty"`
+	// Computers är adressen för API:t där klienthanteringen lägger till
+	// företagets datorer (ADR 0018), till exempel 10.20.0.13:7444. Det kräver
+	// ett klientcertifikat från dirigentens CA (admin-ca.crt). Tomt betyder
+	// inget API.
+	Computers string `json:"computers,omitempty"`
 }
 
 func (c *Config) defaults() {
@@ -82,6 +87,7 @@ func (c Config) Settings() (netip.Prefix, ClientSettings, error) {
 			return addr, s, fmt.Errorf("ogiltig route %q", r)
 		}
 		s.Routes = append(s.Routes, p.Masked())
+		s.LAN = append(s.LAN, p.Masked())
 	}
 	return addr, s, nil
 }
@@ -192,15 +198,33 @@ var Service = svc.Service{
 		}
 		hs := &http.Server{Addr: cfg.Web, Handler: h, ReadHeaderTimeout: 10 * time.Second,
 			TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
-		errc := make(chan error, 1)
-		go func() { errc <- hs.ListenAndServeTLS("", "") }()
-		env.Log.Info("sidan lyssnar", "adress", cfg.Web)
+		servers := []*http.Server{hs}
+		if cfg.Computers != "" {
+			pool := x509.NewCertPool()
+			if b, err := env.File("admin-ca.crt"); err != nil || !pool.AppendCertsFromPEM(b) {
+				return errors.New("computers kräver admin-ca.crt")
+			}
+			servers = append(servers, &http.Server{Addr: cfg.Computers, Handler: ComputerHandler(tun.Store, settings, tun.Apply, env.Log),
+				ReadHeaderTimeout: 10 * time.Second, TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert},
+					ClientCAs: pool, ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}})
+		}
+		errc := make(chan error, len(servers))
+		for _, s := range servers {
+			go func() { errc <- s.ListenAndServeTLS("", "") }()
+		}
+		env.Log.Info("sidan lyssnar", "adress", cfg.Web, "datorer", cfg.Computers)
 		select {
 		case <-ctx.Done():
 			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			return hs.Shutdown(sctx)
+			for _, s := range servers {
+				_ = s.Shutdown(sctx)
+			}
+			return nil
 		case err := <-errc:
+			for _, s := range servers {
+				_ = s.Close()
+			}
 			return err
 		}
 	},

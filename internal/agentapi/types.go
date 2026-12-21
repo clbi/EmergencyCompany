@@ -2,7 +2,11 @@
 // JSON över ömsesidig TLS (se ADR 0002), och en klient för dirigenten.
 package agentapi
 
-import "time"
+import (
+	"errors"
+	"fmt"
+	"time"
+)
 
 // Kind är typen av arbetslast.
 type Kind string
@@ -20,6 +24,49 @@ type Port struct {
 	Host      int    `json:"host"`
 	Container int    `json:"container"`
 	Protocol  string `json:"protocol,omitempty"` // tcp (standard) eller udp
+}
+
+// Inbound är inkommande portar till en arbetslast på värden.
+type Inbound struct {
+	Ports []InboundPort `json:"ports"`
+}
+
+// ErrInvalidPort betyder en port utanför 1–65535 eller okänt protokoll.
+var ErrInvalidPort = errors.New("ogiltig port")
+
+// Validate kontrollerar portarna.
+func (in *Inbound) Validate() error {
+	if in == nil {
+		return nil
+	}
+	for _, p := range in.Ports {
+		if (p.Protocol != "tcp" && p.Protocol != "udp") || p.Port < 1 || p.Port > 65535 || (p.To != 0 && (p.To < p.Port || p.To > 65535)) {
+			return fmt.Errorf("%w: %s %d–%d", ErrInvalidPort, p.Protocol, p.Port, p.To)
+		}
+	}
+	return nil
+}
+
+// InboundPort är en port eller ett portintervall som släpps in.
+type InboundPort struct {
+	Protocol string `json:"protocol"` // tcp eller udp
+	Port     int    `json:"port"`
+	// To är sista porten i ett intervall; 0 betyder bara Port.
+	To int `json:"to,omitempty"`
+}
+
+// TCP och UDP ger inkommande portar.
+func TCP(ports ...int) []InboundPort { return inbound("tcp", ports) }
+
+// UDP ger inkommande UDP-portar.
+func UDP(ports ...int) []InboundPort { return inbound("udp", ports) }
+
+func inbound(proto string, ports []int) []InboundPort {
+	out := make([]InboundPort, 0, len(ports))
+	for _, p := range ports {
+		out = append(out, InboundPort{Protocol: proto, Port: p})
+	}
+	return out
 }
 
 // Volume monterar en katalog på värden i en container.
@@ -72,6 +119,11 @@ type Workload struct {
 	Hosts map[string]string `json:"hosts,omitempty"`
 	// Devices är enheter från värden, till exempel /dev/net/tun.
 	Devices []string `json:"devices,omitempty"`
+	// Inbound är portarna som värdens brandvägg ska släppa in till en
+	// arbetslast med HostNetwork (ADR 0016). Nil betyder att arbetslasten
+	// inte har sagt vilka portar den behöver, och då står värdens brandvägg
+	// öppen så att inget slutar fungera.
+	Inbound *Inbound `json:"inbound,omitempty"`
 
 	// VM
 	MemoryMB int    `json:"memoryMB,omitempty"`

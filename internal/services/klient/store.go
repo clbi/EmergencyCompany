@@ -21,6 +21,9 @@ type Store struct {
 	clients map[string]*klientapi.Client
 	policy  klientapi.Policy
 	env     klientapi.Environment
+	// secrets är hemligheterna som datorerna lämnat (ADR 0016), per dator.
+	// De ligger utanför Client så att listan över datorer inte visar dem.
+	secrets map[string][]klientapi.Escrow
 }
 
 type stored struct {
@@ -28,11 +31,13 @@ type stored struct {
 	Policy  *klientapi.Policy   `json:"policy,omitempty"`
 	// Environment är Wi-Fi, utdelningar och tjänster för Mac och Linux.
 	Environment klientapi.Environment `json:"environment"`
+	// Secrets är administratörslösenord och BitLocker-nycklar per dator.
+	Secrets map[string][]klientapi.Escrow `json:"secrets,omitempty"`
 }
 
 // OpenStore läser path, eller börjar med initial som policy.
 func OpenStore(path string, initial klientapi.Policy) (*Store, error) {
-	s := &Store{path: path, clients: map[string]*klientapi.Client{}, policy: initial}
+	s := &Store{path: path, clients: map[string]*klientapi.Client{}, policy: initial, secrets: map[string][]klientapi.Escrow{}}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -51,11 +56,14 @@ func OpenStore(path string, initial klientapi.Policy) (*Store, error) {
 		s.policy = *st.Policy
 	}
 	s.env = st.Environment
+	if st.Secrets != nil {
+		s.secrets = st.Secrets
+	}
 	return s, nil
 }
 
 func (s *Store) saveLocked() error {
-	st := stored{Policy: &s.policy, Environment: s.env}
+	st := stored{Policy: &s.policy, Environment: s.env, Secrets: s.secrets}
 	for _, c := range s.clients {
 		st.Clients = append(st.Clients, c)
 	}
@@ -109,6 +117,42 @@ func (s *Store) Checkin(id string, r klientapi.Report) error {
 	return s.saveLocked()
 }
 
+// Escrow sparar en hemlighet från en dator. En hemlighet av samma typ och
+// med samma namn ersätts; den förra behålls som föregående, så att den finns
+// kvar om datorn inte hann byta till den nya.
+func (s *Store) Escrow(id string, e klientapi.Escrow) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.clients[id]; !ok {
+		return errors.New("okänd dator")
+	}
+	e.Updated = time.Now().UTC()
+	var keep []klientapi.Escrow
+	for _, old := range s.secrets[id] {
+		switch {
+		case old.Kind == e.Kind && old.Name == e.Name:
+			old.Name = e.Name + " (föregående)"
+			keep = append(keep, old)
+		case old.Kind == e.Kind && old.Name == e.Name+" (föregående)":
+			// den äldsta tas bort
+		default:
+			keep = append(keep, old)
+		}
+	}
+	s.secrets[id] = append([]klientapi.Escrow{e}, keep...)
+	return s.saveLocked()
+}
+
+// Secrets ger hemligheterna för en dator, nyaste först.
+func (s *Store) Secrets(id string) ([]klientapi.Escrow, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.clients[id]; !ok {
+		return nil, false
+	}
+	return append([]klientapi.Escrow{}, s.secrets[id]...), true
+}
+
 // Revoke spärrar en dator.
 func (s *Store) Revoke(id string) error {
 	s.mu.Lock()
@@ -160,5 +204,17 @@ func (s *Store) SetEnvironment(e klientapi.Environment) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.env = e
+	return s.saveLocked()
+}
+
+// SetVPN sparar datorns VPN-inställning.
+func (s *Store) SetVPN(id string, v *klientapi.ClientVPN) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.clients[id]
+	if !ok {
+		return errors.New("okänd dator")
+	}
+	c.VPN = v
 	return s.saveLocked()
 }

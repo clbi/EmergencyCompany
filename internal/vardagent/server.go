@@ -262,6 +262,10 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 			return
 		}
+		if err := wl.Inbound.Validate(); err != nil {
+			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
+			return
+		}
 		// Slutför även om dirigenten tappar anslutningen, så att värden inte
 		// lämnas halvvägs.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
