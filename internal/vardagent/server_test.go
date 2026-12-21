@@ -55,7 +55,7 @@ func (f *fakeRuntime) Logs(ctx context.Context, n string, lines int) (string, er
 	if _, err := f.Get(ctx, n); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%d rader från %s\n", lines, n), nil
+	return fmt.Sprintf("%d lines from %s\n", lines, n), nil
 }
 func (f *fakeRuntime) Remove(_ context.Context, n string) error {
 	f.mu.Lock()
@@ -92,13 +92,13 @@ func TestAPIOverMutualTLS(t *testing.T) {
 		t.Fatalf("apply: %+v %v", s, err)
 	}
 	if _, err := c.Apply(ctx, agentapi.Workload{Name: "Ogiltigt Namn", Kind: agentapi.Container}); err == nil {
-		t.Fatal("ogiltigt namn godtogs")
+		t.Fatal("invalid name accepted")
 	}
-	if text, err := c.Logs(ctx, "dns", 20); err != nil || text != "20 rader från dns\n" {
+	if text, err := c.Logs(ctx, "dns", 20); err != nil || text != "20 lines from dns\n" {
 		t.Fatalf("logs: %q %v", text, err)
 	}
-	if _, err := c.Logs(ctx, "saknas", 20); err == nil {
-		t.Fatal("logg för arbetslast som inte finns")
+	if _, err := c.Logs(ctx, "missing", 20); err == nil {
+		t.Fatal("log for a workload that does not exist")
 	}
 	list, err := c.List(ctx)
 	if err != nil || len(list) != 1 {
@@ -109,13 +109,13 @@ func TestAPIOverMutualTLS(t *testing.T) {
 	}
 	var apiErr *agentapi.Error
 	if _, err := c.Get(ctx, "dns"); !errors.As(err, &apiErr) {
-		t.Fatalf("väntade API-fel, fick %v", err)
+		t.Fatalf("expected an API error, got %v", err)
 	}
 
-	// Utan klientcertifikat ska anslutningen nekas.
+	// Without a client certificate the connection must be refused.
 	anon := agentapi.NewClient(srv.URL, &tls.Config{RootCAs: ca.Pool(), MinVersion: tls.VersionTLS13})
 	if _, err := anon.Info(ctx); err == nil {
-		t.Fatal("anslutning utan klientcertifikat godtogs")
+		t.Fatal("connection without a client certificate accepted")
 	}
 }
 
@@ -124,7 +124,7 @@ func TestSetLogging(t *testing.T) {
 	h := Handler(&fakeRuntime{w: map[string]agentapi.Workload{}}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil,
 		WithLogging(func(l agentapi.Logging) error {
 			if l.Address == "" {
-				return errors.New("adress saknas")
+				return errors.New("address missing")
 			}
 			got = l
 			return nil
@@ -140,13 +140,13 @@ func TestSetLogging(t *testing.T) {
 	}
 	var apiErr *agentapi.Error
 	if err := c.SetLogging(context.Background(), agentapi.Logging{}); !errors.As(err, &apiErr) {
-		t.Fatalf("väntade API-fel, fick %v", err)
+		t.Fatalf("expected an API error, got %v", err)
 	}
-	// Utan WithLogging finns inte endpointen.
+	// Without WithLogging the endpoint does not exist.
 	plain := httptest.NewServer(Handler(&fakeRuntime{w: map[string]agentapi.Workload{}}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil))
 	defer plain.Close()
 	if err := agentapi.NewClient(plain.URL, nil).SetLogging(context.Background(), agentapi.Logging{Address: "x:1"}); err == nil {
-		t.Fatal("väntade fel")
+		t.Fatal("expected an error")
 	}
 }
 
@@ -155,7 +155,7 @@ func TestSetCCCP(t *testing.T) {
 	h := Handler(&fakeRuntime{w: map[string]agentapi.Workload{}}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil,
 		WithCCCP(func(c agentapi.CCCP) error {
 			if c.Server == "" {
-				return errors.New("server saknas")
+				return errors.New("server missing")
 			}
 			got = c
 			return nil
@@ -171,7 +171,7 @@ func TestSetCCCP(t *testing.T) {
 	}
 	var apiErr *agentapi.Error
 	if err := c.SetCCCP(context.Background(), agentapi.CCCP{}); !errors.As(err, &apiErr) {
-		t.Fatalf("väntade API-fel, fick %v", err)
+		t.Fatalf("expected an API error, got %v", err)
 	}
 }
 
@@ -188,7 +188,7 @@ func (f *fakeBackup) Start(_ context.Context, req agentapi.BackupRequest) (agent
 		return agentapi.BackupStatus{}, vardbackup.ErrBusy
 	}
 	if req.Repository == "" {
-		return agentapi.BackupStatus{}, errors.New("förråd saknas")
+		return agentapi.BackupStatus{}, errors.New("repository missing")
 	}
 	f.last = req
 	f.st = agentapi.BackupStatus{State: agentapi.BackupRunning}
@@ -208,11 +208,11 @@ func TestBackupAPI(t *testing.T) {
 	c := agentapi.NewClient(srv.URL, nil)
 	ctx := context.Background()
 	if st, err := c.Backup(ctx); err != nil || st.State != "" {
-		t.Fatalf("före första backupen: %+v %v", st, err)
+		t.Fatalf("before the first backup: %+v %v", st, err)
 	}
 	var apiErr *agentapi.Error
 	if _, err := c.StartBackup(ctx, agentapi.BackupRequest{}); !errors.As(err, &apiErr) {
-		t.Fatalf("väntade API-fel, fick %v", err)
+		t.Fatalf("expected an API error, got %v", err)
 	}
 	req := agentapi.BackupRequest{Repository: "rest:https://backup.exempel.se/foretag/", Password: "x", PlanVersion: "3",
 		Workloads: []agentapi.BackupWorkload{{Name: "ldap", Method: agentapi.BackupPause}}}
@@ -220,8 +220,8 @@ func TestBackupAPI(t *testing.T) {
 	if err != nil || st.State != agentapi.BackupRunning || fb.last.Workloads[0].Name != "ldap" {
 		t.Fatalf("start: %+v %v", st, err)
 	}
-	if _, err := c.StartBackup(ctx, req); err == nil || !strings.Contains(err.Error(), "pågår") {
-		t.Fatalf("en andra backup samtidigt: %v", err)
+	if _, err := c.StartBackup(ctx, req); err == nil || !strings.Contains(err.Error(), "already running") {
+		t.Fatalf("a second backup at the same time: %v", err)
 	}
 	if st, _ := c.Backup(ctx); st.State != agentapi.BackupRunning {
 		t.Fatalf("status: %+v", st)

@@ -8,17 +8,17 @@ import (
 	"time"
 )
 
-// ImageUpdater hämtar arbetslasternas avbilder på nytt varje natt och säger
-// vilka arbetslaster som väntar på omstart (ADR 0021). Dirigenten startar
-// om dem i underhållsfönstret.
+// ImageUpdater pulls the workloads' images again every night and reports
+// which workloads are waiting for a restart (ADR 0021). The conductor restarts
+// them in the maintenance window.
 type ImageUpdater struct {
 	C interface {
 		Pull(ctx context.Context) ([]string, error)
 		Pending(ctx context.Context) ([]string, error)
 	}
 	Log *slog.Logger
-	// Hour är klockslaget för hämtningen, standard 4 (samma natt som
-	// säkerhetsuppdateringarna, efter backupen).
+	// Hour is the hour of the pull, by default 4 (the same night as the
+	// security updates, after the backup).
 	Hour int
 
 	mu      sync.Mutex
@@ -26,7 +26,7 @@ type ImageUpdater struct {
 	checked time.Time
 }
 
-// Run hämtar avbilderna varje natt tills ctx avbryts.
+// Run pulls the images every night until ctx is cancelled.
 func (u *ImageUpdater) Run(ctx context.Context) {
 	for {
 		now := time.Now()
@@ -48,11 +48,11 @@ func (u *ImageUpdater) Run(ctx context.Context) {
 	}
 }
 
-// PullOnce hämtar avbilderna nu.
+// PullOnce pulls the images now.
 func (u *ImageUpdater) PullOnce(ctx context.Context) {
 	changed, err := u.C.Pull(ctx)
 	if err != nil {
-		// Utan internet är det väntat; dirigenten visar det inte som fel.
+		// Without internet this is expected; the conductor does not show it as an error.
 		u.Log.Warn("cannot download new container images", "error", err)
 	}
 	if len(changed) > 0 {
@@ -63,8 +63,8 @@ func (u *ImageUpdater) PullOnce(ctx context.Context) {
 	u.mu.Unlock()
 }
 
-// Pending ger arbetslasterna som väntar på omstart. Svaret sparas en minut,
-// eftersom dirigentens sida Datorer frågar ofta.
+// Pending returns the workloads waiting for a restart. The answer is kept for a minute,
+// because the conductor's Computers page asks often.
 func (u *ImageUpdater) Pending(ctx context.Context) []string {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -79,7 +79,7 @@ func (u *ImageUpdater) Pending(ctx context.Context) []string {
 	return p
 }
 
-// Forget glömmer det sparade svaret, efter en omstart.
+// Forget forgets the saved answer, after a restart.
 func (u *ImageUpdater) Forget() {
 	u.mu.Lock()
 	u.checked = time.Time{}
