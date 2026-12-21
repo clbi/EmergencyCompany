@@ -12,6 +12,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/pairing"
+	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/programuppdatering"
 	"github.com/clbi/emergencycompany/internal/release"
@@ -92,6 +93,16 @@ func TestPairLocal(t *testing.T) {
 	}
 	if !pairing.Paired(hostDir) {
 		t.Fatal("värden fick inga certifikat")
+	}
+	// Dirigenten når värdagentens API på LAN-adressen, så certifikatet
+	// måste gälla den och inte bara 127.0.0.1.
+	b, _ := os.ReadFile(filepath.Join(hostDir, "vard.crt"))
+	cert, err := pki.DecodeCert(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cert.VerifyHostname("10.20.0.2"); err != nil {
+		t.Fatalf("värdens certifikat gäller inte LAN-adressen: %v", err)
 	}
 	// Värden registreras med maskinens adress i företagets nät, inte
 	// 127.0.0.1, så att planen kan föreslå LAN-kortet.

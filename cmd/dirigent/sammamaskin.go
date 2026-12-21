@@ -127,14 +127,14 @@ func (env *Env) pairLocal(ctx context.Context, sc *plan.StepContext) error {
 			lastErr = fmt.Errorf("värdagenten har inte lämnat någon parningskod: %w", err)
 			continue
 		}
+		lan := addrs[0].Addr().String()
 		pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		res, err := pairing.Pair(pctx, env.Hosts.CA(), pairAddr, code)
+		res, err := pairing.PairAs(pctx, env.Hosts.CA(), pairAddr, code, []string{lan})
 		cancel()
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		lan := addrs[0].Addr().String()
 		if err := env.Hosts.Add(res.Hostname, lan, pairing.APIPort, res.Fingerprint); err != nil {
 			return err
 		}

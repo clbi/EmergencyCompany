@@ -29,6 +29,14 @@ type Result struct {
 // teknikern läst av på värdens skärm. Värdens adress och namn läggs in i
 // certifikatet.
 func Pair(ctx context.Context, ca *pki.CA, addr, code string) (Result, error) {
+	return PairAs(ctx, ca, addr, code, nil)
+}
+
+// PairAs är Pair, med fler namn eller adresser i värdens certifikat. När
+// dirigenten parar över 127.0.0.1 med värden på samma maskin (ADR 0023)
+// måste certifikatet också gälla maskinens adress i företagets nät, där
+// dirigenten sedan når värdagentens API.
+func PairAs(ctx context.Context, ca *pki.CA, addr, code string, names []string) (Result, error) {
 	// Transporten är inte autentiserad; äktheten kommer från HMAC med koden.
 	cl := &http.Client{
 		Timeout:   15 * time.Second,
@@ -53,7 +61,7 @@ func Pair(ctx context.Context, ca *pki.CA, addr, code string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	cert, err := ca.Issue(csr.PublicKey, hello.Hostname, pki.Server, []string{host, hello.Hostname}, 5*365*24*time.Hour)
+	cert, err := ca.Issue(csr.PublicKey, hello.Hostname, pki.Server, append([]string{host, hello.Hostname}, names...), 5*365*24*time.Hour)
 	if err != nil {
 		return Result{}, err
 	}
