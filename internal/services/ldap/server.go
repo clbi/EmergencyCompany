@@ -239,7 +239,7 @@ func (s *LDAPServer) search(w *gldap.ResponseWriter, r *gldap.Request) {
 var canonicalNames = map[string]string{}
 
 func init() {
-	for _, n := range []string{"objectClass", "uid", "cn", "sn", "givenName", "displayName", "mail",
+	for _, n := range []string{"objectClass", "uid", "cn", "sn", "givenName", "displayName", "mail", "telephoneNumber", "title",
 		"uidNumber", "gidNumber", "homeDirectory", "loginShell", "memberOf", "member", "memberUid",
 		"nsAccountLock", "description", "ou", "dc"} {
 		canonicalNames[strings.ToLower(n)] = n

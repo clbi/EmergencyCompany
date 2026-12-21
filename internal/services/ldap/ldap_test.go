@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,6 +84,28 @@ func TestDirectoryRules(t *testing.T) {
 	}
 	if g := d.Groups(); len(g[0].Members) != 0 {
 		t.Fatalf("%v", g)
+	}
+}
+
+func TestPhoneAndRole(t *testing.T) {
+	d := newDir(t)
+	put := func(phone, title string) (User, error) {
+		return d.PutUser(User{UID: "alice", GivenName: "Alice", Surname: "Andersson", Phone: phone, Title: title})
+	}
+	for _, bad := range [][2]string{{"none", ""}, {"070\n1", ""}, {strings.Repeat("0", 90), ""}, {"", "a\nb"}, {"", strings.Repeat("x", 129)}} {
+		if _, err := put(bad[0], bad[1]); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	for _, ok := range []string{"", "112", "+46 (0)70-123 45 67", "växel 08-123 45 ankn. 12"} {
+		if u, err := put(" "+ok+" ", " Ekonomichef "); err != nil || u.Phone != ok || u.Title != "Ekonomichef" {
+			t.Errorf("%q: %+v %v", ok, u, err)
+		}
+	}
+	for _, e := range d.Entries("dc=exempel,dc=se", "exempel.se") {
+		if strings.HasPrefix(e.DN, "uid=alice,") && (e.Attrs["telephonenumber"] == nil || e.Attrs["title"][0] != "Ekonomichef") {
+			t.Errorf("entry: %v", e.Attrs)
+		}
 	}
 }
 

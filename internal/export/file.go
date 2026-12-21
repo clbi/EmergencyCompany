@@ -3,6 +3,7 @@ package export
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -209,13 +210,13 @@ func ImportableGroups(b *Bundle) map[string]bool {
 }
 
 // UsersCSV gives the users in the format the GUI's CSV import reads:
-// first name;last name;username;email;groups, with a UTF-8 BOM for Excel.
+// first name;last name;username;email;phone;role;groups, with a UTF-8 BOM for Excel.
 func UsersCSV(b *Bundle) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("\xef\xbb\xbf")
 	cw := csv.NewWriter(&buf)
 	cw.Comma = ';'
-	_ = cw.Write([]string{"first name", "last name", "username", "email", "groups"})
+	_ = cw.Write([]string{"first name", "last name", "username", "email", "phone", "role", "groups"})
 	groups := ImportableGroups(b)
 	for _, u := range ImportableUsers(b) {
 		var gs []string
@@ -224,7 +225,7 @@ func UsersCSV(b *Bundle) ([]byte, error) {
 				gs = append(gs, g)
 			}
 		}
-		_ = cw.Write([]string{u.GivenName, u.Surname, u.UID, u.Mail, strings.Join(gs, ",")})
+		_ = cw.Write([]string{u.GivenName, u.Surname, u.UID, u.Mail, cmp.Or(u.Mobile, u.Phone), u.Title, strings.Join(gs, ",")})
 	}
 	cw.Flush()
 	return buf.Bytes(), cw.Error()

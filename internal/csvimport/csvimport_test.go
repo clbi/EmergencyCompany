@@ -49,6 +49,15 @@ func TestParseCommaWithExplicitUID(t *testing.T) {
 	}
 }
 
+func TestParsePhoneAndRole(t *testing.T) {
+	for _, header := range []string{"Förnamn;Efternamn;Mobil;Befattning", "first name;last name;phone;role"} {
+		rows, err := Parse(strings.NewReader(header+"\nAnna;Berg;070-1;Ekonomichef\n"), "")
+		if err != nil || rows[0].Phone != "070-1" || rows[0].Title != "Ekonomichef" {
+			t.Errorf("%s: %+v %v", header, rows, err)
+		}
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	for _, in := range []string{"", "namn;efternamn\nx;y\n", "förnamn;efternamn\n"} {
 		if _, err := Parse(strings.NewReader(in), ""); err == nil {

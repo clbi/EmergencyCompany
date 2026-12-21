@@ -130,7 +130,7 @@ func TestExportAPI(t *testing.T) {
 	if len(sum.NetWarnings) != 1 || !strings.Contains(sum.NetWarnings[0], "The conductor") || !strings.Contains(sum.NetWarnings[0], "10.40.0.0/24") {
 		t.Fatalf("varning: %v", sum.NetWarnings)
 	}
-	if w := do("GET", "/api/export/anvandare.csv", nil, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Anna;Svensson;anna;anna@contoso.se;ekonomi") {
+	if w := do("GET", "/api/export/anvandare.csv", nil, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Anna;Svensson;anna;anna@contoso.se;;;ekonomi") {
 		t.Fatalf("csv: %s", w.Body)
 	}
 	// The package remains after a restart.

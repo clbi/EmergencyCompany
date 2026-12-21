@@ -60,7 +60,7 @@ func TestRoundTrip(t *testing.T) {
 	f.Groups = []company.Group{{Name: "ekonomi", Description: "Ekonomi"}, {Name: "admins"}}
 	f.Users = []company.User{
 		{Username: "anna", GivenName: "Anna", Surname: "A", Groups: []string{"ekonomi", "admins"}},
-		{Username: "bo", GivenName: "Bo", Surname: "Berg", DisplayName: "Bosse", Email: "bo@contoso.se", Disabled: true},
+		{Username: "bo", GivenName: "Bo", Surname: "Berg", DisplayName: "Bosse", Email: "bo@contoso.se", Phone: "070-1", Title: "Buyer", Disabled: true},
 	}
 	users, groups, _ := readBoth(ctx, d)
 	if n, err := Apply(ctx, d, f, users, groups); err != nil || n != 4 {
