@@ -57,6 +57,8 @@ def main():
     answer("vpn.address", q["default"])
     fas2.wait_plan(timeout=1200)
     u = fas2.add_user()
+    # socd only lets in the administrators.
+    fas2.api("PUT", "/api/katalog/groups/admins", {"members": ["anna.svensson"]})
     fas2.client_dhcp()
     home = f"{W}/klient-hem"
     sh(f"rm -rf {home} {SHOTS} && mkdir -p {home}/.pki/nssdb {SHOTS}")
@@ -73,7 +75,7 @@ def main():
     r = subprocess.run(["ip", "netns", "exec", "ec-cli", "env", "-i", f"PATH={os.environ['PATH']}", f"HOME={home}",
                         f"NODE_PATH={node_path}", f"PLAYWRIGHT_BROWSERS_PATH={browsers}", "node",
                         os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo-fas3-webblasare.js"),
-                        "anna.svensson", u["password"], SHOTS, f"{W}/wg-anna.conf", secrets()["socd.webb"]], text=True)
+                        "anna.svensson", u["password"], SHOTS, f"{W}/wg-anna.conf", "socd"], text=True)
     if r.returncode != 0:
         sys.exit("the browser part failed")
 

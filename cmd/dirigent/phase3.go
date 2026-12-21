@@ -39,6 +39,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	pkisvc "github.com/clbi/emergencycompany/internal/services/pki"
 	"github.com/clbi/emergencycompany/internal/services/radius"
+	socdsvc "github.com/clbi/emergencycompany/internal/services/socd"
 	"github.com/clbi/emergencycompany/internal/services/vault"
 	"github.com/clbi/emergencycompany/internal/services/vpn"
 )
@@ -279,6 +280,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		{"vpn", "VPN", []string{"https://" + s.Name(conductor.SvcVPN) + "/oidc/callback"}, false, nil},
 		{"mattermost", "the chat", []string{mattermost.RedirectURI("https://" + s.Name(conductor.SvcChat))}, true, nil},
 		{"cccp", "CCCP (compliance and vulnerabilities)", []string{cccp.Redirect(s)}, false, []string{conductor.AdminGroup}},
+		{"socd", "socd (logs and alerts)", []string{"https://" + s.Name(conductor.SvcSOC) + socdsvc.CallbackPath}, false, []string{conductor.AdminGroup}},
 		{"git", "the git server (environment repo)", []string{gitRedirect(s)}, false, nil},
 	}
 	for _, a := range apps {
@@ -337,21 +339,34 @@ func (env *Env) ensureAdminGroup(ctx context.Context) error {
 	return err
 }
 
-// vaultClient calls the vault's API with the conductor's client certificate.
+// vaultPut saves e in the vault.
 func (env *Env) vaultPut(ctx context.Context, s *conductor.Site, path string, e vault.Entry) error {
+	b, _ := json.Marshal(e)
+	return env.vaultCall(ctx, s, http.MethodPut, path, b, http.StatusOK)
+}
+
+// vaultDelete removes an entry from the vault, if it exists.
+func (env *Env) vaultDelete(ctx context.Context, s *conductor.Site, path string) error {
+	return env.vaultCall(ctx, s, http.MethodDelete, path, nil, http.StatusNoContent, http.StatusNotFound)
+}
+
+// vaultCall calls the vault's API with the conductor's client certificate.
+func (env *Env) vaultCall(ctx context.Context, s *conductor.Site, method, path string, body []byte, want ...int) error {
 	hc, err := env.companyClient(s)
 	if err != nil {
 		return err
 	}
-	b, _ := json.Marshal(e)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPut, "https://"+s.Name(conductor.SvcVault)+"/v1/secrets/"+path, bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, method, "https://"+s.Name(conductor.SvcVault)+"/v1/secrets/"+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := hc.Do(req)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
+	if !slices.Contains(want, resp.StatusCode) {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("the vault: %s %s", resp.Status, strings.TrimSpace(string(msg)))
 	}

@@ -113,13 +113,14 @@ company:
 network:
   subnet: 10.20.0.0/24
 groups:
+  - name: admins
   - name: ekonomi
     description: Ekonomiavdelningen
 users:
   - username: anna.svensson
     givenName: Anna
     surname: Svensson
-    groups: [ekonomi]
+    groups: [ekonomi, admins]
 dns:
   records:
     - name: intranat

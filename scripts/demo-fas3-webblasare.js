@@ -1,6 +1,6 @@
 // The browser part of demo-fas3.py: runs in the client's namespace.
 //
-//   node demo-fas3-webblasare.js <user> <password> <screenshot directory> <file for the VPN configuration> [socd password]
+//   node demo-fas3-webblasare.js <user> <password> <screenshot directory> <file for the VPN configuration> [socd]
 //
 // Opens the chat, signs in with a password via the sign-in service, creates a
 // passkey in a virtual authenticator and then signs in again with only the
@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 
 const fs = require('fs');
 
-const [user, password, shots, vpnFile, socdPassword] = process.argv.slice(2);
+const [user, password, shots, vpnFile, socd] = process.argv.slice(2);
 const chat = 'https://chatt.exempel.se';
 
 async function shot(page, name) {
@@ -86,12 +86,11 @@ async function inChat(page) {
   fs.chmodSync(vpnFile, 0o600);
   console.log(`   the VPN configuration downloaded as ${download.suggestedFilename()}`);
 
-  if (socdPassword) {
-    console.log('   signing in to socd with the password from the vault');
+  if (socd) {
+    console.log('   signing in to socd with the same sign-in');
     await page.goto('https://soc.exempel.se/login');
-    await page.fill('#pw', socdPassword);
-    await page.click('form[action="/login"] button');
-    await page.waitForURL((u) => !u.pathname.startsWith('/login'));
+    await page.click('#oidc-login');
+    await page.waitForURL((u) => u.hostname === 'soc.exempel.se' && u.pathname === '/');
     await page.waitForTimeout(1000);
     await shot(page, 'socd-oversikt');
     await page.goto('https://soc.exempel.se/search?q=passkey&since=1h');
