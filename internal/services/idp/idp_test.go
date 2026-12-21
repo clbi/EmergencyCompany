@@ -425,3 +425,18 @@ func TestPasskeyStorePersists(t *testing.T) {
 		t.Fatal("users without passkeys should not be able to sign in")
 	}
 }
+
+// People type https://id.<domain> by hand: the root leads to the account page.
+func TestRootGoesToAccount(t *testing.T) {
+	e := setup(t)
+	r := e.get("/")
+	_ = r.Body.Close()
+	if r.StatusCode != http.StatusFound || r.Header.Get("Location") != "/konto" {
+		t.Fatalf("GET / gave %d to %q", r.StatusCode, r.Header.Get("Location"))
+	}
+	r = e.get("/finnsinte")
+	_ = r.Body.Close()
+	if r.StatusCode != http.StatusNotFound {
+		t.Fatalf("an unknown path gave %d", r.StatusCode)
+	}
+}

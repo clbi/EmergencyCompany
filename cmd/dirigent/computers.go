@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -361,6 +362,26 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 			return
 		}
 		httpjson.Write(w, http.StatusOK, sec)
+	})
+	// The conductor's own log (and the host agent's on the same machine),
+	// so that a step that hangs can be followed from the GUI.
+	mux.HandleFunc("GET /api/datorer/dirigent/logg", func(w http.ResponseWriter, r *http.Request) {
+		lines, _ := strconv.Atoi(r.URL.Query().Get("rader"))
+		if lines <= 0 || lines > 5000 {
+			lines = 300
+		}
+		args := []string{"--no-pager", "-o", "short-iso", "-n", strconv.Itoa(lines), "-u", "ec-dirigent.service"}
+		if env.SameMachine != nil {
+			args = append(args, "-u", "ec-vardagent.service")
+		}
+		lctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(lctx, "journalctl", args...).Output()
+		if err != nil {
+			httpjson.Write(w, http.StatusBadGateway, map[string]string{"error": "could not read the log: " + err.Error()})
+			return
+		}
+		httpjson.Write(w, http.StatusOK, map[string]string{"text": string(out)})
 	})
 	mux.HandleFunc("GET /api/datorer/vardar/{host}/tjanster/{name}/logg", func(w http.ResponseWriter, r *http.Request) {
 		c, err := env.Hosts.Client(r.PathValue("host"))
