@@ -18,8 +18,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/pki"
 )
 
-// Alla datorer får chattprogrammet för sin plattform, inställt på
-// företagets chatt.
+// All computers get the chat program for their platform, set up for
+// the company chat.
 func TestChatOnAllComputers(t *testing.T) {
 	dir := t.TempDir()
 	builtin, unix := filepath.Join(dir, "windows"), filepath.Join(dir, "klienter")
@@ -29,7 +29,7 @@ func TestChatOnAllComputers(t *testing.T) {
 	for _, f := range []string{ChatDMG, "mattermost-linux-amd64.deb", "mattermost-linux-arm64.deb", "mattermost-linux-amd64.rpm"} {
 		_ = os.WriteFile(filepath.Join(unix, f), []byte(f), 0o644)
 	}
-	chat := &klientapi.Chat{Name: "Företaget AB", URL: "https://chatt.exempel.se"}
+	chat := &klientapi.Chat{Name: "The Company Ltd", URL: "https://chatt.exempel.se"}
 	s := &Server{BuiltinDir: builtin, UnixDir: unix, BaseURL: "https://klient.exempel.se/", Chat: chat}
 
 	for _, c := range []struct {
@@ -50,26 +50,26 @@ func TestChatOnAllComputers(t *testing.T) {
 			t.Errorf("%+v: %+v", c.rep, p)
 		}
 	}
-	// Saknas filen, eller chatten, blir det inget paket.
+	// If the file, or the chat, is missing there is no package.
 	if p := s.chatPackage(klientapi.Report{Platform: "linux", Arch: "arm64", PackageFormat: "rpm"}); p != nil {
-		t.Errorf("paket utan fil: %+v", p)
+		t.Errorf("package without file: %+v", p)
 	}
 	if p := s.chatPackage(klientapi.Report{Platform: "darwin", Arch: "arm64"}); p != nil {
-		t.Errorf("äldre agent på Mac: %+v", p)
+		t.Errorf("older agent on Mac: %+v", p)
 	}
 	if p := s.chatPackage(klientapi.Report{Platform: "windows", Arch: "arm64"}); p != nil {
-		t.Errorf("Windows på ARM: %+v", p)
+		t.Errorf("Windows on ARM: %+v", p)
 	}
 	if isChatFile("mattermost-linux-amd64.exe") || isChatFile("ec-klient.exe") {
-		t.Error("fel filer räknas som chattprogrammet")
+		t.Error("wrong files count as the chat program")
 	}
 	off := &Server{BuiltinDir: builtin, UnixDir: unix}
 	if p := off.chatPackage(klientapi.Report{}); p != nil {
-		t.Errorf("paket utan chatt: %+v", p)
+		t.Errorf("package without chat: %+v", p)
 	}
 
-	// En Windows-dator får programmet och servern som registervärden.
-	company, _ := pki.NewCA("Företagets CA")
+	// A Windows computer gets the program and the server as registry values.
+	company, _ := pki.NewCA("Company CA")
 	agentCA, _ := pki.NewCA("Klientagenter")
 	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	store, _ := OpenStore(filepath.Join(dir, "klienter.json"), klientapi.Policy{})
@@ -92,20 +92,20 @@ func TestChatOnAllComputers(t *testing.T) {
 	}
 	b, _ := os.ReadFile(filepath.Join(adir, "simulerad.json"))
 	_ = json.Unmarshal(b, &st)
-	if st.Registry[`SOFTWARE\Policies\Mattermost\DefaultServerList\Företaget AB`] != chat.URL ||
+	if st.Registry[`SOFTWARE\Policies\Mattermost\DefaultServerList\The Company Ltd`] != chat.URL ||
 		st.Registry[`SOFTWARE\Policies\Mattermost\EnableAutoUpdater`] != "0" {
 		t.Errorf("registret: %v", st.Registry)
 	}
-	// Agenten hämtade programmet; det syns i nästa incheckning.
+	// The agent fetched the program; it shows in the next check-in.
 	if _, err := a.Checkin(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if r := store.Clients()[0].Report; r == nil || len(r.Packages) != 1 || r.Packages[0].Name != ChatMSI ||
-		r.Packages[0].Error != "installerat, men syns inte" {
+		r.Packages[0].Error != "installed, but not visible" {
 		t.Errorf("paketen: %+v", r)
 	}
 
-	// Filerna delas bara ut till datorer med certifikat.
+	// The files are only handed out to computers with certificates.
 	resp, err := ts.Client().Get(ts.URL + "/v1/paket/" + ChatDMG)
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +113,6 @@ func TestChatOnAllComputers(t *testing.T) {
 	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != 401 {
-		t.Errorf("utan certifikat: %s", resp.Status)
+		t.Errorf("without certificate: %s", resp.Status)
 	}
 }

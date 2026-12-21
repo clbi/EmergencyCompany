@@ -28,61 +28,61 @@ import (
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
-// AgentFile är klientagentens namn bland de inbyggda filerna.
+// AgentFile is the client agent's name among the built-in files.
 const AgentFile = "ec-klient.exe"
 
-// SocdAgentFile är socd-agent för Windows bland de inbyggda filerna.
+// SocdAgentFile is socd-agent for Windows among the built-in files.
 const SocdAgentFile = "socd-agent.exe"
 
-// WireGuardMSI är WireGuard för Windows bland de inbyggda filerna. Windows-
-// datorerna behöver den för sin VPN-tunnel (ADR 0018).
+// WireGuardMSI is WireGuard for Windows among the built-in files. The Windows
+// computers need it for their VPN tunnel (ADR 0018).
 const WireGuardMSI = "wireguard-amd64.msi"
 
-// WireGuardExe är var WireGuard för Windows installeras.
+// WireGuardExe is where WireGuard for Windows is installed.
 const WireGuardExe = `C:\Program Files\WireGuard\wireguard.exe`
 
-// CCCPToolFile är granskningsverktyget som datorerna hämtar (ADR 0017).
+// CCCPToolFile is the audit tool the computers fetch (ADR 0017).
 const CCCPToolFile = "wincompliance-tool.zip"
 
-// Server är klienthanteringens HTTP-delar.
+// Server is client management's HTTP parts.
 type Server struct {
 	Store *Store
-	// CA utfärdar agenternas klientcertifikat.
+	// CA issues the agents' client certificates.
 	CA *pki.CA
-	// BaseURL är klienthanteringens adress, till exempel https://klient.exempel.se.
+	// BaseURL is client management's address, for example https://klient.exempel.se.
 	BaseURL string
-	// Token är installationstoken som setup.ps1 ger agenten.
+	// Token is the installation token that setup.ps1 gives the agent.
 	Token string
-	// CompanyCA är företagets CA (PEM), som setup.ps1 installerar.
+	// CompanyCA is the company CA (PEM), which setup.ps1 installs.
 	CompanyCA []byte
-	// BuiltinDir har ec-klient.exe och socd-agent.exe.
+	// BuiltinDir has ec-klient.exe and socd-agent.exe.
 	BuiltinDir string
-	// UnixDir har ec-klient-<os>-<arch> och socd-agent-<os>-<arch> för Mac
-	// och Linux (ADR 0015).
+	// UnixDir has ec-klient-<os>-<arch> and socd-agent-<os>-<arch> for Mac
+	// and Linux (ADR 0015).
 	UnixDir string
-	// PackageDir har uppladdade paket.
+	// PackageDir has uploaded packages.
 	PackageDir string
-	// Socd är var datorerna ska skicka loggar, eller nil.
+	// Socd is where the computers should send logs, or nil.
 	Socd *klientapi.Socd
-	// CCCP är CCCP-servern och dess registreringstoken, eller nil.
+	// CCCP is the CCCP server and its registration token, or nil.
 	CCCP *klientapi.CCCP
-	// CCCPTool är granskningsverktyget (zip) som datorerna får.
+	// CCCPTool is the audit tool (zip) that the computers get.
 	CCCPTool string
-	// Chat är företagets chatt, som chattprogrammet installeras och ställs
-	// in för på alla datorer, eller nil.
+	// Chat is the company chat, which the chat program is installed and set up
+	// for on all computers, or nil.
 	Chat *klientapi.Chat
-	// SignSocd utfärdar ett klientcertifikat för socd från företagets PKI.
+	// SignSocd issues a client certificate for socd from the company PKI.
 	SignSocd func(ctx context.Context, csrPEM, name string) (klientapi.SocdCertResponse, error)
-	// VPN lägger in datorerna i VPN:et, eller nil (ADR 0018). VPNDomain är
-	// företagets domän och IP klienthanteringens LAN-adress, som datorerna
-	// känner igen kontoret på.
+	// VPN adds the computers to the VPN, or nil (ADR 0018). VPNDomain is
+	// the company's domain and IP client management's LAN address, by which the computers
+	// recognise the office.
 	VPN       VPNService
 	VPNDomain string
 	IP        string
 	Log       *slog.Logger
 
 	mu     sync.Mutex
-	hashes map[string]string // sökväg -> sha256, med mtid
+	hashes map[string]string // path -> sha256, with mtime
 }
 
 func (s *Server) log() *slog.Logger {
@@ -94,7 +94,7 @@ func (s *Server) log() *slog.Logger {
 
 var validHostname = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`)
 
-// fileHash ger SHA-256 för en fil, och minns den tills filen ändras.
+// fileHash gives the SHA-256 for a file, and remembers it until the file changes.
 func (s *Server) fileHash(p string) (string, error) {
 	st, err := os.Stat(p)
 	if err != nil {
@@ -126,7 +126,7 @@ func (s *Server) fileHash(p string) (string, error) {
 	return sum, nil
 }
 
-// packages ger uppladdade paket (namn -> SHA-256).
+// packages gives uploaded packages (name -> SHA-256).
 func (s *Server) packages() map[string]string {
 	out := map[string]string{}
 	entries, _ := os.ReadDir(s.PackageDir)
@@ -141,11 +141,11 @@ func (s *Server) packages() map[string]string {
 	return out
 }
 
-// SetupScript är setup.ps1, som svarsfilen hämtar och kör i specialize.
+// SetupScript is setup.ps1, which the answer file fetches and runs in specialize.
 func (s *Server) SetupScript() ([]byte, error) {
 	sum, err := s.fileHash(filepath.Join(s.BuiltinDir, AgentFile))
 	if err != nil {
-		return nil, fmt.Errorf("klientagenten saknas: %w", err)
+		return nil, fmt.Errorf("the client agent is missing: %w", err)
 	}
 	var buf bytes.Buffer
 	err = setupTmpl.Execute(&buf, map[string]string{
@@ -155,8 +155,8 @@ func (s *Server) SetupScript() ([]byte, error) {
 	return bytes.ReplaceAll(buf.Bytes(), []byte("\n"), []byte("\r\n")), err
 }
 
-var setupTmpl = template.Must(template.New("setup").Parse(`# Skapad av EmergencyCompanys klienthantering. Körs som SYSTEM när Windows
-# installeras: installerar företagets CA och klientagenten.
+var setupTmpl = template.Must(template.New("setup").Parse(`# Created by EmergencyCompany's client management. Runs as SYSTEM when Windows
+# is installed: installs the company CA and the client agent.
 $ErrorActionPreference = 'Stop'
 $tmp = Join-Path $env:WINDIR 'Temp'
 Start-Transcript -Path (Join-Path $tmp 'ec-setup.log') -Append | Out-Null
@@ -171,14 +171,14 @@ $exe = Join-Path $tmp 'ec-klient.exe'
 for ($i = 0; $i -lt 30; $i++) {
   try { Invoke-WebRequest -UseBasicParsing -Uri '{{.AgentURL}}' -OutFile $exe; break } catch { Start-Sleep -Seconds 10 }
 }
-if ((Get-FileHash -Algorithm SHA256 $exe).Hash -ne '{{.AgentSHA256}}') { throw 'fel kontrollsumma för ec-klient.exe' }
+if ((Get-FileHash -Algorithm SHA256 $exe).Hash -ne '{{.AgentSHA256}}') { throw 'wrong checksum for ec-klient.exe' }
 & $exe install -server '{{.URL}}' -token '{{.Token}}'
 if ($LASTEXITCODE -ne 0) { throw "ec-klient install: $LASTEXITCODE" }
 Stop-Transcript | Out-Null
 `))
 
-// PublicHandler är det som nås utan klientcertifikat, även över HTTP:
-// setup.ps1, företagets CA och klientagenten.
+// PublicHandler is what is reachable without a client certificate, also over HTTP:
+// setup.ps1, the company CA and the client agent.
 func (s *Server) PublicHandler() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /setup.ps1", func(w http.ResponseWriter, _ *http.Request) {
@@ -227,7 +227,7 @@ func (s *Server) PublicHandler() *http.ServeMux {
 	return mux
 }
 
-// Handler är HTTPS-API:t för agenterna.
+// Handler is the HTTPS API for the agents.
 func (s *Server) Handler() http.Handler {
 	mux := s.PublicHandler()
 	mux.HandleFunc("POST /v1/enroll", s.enroll)
@@ -262,11 +262,11 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.Token == "" || req.Token != s.Token {
 		s.log().Warn("registration with wrong token", "name", req.Hostname, "from", r.RemoteAddr)
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "fel installationstoken"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "wrong installation token"})
 		return
 	}
 	if !validHostname.MatchString(req.Hostname) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltigt datornamn"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid computer name"})
 		return
 	}
 	csr, err := parseCSR(req.CSR)
@@ -291,33 +291,33 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 func parseCSR(p string) (*x509.CertificateRequest, error) {
 	block, _ := pem.Decode([]byte(p))
 	if block == nil || block.Type != "CERTIFICATE REQUEST" {
-		return nil, errors.New("csr saknas")
+		return nil, errors.New("csr missing")
 	}
 	csr, err := x509.ParseCertificateRequest(block.Bytes)
 	if err != nil {
 		return nil, err
 	}
 	if err := csr.CheckSignature(); err != nil {
-		return nil, fmt.Errorf("ogiltig csr: %w", err)
+		return nil, fmt.Errorf("invalid csr: %w", err)
 	}
 	return csr, nil
 }
 
-// agent kräver ett klientcertifikat från klienthanteringens CA för en dator
-// som inte spärrats.
+// agent requires a client certificate from client management's CA for a computer
+// that has not been blocked.
 func (s *Server) agent(next func(http.ResponseWriter, *http.Request, klientapi.Client)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "klientcertifikat krävs"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "client certificate required"})
 			return
 		}
 		if _, err := r.TLS.PeerCertificates[0].Verify(x509.VerifyOptions{Roots: s.CA.Pool(), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "okänt klientcertifikat"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unknown client certificate"})
 			return
 		}
 		c, ok := s.Store.Get(r.TLS.PeerCertificates[0].Subject.CommonName)
 		if !ok || c.Revoked {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "datorn är spärrad eller okänd"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "the computer is blocked or unknown"})
 			return
 		}
 		next(w, r, c)
@@ -348,7 +348,7 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 	case platform == klientapi.Windows:
 		in = Instructions(s.Store.Policy(), s.BaseURL, s.packages(), s.socdFor(s.BuiltinDir, SocdAgentFile))
 	case (platform != klientapi.Darwin && platform != klientapi.Linux) || (rep.Arch != "amd64" && rep.Arch != "arm64"):
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "okänd plattform " + platform + "/" + rep.Arch})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown platform " + platform + "/" + rep.Arch})
 		return
 	default:
 		socd := s.socdFor(s.UnixDir, "socd-agent-"+platform+"-"+rep.Arch)
@@ -386,8 +386,8 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 	writeJSON(w, http.StatusOK, in)
 }
 
-// wireguardPackage är WireGuard för Windows som paket, eller nil om filen
-// saknas. DO_NOT_LAUNCH hindrar att programmet öppnas för användaren.
+// wireguardPackage is WireGuard for Windows as a package, or nil if the file
+// is missing. DO_NOT_LAUNCH prevents the program from opening for the user.
 func (s *Server) wireguardPackage() *klientapi.Package {
 	sum, err := s.fileHash(filepath.Join(s.BuiltinDir, WireGuardMSI))
 	if err != nil {
@@ -397,9 +397,9 @@ func (s *Server) wireguardPackage() *klientapi.Package {
 		URL: strings.TrimRight(s.BaseURL, "/") + "/v1/paket/" + WireGuardMSI, Args: []string{"DO_NOT_LAUNCH=1"}, DetectFile: WireGuardExe}
 }
 
-// agentFor ger klientagenten för plattformen, med samma version som
-// klienthanteringen (de byggs tillsammans), eller nil om den saknas eller
-// är ett utvecklingsbygge (ADR 0021).
+// agentFor gives the client agent for the platform, with the same version as
+// client management (they are built together), or nil if it is missing or
+// is a development build (ADR 0021).
 func (s *Server) agentFor(platform, arch string) *klientapi.AgentUpdate {
 	if version.Version == "" || version.Version == "dev" {
 		return nil
@@ -416,8 +416,8 @@ func (s *Server) agentFor(platform, arch string) *klientapi.AgentUpdate {
 	return &klientapi.AgentUpdate{Version: version.Version, URL: strings.TrimRight(s.BaseURL, "/") + "/agent/" + file, SHA256: sum}
 }
 
-// cccp ger CCCP-servern och var verktyget finns, eller nil om servern eller
-// verktyget saknas.
+// cccp gives the CCCP server and where the tool is, or nil if the server or
+// the tool is missing.
 func (s *Server) cccp() *klientapi.CCCP {
 	if s.CCCP == nil || s.CCCPTool == "" {
 		return nil
@@ -432,8 +432,8 @@ func (s *Server) cccp() *klientapi.CCCP {
 	return &c
 }
 
-// socdFor ger var socd-agenten ska skicka loggar och var programmet finns,
-// eller nil om socd eller programmet saknas.
+// socdFor gives where the socd agent should send logs and where the program is,
+// or nil if socd or the program is missing.
 func (s *Server) socdFor(dir, file string) *klientapi.Socd {
 	if s.Socd == nil {
 		return nil
@@ -454,15 +454,15 @@ func (s *Server) socdCert(w http.ResponseWriter, r *http.Request, c klientapi.Cl
 		return
 	}
 	if s.SignSocd == nil || s.Socd == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "socd finns inte"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "socd does not exist"})
 		return
 	}
 	if _, err := parseCSR(req.CSR); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	// Namnet bestäms här och inte av datorn, så att en dator inte kan
-	// utge sig för att vara en server i socd.
+	// The name is decided here and not by the computer, so that a computer cannot
+	// pretend to be a server in socd.
 	name := "klient-" + strings.ToLower(c.Hostname)
 	resp, err := s.SignSocd(r.Context(), req.CSR, name)
 	if err != nil {
@@ -474,21 +474,21 @@ func (s *Server) socdCert(w http.ResponseWriter, r *http.Request, c klientapi.Cl
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// AdminHandler är dirigentens API (ömsesidig TLS med dirigentens CA).
-// LocalAdminName är det lokala administratörskontot på Windows-datorerna
+// AdminHandler is the conductor's API (mutual TLS with the conductor's CA).
+// LocalAdminName is the local administrator account on the Windows computers
 // (ADR 0016).
 const LocalAdminName = "ec-admin"
 
 var validEscrowName = regexp.MustCompile(`^[A-Za-z0-9:._-]{1,40}$`)
 
-// escrow tar emot ett administratörslösenord eller en BitLocker-nyckel.
+// escrow receives an administrator password or a BitLocker key.
 func (s *Server) escrow(w http.ResponseWriter, r *http.Request, c klientapi.Client) {
 	var e klientapi.Escrow
 	if !decode(w, r, &e) {
 		return
 	}
 	if (e.Kind != klientapi.EscrowAdmin && e.Kind != klientapi.EscrowBitLocker) || !validEscrowName.MatchString(e.Name) || len(e.Secret) < 8 || len(e.Secret) > 200 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltig hemlighet"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid secret"})
 		return
 	}
 	if err := s.Store.Escrow(c.ID, e); err != nil {
@@ -504,10 +504,10 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("GET /v1/klienter/{id}/hemligheter", func(w http.ResponseWriter, r *http.Request) {
 		sec, ok := s.Store.Secrets(r.PathValue("id"))
 		if !ok {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "okänd dator"})
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown computer"})
 			return
 		}
-		// Varje visning loggas, så att den syns i socd.
+		// Every view is logged, so that it shows in socd.
 		s.log().Warn("secrets shown", "computer", r.PathValue("id"))
 		writeJSON(w, http.StatusOK, sec)
 	})
@@ -568,7 +568,7 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("PUT /v1/paket/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		if !validPkg.MatchString(name) || name == SocdAgentFile || name == WireGuardMSI || name == CCCPToolFile || validUnixAgent.MatchString(name) {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltigt paketnamn"})
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid package name"})
 			return
 		}
 		if err := os.MkdirAll(s.PackageDir, 0o700); err != nil {
@@ -598,8 +598,8 @@ func (s *Server) AdminHandler() http.Handler {
 	return mux
 }
 
-// PKISigner ger SignSocd mot företagets PKI (POST /v1/sign) med en klient
-// som har ett klientcertifikat från dirigentens CA.
+// PKISigner gives SignSocd against the company PKI (POST /v1/sign) with a client
+// that has a client certificate from the conductor's CA.
 func PKISigner(client *http.Client, pkiURL string) func(ctx context.Context, csrPEM, name string) (klientapi.SocdCertResponse, error) {
 	return func(ctx context.Context, csrPEM, name string) (klientapi.SocdCertResponse, error) {
 		body, _ := json.Marshal(pkisvc.SignRequest{CSR: csrPEM, Client: true, ClientName: name, ValidityDays: 825})
@@ -615,7 +615,7 @@ func PKISigner(client *http.Client, pkiURL string) func(ctx context.Context, csr
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
 			b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-			return klientapi.SocdCertResponse{}, fmt.Errorf("PKI:n svarade %s: %s", resp.Status, strings.TrimSpace(string(b)))
+			return klientapi.SocdCertResponse{}, fmt.Errorf("the PKI answered %s: %s", resp.Status, strings.TrimSpace(string(b)))
 		}
 		var sr pkisvc.SignResponse
 		if err := json.NewDecoder(resp.Body).Decode(&sr); err != nil {
@@ -629,7 +629,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltig JSON: " + err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON: " + err.Error()})
 		return false
 	}
 	return true

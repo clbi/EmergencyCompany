@@ -1,8 +1,8 @@
 package klient
 
-// Chattprogrammet (Mattermost Desktop) på alla datorer: Windows, Mac och
-// Linux. Installationsfilerna följer med på USB-minnet (make klienter),
-// låsta med kontrollsumma, och agenten installerar om dem när de byts ut.
+// The chat program (Mattermost Desktop) on all computers: Windows, Mac and
+// Linux. The installation files come along on the USB stick (make klienter),
+// locked with a checksum, and the agent reinstalls them when they are replaced.
 
 import (
 	"path/filepath"
@@ -11,25 +11,25 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// Chattprogrammets installationsfiler bland de inbyggda filerna. MSI:n
-// ligger i BuiltinDir, resten i UnixDir.
+// The chat program's installation files among the built-in files. The MSI
+// is in BuiltinDir, the rest in UnixDir.
 const (
 	ChatMSI = "mattermost-windows-amd64.msi"
 	ChatDMG = "mattermost-darwin-universal.dmg"
 )
 
-// Var chattprogrammet hamnar, så att agenten ser att det är installerat.
+// Where the chat program ends up, so that the agent sees that it is installed.
 const (
 	ChatExeWindows = `C:\Program Files\Mattermost\Mattermost.exe`
 	ChatAppMac     = "/Applications/Mattermost.app"
 	ChatBinLinux   = "/opt/Mattermost/com.Mattermost.Desktop"
 )
 
-// Chattprogrammets inställningar i Windows (samma som Mattermosts GPO).
+// The chat program's settings in Windows (the same as Mattermost's GPO).
 const chatPolicyKey = `SOFTWARE\Policies\Mattermost`
 
-// ChatFile är chattprogrammets installationsfil för en plattform, eller ""
-// om det inte finns något för den. format är deb eller rpm på Linux.
+// ChatFile is the chat program's installation file for a platform, or ""
+// if there is nothing for it. format is deb or rpm on Linux.
 func ChatFile(platform, arch, format string) string {
 	switch platform {
 	case klientapi.Windows:
@@ -49,7 +49,7 @@ func ChatFile(platform, arch, format string) string {
 	return ""
 }
 
-// isChatFile säger om name är någon av chattprogrammets filer.
+// isChatFile says whether name is one of the chat program's files.
 func isChatFile(name string) bool {
 	for _, p := range [][3]string{{klientapi.Windows, "amd64", ""}, {klientapi.Darwin, "arm64", ""},
 		{klientapi.Linux, "amd64", "deb"}, {klientapi.Linux, "arm64", "deb"}, {klientapi.Linux, "amd64", "rpm"}, {klientapi.Linux, "arm64", "rpm"}} {
@@ -67,15 +67,15 @@ func (s *Server) chatPath(name string) string {
 	return filepath.Join(s.UnixDir, name)
 }
 
-// chatPackage är chattprogrammet som paket för datorn, eller nil om chatten
-// inte finns eller filen saknas.
+// chatPackage is the chat program as a package for the computer, or nil if the chat
+// does not exist or the file is missing.
 func (s *Server) chatPackage(rep klientapi.Report) *klientapi.Package {
 	if s.Chat == nil {
 		return nil
 	}
 	platform := klientapi.PlatformOf(rep)
 	name := ChatFile(platform, rep.Arch, rep.PackageFormat)
-	// En äldre agent på Mac skulle försöka köra skivavbilden som ett program.
+	// An older agent on Mac would try to run the disk image as a program.
 	if name == "" || (platform == klientapi.Darwin && !rep.PackageUpgrade) {
 		return nil
 	}
@@ -96,9 +96,9 @@ func (s *Server) chatPackage(rep klientapi.Report) *klientapi.Package {
 	return p
 }
 
-// ChatRegistry är chattprogrammets inställningar i Windows: företagets
-// server förinställd, och ingen egen uppdatering eftersom klienthanteringen
-// uppdaterar programmet.
+// ChatRegistry is the chat program's settings in Windows: the company's
+// server preset, and no own updates since client management
+// updates the program.
 func ChatRegistry(c *klientapi.Chat) []klientapi.RegistryValue {
 	if c == nil {
 		return nil

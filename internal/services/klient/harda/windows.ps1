@@ -1,7 +1,7 @@
-# Härdning av Windows-klienter (ADR 0016), enligt CCCP:s profil baseline.
-# Körs som SYSTEM av ec-klient när skriptet ändras och en gång per dygn.
-# Använder SID:er och GUID:er, så att det fungerar på alla språk.
-# Skriver ett fel per rad på stderr och avslutar med 1 om något steg misslyckades.
+# Hardening of Windows clients (ADR 0016), according to CCCP's profile baseline.
+# Runs as SYSTEM from ec-klient when the script changes and once a day.
+# Uses SIDs and GUIDs, so that it works in all languages.
+# Writes one error per line on stderr and exits with 1 if any step failed.
 $ErrorActionPreference = 'Stop'
 $fel = New-Object System.Collections.Generic.List[string]
 
@@ -15,7 +15,7 @@ function Reg([string]$sokvag, [string]$namn, $varde, [string]$typ = 'DWord') {
     New-ItemProperty -Path $p -Name $namn -Value $varde -PropertyType $typ -Force | Out-Null
 }
 
-# Registervärden ----------------------------------------------------------
+# Registry values ----------------------------------------------------------
 Steg 'register' {
     $lsa = 'SYSTEM\CurrentControlSet\Control\Lsa'
     Reg $lsa LimitBlankPasswordUse 1
@@ -69,8 +69,8 @@ Steg 'register' {
             Reg "$sc\Protocols\$proto\$sida" DisabledByDefault 1
         }
     }
-    # Nyckelnamnen innehåller '/', som PowerShells registerleverantör inte
-    # klarar, så de skapas med .NET.
+    # The key names contain '/', which PowerShell's registry provider does not
+    # handle, so they are created with .NET.
     $bas = [Microsoft.Win32.Registry]::LocalMachine
     foreach ($c in 'RC4 128/128', 'RC4 64/128', 'RC4 56/128', 'RC4 40/128') {
         $k = $bas.CreateSubKey("$sc\Ciphers\$c")
@@ -111,9 +111,9 @@ Steg 'register' {
     Reg $pp NoWarningNoElevationOnInstall 0
     Reg $pp UpdatePromptSettings 0
 
-    # Virtualiseringsbaserat skydd: Credential Guard och HVCI (kräver UEFI,
-    # Secure Boot och virtualisering; på VM:ar utan nästlad virtualisering
-    # startar det inte, se ADR 0016).
+    # Virtualisation-based security: Credential Guard and HVCI (requires UEFI,
+    # Secure Boot and virtualisation; on VMs without nested virtualisation
+    # it does not start, see ADR 0016).
     $dg = 'SOFTWARE\Policies\Microsoft\Windows\DeviceGuard'
     Reg $dg EnableVirtualizationBasedSecurity 1
     Reg $dg RequirePlatformSecurityFeatures 1
@@ -123,7 +123,7 @@ Steg 'register' {
     Reg 'SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\NtpClient' Enabled 1
 }
 
-# Kontopolicy och användarrättigheter ------------------------------------
+# Account policy and user rights ------------------------------------------
 Steg 'kontopolicy' {
     $inf = Join-Path $env:TEMP 'ec-harda.inf'
     $db = Join-Path $env:TEMP 'ec-harda.sdb'
@@ -156,7 +156,7 @@ signature="$CHICAGO$"
 Revision=1
 '@ | Set-Content -Path $inf -Encoding Unicode
     $ut = & secedit.exe /configure /db $db /cfg $inf /areas SECURITYPOLICY USER_RIGHTS /quiet 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "secedit avslutades med $LASTEXITCODE`: $ut" }
+    if ($LASTEXITCODE -ne 0) { throw "secedit exited with $LASTEXITCODE`: $ut" }
     Remove-Item $inf, $db -Force -ErrorAction SilentlyContinue
 }
 
@@ -191,7 +191,7 @@ Steg 'granskning' {
     & wevtutil.exe sl 'Microsoft-Windows-PowerShell/Operational' /ms:67108864
 }
 
-# Brandvägg och Defender ---------------------------------------------------
+# Firewall and Defender -----------------------------------------------------
 Steg 'brandvägg' {
     Set-Service -Name mpssvc -StartupType Automatic
     Set-NetFirewallProfile -Profile Domain, Private, Public -Enabled True -DefaultInboundAction Block -DefaultOutboundAction Allow -LogBlocked True

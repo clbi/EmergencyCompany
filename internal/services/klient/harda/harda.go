@@ -1,6 +1,6 @@
-// Package harda innehåller härdningsskripten som klienthanteringen ger
-// datorerna (ADR 0016). Skripten följer CCCP:s profil baseline och körs av
-// klientagenten som SYSTEM eller root när de ändras och en gång per dygn.
+// Package harda contains the hardening scripts that client management gives
+// the computers (ADR 0016). The scripts follow CCCP's profile baseline and are run by
+// the client agent as SYSTEM or root when they change and once a day.
 package harda
 
 import (
@@ -20,7 +20,7 @@ var names = map[string]string{
 	klientapi.Darwin:  "macos.sh",
 }
 
-// For ger härdningsskriptet för en plattform, eller nil för en okänd.
+// For gives the hardening script for a platform, or nil for an unknown one.
 func For(platform string) *klientapi.Hardening {
 	name, ok := names[platform]
 	if !ok {
@@ -28,7 +28,7 @@ func For(platform string) *klientapi.Hardening {
 	}
 	b, err := scripts.ReadFile(name)
 	if err != nil {
-		panic(err) // inbäddad fil
+		panic(err) // embedded file
 	}
 	sum := sha256.Sum256(b)
 	return &klientapi.Hardening{Name: name, Script: string(b), SHA256: hex.EncodeToString(sum[:])}

@@ -1,7 +1,7 @@
 package klient
 
-// Datorernas VPN (ADR 0018): klienthanteringen lägger in varje dators
-// publika nyckel i VPN-tjänsten och ger datorn tunnelns inställningar.
+// Client computers' VPN (ADR 0018): client management adds each computer's
+// public key to the VPN service and gives the computer the tunnel's settings.
 
 import (
 	"bytes"
@@ -18,28 +18,28 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/vpn"
 )
 
-// VPNConfig är var VPN-tjänstens API för datorerna finns.
+// VPNConfig is where the VPN service's API for the computers is.
 type VPNConfig struct {
-	// API är till exempel https://vpn.exempel.se:7444. Klienthanteringen
-	// använder admin.crt och admin.key mot det.
+	// API is for example https://vpn.exempel.se:7444. Client management
+	// uses admin.crt and admin.key against it.
 	API string `json:"api"`
-	// Domain är företagets domän, som datorerna slår upp genom tunneln.
+	// Domain is the company's domain, which the computers look up through the tunnel.
 	Domain string `json:"domain"`
 }
 
-// VPNService är VPN-tjänstens API för datorerna.
+// VPNService is the VPN service's API for the computers.
 type VPNService interface {
 	Put(ctx context.Context, id string, req vpn.ComputerRequest) (vpn.ComputerResponse, error)
 	Delete(ctx context.Context, id string) error
 }
 
-// vpnRefresh är hur ofta en dators inställning hämtas igen, ifall
-// VPN-tjänsten ändrats (till exempel adressen utifrån).
+// vpnRefresh is how often a computer's setting is fetched again, in case
+// the VPN service changed (for example the external address).
 const vpnRefresh = 6 * time.Hour
 
-// vpnFor ger datorns tunnel, eller nil om VPN saknas eller agenten är för
-// gammal för att ha en nyckel. Nås inte VPN-tjänsten används det som
-// senast gällde, så att en dator utanför kontoret inte tappar tunneln.
+// vpnFor gives the computer's tunnel, or nil if VPN is missing or the agent is too
+// old to have a key. If the VPN service is not reachable, what last applied
+// is used, so that a computer outside the office does not lose the tunnel.
 func (s *Server) vpnFor(ctx context.Context, c klientapi.Client, rep klientapi.Report) *klientapi.VPN {
 	if s.VPN == nil || rep.VPN == nil || rep.VPN.PublicKey == "" {
 		return nil
@@ -71,8 +71,8 @@ func (s *Server) vpnFor(ctx context.Context, c klientapi.Client, rep klientapi.R
 	return &in
 }
 
-// vpnSettings gör om VPN-tjänstens svar till datorns inställning. Kontoret
-// känns igen på att klienthanteringen själv svarar på sin LAN-adress.
+// vpnSettings turns the VPN service's answer into the computer's setting. The office
+// is recognised by client management itself answering on its LAN address.
 func (s *Server) vpnSettings(r vpn.ComputerResponse) klientapi.VPN {
 	host := strings.TrimPrefix(strings.TrimPrefix(s.BaseURL, "https://"), "http://")
 	host, _, _ = strings.Cut(host, "/")
@@ -87,7 +87,7 @@ func (s *Server) vpnSettings(r vpn.ComputerResponse) klientapi.VPN {
 	return in
 }
 
-// VPNClient är VPNService över HTTPS.
+// VPNClient is VPNService over HTTPS.
 type VPNClient struct {
 	API    string
 	Client *http.Client
@@ -119,7 +119,7 @@ func (v *VPNClient) do(ctx context.Context, method, id string, body []byte, out 
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("VPN-tjänsten svarade %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+		return fmt.Errorf("the VPN service answered %s: %s", resp.Status, strings.TrimSpace(string(msg)))
 	}
 	if out == nil {
 		return nil

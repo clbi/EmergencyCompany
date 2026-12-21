@@ -1,20 +1,20 @@
 #!/bin/sh
-# Härdning av Linux-klienter (ADR 0016), enligt CCCP:s profil baseline och
-# samma inställningar som dirigent och värdar har i USB-imagen. Körs som root
-# av ec-klient när skriptet ändras och en gång per dygn. Fungerar på Debian-
-# och Ubuntu-familjen och på Fedora/RHEL. Skriver ett fel per rad på stderr
-# och avslutar med 1 om något steg misslyckades.
+# Hardening of Linux clients (ADR 0016), according to CCCP's profile baseline and
+# the same settings the conductor and hosts have in the USB image. Runs as root
+# from ec-klient when the script changes and once a day. Works on the Debian
+# and Ubuntu family and on Fedora/RHEL. Writes one error per line on stderr
+# and exits with 1 if any step failed.
 set -u
 fel=0
 steg() { # steg namn kommando...
 	namn=$1
 	shift
 	if ! "$@"; then
-		echo "$namn misslyckades" >&2
+		echo "$namn failed" >&2
 		fel=1
 	fi
 }
-skriv() { # skriv sökväg läge < innehåll
+skriv() { # skriv path mode < content
 	mkdir -p "$(dirname "$1")" && cat >"$1.ec-ny" && chmod "$2" "$1.ec-ny" && mv -f "$1.ec-ny" "$1"
 }
 har() { command -v "$1" >/dev/null 2>&1; }
@@ -25,13 +25,13 @@ paket() {
 	case $familj in
 	debian) DEBIAN_FRONTEND=noninteractive apt-get install -y -q auditd libpam-pwquality >/dev/null ;;
 	redhat) dnf install -y -q audit libpwquality >/dev/null ;;
-	*) echo "okänd distribution, installerar inga paket" >&2; return 1 ;;
+	*) echo "unknown distribution, installing no packages" >&2; return 1 ;;
 	esac
 }
 
 karna() {
 	skriv /etc/sysctl.d/60-ec-harda.conf 0644 <<'X'
-# Härdning (ADR 0016), från EmergencyCompanys klienthantering.
+# Hardening (ADR 0016), from EmergencyCompany's client management.
 kernel.randomize_va_space = 2
 kernel.yama.ptrace_scope = 1
 kernel.dmesg_restrict = 1
@@ -64,7 +64,7 @@ net.ipv4.tcp_syncookies = 1
 X
 	sysctl -q --system >/dev/null 2>&1 || true
 	skriv /etc/modprobe.d/60-ec-harda.conf 0644 <<'X'
-# Härdning (ADR 0016).
+# Hardening (ADR 0016).
 install cramfs /bin/false
 install freevxfs /bin/false
 install hfs /bin/false
@@ -75,7 +75,7 @@ install rds /bin/false
 install sctp /bin/false
 install tipc /bin/false
 X
-	printf '# Härdning (ADR 0016).\n* hard core 0\n' | skriv /etc/security/limits.d/60-ec-coredump.conf 0644
+	printf '# Hardening (ADR 0016).\n* hard core 0\n' | skriv /etc/security/limits.d/60-ec-coredump.conf 0644
 }
 
 konton() {
@@ -97,19 +97,19 @@ konton() {
 			echo INACTIVE=45 >>/etc/default/useradd
 		fi
 	fi
-	printf '# Härdning (ADR 0016).\nminlen = 14\nminclass = 3\nretry = 3\nenforce_for_root\n' |
+	printf '# Hardening (ADR 0016).\nminlen = 14\nminclass = 3\nretry = 3\nenforce_for_root\n' |
 		skriv /etc/security/pwquality.conf.d/60-ec-harda.conf 0644
-	printf '# Härdning (ADR 0016).\ndeny = 5\nunlock_time = 900\nfail_interval = 900\naudit\n' |
+	printf '# Hardening (ADR 0016).\ndeny = 5\nunlock_time = 900\nfail_interval = 900\naudit\n' |
 		skriv /etc/security/faillock.conf 0644
-	printf '# Härdning (ADR 0016).\nremember = 24\nenforce_for_root\n' | skriv /etc/security/pwhistory.conf 0644
-	printf '# Härdning (ADR 0016).\nreadonly TMOUT=900\nexport TMOUT\n' | skriv /etc/profile.d/60-ec-tmout.sh 0644
+	printf '# Hardening (ADR 0016).\nremember = 24\nenforce_for_root\n' | skriv /etc/security/pwhistory.conf 0644
+	printf '# Hardening (ADR 0016).\nreadonly TMOUT=900\nexport TMOUT\n' | skriv /etc/profile.d/60-ec-tmout.sh 0644
 	if [ -f /etc/pam.d/su ] && ! grep -Eq '^[[:space:]]*auth[[:space:]]+required[[:space:]]+pam_wheel\.so' /etc/pam.d/su; then
 		sed -i '1a auth       required   pam_wheel.so use_uid' /etc/pam.d/su
 	fi
 	case $familj in
 	debian)
 		skriv /usr/share/pam-configs/ec-faillock 0644 <<'X'
-Name: Spärr efter felaktiga inloggningar (EmergencyCompany)
+Name: Lockout after failed sign-ins (EmergencyCompany)
 Default: yes
 Priority: 0
 Auth-Type: Primary
@@ -117,7 +117,7 @@ Auth:
 	[default=die]	pam_faillock.so authfail
 X
 		skriv /usr/share/pam-configs/ec-faillock-notify 0644 <<'X'
-Name: Räkna och nollställ felaktiga inloggningar (EmergencyCompany)
+Name: Count and reset failed sign-ins (EmergencyCompany)
 Default: yes
 Priority: 1024
 Auth-Type: Primary
@@ -128,7 +128,7 @@ Account:
 	required	pam_faillock.so
 X
 		skriv /usr/share/pam-configs/ec-pwhistory 0644 <<'X'
-Name: Lösenordshistorik (EmergencyCompany)
+Name: Password history (EmergencyCompany)
 Default: yes
 Priority: 1023
 Password-Type: Primary
@@ -144,13 +144,13 @@ X
 	esac
 	chmod 0700 /root
 	chmod 0644 /etc/passwd /etc/group
-	# RHEL har redan 0000 på shadow; Debian ska ha 0640 root:shadow.
+	# RHEL already has 0000 on shadow; Debian should have 0640 root:shadow.
 	[ $familj = debian ] && chmod 0640 /etc/shadow /etc/gshadow
-	# Ingen automatisk inloggning i GDM.
+	# No automatic sign-in in GDM.
 	for f in /etc/gdm3/custom.conf /etc/gdm/custom.conf; do
 		[ -f "$f" ] && sed -i -E 's/^[[:space:]]*AutomaticLoginEnable[[:space:]]*=.*/AutomaticLoginEnable=false/' "$f"
 	done
-	# Skärmlås efter 15 minuter i GNOME.
+	# Screen lock after 15 minutes in GNOME.
 	if [ -d /etc/dconf ]; then
 		skriv /etc/dconf/db/local.d/60-ec-harda 0644 <<'X'
 [org/gnome/desktop/session]
@@ -172,7 +172,7 @@ X
 
 sudo_() {
 	har sudo || return 0
-	printf '# Härdning (ADR 0016).\nDefaults use_pty\nDefaults timestamp_timeout=15\nDefaults logfile="/var/log/sudo.log"\n' |
+	printf '# Hardening (ADR 0016).\nDefaults use_pty\nDefaults timestamp_timeout=15\nDefaults logfile="/var/log/sudo.log"\n' |
 		skriv /etc/sudoers.d/60-ec-harda 0440
 	if har visudo && ! visudo -cq; then
 		rm -f /etc/sudoers.d/60-ec-harda
@@ -183,7 +183,7 @@ sudo_() {
 ssh_() {
 	[ -d /etc/ssh/sshd_config.d ] || return 0
 	skriv /etc/ssh/sshd_config.d/60-ec-harda.conf 0600 <<'X'
-# Härdning (ADR 0016).
+# Hardening (ADR 0016).
 PermitRootLogin no
 PermitEmptyPasswords no
 HostbasedAuthentication no
@@ -212,14 +212,14 @@ X
 }
 
 banner() {
-	printf 'Endast behöriga användare. All användning loggas.\n\n' | skriv /etc/issue 0644
-	printf 'Endast behöriga användare. All användning loggas.\n\n' | skriv /etc/issue.net 0644
+	printf 'Authorised users only. All use is logged.\n\n' | skriv /etc/issue 0644
+	printf 'Authorised users only. All use is logged.\n\n' | skriv /etc/issue.net 0644
 }
 
 granskning() {
 	har auditctl || return 1
 	skriv /etc/audit/rules.d/60-ec-harda.rules 0640 <<'X'
-## Granskning (ADR 0016), efter CIS. Systemanrop bara för inloggade användare.
+## Auditing (ADR 0016), after CIS. System calls only for signed-in users.
 -w /etc/passwd -p wa -k identity
 -w /etc/shadow -p wa -k identity
 -w /etc/group -p wa -k identity
@@ -253,7 +253,7 @@ X
 }
 
 loggar() {
-	printf '# Härdning (ADR 0016).\n[Journal]\nStorage=persistent\n' | skriv /etc/systemd/journald.conf.d/60-ec-harda.conf 0644
+	printf '# Hardening (ADR 0016).\n[Journal]\nStorage=persistent\n' | skriv /etc/systemd/journald.conf.d/60-ec-harda.conf 0644
 	systemctl restart systemd-journald.service >/dev/null 2>&1 || true
 }
 
@@ -263,7 +263,7 @@ brandvagg() {
 	elif har firewall-cmd; then
 		systemctl enable --now firewalld.service >/dev/null 2>&1
 	else
-		echo "ingen brandvägg (ufw eller firewalld) finns" >&2
+		echo "no firewall (ufw or firewalld) exists" >&2
 		return 1
 	fi
 }
@@ -274,14 +274,14 @@ tjanster() {
 	done
 }
 
-steg paket paket
-steg kärnan karna
-steg konton konton
+steg packages paket
+steg kernel karna
+steg accounts konton
 steg sudo sudo_
 steg ssh ssh_
 steg banner banner
-steg granskning granskning
-steg loggar loggar
-steg brandvägg brandvagg
-steg tjänster tjanster
+steg auditing granskning
+steg logs loggar
+steg firewall brandvagg
+steg services tjanster
 exit $fel

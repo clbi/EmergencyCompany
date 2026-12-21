@@ -25,19 +25,19 @@ import (
 type brokenVPN struct{}
 
 func (brokenVPN) Put(context.Context, string, vpn.ComputerRequest) (vpn.ComputerResponse, error) {
-	return vpn.ComputerResponse{}, errors.New("nås inte")
+	return vpn.ComputerResponse{}, errors.New("unreachable")
 }
-func (brokenVPN) Delete(context.Context, string) error { return errors.New("nås inte") }
+func (brokenVPN) Delete(context.Context, string) error { return errors.New("unreachable") }
 
-// Datorerna läggs in i VPN-tjänsten vid incheckningen och får tunneln, och
-// spärras de tas de bort ur VPN:et (ADR 0018).
+// The computers are added to the VPN service at check-in and get the tunnel, and
+// if they are blocked they are removed from the VPN (ADR 0018).
 func TestComputerVPN(t *testing.T) {
 	dir := t.TempDir()
 	builtin := filepath.Join(dir, "windows")
 	_ = os.MkdirAll(builtin, 0o755)
 	_ = os.WriteFile(filepath.Join(builtin, WireGuardMSI), []byte("wireguard-msi"), 0o644)
 
-	// VPN-tjänstens API för datorerna, med en riktig lagring.
+	// The VPN service's API for the computers, with real storage.
 	vstore, _ := vpn.OpenStore(filepath.Join(dir, "enheter.json"), netip.MustParsePrefix("10.99.0.1/22"))
 	serverKey, _ := wgtypes.GeneratePrivateKey()
 	settings := vpn.ClientSettings{ServerPublic: serverKey.PublicKey(), Endpoint: "vpn.exempel.se:51820", DNS: []string{"10.20.0.1"},
@@ -47,7 +47,7 @@ func TestComputerVPN(t *testing.T) {
 	vs := httptest.NewTLSServer(vpn.ComputerHandler(vstore, settings, func() error { applied++; return nil }, nil))
 	defer vs.Close()
 
-	company, _ := pki.NewCA("Företagets CA")
+	company, _ := pki.NewCA("Company CA")
 	agentCA, _ := pki.NewCA("Klientagenter")
 	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	store, _ := OpenStore(filepath.Join(dir, "klienter.json"), klientapi.Policy{})
@@ -70,7 +70,7 @@ func TestComputerVPN(t *testing.T) {
 	var got klientapi.VPN
 	b, err := os.ReadFile(filepath.Join(adir, "vpn.json"))
 	if err != nil || json.Unmarshal(b, &got) != nil {
-		t.Fatalf("agenten sparade ingen VPN-inställning: %v", err)
+		t.Fatalf("the agent saved no VPN setting: %v", err)
 	}
 	want := klientapi.VPN{Address: "10.99.0.2", ServerPublicKey: serverKey.PublicKey().String(), Endpoint: "vpn.exempel.se:51820",
 		Routes: []string{"10.99.0.0/22", "10.20.0.0/24"}, DNS: []string{"10.20.0.1"}, Domain: "exempel.se",
@@ -80,19 +80,19 @@ func TestComputerVPN(t *testing.T) {
 	}
 	peers := vstore.List("")
 	if len(peers) != 1 || !peers[0].Computer || applied != 1 {
-		t.Fatalf("datorn i VPN:et: %+v (%d)", peers, applied)
+		t.Fatalf("the computer in the VPN: %+v (%d)", peers, applied)
 	}
 	key, _ := os.ReadFile(filepath.Join(adir, "vpn.key"))
 	if k, _ := wgtypes.ParseKey(string(key[:len(key)-1])); peers[0].PublicKey != k.PublicKey().String() {
-		t.Fatal("fel publik nyckel i VPN:et")
+		t.Fatal("wrong public key in the VPN")
 	}
 
-	// Windows får WireGuard för Windows som paket.
+	// Windows gets WireGuard for Windows as a package.
 	var in klientapi.Instructions
 	c := store.Clients()[0]
 	in.VPN = s.vpnFor(context.Background(), c, klientapi.Report{VPN: &klientapi.VPNStatus{PublicKey: peers[0].PublicKey}})
 	if in.VPN == nil || applied != 1 {
-		t.Fatalf("andra gången: %+v %d", in.VPN, applied)
+		t.Fatalf("second time: %+v %d", in.VPN, applied)
 	}
 	if p := s.wireguardPackage(); p == nil || p.DetectFile != WireGuardExe || p.Args[0] != "DO_NOT_LAUNCH=1" {
 		t.Fatalf("WireGuard-paketet: %+v", p)
@@ -103,31 +103,31 @@ func TestComputerVPN(t *testing.T) {
 	}
 	_ = json.Unmarshal(st, &simState)
 	if len(simState.Installed) != 1 || simState.Installed[0] != "DO_NOT_LAUNCH=1" {
-		t.Errorf("WireGuard installerades inte på Windows: %v", simState.Installed)
+		t.Errorf("WireGuard was not installed on Windows: %v", simState.Installed)
 	}
 
-	// Nås inte VPN-tjänsten gäller det senaste, även när det är dags att fråga igen.
+	// If the VPN service is not reachable the latest applies, even when it is time to ask again.
 	s.VPN = brokenVPN{}
 	c = store.Clients()[0]
 	c.VPN.Updated = time.Now().Add(-7 * time.Hour)
 	if v := s.vpnFor(context.Background(), c, klientapi.Report{VPN: &klientapi.VPNStatus{PublicKey: peers[0].PublicKey}}); v == nil || v.Address != "10.99.0.2" {
-		t.Fatalf("utan VPN-tjänsten: %+v", v)
+		t.Fatalf("without the VPN service: %+v", v)
 	}
-	// En ny nyckel utan svar ger ingen tunnel.
+	// A new key without an answer gives no tunnel.
 	if v := s.vpnFor(context.Background(), c, klientapi.Report{VPN: &klientapi.VPNStatus{PublicKey: "annan"}}); v != nil {
-		t.Fatalf("ny nyckel utan VPN-tjänsten: %+v", v)
+		t.Fatalf("new key without the VPN service: %+v", v)
 	}
 
-	// Spärras datorn tas den bort ur VPN:et.
+	// If the computer is blocked it is removed from the VPN.
 	s.VPN = &VPNClient{API: vs.URL, Client: vs.Client()}
 	admin := httptest.NewServer(s.AdminHandler())
 	defer admin.Close()
 	req, _ := http.NewRequest(http.MethodDelete, admin.URL+"/v1/klienter/"+c.ID, nil)
 	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusNoContent {
-		t.Fatalf("spärra: %v %v", err, resp)
+		t.Fatalf("block: %v %v", err, resp)
 	}
 	if len(vstore.List("")) != 0 {
-		t.Fatal("den spärrade datorn finns kvar i VPN:et")
+		t.Fatal("the blocked computer remains in the VPN")
 	}
 }
 
