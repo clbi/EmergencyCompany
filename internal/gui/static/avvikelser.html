@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avvikelser – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html">Datorer</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Miljön</a> <a href="avvikelser.html" aria-current="page">Avvikelser</a> <span id="me"></span></nav>
+  <h1>Avvikelser</h1>
+  <div id="status" class="conn" aria-live="polite"></div>
+</header>
+<main>
+  <section class="card">
+    <p class="help">Dirigenten jämför varje timme och efter varje avstämning det verkliga läget med foretaget.yaml: katalogen, brandväggen på routervärden, företagets DNS-poster och att tjänsterna kör. Dirigenten rättar aldrig själv. <strong>Rätta</strong> gör miljön som filen. <strong>Ta in i repot</strong> skriver det verkliga läget i filen som en commit, där det går.</p>
+    <div class="inline"><button type="button" id="kontrollera">Kontrollera nu</button> <span id="senast" class="help"></span></div>
+    <p id="kfel" class="err" hidden></p>
+    <table id="avvikelser"><thead><tr><th>Hittad</th><th>Avvikelse</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<script src="avvikelser.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>

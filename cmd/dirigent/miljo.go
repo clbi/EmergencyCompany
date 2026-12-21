@@ -45,6 +45,13 @@ type miljoStore struct {
 	remote     remoteState
 	// apiClient ersätter klienten mot git-serverns API i tester.
 	apiClient *http.Client
+	// Avvikelser (#153).
+	drift     avvikelseState
+	checkNow  chan struct{}
+	checks    []kontroll // ersätter kontrollerna i tester
+	dnsServer string     // ersätter företagets DNS i tester
+	// usbFil ersätter läsningen av foretaget.yaml från USB-minnet i tester.
+	usbFil func(context.Context) ([]byte, error)
 }
 
 func openMiljo(env *Env, log *slog.Logger) (*miljoStore, error) {
@@ -56,7 +63,7 @@ func openMiljo(env *Env, log *slog.Logger) (*miljoStore, error) {
 		log = slog.New(slog.DiscardHandler)
 	}
 	return &miljoStore{repo: repo, env: env, log: log, now: time.Now, changed: make(chan struct{}, 1),
-		kick: make(chan struct{}, 1), kickRemote: make(chan struct{}, 1), poll: 500 * time.Millisecond}, nil
+		kick: make(chan struct{}, 1), kickRemote: make(chan struct{}, 1), checkNow: make(chan struct{}, 1), poll: 500 * time.Millisecond}, nil
 }
 
 // current ger filen på main och dess commit, eller en tom fil om repot är
@@ -76,7 +83,11 @@ func (m *miljoStore) current(ctx context.Context) (*miljo.Foretaget, string, err
 // export fyller i base med dirigentens nuvarande tillstånd. Det som inte
 // finns någon annanstans än i filen, till exempel egna DNS-poster, lämnas
 // som det är.
-func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget) *miljo.Foretaget {
+//
+// Katalogen tas bara med när katalog är sant, det vill säga efter en ändring
+// i GUI:t. Annars är det filen som gäller för användarna, och en ändring
+// förbi dirigenten blir en avvikelse i stället för att tas in i tysthet.
+func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog bool) *miljo.Foretaget {
 	f := base.Kopia()
 	if m.env.Answers != nil {
 		f.SattSvar(m.env.Answers())
@@ -102,7 +113,7 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget) *miljo.F
 	if m.env.Secrets != nil {
 		f.Hemligheter = m.env.Secrets.names()
 	}
-	if m.env.Katalog != nil {
+	if m.env.Katalog != nil && katalog {
 		if d, err := m.env.Katalog.Directory(); err == nil {
 			users, uerr := d.Users(ctx)
 			groups, gerr := d.Groups(ctx)
@@ -137,6 +148,15 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget) *miljo.F
 // görs dirigentens ändring om ovanpå main (ADR 0022) så att den andra
 // ändringen inte skrivs över.
 func (m *miljoStore) Sync(ctx context.Context, who miljo.Forfattare) (string, error) {
+	return m.sync(ctx, who, true)
+}
+
+// SyncPlan är Sync för det planen ändrat själv, utan katalogen.
+func (m *miljoStore) SyncPlan(ctx context.Context) (string, error) {
+	return m.sync(ctx, dirigentenForfattare, false)
+}
+
+func (m *miljoStore) sync(ctx context.Context, who miljo.Forfattare, katalog bool) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	head, err := m.repo.Head(ctx, miljo.Gren)
@@ -154,7 +174,8 @@ func (m *miljoStore) Sync(ctx context.Context, who miljo.Forfattare) (string, er
 			return "", err
 		}
 	}
-	next := m.export(ctx, baseDoc)
+	// Första gången tas katalogen alltid med.
+	next := m.export(ctx, baseDoc, katalog || base == "")
 	if base != "" && miljo.Lika(baseDoc, next) {
 		return head, nil
 	}
@@ -276,7 +297,7 @@ func (m *miljoStore) Watch(ctx context.Context, eng *plan.Engine) {
 }
 
 func (m *miljoStore) syncNow(ctx context.Context) {
-	if _, err := m.Sync(ctx, dirigentenForfattare); err != nil && ctx.Err() == nil {
+	if _, err := m.SyncPlan(ctx); err != nil && ctx.Err() == nil {
 		m.log.Error("miljörepot kunde inte uppdateras", "fel", err)
 	}
 }
@@ -331,6 +352,8 @@ func (m *miljoStore) api(user func(*http.Request) string) http.Handler {
 		writeJSONResponse(w, http.StatusOK, map[string]string{"hash": h, "diff": d})
 	})
 	m.avstamningAPI(mux, user)
+	m.avvikelserAPI(mux, user)
+	m.lasInAPI(mux, user)
 	return mux
 }
 

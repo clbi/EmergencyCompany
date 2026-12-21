@@ -22,6 +22,7 @@ The addresses in the network are in the [network map](natverkskarta.svg), and ho
 6. [Checking the result](06-kontroll.md): checklist before you hand over
 7. [Alerts in socd](07-larm.md): what the alerts mean and what you do
 8. [Troubleshooting](08-felsokning.md)
+9. [The environment as code](09-miljon-som-kod.md): foretaget.yaml, the Git server, pull requests and deviations
 
 ## The short version
 

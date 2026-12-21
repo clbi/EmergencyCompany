@@ -54,6 +54,9 @@ type Env struct {
 	LocalUpdates func() agentapi.UpdateStatus
 	// Programs är nya versioner av våra program från releasen (ADR 0021).
 	Programs *programUpdates
+	// Rerun kör om steg i planen, för Rätta på sidan Avvikelser. Sätts när
+	// planen skapats.
+	Rerun func(ids []string) error
 	// Miljo är företagsbeskrivningen i miljörepot (ADR 0022). Nil i tester.
 	Miljo *miljoStore
 	// restoring är backupdisken som delas ut till värdarna medan hela

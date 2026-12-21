@@ -46,7 +46,25 @@ async function backa(c, btn) {
     const r = await fetch("api/miljo/backa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ commit: c.hash }) });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.error || r.statusText);
+    $("lasin-knapp").addEventListener("click", async () => {
+  const file = $("lasin").files[0];
+  if (!file) return;
+  const btn = $("lasin-knapp");
+  btn.disabled = true;
+  try {
+    const r = await fetch("api/miljo/fil", { method: "POST", headers: { "Content-Type": "application/yaml" }, body: await file.text() });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || r.statusText);
+    $("status").textContent = "foretaget.yaml är inläst och stäms av.";
     load();
+  } catch (e) {
+    $("status").textContent = "Kunde inte läsa in filen: " + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+load();
   } catch (e) {
     $("status").textContent = "Kunde inte backa: " + e.message;
     btn.disabled = false;
@@ -119,5 +137,23 @@ async function poll() {
   }
   timer = setTimeout(poll, 10000);
 }
+
+$("lasin-knapp").addEventListener("click", async () => {
+  const file = $("lasin").files[0];
+  if (!file) return;
+  const btn = $("lasin-knapp");
+  btn.disabled = true;
+  try {
+    const r = await fetch("api/miljo/fil", { method: "POST", headers: { "Content-Type": "application/yaml" }, body: await file.text() });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || r.statusText);
+    $("status").textContent = "foretaget.yaml är inläst och stäms av.";
+    load();
+  } catch (e) {
+    $("status").textContent = "Kunde inte läsa in filen: " + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 load();
