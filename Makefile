@@ -22,7 +22,7 @@ RESTIC_VERSION ?= v0.18.1
 # version of the client repo.
 CCCP_SERVER_VERSION ?= 596c97aae2cfcfc50ae052638df3f4939ecb5a73
 CCCP_SERVER_GO ?= go1.27.0
-CCCP_TOOL_VERSION ?= a2c0715942491c469a5e4e5a875ddc005941e797
+CCCP_TOOL_VERSION ?= 94d2fa5cb8f2feb29b1d44a0a668a7d0fc3a0d73
 
 .PHONY: all build export usb windows klienter chattprogram socd restic cccp test lint fmt clean image image-test avbilder
 

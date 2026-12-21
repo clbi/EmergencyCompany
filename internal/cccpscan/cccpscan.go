@@ -73,10 +73,11 @@ type Status struct {
 }
 
 // Outcomes of a scan, from the tool's exit codes: 0 no failures, 1 checks
-// that are not met (a successful scan), 2 the upload failed.
+// that are not met (a successful scan), 2 a usage or tool error, 3 the
+// report did not reach the server.
 const (
 	exitFindings     = 1
-	exitUploadFailed = 2
+	exitUploadFailed = 3
 )
 
 // Runner runs the scans.
@@ -358,9 +359,9 @@ func (r *Runner) scan(ctx context.Context, s Settings) error {
 		"WINCOMPLIANCE_KEY_FILE="+filepath.Join(r.StateDir, "server-keys"),
 	)
 	if s.CA != "" {
-		// curl (Mac and Linux) then trusts the company's CA. On Windows the CA is
+		// CCCP gives it to curl or wget (Mac and Linux). On Windows the CA is
 		// in the computer's certificate store since enrolment.
-		cmd.Env = append(cmd.Env, "CURL_CA_BUNDLE="+filepath.Join(r.StateDir, "ca.crt"))
+		cmd.Env = append(cmd.Env, "WINCOMPLIANCE_CA_FILE="+filepath.Join(r.StateDir, "ca.crt"))
 	}
 	out, err := cmd.CombinedOutput()
 	pruneReports(reports, 10)

@@ -125,7 +125,7 @@ func TestScanPassesSettingsAndToken(t *testing.T) {
 	}
 	got := string(b)
 	for _, want := range []string{"scan --server https://cccp.exempel.se --sbom --format json", "WINCOMPLIANCE_ENROLLMENT_TOKEN=" + token,
-		"WINCOMPLIANCE_KEY_FILE=" + filepath.Join(r.StateDir, "server-keys"), "CURL_CA_BUNDLE=" + filepath.Join(r.StateDir, "ca.crt")} {
+		"WINCOMPLIANCE_KEY_FILE=" + filepath.Join(r.StateDir, "server-keys"), "WINCOMPLIANCE_CA_FILE=" + filepath.Join(r.StateDir, "ca.crt")} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}
@@ -150,12 +150,25 @@ func TestScanPassesSettingsAndToken(t *testing.T) {
 
 func TestScanReportsUploadFailure(t *testing.T) {
 	r := &Runner{StateDir: t.TempDir()}
-	fakeTool(t, r, 2)
+	fakeTool(t, r, 3)
 	if err := r.Configure(Settings{Server: "https://cccp.exempel.se", Token: token}); err != nil {
 		t.Fatal(err)
 	}
 	st := r.Scan(context.Background())
 	if st.OK || !strings.Contains(st.Error, "did not reach") || !strings.Contains(st.Error, "misslyckat") {
+		t.Fatalf("status %+v", st)
+	}
+}
+
+// Exit code 2 is a usage or tool error in CCCP, not a failed upload.
+func TestScanReportsToolError(t *testing.T) {
+	r := &Runner{StateDir: t.TempDir()}
+	fakeTool(t, r, 2)
+	if err := r.Configure(Settings{Server: "https://cccp.exempel.se", Token: token}); err != nil {
+		t.Fatal(err)
+	}
+	st := r.Scan(context.Background())
+	if st.OK || !strings.Contains(st.Error, "the scan failed") || strings.Contains(st.Error, "did not reach") {
 		t.Fatalf("status %+v", st)
 	}
 }
