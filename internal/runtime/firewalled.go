@@ -46,6 +46,24 @@ func (f Firewalled) Logs(ctx context.Context, name string, lines int) (string, e
 	return lr.Logs(ctx, name, lines)
 }
 
+// Restart passes on to the inner runtime. The ports are the same as before.
+func (f Firewalled) Restart(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
+	rs, ok := f.Runtime.(Restarter)
+	if !ok {
+		return agentapi.WorkloadStatus{}, fmt.Errorf("the workload %q cannot be recreated", name)
+	}
+	return rs.Restart(ctx, name)
+}
+
+// Update passes on to the inner runtime.
+func (f Firewalled) Update(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
+	up, ok := f.Runtime.(Updater)
+	if !ok {
+		return agentapi.WorkloadStatus{}, fmt.Errorf("the workload %q has no image to pull", name)
+	}
+	return up.Update(ctx, name)
+}
+
 // PurgeData passes on to the inner runtime.
 func (f Firewalled) PurgeData(ctx context.Context, name string) error {
 	p, ok := f.Runtime.(DataPurger)

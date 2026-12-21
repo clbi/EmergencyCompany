@@ -73,3 +73,30 @@ func TestFirewalledOrder(t *testing.T) {
 		t.Fatalf("error %v, calls %v", err, calls)
 	}
 }
+
+// A host with a firewall can still recreate workloads and pull images, which
+// the maintenance window and the Apps page need.
+func TestFirewalledRestart(t *testing.T) {
+	ctx := context.Background()
+	f := Firewalled{Runtime: restartRuntime{}}
+	if st, err := f.Restart(ctx, "dns"); err != nil || st.Name != "dns restarted" {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if st, err := f.Update(ctx, "dns"); err != nil || st.Name != "dns updated" {
+		t.Fatalf("%+v %v", st, err)
+	}
+	f.Runtime = stubRuntime{}
+	if _, err := f.Restart(ctx, "dns"); err == nil {
+		t.Fatal("a runtime that cannot restart did")
+	}
+}
+
+type restartRuntime struct{ stubRuntime }
+
+func (restartRuntime) Restart(_ context.Context, n string) (agentapi.WorkloadStatus, error) {
+	return agentapi.WorkloadStatus{Name: n + " restarted"}, nil
+}
+
+func (restartRuntime) Update(_ context.Context, n string) (agentapi.WorkloadStatus, error) {
+	return agentapi.WorkloadStatus{Name: n + " updated"}, nil
+}
