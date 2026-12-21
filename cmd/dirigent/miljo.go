@@ -33,6 +33,18 @@ type miljoStore struct {
 	now  func() time.Time
 	// changed väcker bakgrundssynken när planen kört klart ett steg.
 	changed chan struct{}
+	// eng är planmotorn som avstämningen kör om steg i. Nil i vissa tester.
+	eng reconciler
+	// kick väcker avstämningen när main ändrats.
+	kick chan struct{}
+	// poll är hur ofta avstämningen ser efter om stegen är klara.
+	poll time.Duration
+	avst avstamningar
+	// kickRemote väcker synken mot git-servern.
+	kickRemote chan struct{}
+	remote     remoteState
+	// apiClient ersätter klienten mot git-serverns API i tester.
+	apiClient *http.Client
 }
 
 func openMiljo(env *Env, log *slog.Logger) (*miljoStore, error) {
@@ -43,7 +55,8 @@ func openMiljo(env *Env, log *slog.Logger) (*miljoStore, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &miljoStore{repo: repo, env: env, log: log, now: time.Now, changed: make(chan struct{}, 1)}, nil
+	return &miljoStore{repo: repo, env: env, log: log, now: time.Now, changed: make(chan struct{}, 1),
+		kick: make(chan struct{}, 1), kickRemote: make(chan struct{}, 1), poll: 500 * time.Millisecond}, nil
 }
 
 // current ger filen på main och dess commit, eller en tom fil om repot är
@@ -118,20 +131,36 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget) *miljo.F
 // Sync skriver dirigentens tillstånd till foretaget.yaml och gör en commit
 // om något ändrats. Den ger commitens hash, eller den nuvarande om inget
 // ändrats.
+//
+// Tillståndet jämförs med den senast avstämda versionen, inte med main: har
+// main ändrats utan att ha stämts av än, till exempel av en pull request,
+// görs dirigentens ändring om ovanpå main (ADR 0022) så att den andra
+// ändringen inte skrivs över.
 func (m *miljoStore) Sync(ctx context.Context, who miljo.Forfattare) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	base, head, err := m.current(ctx)
-	if err != nil {
+	head, err := m.repo.Head(ctx, miljo.Gren)
+	if err != nil && !errors.Is(err, miljo.ErrTomt) {
 		return "", err
 	}
-	next := m.export(ctx, base)
-	if head != "" && miljo.Lika(base, next) {
+	base := head
+	avst, err := m.repo.Head(ctx, miljo.Avstamd)
+	if err == nil {
+		base = avst
+	}
+	baseDoc := miljo.Ny()
+	if base != "" {
+		if baseDoc, err = m.repo.Load(ctx, base); err != nil {
+			return "", err
+		}
+	}
+	next := m.export(ctx, baseDoc)
+	if base != "" && miljo.Lika(baseDoc, next) {
 		return head, nil
 	}
-	changes := miljo.Diff(base, next)
+	changes := miljo.Diff(baseDoc, next)
 	msg := miljo.Meddelande(changes)
-	if head == "" {
+	if base == "" {
 		msg = "Miljörepot skapas från dirigentens tillstånd"
 	}
 	b, err := next.Marshal()
@@ -142,10 +171,17 @@ func (m *miljoStore) Sync(ctx context.Context, who miljo.Forfattare) (string, er
 	if _, err := miljo.Parse(b); err != nil {
 		return "", err
 	}
-	c, err := m.repo.Commit(ctx, miljo.Gren, head, b, who, msg, m.now())
+	c, err := m.repo.CommitOnto(ctx, miljo.Gren, base, b, who, msg, m.now())
 	if err != nil {
 		return "", err
 	}
+	// Var filen avstämd stämmer den fortfarande med miljön.
+	if base == head {
+		if err := m.repo.SetRef(ctx, miljo.Avstamd, c); err != nil {
+			return "", err
+		}
+	}
+	m.KickRemote()
 	m.log.Info("miljörepot", "commit", c[:12], "författare", who.Namn, "ändring", strings.SplitN(msg, "\n", 2)[0])
 	return c, nil
 }
@@ -248,7 +284,7 @@ func (m *miljoStore) syncNow(ctx context.Context) {
 var commitRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
 // api är sidan Miljöns API: filen och historiken.
-func (m *miljoStore) api() http.Handler {
+func (m *miljoStore) api(user func(*http.Request) string) http.Handler {
 	mux := http.NewServeMux()
 	if m == nil {
 		mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
@@ -294,6 +330,7 @@ func (m *miljoStore) api() http.Handler {
 		}
 		writeJSONResponse(w, http.StatusOK, map[string]string{"hash": h, "diff": d})
 	})
+	m.avstamningAPI(mux, user)
 	return mux
 }
 

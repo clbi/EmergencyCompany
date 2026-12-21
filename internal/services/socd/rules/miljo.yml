@@ -1,0 +1,45 @@
+# Grundregler för EmergencyCompany: miljön som kod (ADR 0022). Dirigenten
+# loggar när en avstämning mot foretaget.yaml inte går igenom, högst en gång
+# per version av filen.
+id: ec-avstamning-misslyckades
+title: "Avstämningen mot foretaget.yaml ({{commit}}) misslyckades"
+description: >-
+  Dirigenten kunde inte göra miljön som i den senaste versionen av
+  foretaget.yaml: filen är ogiltig, ändrar något som inte går att ändra i
+  drift (till exempel domänen), eller så misslyckades ett steg. Felet står i
+  loggraden och på dirigentens sida Miljön. Miljön är kvar som i den senast
+  avstämda versionen tills felet är rättat eller ändringen backad.
+severity: high
+tags: [miljo]
+where:
+  app: dirigent
+regex:
+  message: '^avstämningen misslyckades(?: .*)? commit=(?P<commit>\S+)'
+---
+id: ec-miljo-andrad
+title: "{{user}} ändrade miljön på git-servern ({{commit}})"
+description: >-
+  En pull request har mergats till main i miljörepot på git-servern, eller
+  någon har skrivit direkt till main. Den som kan merga till main kan ändra
+  hela företagets IT, så varje sådan ändring larmas. Dirigenten stämmer av
+  ändringen; vad som kördes om syns på sidan Miljön.
+severity: medium
+tags: [miljo]
+where:
+  app: dirigent
+regex:
+  message: '^miljön ändrad på git-servern(?: .*)? av=(?P<user>\S+) commit=(?P<commit>\S+)'
+---
+id: ec-miljo-krock
+title: "En ändring i dirigentens GUI krockade med en ändring på git-servern"
+description: >-
+  En ändring som gjordes i GUI:t gick inte att föra in i miljörepot,
+  eftersom samma sak samtidigt ändrats på git-servern. Ändringen gäller i
+  miljön men inte i foretaget.yaml. Den visas som en avvikelse; gör den igen
+  i GUI:t eller med en pull request.
+severity: medium
+tags: [miljo]
+where:
+  app: dirigent
+regex:
+  message: '^ändringen i GUI:t krockade med en ändring på git-servern'

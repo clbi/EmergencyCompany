@@ -39,7 +39,7 @@ type addressPlan struct {
 }
 
 // serviceNames är tjänsterna med egen adress, i ordning från .10.
-var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp"}
+var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp", "git"}
 
 // planAddresses räknar fram adresserna i subnet. Routern får första adressen.
 // DHCP delar ut .100–.249 i ett /24 och motsvarande i större nät; i mindre
@@ -279,6 +279,12 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		LANAddress: netip.PrefixFrom(s.Addr.Router, s.Addr.Subnet.Bits()).String(),
 		// VPN:et (WireGuard) är det enda som nås från internet.
 		OpenPorts: []firewall.Port{{Proto: "udp", Port: vpnPort}}}
+	// Egna öppningar från foretaget.yaml (ADR 0022).
+	if f := env.desired(ctx); f != nil {
+		for _, p := range f.Brandvagg.Oppna {
+			cfg.OpenPorts = append(cfg.OpenPorts, firewall.Port{Proto: p.Proto, Port: uint16(p.Port)}) // 1–65535 enligt schemat
+		}
+	}
 	for _, n := range serviceNames {
 		cfg.ServiceAddresses = append(cfg.ServiceAddresses, s.Addr.Services[n].String())
 	}
@@ -335,6 +341,12 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	carry, _ := exportDNS(env.Export.get(), s.Domain)
 	if n := addExportRecords(&cfg.Zones[0], carry); n > 0 {
 		sc.Log.Info("DNS-poster från exportpaketet", "antal", n)
+	}
+	// Egna poster från foretaget.yaml (ADR 0022).
+	if f := env.desired(ctx); f != nil {
+		for _, p := range f.DNS.Poster {
+			cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: p.Namn, Type: p.Typ, Value: p.Varde, TTL: uint32(max(p.TTL, 0))})
+		}
 	}
 	sc.Progress(0.3, fmt.Sprintf("startar DNS för %s på %s, frågor om internet skickas till %s", s.Domain, r, strings.Join(upstream, ", ")))
 	return env.deploy(ctx, sc, s, agentapi.Workload{

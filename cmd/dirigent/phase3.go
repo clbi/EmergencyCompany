@@ -63,6 +63,7 @@ func phase3Steps(env *Env) []plan.Step {
 		{ID: "chatt", Title: "Chatt (Mattermost)", DependsOn: []string{"valv"}, Run: env.chatStep},
 		{ID: "socd", Title: "Loggning och larm (socd)", DependsOn: []string{"valv"}, Run: env.socdStep},
 		{ID: "cccp", Title: "Efterlevnad och sårbarheter (CCCP)", DependsOn: []string{"valv"}, Run: env.cccpStep},
+		{ID: "git", Title: "Git-servern för miljörepot (Forgejo)", DependsOn: []string{"valv"}, Run: env.gitStep},
 		{ID: "fas3klar", Title: "Inloggning och tjänster är klara", DependsOn: []string{"klart", "radius", "vpn", "chatt", "socd", "cccp"}, Run: env.phase3Summary},
 	}
 }
@@ -300,6 +301,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		{"vpn", "VPN", []string{"https://" + s.name("vpn") + "/oidc/callback"}, false, nil},
 		{"mattermost", "Chatten", []string{mattermost.RedirectURI("https://" + s.name("chatt"))}, true, nil},
 		{"cccp", "CCCP (efterlevnad och sårbarheter)", []string{cccpRedirect(s)}, false, []string{adminGroup}},
+		{"git", "Git-servern (miljörepot)", []string{gitRedirect(s)}, false, nil},
 	}
 	for _, a := range apps {
 		if len(a.redirects) == 0 {

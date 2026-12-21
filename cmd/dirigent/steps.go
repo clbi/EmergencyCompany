@@ -113,12 +113,14 @@ func Steps(env *Env) []plan.Step {
 			ID:        "router",
 			Title:     "Brandvägg och router",
 			DependsOn: []string{"natverk"},
+			Reads:     []string{"brandvagg"},
 			Run:       env.router,
 		},
 		{
 			ID:        "dns",
 			Title:     "DNS",
 			DependsOn: []string{"router"},
+			Reads:     []string{"dns"},
 			Run:       env.dns,
 		},
 		{
@@ -132,6 +134,14 @@ func Steps(env *Env) []plan.Step {
 			Title:     "Användarkatalog (LDAP)",
 			DependsOn: []string{"router"},
 			Run:       env.ldap,
+		},
+		{
+			// Katalogens användare och grupper följer foretaget.yaml (ADR 0022).
+			ID:        "anvandare",
+			Title:     "Katalogens användare och grupper",
+			DependsOn: []string{"ldap"},
+			Reads:     []string{"anvandare", "grupper"},
+			Run:       env.applyUsers,
 		},
 		{
 			ID:        "dhcp",

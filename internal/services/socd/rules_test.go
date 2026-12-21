@@ -123,6 +123,9 @@ func TestRulesWithRealSocd(t *testing.T) {
 	rec("dirigent", "WARN", "ingen säkerhetsuppdatering", map[string]any{"värd": "vard2", "senast": "2026-12-15 04:12", "component": "dirigent"})
 	rec("dirigent", "ERROR", "omstart misslyckades", map[string]any{"värd": "router", "fel": "värden svarade inte inom 15m0s efter omstarten", "component": "dirigent"})
 	rec("dirigent", "ERROR", "uppdatering misslyckades", map[string]any{"värd": "router", "arbetslast": "chatt", "fel": "tjänsten kör inte: exited", "component": "dirigent"})
+	rec("dirigent", "INFO", "miljön ändrad på git-servern", map[string]any{"av": "eva", "commit": "abcdef012345", "ändring": "Lägg till bo", "component": "dirigent"})
+	rec("dirigent", "ERROR", "ändringen i GUI:t krockade med en ändring på git-servern", map[string]any{"commit": "abcdef012345", "ändring": "x", "av": "anna", "component": "dirigent"})
+	rec("dirigent", "ERROR", "avstämningen misslyckades", map[string]any{"commit": "0123456789ab", "fel": "foretag.doman kan inte ändras", "component": "dirigent"})
 	for range 3 {
 		rec("ec-backuplager", "WARN", "nekad klient", map[string]any{"från": "10.20.0.66:4444", "component": "backuplager"})
 	}
@@ -162,6 +165,9 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"vard2 har inte fått säkerhetsuppdateringar på tre dygn",
 		"Omstarten av router i underhållsfönstret misslyckades",
 		"Uppdateringen av chatt på router misslyckades",
+		"Avstämningen mot foretaget.yaml (0123456789ab) misslyckades",
+		"eva ändrade miljön på git-servern (abcdef012345)",
+		"En ändring i dirigentens GUI krockade med en ändring på git-servern",
 	}
 	var alerts string
 	deadline := time.Now().Add(15 * time.Second)

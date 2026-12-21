@@ -129,7 +129,7 @@
     "anvandare": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["anvandarnamn"],
+      "required": ["anvandarnamn", "fornamn", "efternamn"],
       "properties": {
         "anvandarnamn": {"$ref": "#/$defs/namn"},
         "fornamn": {"type": "string"},
