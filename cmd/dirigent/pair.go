@@ -87,13 +87,23 @@ func (env *Env) waitForAgent(ctx context.Context, sc *plan.StepContext, name str
 	if err != nil {
 		return err
 	}
-	for {
+	for attempt := 1; ; attempt++ {
 		ictx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		info, err := c.Info(ictx)
 		cancel()
 		if err == nil {
 			sc.Progress(1, fmt.Sprintf("paired with %s (%d CPU, %d MB memory). More hosts are added on the Computers page.", info.Hostname, info.CPUs, info.MemoryMB))
 			return nil
+		}
+		if attempt%15 == 0 {
+			// After half a minute the technician sees what is holding it up;
+			// the step keeps trying and goes on by itself once it works.
+			msg := "waiting for the host agent to start: " + err.Error()
+			if env.SammaMaskin != nil {
+				msg += ". Is the LAN card connected to a switch?"
+			}
+			sc.Progress(0.8, msg)
+			sc.Log.Warn("the host agent does not answer", "host", name, "error", err)
 		}
 		select {
 		case <-ctx.Done():

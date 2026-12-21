@@ -162,6 +162,13 @@ func (c Config) networkFile() string {
 		b.WriteString("DHCP=yes\n")
 	} else {
 		fmt.Fprintf(&b, "Address=%s\n", c.Network.Address)
+		if c.Role.RunsHost() {
+			// The bridge gets its address even without a cable in the LAN
+			// card. Otherwise a conductor on the same machine cannot reach
+			// the host agent on the LAN address, and the services do not
+			// start, until the cable is in.
+			b.WriteString("ConfigureWithoutCarrier=yes\n")
+		}
 		if c.Network.Gateway.IsValid() {
 			fmt.Fprintf(&b, "Gateway=%s\n", c.Network.Gateway)
 		}
