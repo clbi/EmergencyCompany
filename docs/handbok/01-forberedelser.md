@@ -1,86 +1,86 @@
-# 1. Förberedelser
+# 1. Preparation
 
-## Det här behöver du
+## What you need
 
-| Vad | Krav | Kommentar |
+| What | Requirement | Comment |
 |---|---|---|
-| USB-minne | Minst 8 GB | Samma minne används till alla maskiner. Se [hårdvarukraven](#hårdvarukrav). |
-| Dirigent | En dator med UEFI, ett nätverkskort, skärm och tangentbord | Kör bara GUI:t och planen. En bärbar dator räcker. |
-| Värd | En dator med UEFI och **två nätverkskort** | Blir router, brandvägg och kör alla tjänster. Ett USB-nätverkskort räcker som andra kort. |
-| Switch | En egen, ren switch för det nya nätet | Det gamla, smittade nätet ska inte användas. |
-| Internet | En kabel från internetleverantören (eller en 4G-router) till värdens WAN-kort | WAN får adress via DHCP. Statisk WAN-adress stöds inte än. |
-| Exportpaket | `.zip` eller `.ecx` från `ec-export`, och lösenfrasen | Frivilligt men sparar mycket tid. |
-| Windows 11-ISO | Länk från microsoft.com eller ett andra USB-minne | Bara om Windows-datorer ska installeras. |
+| USB stick | At least 8 GB | The same stick is used for all machines. See the [hardware requirements](#hardware-requirements). |
+| Conductor | A computer with UEFI, one network card, screen and keyboard | Only runs the GUI and the plan. A laptop is enough. |
+| Host | A computer with UEFI and **two network cards** | Becomes the router and firewall and runs all services. A USB network adapter is fine as the second card. |
+| Switch | A separate, clean switch for the new network | The old, infected network must not be used. |
+| Internet | A cable from the internet provider (or a 4G router) to the host's WAN card | WAN gets its address via DHCP. A static WAN address is not supported yet. |
+| Export package | `.zip` or `.ecx` from `ec-export`, and the passphrase | Optional but saves a lot of time. |
+| Windows 11 ISO | A link from microsoft.com or a second USB stick | Only if Windows computers are to be installed. |
 
-### Hårdvarukrav
+### Hardware requirements
 
-Alla maskiner ska vara x86-64 (amd64). ARM, till exempel Mac med Apple-processor eller Raspberry Pi, stöds inte som dirigent eller värd.
+All machines must be x86-64 (amd64). ARM, for example a Mac with an Apple processor or a Raspberry Pi, is not supported as conductor or host.
 
-| | Minimum | Rekommenderat |
+| | Minimum | Recommended |
 |---|---|---|
-| **USB-minne** | 8 GB | 16 GB, USB 3 |
-| **Dirigent**, processor | 2 kärnor | 4 kärnor |
-| **Dirigent**, minne | 4 GB | 8 GB |
-| **Dirigent**, disk | 16 GB | 128 GB SSD |
-| **Dirigent**, övrigt | Ett nätverkskort, skärm och tangentbord | Trådbundet nätverkskort, skärm minst 1366×768 |
-| **Värd**, processor | 4 kärnor | 8 kärnor med virtualisering (VT-x/AMD-V) |
-| **Värd**, minne | 8 GB | 32 GB |
-| **Värd**, disk | 64 GB | 512 GB–1 TB SSD |
-| **Värd**, nätverk | Två nätverkskort (ett kan vara USB) | Två inbyggda 1 Gbit/s-kort |
+| **USB stick** | 8 GB | 16 GB, USB 3 |
+| **Conductor**, processor | 2 cores | 4 cores |
+| **Conductor**, memory | 4 GB | 8 GB |
+| **Conductor**, disk | 16 GB | 128 GB SSD |
+| **Conductor**, other | One network card, screen and keyboard | Wired network card, screen at least 1366×768 |
+| **Host**, processor | 4 cores | 8 cores with virtualisation (VT-x/AMD-V) |
+| **Host**, memory | 8 GB | 32 GB |
+| **Host**, disk | 64 GB | 512 GB–1 TB SSD |
+| **Host**, network | Two network cards (one can be USB) | Two built-in 1 Gbit/s cards |
 
-Lägg till för varje Windows-dator som ska köras som VM på värden: **4 GB minne, 2 kärnor och 64 GB disk**. Lägg också till filserverns data på värdens disk, med marginal för att den växer.
+Add for each Windows computer that is to run as a VM on the host: **4 GB memory, 2 cores and 64 GB disk**. Also add the file server's data on the host's disk, with room for it to grow.
 
-Siffrorna gäller ett företag med upp till ungefär 50 användare. Hela återställningen testas varje natt i QEMU med dirigenten på 2 kärnor, 3 GB minne och 8 GB disk och värden på 3 kärnor, 7 GB minne och 24 GB disk, utan Windows och M365 (se [image/e2e](../../image/e2e)). Minimum ovan har lite marginal till det. Rekommenderat ger plats för filer, loggar i socd, chatthistorik och uppdateringar under flera år.
+The figures apply to a company with up to about 50 users. The whole restore is tested every night in QEMU with the conductor on 2 cores, 3 GB memory and 8 GB disk and the host on 3 cores, 7 GB memory and 24 GB disk, without Windows and M365 (see [image/e2e](../../image/e2e)). The minimum above has some margin over that. Recommended leaves room for files, logs in socd, chat history and updates over several years.
 
-**USB-minnet.** Imagen är 4,9 GB okomprimerad, så ett minne på 8 GB räcker. USB 3 gör installationen märkbart snabbare. Ett andra USB-minne på minst 8 GB behövs för Windows 11-ISO:n om maskinerna inte har internet.
+**The USB stick.** The image is 4.9 GB uncompressed, so an 8 GB stick is enough. USB 3 makes the installation noticeably faster. A second USB stick of at least 8 GB is needed for the Windows 11 ISO if the machines have no internet.
 
-**Dirigenten** kör bara GUI:t och planen och styr den nattliga backupen. En vanlig bärbar dator räcker. Om hela företaget ska återställas från molnkopian hämtas en natts backup till dirigentens disk först, så disken måste då rymma hela backupen (ungefär lika mycket som värdarnas data).
+**The conductor** only runs the GUI and the plan and controls the nightly backup. An ordinary laptop is enough. If the whole company is to be restored from the cloud copy, a night's backup is first downloaded to the conductor's disk, so the disk must then hold the whole backup (roughly as much as the hosts' data).
 
-**Värden** (den första blir router) kör alla tjänster: DNS, DHCP, katalog, inloggning, PKI, valv, RADIUS, VPN, socd, chatt med Postgres, CCCP, filserver och Samba AD. Fler värdar som paras senare behöver samma minimum men bara ett nätverkskort.
+**The host** (the first one becomes the router) runs all services: DNS, DHCP, directory, sign-in, PKI, vault, RADIUS, VPN, socd, chat with Postgres, CCCP, file server and Samba AD. More hosts paired later need the same minimum but only one network card.
 
-**Backupdiskar** (USB-diskar som byts varje vecka, förbereds på sidan Backup, se [ADR 0014](../adr/0014-backup.md)) bör vara minst dubbelt så stora som värdarnas data. Två eller fler, så att en alltid förvaras utanför huset.
+**Backup disks** (USB disks swapped every week, prepared on the Backup page, see [ADR 0014](../adr/0014-backup.md)) should be at least twice as large as the hosts' data. Two or more, so that one is always kept off site.
 
-### Krav på maskinerna
+### Requirements on the machines
 
-- **UEFI och Secure Boot avstängt.** Imagen är inte signerad. Ändra i datorns firmwareinställningar innan du bootar.
-- **Disken raderas.** Installationsprogrammet skriver över hela den disk du väljer.
-- **Diskstyrenhet.** Imagen hittar NVMe, SATA, SD/eMMC, USB och virtio. En server med hårdvaru-RAID kan starta från USB-minnet men inte från disken efter installationen (se [image/README.md](../../image/README.md)). Välj en annan maskin eller sätt RAID-kortet i HBA/AHCI-läge.
-- **Windows-VM:ar på värden** kräver att processorn har virtualisering påslagen (VT-x/AMD-V i firmware). Varje VM får 4 GB minne, 2 processorer och 64 GB disk. Räkna med det utöver tjänsterna när du väljer värd. Utan virtualisering hoppar planen över VM:arna; fysiska datorer kan ändå installeras via nätverket.
+- **UEFI and Secure Boot turned off.** The image is not signed. Change this in the computer's firmware settings before you boot.
+- **The disk is erased.** The installer overwrites the whole disk you choose.
+- **Disk controller.** The image finds NVMe, SATA, SD/eMMC, USB and virtio. A server with hardware RAID can boot from the USB stick but not from the disk after installation (see [image/README.md](../../image/README.md)). Choose another machine or put the RAID card in HBA/AHCI mode.
+- **Windows VMs on the host** require the processor to have virtualisation turned on (VT-x/AMD-V in the firmware). Each VM gets 4 GB memory, 2 processors and 64 GB disk. Count on that on top of the services when you choose the host. Without virtualisation the plan skips the VMs; physical computers can still be installed over the network.
 
-## Skriva imagen till USB-minnet
+## Writing the image to the USB stick
 
-Hämta alla filer `emergencycompany.raw.zst.00`, `.01` … från den senaste releasen på [releasesidan](https://github.com/clbi/EmergencyCompany/releases/latest). En ny release byggs varje natt när koden ändrats och annars varje vecka.
+Download all the files `emergencycompany.raw.zst.00`, `.01` … from the latest release on the [releases page](https://github.com/clbi/EmergencyCompany/releases/latest). A new release is built every night when the code has changed and otherwise every week.
 
 ```sh
 cat emergencycompany.raw.zst.* | zstd -d | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 
-Ett äldre USB-minne fungerar också: om maskinen har internet när den startar hämtar installationsprogrammet den senaste versionen (se [installationen](02-installation.md#installationsprogrammet)).
+An older USB stick works too: if the machine has internet when it starts, the installer fetches the latest version (see [the installation](02-installation.md#the-installer)).
 
-Kontrollera med `lsblk` att `/dev/sdX` verkligen är USB-minnet.
+Check with `lsblk` that `/dev/sdX` really is the USB stick.
 
-## Exportpaketet (görs i förväg, när miljön är frisk)
+## The export package (done in advance, while the environment is healthy)
 
-`ec-export` tar ut användare, grupper, datorer, DNS-zoner och DHCP-intervall ur företagets AD och Entra ID. Det ändrar ingenting och tar inte med lösenord, hashar, nycklar eller data. Det bästa är att kunden kör det en gång i månaden som en schemalagd aktivitet och förvarar paketet och lösenfrasen offline, åtskilda.
+`ec-export` takes users, groups, computers, DNS zones and DHCP ranges out of the company's AD and Entra ID. It changes nothing and does not include passwords, hashes, keys or data. Best is for the customer to run it once a month as a scheduled task and keep the package and the passphrase offline, apart.
 
-På en domänansluten Windows-dator, inloggad som vanlig domänanvändare:
+On a domain-joined Windows computer, signed in as an ordinary domain user:
 
 ```powershell
 .\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -entra -krypterat
 ```
 
-Alla flaggor och vad som tas med står i [docs/export.md](../export.md).
+All flags and what is included are in [docs/export.md](../export.md).
 
-Om du kommer efter attacken och inget paket finns: kör inte `ec-export` mot en domänkontrollant som kan vara komprometterad om du inte vet vad du gör. Lägg hellre in användarna från en lönelista eller en CSV-fil (se [kapitel 4](04-anvandare.md)).
+If you arrive after the attack and there is no package: don't run `ec-export` against a domain controller that may be compromised unless you know what you are doing. Rather add the users from a payroll list or a CSV file (see [chapter 4](04-anvandare.md)).
 
-Skriv ut paketets `rapport.txt`. Sist i den finns en checklista med det som inte går att ta ut automatiskt: inloggning hos domänregistratorn, internetleverantörens uppgifter, Wi-Fi, verksamhetssystem, skrivare, var säkerhetskopiorna finns och en kontaktlista.
+Print the package's `rapport.txt`. At the end of it is a checklist of what cannot be taken out automatically: sign-in at the domain registrar, the internet provider's details, Wi-Fi, line-of-business systems, printers, where the backups are and a contact list.
 
-## Samla in på plats
+## Gather on site
 
-Innan du börjar, ta reda på:
+Before you start, find out:
 
-- **Företagets domän**, till exempel `foretaget.se`, och vem som kan ändra dess publika DNS (behövs för M365).
-- **Ett nytt IP-nät** som inte krockar med det gamla. Förslag: `10.20.0.0/24`, eller `10.30.0.0/24` om det gamla nätet var `10.20.0.0/24`.
-- **Om M365 ska användas**, och i så fall en global administratör i tenanten (eller att ni skapar en ny tenant).
-- **Hur Windows-datorerna ska anslutas** (Samba AD eller Entra ID, se [kapitel 5](05-windows-och-m365.md)).
-- **Den publika IP-adressen** eller ett namn för VPN:et, om personalen ska jobba hemifrån.
+- **The company's domain**, for example `foretaget.se`, and who can change its public DNS (needed for M365).
+- **A new IP network** that does not clash with the old one. Suggestion: `10.20.0.0/24`, or `10.30.0.0/24` if the old network was `10.20.0.0/24`.
+- **Whether M365 is to be used**, and if so a global administrator in the tenant (or that you create a new tenant).
+- **How the Windows computers are to be joined** (Samba AD or Entra ID, see [chapter 5](05-windows-och-m365.md)).
+- **The public IP address** or a name for the VPN, if the staff are to work from home.

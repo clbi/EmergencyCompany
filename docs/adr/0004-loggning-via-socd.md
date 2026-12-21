@@ -1,19 +1,19 @@
-# 4. Loggning och övervakning via socd
+# 4. Logging and monitoring via socd
 
-Status: beslutad
+Status: decided
 
-## Sammanhang
+## Context
 
-Efter en ransomware-attack måste man kunna se om angriparen försöker komma tillbaka. Claes har ett separat projekt, socd, för loggning och övervakning.
+After a ransomware attack you must be able to see whether the attacker is trying to come back. Claes has a separate project, socd, for logging and monitoring.
 
-## Beslut
+## Decision
 
-Alla komponenter (dirigent, värdagent och tjänster) loggar strukturerat från start och skickar loggarna till socd. socd deployas som en tjänst i fas 3. Innan dess buffras loggarna på värden.
+All components (conductor, host agent and services) log in a structured way from the start and send the logs to socd. socd is deployed as a service in phase 3. Until then the logs are buffered on the host.
 
-## Konsekvenser
+## Consequences
 
-socd ([clbi/ProxmoxSoc](https://github.com/clbi/ProxmoxSoc)) tar emot syslog över TLS med klientcertifikat. Exporten i `internal/logging` skickar därför RFC 5424-meddelanden med octet counting till port 6514, buffrar på disk tills socd svarar och håller anslutningen öppen. Hur socd driftsätts och kopplas in beskrivs i ADR 0009.
+socd ([clbi/ProxmoxSoc](https://github.com/clbi/ProxmoxSoc)) receives syslog over TLS with client certificates. The exporter in `internal/logging` therefore sends RFC 5424 messages with octet counting to port 6514, buffers on disk until socd answers and keeps the connection open. How socd is deployed and connected is described in ADR 0009.
 
-## Ersatt antagande
+## Replaced assumption
 
-Innan socd:s gränssnitt var känt antog vi OTLP/HTTP (`POST /v1/logs`). Det byttes mot syslog över TLS i december 2026.
+Before socd's interface was known we assumed OTLP/HTTP (`POST /v1/logs`). It was replaced by syslog over TLS in December 2026.

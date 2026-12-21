@@ -1,27 +1,27 @@
-# 11. Inloggning i Microsoft 365 med passkey via identitetstjänsten
+# 11. Sign-in to Microsoft 365 with passkey via the identity service
 
-Status: beslutad (antaganden gjorda av Claude, Claes har inte tillfrågats om detaljerna)
+Status: decided (assumptions made by Claude, Claes has not been asked about the details)
 
-Ersätter delen om lösenord i [ADR 0010](0010-m365-som-tillval.md).
+Replaces the part about passwords in [ADR 0010](0010-m365-som-tillval.md).
 
-## Sammanhang
+## Context
 
-Claes vill ha en gemensam inloggning med passkey till alla appar, också Microsoft 365. Med ADR 0010 fick användarna separata startlösenord hos Microsoft. Entra ID kan i stället skicka inloggningen för en egen domän vidare till en extern identitetsleverantör (en *federerad* domän) med WS-Federation eller SAML 2.0. Identitetstjänsten kan redan SAML 2.0 ([fas 3](../plan.md)), så det räcker att lära den Microsofts krav och federera domänen via Microsoft Graph.
+Claes wants one shared sign-in with passkey for all apps, Microsoft 365 included. With ADR 0010 the users got separate initial passwords at Microsoft. Entra ID can instead pass the sign-in for a custom domain on to an external identity provider (a *federated* domain) with WS-Federation or SAML 2.0. The identity service already speaks SAML 2.0 ([phase 3](../plan.md)), so it is enough to teach it Microsoft's requirements and federate the domain via Microsoft Graph.
 
-## Beslut
+## Decision
 
-- **SAML 2.0, inte WS-Federation.** Domänen federeras med `POST /domains/{domän}/federationConfiguration` (`internalDomainFederation`) och `preferredAuthenticationProtocol: saml`. Appens befintliga behörighet `Domain.ReadWrite.All` räcker.
-- Federationens värden: `issuerUri` är identitetstjänstens SAML-identitet (`https://id.<domän>/saml/metadata`), `passiveSignInUri` är `https://id.<domän>/saml/sso`, `signOutUri` är `https://id.<domän>/logout` och `signingCertificate` är SAML-certifikatet, som dirigenten läser ur identitetstjänstens metadata. `federatedIdpMfaBehavior` är `acceptIfMfaDoneByFederatedIdp` och `promptLoginBehavior` är `disabled`.
-- Identitetstjänsten har alltid Microsoft 365 som SAML-app (`urn:federation:MicrosoftOnline`, svar till `https://login.microsoftonline.com/login.srf`). Den används först när domänen är federerad. Svaret följer Microsofts krav: signerad assertion, **beständigt NameID = användarnamnet** och attributet **`IDPEmail` = uid@domän** (UPN).
-- **ImmutableID = användarnamnet.** Synken sätter `onPremisesImmutableId` till användarnamnet på alla användare, också före federationen, eftersom det inte går att ändra för användare i en federerad domän.
-- **Passkey räknas som MFA.** Loggade användaren in med passkey skickar identitetstjänsten `authnmethodsreferences = multipleauthn`, så Microsoft inte ber om en andra faktor. Inloggning med lösenord skickar det inte.
-- Planen frågar i steget för användare om de ska logga in med passkey (`m365.passkey`). Med ja visas inga startlösenord, och steget **m365passkey** federerar domänen när identitetstjänsten är igång. Med nej tas en tidigare federation bort.
-- **Konton som tas bort ur katalogen spärras** (`accountEnabled: false`) och loggas ut från alla enheter (`revokeSignInSessions`) vid varje synk. Licens, e-post och filer finns kvar. Sidan Microsoft 365 har en knapp för att ta bort ett spärrat konto; Microsoft kan återställa det i 30 dagar. Konton som stängs av i katalogen loggas också ut.
+- **SAML 2.0, not WS-Federation.** The domain is federated with `POST /domains/{domain}/federationConfiguration` (`internalDomainFederation`) and `preferredAuthenticationProtocol: saml`. The app's existing permission `Domain.ReadWrite.All` is enough.
+- The federation's values: `issuerUri` is the identity service's SAML identity (`https://id.<domain>/saml/metadata`), `passiveSignInUri` is `https://id.<domain>/saml/sso`, `signOutUri` is `https://id.<domain>/logout` and `signingCertificate` is the SAML certificate, which the conductor reads from the identity service's metadata. `federatedIdpMfaBehavior` is `acceptIfMfaDoneByFederatedIdp` and `promptLoginBehavior` is `disabled`.
+- The identity service always has Microsoft 365 as a SAML app (`urn:federation:MicrosoftOnline`, responding to `https://login.microsoftonline.com/login.srf`). It is used only once the domain is federated. The response follows Microsoft's requirements: signed assertion, **persistent NameID = the username** and the attribute **`IDPEmail` = uid@domain** (UPN).
+- **ImmutableID = the username.** The sync sets `onPremisesImmutableId` to the username on all users, also before federation, since it cannot be changed for users in a federated domain.
+- **Passkey counts as MFA.** If the user signed in with a passkey, the identity service sends `authnmethodsreferences = multipleauthn`, so Microsoft doesn't ask for a second factor. Sign-in with a password doesn't send it.
+- In the users step the plan asks whether they are to sign in with passkey (`m365.passkey`). With yes no initial passwords are shown, and the step **m365passkey** federates the domain once the identity service is running. With no, an earlier federation is removed.
+- **Accounts removed from the directory are blocked** (`accountEnabled: false`) and signed out from all devices (`revokeSignInSessions`) at every sync. Licence, email and files remain. The Microsoft 365 page has a button to delete a blocked account; Microsoft can restore it for 30 days. Accounts disabled in the directory are also signed out.
 
-## Konsekvenser
+## Consequences
 
-- Identitetstjänsten måste gå att nå där användarna loggar in i Microsoft 365: på kontoret, eller hemifrån via VPN. Telefoner utanför kontoret utan VPN kommer inte in. Att publicera identitetstjänsten på internet är ett senare beslut.
-- Går identitetstjänsten ner kommer ingen in i Microsoft 365. Den globala administratören på onmicrosoft.com-domänen loggar alltid in hos Microsoft och kan ta bort federationen (eller svara nej i planen); användarna behöver då nya lösenord, som sätts i Microsofts administrationscenter.
-- Microsofts dokumentation för SAML-federation anger RSA-SHA1, men rekommenderar SHA-256. Identitetstjänsten signerar med RSA-SHA256. Om en riktig tenant inte godtar det behöver signaturalgoritmen kunna väljas per SAML-app.
-- Microsoft kan behöva en stund (upp till ett dygn enligt dokumentationen) innan inloggningen går via identitetstjänsten.
-- Allt är testat mot den falska tenanten (`internal/m365/m365test`), som nu också tar emot SAML-svaret som `login.srf` och kontrollerar signatur, utfärdare, mottagare, NameID mot ImmutableID, `IDPEmail` och att kontot inte är spärrat. Ett prov mot en riktig tenant behöver en människa med en testtenant.
+- The identity service must be reachable where the users sign in to Microsoft 365: at the office, or from home via VPN. Phones outside the office without VPN can't get in. Publishing the identity service on the internet is a later decision.
+- If the identity service goes down nobody gets into Microsoft 365. The global administrator on the onmicrosoft.com domain always signs in at Microsoft and can remove the federation (or answer no in the plan); the users then need new passwords, which are set in Microsoft's admin center.
+- Microsoft's documentation for SAML federation states RSA-SHA1, but recommends SHA-256. The identity service signs with RSA-SHA256. If a real tenant doesn't accept that, the signature algorithm needs to be selectable per SAML app.
+- Microsoft may need some time (up to a day according to the documentation) before the sign-in goes via the identity service.
+- Everything is tested against the fake tenant (`internal/m365/m365test`), which now also receives the SAML response as `login.srf` and checks signature, issuer, recipient, NameID against ImmutableID, `IDPEmail` and that the account is not blocked. A trial against a real tenant needs a human with a test tenant.

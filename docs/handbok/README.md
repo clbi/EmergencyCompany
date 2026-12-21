@@ -1,39 +1,40 @@
-# Handbok för teknikern på plats
+# Handbook for the technician on site
 
-Den här handboken är för dig som kommer till ett företag som drabbats av ransomware, med EmergencyCompanys USB-minne i fickan. Den beskriver vad du behöver ha med dig, hur du installerar dirigenten och värden, vad varje fråga i GUI:t betyder och hur du kontrollerar att allt fungerar.
+This handbook is for you who arrive at a company that has been hit by ransomware, with EmergencyCompany's USB stick in your pocket. It describes what you need to bring, how to install the conductor and the host, what each question in the GUI means and how to check that everything works.
 
-Begreppen (dirigent, värd, plan, steg, fråga, katalog …) förklaras i [CONTEXT.md](../../CONTEXT.md). Besluten bakom står i [docs/adr/](../adr/).
+The concepts (conductor, host, plan, step, question, directory …) are explained in [CONTEXT.md](../../CONTEXT.md). The decisions behind them are in [docs/adr/](../adr/).
 
-## Översikt
+The GUI is in Swedish. Where the handbook names a button, page or field, it gives the Swedish label in bold followed by the English meaning, for example **Användare** (Users).
 
-[![Så går installationen till, från förberedelser till överlämning](installationsflode.svg)](installationsflode.svg)
+## Overview
 
-Adresserna i nätet står i [nätverkskartan](natverkskarta.svg), och hur datorerna installeras och ansluts i [klientflödet](klientflode.svg).
+[![How the installation goes, from preparation to handover](installationsflode.svg)](installationsflode.svg)
 
-## Kapitel
+The addresses in the network are in the [network map](natverkskarta.svg), and how the computers are installed and connected is in the [client flow](klientflode.svg).
 
-1. [Förberedelser](01-forberedelser.md): hårdvara, USB-minnet och exportpaketet som tas ut i förväg
-2. [Installera dirigent och värd](02-installation.md): installationsprogrammet på maskinernas skärm
-3. [Planen i GUI:t](03-planen.md): varje fråga, i den ordning den kommer
-4. [Användare, inloggning och valv](04-anvandare.md): katalogen, passkeys och var lösenorden finns
-5. [Windows och Microsoft 365](05-windows-och-m365.md): tillvalen och vad de kräver
-6. [Kontrollera resultatet](06-kontroll.md): checklista innan du lämnar över
-7. [Larm i socd](07-larm.md): vad larmen betyder och vad du gör
-8. [Felsökning](08-felsokning.md)
+## Chapters
 
-## Kortversionen
+1. [Preparation](01-forberedelser.md): hardware, the USB stick and the export package taken out in advance
+2. [Installing the conductor and host](02-installation.md): the installer on the machines' screens
+3. [The plan in the GUI](03-planen.md): every question, in the order it comes
+4. [Users, sign-in and vault](04-anvandare.md): the directory, passkeys and where the passwords are
+5. [Windows and Microsoft 365](05-windows-och-m365.md): the options and what they require
+6. [Checking the result](06-kontroll.md): checklist before you hand over
+7. [Alerts in socd](07-larm.md): what the alerts mean and what you do
+8. [Troubleshooting](08-felsokning.md)
 
-1. Ha med USB-minnet, två maskiner (dirigent och en värd med **två nätverkskort**), en egen switch och helst exportpaketet med lösenfras.
-2. Koppla bort det gamla nätet. Det nya nätet byggs på en egen switch.
-3. Bestäm IP-nätet innan du installerar, till exempel `10.20.0.0/24`. Värden får `.2`, dirigenten `.3`, routern blir `.1`.
-4. Boota värden från USB-minnet, välj **Värd**, statisk adress `10.20.0.2/24`, välj LAN-kortet. Starta om utan USB-minnet.
-5. Boota dirigenten, välj **Dirigent**, statisk adress `10.20.0.3/24`, gateway och DNS `10.20.0.1`. Starta om utan USB-minnet.
-6. GUI:t visas på dirigentens skärm. Läs in exportpaketet på sidan **Exportpaket** först, och svara sedan på frågorna under **Plan**. Svara på `natverk.subnat` med samma nät som du installerade med.
-7. Skriv in parningskoden från värdens skärm när dirigenten frågar efter den.
-8. Lägg in användarna under **Användare** när katalogen är igång, och dig själv i gruppen `admins`.
-9. Gå igenom [kontrollistan](06-kontroll.md) och lämna över valvet, socd och startlösenorden.
+## The short version
 
-## Vad som inte finns än
+1. Bring the USB stick, two machines (conductor and a host with **two network cards**), your own switch and preferably the export package with its passphrase.
+2. Disconnect the old network. The new network is built on its own switch.
+3. Decide the IP network before you install, for example `10.20.0.0/24`. The host gets `.2`, the conductor `.3`, the router becomes `.1`.
+4. Boot the host from the USB stick, choose **Värd** (Host), static address `10.20.0.2/24`, choose the LAN card. Restart without the USB stick.
+5. Boot the conductor, choose **Dirigent** (Conductor), static address `10.20.0.3/24`, gateway and DNS `10.20.0.1`. Restart without the USB stick.
+6. The GUI is shown on the conductor's screen. Load the export package on the **Exportpaket** (Export package) page first, then answer the questions under **Plan**. Answer `natverk.subnat` with the same network you installed with.
+7. Enter the pairing code from the host's screen when the conductor asks for it.
+8. Add the users under **Användare** (Users) once the directory is running, and yourself in the group `admins`.
+9. Go through the [checklist](06-kontroll.md) and hand over the vault, socd and the initial passwords.
 
-- **Backup** (fas 5, [ADR 0014](../adr/0014-backup.md)) är planerad men inte byggd. Det finns ingen nattlig backup av den nya miljön ännu. Säg det till kunden.
-- Skrivare ingår inte.
+## What isn't there yet
+
+- Printers are not included.

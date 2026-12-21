@@ -1,36 +1,36 @@
-# 19. Signerade releaser, och USB-minnet installerar den senaste versionen
+# 19. Signed releases, and the USB stick installs the latest version
 
-Status: beslutad. Claes: repot ska hållas uppdaterat hela tiden så att ingen installerar något gammalt, och programmet ska uppdatera sig självt om det har internet när man bootar på USB-minnet. Detaljerna nedan är antaganden gjorda av Claude.
+Status: decided. Claes: the repo is to be kept up to date at all times so that nobody installs anything old, and the program is to update itself if it has internet when you boot from the USB stick. The details below are assumptions made by Claude.
 
-## Sammanhang
+## Context
 
-Ett USB-minne kan ligga i en låda i månader innan det används. Imagen innehåller Ubuntu-paket, containeravbilder (Mattermost, Postgres, Samba) och egna program, och allt det blir gammalt. Samtidigt måste installationen fungera helt utan internet, och ett angripare som sitter i det drabbade nätet får inte kunna lura installationen att skriva något annat än vår image till disken.
+A USB stick can lie in a drawer for months before it is used. The image contains Ubuntu packages, container images (Mattermost, Postgres, Samba) and our own programs, and all of that goes out of date. At the same time the installation must work entirely without internet, and an attacker sitting in the affected network must not be able to trick the installation into writing anything other than our image to the disk.
 
-## Beslut
+## Decision
 
-**Releaser**
+**Releases**
 
-- Arbetsflödet *Release* (`.github/workflows/release.yml`) bygger imagen varje natt om `main` har ändrats sedan den senaste releasen, och annars en gång i veckan så att Ubuntus säkerhetsuppdateringar (mkosi tar med `noble-updates` och `noble-security`) och nya patchversioner av containeravbilderna kommer med. Det kan också köras manuellt.
-- Versionen är datumet: `v2026.12.21`, och `v2026.12.21.2` om det blir flera samma dag. Den byggs in i programmen.
-- En release innehåller imagen zstd-komprimerad och delad i bitar om 1000 MB (`emergencycompany.raw.zst.00`, `.01` …, under GitHubs gräns på 2 GiB per fil), programmen från samma bygge (`ec-program-linux-amd64.tar.zst`, hela `bin/`) och versionsfilen `manifest.json` med storlek och SHA-256 för varje fil och för den okomprimerade imagen.
-- Versionsfilen signeras med en ed25519-nyckel (`manifest.json.sig`). Den privata delen finns bara i hemligheten `EC_RELEASE_KEY` i repot; den publika delen räknas fram ur den och byggs in i programmen (`internal/release.PublicKey`). En image som byggs lokalt utan nyckel söker inte efter nya versioner.
-- De tio senaste releaserna sparas.
+- The workflow *Release* (`.github/workflows/release.yml`) builds the image every night if `main` has changed since the latest release, and otherwise once a week so that Ubuntu's security updates (mkosi includes `noble-updates` and `noble-security`) and new patch versions of the container images are included. It can also be run manually.
+- The version is the date: `v2026.12.21`, and `v2026.12.21.2` if there are several on the same day. It is built into the programs.
+- A release contains the image zstd-compressed and split into 1000 MB pieces (`emergencycompany.raw.zst.00`, `.01` …, under GitHub's limit of 2 GiB per file), the programs from the same build (`ec-program-linux-amd64.tar.zst`, the whole `bin/`) and the version file `manifest.json` with size and SHA-256 for each file and for the uncompressed image.
+- The version file is signed with an ed25519 key (`manifest.json.sig`). The private part exists only in the secret `EC_RELEASE_KEY` in the repo; the public part is derived from it and built into the programs (`internal/release.PublicKey`). An image built locally without the key doesn't look for new versions.
+- The ten latest releases are kept.
 
-**Installationsprogrammet**
+**The installer**
 
-- När det startar söker det i upp till 30 sekunder efter den senaste releasen (`releases/latest/download/manifest.json`). Om versionsfilen är signerad med nyckeln, innehåller en image och är nyare än USB-minnet frågar det om den nya versionen ska installeras (förvalt ja).
-- Den nya imagen hämtas och skrivs direkt till måldisken. Varje del kontrolleras när den är hämtad och hela imagen när den är skriven. Om hämtningen avbryts eller något inte stämmer installeras USB-minnets version i stället, så att installationen alltid blir klar. En felaktig signatur ger en varning och USB-minnets version.
-- En äldre release än USB-minnets installeras aldrig, så en gammal signerad versionsfil kan inte användas för att nedgradera.
+- When it starts it looks for up to 30 seconds for the latest release (`releases/latest/download/manifest.json`). If the version file is signed with the key, contains an image and is newer than the USB stick, it asks whether to install the new version (default yes).
+- The new image is downloaded and written directly to the target disk. Each part is verified when it has been downloaded and the whole image when it has been written. If the download is interrupted or something doesn't match, the USB stick's version is installed instead, so that the installation always completes. A bad signature gives a warning and the USB stick's version.
+- A release older than the USB stick's is never installed, so an old signed version file can't be used to downgrade.
 
-**Beroenden**
+**Dependencies**
 
-- Dependabot föreslår uppdateringar av Go-moduler, GitHub Actions och Samba-avbildens basavbild varje vecka. Patch- och minor-uppdateringar mergas automatiskt av *Merga Dependabot* när CI och övriga kontroller har gått igenom; större versioner föreslås inte.
-- CI kontrollerar att `go.mod` står kvar på `go 1.24`, så en modul som kräver nyare Go stoppas.
-- Komponenter som är låsta till en version i `Makefile` och `ci.yml` (socd, CCCP-servern och granskningen, restic, wimboot, golangci-lint, rest-server) och containeravbildernas X.Y-taggar i `image/avbilder.txt` kontrolleras varje vecka av *Låsta versioner* (`scripts/kolla-versioner.sh`). Om något har en nyare version öppnas eller uppdateras ärendet *Nya versioner av låsta komponenter*. De mergas inte automatiskt eftersom en ny version av till exempel socd eller CCCP kan behöva ändringar i koden.
+- Dependabot suggests updates of Go modules, GitHub Actions and the Samba image's base image every week. Patch and minor updates are merged automatically by *Merga Dependabot* (Merge Dependabot) when CI and the other checks have passed; major versions are not suggested.
+- CI checks that `go.mod` stays at `go 1.24`, so a module requiring a newer Go is stopped.
+- Components pinned to a version in the `Makefile` and `ci.yml` (socd, the CCCP server and auditing tool, restic, wimboot, golangci-lint, rest-server) and the container images' X.Y tags in `image/avbilder.txt` are checked every week by *Låsta versioner* (Pinned versions, `scripts/kolla-versioner.sh`). If something has a newer version, the issue *Nya versioner av låsta komponenter* (New versions of pinned components) is opened or updated. They are not merged automatically since a new version of, for example, socd or CCCP may need changes in the code.
 
-## Konsekvenser
+## Consequences
 
-- Claes behöver skapa releasenyckeln en gång (se *Releasenyckeln* i `image/README.md`). Om den privata nyckeln försvinner kan en ny skapas, men USB-minnen med den gamla nyckeln hämtar då inte längre nya versioner, och de behöver skrivas om.
-- Dirigenten sitter normalt bakom värden och har inte internet när den installeras. Om värden har hämtat en nyare version ska dirigenten också få den: koppla dirigenten till internet under installationen, eller skriv om USB-minnet. Handboken säger det.
-- Installerade maskiner uppdateras inte av detta; det gör uppdateringen av den driftsatta miljön, som använder samma releaser och `internal/release`.
-- USB-minnet själv skrivs inte om av installationsprogrammet, eftersom systemet körs från det.
+- Claes needs to create the release key once (see *The release key* in `image/README.md`). If the private key is lost a new one can be created, but USB sticks with the old key will then no longer fetch new versions, and they need to be rewritten.
+- The conductor normally sits behind the host and has no internet when it is installed. If the host has fetched a newer version, the conductor should get it too: connect the conductor to the internet during the installation, or rewrite the USB stick. The handbook says so.
+- Installed machines are not updated by this; that is done by the update of the deployed environment, which uses the same releases and `internal/release`.
+- The USB stick itself is not rewritten by the installer, since the system runs from it.

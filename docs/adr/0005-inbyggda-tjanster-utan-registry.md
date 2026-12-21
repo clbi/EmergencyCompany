@@ -1,21 +1,21 @@
-# 5. Inbyggda tjänster körs från USB-imagen utan registry
+# 5. Built-in services run from the USB image without a registry
 
-Status: beslutad
+Status: decided
 
-## Sammanhang
+## Context
 
-De egna tjänsterna (DNS, DHCP, NTP, LDAP, brandvägg med flera) ska kunna starta utan internet, direkt från det som finns på USB-minnet. Containerimages i ett registry kräver nätåtkomst eller ett lokalt registry.
+Our own services (DNS, DHCP, NTP, LDAP, firewall and others) must be able to start without internet, directly from what is on the USB stick. Container images in a registry require network access or a local registry.
 
-## Beslut
+## Decision
 
-Alla egna tjänster byggs in i en statisk Go-binär, `ec-svc`, med ett underkommando per tjänst. USB-imagen har en minimal rotkatalog, `/usr/lib/emergencycompany/rootfs`, med `ec-svc` och CA-certifikat. Värdagenten kör en tjänst med `podman run --read-only --rootfs <rotkatalog> /ec-svc <tjänst>`.
+All our own services are built into one static Go binary, `ec-svc`, with one subcommand per service. The USB image has a minimal root directory, `/usr/lib/emergencycompany/rootfs`, with `ec-svc` and CA certificates. The host agent runs a service with `podman run --read-only --rootfs <root directory> /ec-svc <service>`.
 
-- Konfigurationen skickas av dirigenten i arbetslasten (`Workload.Files`), skrivs av värdagenten och monteras skrivskyddat på `/etc/ec`. Huvudfilen är `/etc/ec/config.json`.
-- Beständig data (till exempel DHCP-leases och katalogen) ligger på `/data` om arbetslasten begär det (`Workload.Data`).
-- Tjänsterna loggar till stderr; värdagenten läser containerloggarna och skickar dem till socd (ADR 0009).
+- The configuration is sent by the conductor in the workload (`Workload.Files`), written by the host agent and mounted read-only at `/etc/ec`. The main file is `/etc/ec/config.json`.
+- Persistent data (for example DHCP leases and the directory) lives in `/data` if the workload asks for it (`Workload.Data`).
+- The services log to stderr; the host agent reads the container logs and sends them to socd (ADR 0009).
 
-Färdiga produkter som Mattermost och Samba AD körs som vanliga containerimages. De följer med på USB-minnet som arkiv (image/avbilder.txt) och läses in i Podman utan internet (#18).
+Off-the-shelf products like Mattermost and Samba AD run as ordinary container images. They come along on the USB stick as archives (image/avbilder.txt) and are loaded into Podman without internet (#18).
 
-## Konsekvenser
+## Consequences
 
-En binär att bygga, versionera och testa, och samma version på dirigent och värd. Inbyggda tjänster kräver Podman (Docker saknar `--rootfs`). Tjänsterna isoleras med containerns namnrymder men delar binär.
+One binary to build, version and test, and the same version on the conductor and the host. Built-in services require Podman (Docker lacks `--rootfs`). The services are isolated by the container's namespaces but share a binary.

@@ -1,24 +1,24 @@
-# 12. Exportpaket ur befintlig miljö
+# 12. Export package from the existing environment
 
-Status: beslutad (antaganden gjorda av Claude, Claes har inte tillfrågats om detaljerna)
+Status: decided (assumptions made by Claude, Claes has not been asked about the details)
 
-## Sammanhang
+## Context
 
-Att bygga upp företaget från ett blankt papper går fort tekniskt, men att samla ihop vilka användare och grupper som fanns, vilka interna namn program använder och hur nätet såg ut tar lång tid när den gamla miljön är krypterad. Claes vill ha ett program som tar ut detta i förväg, till exempel användare ur Entra ID eller AD och DNS.
+Building the company from a blank slate is technically quick, but gathering which users and groups existed, which internal names programs use and what the network looked like takes a long time when the old environment is encrypted. Claes wants a program that takes this out in advance, for example users from Entra ID or AD, and DNS.
 
-## Beslut
+## Decision
 
-- Ett eget kommando, `ec-export`, i samma Go-modul. Det byggs för Windows, Linux och Mac (`make export`) eftersom det oftast körs på en Windows-dator i domänen.
-- Källor: Active Directory över LDAPS (Kerberos som inloggad användare på Windows, annars konto och lösenord), Entra ID via Microsoft Graph med enhetskod och Graph PowerShells publika klient-ID (som i [ADR 0010](0010-m365-som-tillval.md), men bara `Directory.Read.All`), Windows DHCP via `Export-DhcpServer`-filen, och DNS. AD-integrerade zoner läses direkt ur LDAP (attributet `dnsRecord`) eftersom zonöverföring ofta är avstängd i AD; andra DNS-servrar läses med AXFR.
-- Resultatet är ett **exportpaket**: en zip-fil med en JSON-fil per sorts uppgift, `anvandare.csv` i formatet som GUI:ts CSV-import redan läser, och `rapport.txt` med en checklista över det som måste samlas in för hand. Manifestet har förslag till planens första frågor (`foretag.namn`, `foretag.doman`, `natverk.subnat`).
-- Paketet kan krypteras med en lösenfras: scrypt (N=2^15) och AES-256-GCM, i ett eget enkelt format (`.ecx`). Ingen extern krypteringsapplikation behövs.
-- Användarnamnet blir `sAMAccountName` (eller `onPremisesSamAccountName`, annars början av UPN) med gemener och utan diakritiska tecken, så att samma person får samma namn från AD och Entra ID och posterna kan slås ihop. Går det inte används förnamn.efternamn som i CSV-importen.
-- Domain Admins (RID 512) blir gruppen `admins`, som ger administratörsrätt i den nya miljön. Andra inbyggda grupper och konton markeras `system` och importeras inte.
-- Inga hemligheter exporteras: inga lösenordshashar, BitLocker-nycklar, LAPS-lösenord eller certifikat. Den gamla miljön betraktas som röjd.
+- A command of its own, `ec-export`, in the same Go module. It is built for Windows, Linux and Mac (`make export`) since it is usually run on a Windows computer in the domain.
+- Sources: Active Directory over LDAPS (Kerberos as the signed-in user on Windows, otherwise account and password), Entra ID via Microsoft Graph with a device code and Graph PowerShell's public client ID (as in [ADR 0010](0010-m365-som-tillval.md), but only `Directory.Read.All`), Windows DHCP via the `Export-DhcpServer` file, and DNS. AD-integrated zones are read directly from LDAP (the attribute `dnsRecord`) since zone transfer is often disabled in AD; other DNS servers are read with AXFR.
+- The result is an **export package**: a zip file with one JSON file per kind of information, `anvandare.csv` in the format the GUI's CSV import already reads, and `rapport.txt` with a checklist of what must be gathered by hand. The manifest has suggestions for the plan's first questions (`foretag.namn`, `foretag.doman`, `natverk.subnat`).
+- The package can be encrypted with a passphrase: scrypt (N=2^15) and AES-256-GCM, in a simple format of its own (`.ecx`). No external encryption application is needed.
+- The username becomes `sAMAccountName` (or `onPremisesSamAccountName`, otherwise the start of the UPN) in lower case and without diacritics, so that the same person gets the same name from AD and Entra ID and the entries can be merged. If that isn't possible, firstname.lastname is used as in the CSV import.
+- Domain Admins (RID 512) becomes the group `admins`, which gives administrator rights in the new environment. Other built-in groups and accounts are marked `system` and are not imported.
+- No secrets are exported: no password hashes, BitLocker keys, LAPS passwords or certificates. The old environment is regarded as compromised.
 
-## Konsekvenser
+## Consequences
 
-- Dirigenten läser paketet på GUI:ts sida Exportpaket och sparar det dekrypterat i tillståndskatalogen. Förslagen fylls i när planens frågor visas (teknikern bekräftar dem). Det nya nätet föreslås så att det **inte** krockar med det gamla, eftersom det gamla nätet kan finnas kvar fysiskt. Användarna importeras med den vanliga CSV-importen på sidan Användare, med nya lösenord.
-- DNS-steget lägger in paketets poster i företagets zon, utom AD:s egna poster, adresser i privata nät (de pekade på servrar i det gamla nätet), CNAME till sådana namn och namn som dirigenten själv använder. Interna namn som inte följer med listas på sidan Exportpaket så att teknikern kan återskapa dem.
-- AD- och Graph-delarna är testade mot falska källor, inte mot en riktig domän eller tenant. Ett första prov behöver en människa med en testdomän.
-- Paketet blir inaktuellt; rutinen är att köra exporten varje månad. Schemaläggning lämnas åt företaget (Schemaläggaren i Windows).
+- The conductor reads the package on the GUI's Export package page and saves it decrypted in the state directory. The suggestions are filled in when the plan's questions are shown (the technician confirms them). The new network is suggested so that it does **not** clash with the old one, since the old network may still be physically present. The users are imported with the ordinary CSV import on the Users page, with new passwords.
+- The DNS step adds the package's records to the company zone, except AD's own records, addresses in private networks (they pointed to servers in the old network), CNAMEs to such names and names the conductor uses itself. Internal names that are not carried over are listed on the Export package page so that the technician can recreate them.
+- The AD and Graph parts are tested against fake sources, not against a real domain or tenant. A first trial needs a human with a test domain.
+- The package goes out of date; the routine is to run the export every month. Scheduling is left to the company (Windows Task Scheduler).

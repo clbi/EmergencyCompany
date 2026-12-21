@@ -1,75 +1,75 @@
-# 22. Miljön som kod
+# 22. The environment as code
 
-Status: beslutad. Claes: "för att underhålla miljön som kod, hur gör vi det på bästa sätt?" och "om fler ska hjälpa till efter dirigenten är i gång borde vi inte ha en enkel git server som vi kan deploya ut förändringarna med?" Claes har valt tre saker. GUI:t och filen ska båda kunna ändra miljön. Vi ska ha en egen git-server i miljön. Avvikelser ska larmas och rättas med ett klick. Detaljerna nedan är antaganden gjorda av Claude.
+Status: decided. Claes: "för att underhålla miljön som kod, hur gör vi det på bästa sätt?" ("to maintain the environment as code, what is the best way to do it?") and "om fler ska hjälpa till efter dirigenten är i gång borde vi inte ha en enkel git server som vi kan deploya ut förändringarna med?" ("if more people are to help once the conductor is running, shouldn't we have a simple Git server we can deploy the changes with?"). Claes has chosen three things. Both the GUI and the file must be able to change the environment. We are to have our own Git server in the environment. Deviations are to raise alerts and be fixed with one click. The details below are assumptions made by Claude.
 
-## Sammanhang
+## Context
 
-I dag finns det som beskriver företagets miljö på flera ställen i dirigentens tillståndskatalog `/var/lib/emergencycompany/dirigent`. Svaren på planens frågor ligger i `plan.json`. Det som ändras i GUI:t efteråt ligger i ett tiotal andra filer: `katalog.json`, `hosts.json`, `m365.json`, `backup.json`, `backupdiskar.json`, `exportpaket.json` med flera. Hemligheterna ligger i `hemligheter.json`.
+Today what describes the company's environment lives in several places in the conductor's state directory `/var/lib/emergencycompany/dirigent`. The answers to the plan's questions are in `plan.json`. What is changed in the GUI afterwards is in about ten other files: `katalog.json`, `hosts.json`, `m365.json`, `backup.json`, `backupdiskar.json`, `exportpaket.json` and more. The secrets are in `hemligheter.json`.
 
-Planens steg är idempotenta, och ett svar kan ändras med `plan.ChangeAnswer` så att steget som ställde frågan körs om. Om ett annat steg redan har kört klart med svaret går det däremot inte att ändra utan att installera om. Det finns inget sätt att se vem som ändrade vad, att backa till ett tidigare läge eller att granska en ändring innan den körs. Det finns heller inget sätt att upptäcka om någon har ändrat något förbi dirigenten.
+The plan's steps are idempotent, and an answer can be changed with `plan.ChangeAnswer` so that the step that asked the question is rerun. If another step has already finished with the answer, however, it can't be changed without reinstalling. There is no way to see who changed what, to go back to an earlier state or to review a change before it runs. Nor is there any way to detect whether someone has changed something behind the conductor's back.
 
-## Beslut
+## Decision
 
-### Företagsbeskrivningen
+### The company description
 
-- Hela den önskade miljön beskrivs i en fil, `foretaget.yaml`. Den innehåller:
-  - företaget (namn och domän)
-  - nätet (LAN, WAN och tjänsternas adresser)
-  - värdarna och vilka tjänster som körs var
-  - användare och grupper i katalogen
-  - utdelningar
-  - VPN-enheter
-  - Windows-anslutning
-  - klienthanteringens program och policyer
+- The whole desired environment is described in one file, `foretaget.yaml`. It contains:
+  - the company (name and domain)
+  - the network (LAN, WAN and the services' addresses)
+  - the hosts and which services run where
+  - users and groups in the directory
+  - shares
+  - VPN devices
+  - Windows join
+  - client management's programs and policies
   - M365
-  - backupschema och backupdiskar
-  - de tillval som är på
-- Filen har ett fält `version: 1` och ett JSON Schema i repot (`docs/foretaget.schema.json`), så att en editor kan hjälpa till och dirigenten kan avvisa fel innan något körs.
-- **Inga hemligheter.** Lösenord, nycklar och återställningsnyckeln stannar i dirigentens valv och backupen. Filen nämner dem bara med namn (`hemlighet: m365.app`). Användarnas lösenord och passkeys finns aldrig i filen.
-- Planens frågor, CSV-importen och exportpaketet ([ADR 0012](0012-exportpaket.md)) blir sätt att fylla i filen. Planen ställer bara de frågor som filen inte redan besvarar.
+  - backup schedule and backup disks
+  - the options that are on
+- The file has a field `version: 1` and a JSON Schema in the repo (`docs/foretaget.schema.json`), so that an editor can help and the conductor can reject errors before anything runs.
+- **No secrets.** Passwords, keys and the recovery key stay in the conductor's vault and the backup. The file only refers to them by name (`hemlighet: m365.app`). The users' passwords and passkeys are never in the file.
+- The plan's questions, the CSV import and the export package ([ADR 0012](0012-exportpaket.md)) become ways of filling in the file. The plan only asks the questions the file doesn't already answer.
 
-### Miljörepot och git-servern
+### The environment repo and the Git server
 
-- Filen ligger i **miljörepot**, ett git-repo. Under uppbyggnaden finns det bara på dirigenten (`/var/lib/emergencycompany/dirigent/miljo.git`).
-- Planen får tjänsten **git-servern** (Forgejo, den fria grenen av Gitea) på `git.<domän>`. Den byggs från en låst version, som socd och CCCP ([ADR 0017](0017-cccp.md)). Inloggning sker med passkey via identitetstjänsten (OIDC). Den som är med i katalogens grupp `admins` får skriva i miljörepot, och alla andra får läsa.
-- När git-servern är uppe skickar dirigenten repot dit. Därefter gäller `main` på git-servern. Dirigenten har ett eget konto (`dirigenten`) med en nyckel i valvet.
-- Den som vill ändra något skapar en gren och en pull request. `main` är skyddad: människor får inte skicka direkt till den, bara merga en pull request. Dirigentens konto är undantaget.
-- Git-serverns data och miljörepot följer med i backupen ([ADR 0014](0014-backup.md)). En spegel utanför huset, till exempel ett privat repo på GitHub, kan läggas till som tillval senare.
+- The file lives in the **environment repo**, a Git repo. During the build it exists only on the conductor (`/var/lib/emergencycompany/dirigent/miljo.git`).
+- The plan gets the service **Git server** (Forgejo, the free fork of Gitea) at `git.<domain>`. It is built from a pinned version, like socd and CCCP ([ADR 0017](0017-cccp.md)). Sign-in happens with passkey via the identity service (OIDC). Members of the directory's group `admins` may write to the environment repo, and everyone else may read.
+- When the Git server is up the conductor pushes the repo there. After that `main` on the Git server applies. The conductor has an account of its own (`dirigenten`) with a key in the vault.
+- Whoever wants to change something creates a branch and a pull request. `main` is protected: humans may not push directly to it, only merge a pull request. The conductor's account is the exception.
+- The Git server's data and the environment repo are included in the backup ([ADR 0014](0014-backup.md)). A mirror off site, for example a private repo on GitHub, can be added as an option later.
 
-### Ändringar i GUI:t blir commits
+### Changes in the GUI become commits
 
-- Allt som ändrar den önskade miljön i GUI:t skriver till `foretaget.yaml` och gör en commit på `main`. Författare är den inloggade administratören, och meddelandet beskriver ändringen ("Lägg till användaren anna i ekonomi"). Det gäller också svaren på planens frågor.
-- GUI:t läser alltid från filen, så GUI:t och repot kan inte visa olika saker.
-- Har `main` ändrats sedan dirigenten läste den, hämtar dirigenten först de nya ändringarna och gör om sin ändring ovanpå. Går det inte, för att samma rad har ändrats, avvisas ändringen i GUI:t med ett besked om vad som krockade.
-- Är git-servern nere gör dirigenten sina commits i den lokala kopian och skickar dem när den är uppe igen. GUI:t visar att repot inte är i takt.
+- Everything in the GUI that changes the desired environment writes to `foretaget.yaml` and makes a commit on `main`. The author is the signed-in administrator, and the message describes the change ("Lägg till användaren anna i ekonomi", "Add the user anna to ekonomi"). This also applies to the answers to the plan's questions.
+- The GUI always reads from the file, so the GUI and the repo can't show different things.
+- If `main` has changed since the conductor read it, the conductor first fetches the new changes and redoes its change on top. If that isn't possible, because the same line has been changed, the change is rejected in the GUI with a message about what clashed.
+- If the Git server is down the conductor makes its commits in the local copy and pushes them when it is up again. The GUI shows that the repo is out of sync.
 
-### Granskning och avstämning
+### Review and reconciliation
 
-- Git-servern meddelar dirigenten (webhook) när en gren eller pull request ändras. Dirigenten provar filen och sätter ett **commit-status** med resultatet. Statusen säger om filen är giltig, vilka steg som körs om, och vad som inte går att ändra utan att installera om. Det läggs också som en kommentar i pull requesten.
-- När `main` ändras gör dirigenten en **avstämning**. Den jämför den nya filen med den förra och kör om de steg som påverkas, i planens beroendeordning, som en ny körning i GUI:t. Varje steg får veta vilka delar av filen det läser, så att planmotorn kan räkna ut vilka steg som påverkas. Det ersätter dagens `ChangeAnswer` med en mer allmän variant.
-- Några fält går inte att ändra i en körande miljö, till exempel domänen och Windows-anslutningen. De är markerade i schemat. En pull request som ändrar dem får ett rött commit-status som förklarar varför.
-- Tar avstämningen bort något, till exempel en användare eller en tjänst, så tas det bort. Data i en tjänst som tas bort raderas inte direkt. Den finns kvar i backupen och på värden i 30 dagar.
-- Misslyckas ett steg stannar avstämningen, som planen gör i dag. Det syns i GUI:t och larmas i socd. Den förra versionen av filen är kvar som "senast avstämd" tills en ny avstämning lyckas.
-- **Backa** i GUI:t är att välja en tidigare commit. Dirigenten skapar då en ny commit med det läget, och den stäms av som vilken ändring som helst.
+- The Git server notifies the conductor (webhook) when a branch or pull request changes. The conductor tries out the file and sets a **commit status** with the result. The status says whether the file is valid, which steps will be rerun, and what can't be changed without reinstalling. It is also added as a comment in the pull request.
+- When `main` changes, the conductor does a **reconciliation**. It compares the new file with the previous one and reruns the steps affected, in the plan's dependency order, as a new run in the GUI. Each step declares which parts of the file it reads, so that the plan engine can work out which steps are affected. This replaces today's `ChangeAnswer` with a more general variant.
+- Some fields can't be changed in a running environment, for example the domain and the Windows join. They are marked in the schema. A pull request that changes them gets a red commit status explaining why.
+- If the reconciliation removes something, for example a user or a service, it is removed. Data in a service that is removed is not deleted immediately. It remains in the backup and on the host for 30 days.
+- If a step fails the reconciliation stops, as the plan does today. This is shown in the GUI and raises an alert in socd. The previous version of the file remains as "last reconciled" until a new reconciliation succeeds.
+- **Going back** in the GUI means choosing an earlier commit. The conductor then creates a new commit with that state, and it is reconciled like any other change.
 
-### Avvikelser
+### Deviations
 
-- Steg som bygger något som går att ändra förbi dirigenten får en kontroll som jämför det verkliga läget med filen. Det gäller till exempel brandväggsreglerna, DNS-zonerna, katalogen, tjänsternas containrar och värdarnas nätverk.
-- Dirigenten kör kontrollerna varje timme och efter varje avstämning. En **avvikelse** visas på en ny sida i GUI:t, och socd får en logghändelse med regeln `ec-avvikelse` i `rules/emergencycompany`.
-- Dirigenten rättar aldrig själv. På sidan Avvikelser väljer en administratör en av två saker:
-  - **Rätta.** Steget körs om så att det verkliga läget blir som i filen.
-  - **Ta in i repot.** Det verkliga läget skrivs in i filen som en commit. Det går bara där kontrollen kan beskriva läget som fält i filen, till exempel en DNS-post eller en användare i katalogen.
+- Steps that build something that can be changed behind the conductor's back get a check that compares the real state with the file. This applies, for example, to the firewall rules, the DNS zones, the directory, the services' containers and the hosts' networking.
+- The conductor runs the checks every hour and after every reconciliation. A **deviation** is shown on a new page in the GUI, and socd gets a log event with the rule `ec-avvikelse` in `rules/emergencycompany`.
+- The conductor never fixes things itself. On the Deviations page an administrator chooses one of two things:
+  - **Fix** (_Rätta_). The step is rerun so that the real state becomes as in the file.
+  - **Take into repo** (_Ta in i repot_). The real state is written into the file as a commit. This is only possible where the check can describe the state as fields in the file, for example a DNS record or a user in the directory.
 
-### Bygga om från filen
+### Rebuilding from the file
 
-- Dirigenten kan installeras med en `foretaget.yaml` i stället för att teknikern svarar på frågor. Filen kan komma från ett USB-minne, ett exportpaket eller miljörepot i en backup. Planen ställer då bara frågor om det som saknas i filen, till exempel hemligheter som inte kommer från backupen.
-- Testet av hela återställningen i QEMU (`image/e2e`) får ett fall som bygger upp miljön från en `foretaget.yaml`. Fallet kontrollerar att en ny avstämning efteråt inte ändrar något.
+- The conductor can be installed with a `foretaget.yaml` instead of the technician answering questions. The file can come from a USB stick, an export package or the environment repo in a backup. The plan then only asks about what is missing from the file, for example secrets that don't come from the backup.
+- The test of the whole restore in QEMU (`image/e2e`) gets a case that builds the environment from a `foretaget.yaml`. The case checks that a new reconciliation afterwards changes nothing.
 
-## Följder
+## Consequences
 
-- Det finns en historik över alla ändringar av miljön, med vem som gjorde dem, och det går att backa.
-- Flera kan hjälpa till samtidigt utan att sitta vid dirigenten. De ändrar via pull requests som dirigenten provar innan de mergas.
-- Varje steg behöver deklarera vilka delar av filen det läser, och de steg som kan avvika behöver en kontroll. Det är mest arbete i steg som skrevs för en enda körning.
-- Dirigentens tillståndsfiler blir kvar för det som inte är önskad miljö: stegens tillstånd, hemligheter, värdarnas certifikat och backupens status.
-- Git-servern är ännu en tjänst att hålla uppdaterad, med samma rutin som socd och CCCP ([ADR 0021](0021-uppdateringar-i-drift.md)).
-- Den som kan merga till `main` kan ändra hela företagets IT. Gruppen `admins` ska därför hållas liten, och alla merges loggas i socd.
+- There is a history of all changes to the environment, with who made them, and it is possible to go back.
+- Several people can help at the same time without sitting at the conductor. They make changes via pull requests that the conductor tries out before they are merged.
+- Each step needs to declare which parts of the file it reads, and the steps that can deviate need a check. That is most work in steps written for a single run.
+- The conductor's state files remain for what isn't desired environment: the steps' state, secrets, the hosts' certificates and the backup's status.
+- The Git server is one more service to keep up to date, with the same routine as socd and CCCP ([ADR 0021](0021-uppdateringar-i-drift.md)).
+- Whoever can merge to `main` can change the whole company's IT. The group `admins` must therefore be kept small, and all merges are logged in socd.

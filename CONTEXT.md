@@ -1,142 +1,144 @@
 # EmergencyCompany
 
-Ett bootbart USB-minne som bygger upp ett ransomware-drabbat företags kritiska IT från ett blankt papper, i ett svep, medan en tekniker följer progressen och svarar på frågor i ett grafiskt gränssnitt.
+A bootable USB stick that rebuilds the critical IT of a company hit by ransomware from a blank slate, in one sweep, while a technician follows the progress and answers questions in a graphical interface.
 
-## Ordlista
+## Glossary
 
-**Dirigent**
-Den maskin som bootats från USB-minnet och installerats i dirigentroll. Kör webb-GUI:t och orkestrerar hela uppbyggnaden. Kör själv inga företagstjänster.
-_Undvik_: master, controller, server.
+The code, the GUI and older texts use the Swedish terms, so each entry gives the Swedish term in brackets.
 
-**Värd**
-En maskin installerad från samma USB-minne i värdroll. Kör tjänstecontainrar och VM:ar på uppdrag av dirigenten. En installation kan ha flera värdar.
-_Undvik_: nod, worker, hypervisor.
+**Conductor** (_dirigent_)
+The machine that has been booted from the USB stick and installed in the conductor role. Runs the web GUI and orchestrates the whole build. Runs no company services itself.
+_Avoid_: master, controller, server.
 
-**Roll**
-Valet som görs vid installation från USB-minnet: dirigent eller värd.
+**Host** (_värd_)
+A machine installed from the same USB stick in the host role. Runs service containers and VMs on behalf of the conductor. An installation can have several hosts.
+_Avoid_: node, worker, hypervisor.
 
-**Värdagent**
-Programmet på en värd som tar emot och utför uppdrag från dirigenten.
+**Role** (_roll_)
+The choice made when installing from the USB stick: conductor or host.
 
-**Tjänst**
-En företagsfunktion som deployas på en värd, till exempel DNS, DHCP, LDAP, brandvägg, identitetstjänst eller Mattermost. Egenbyggda tjänster är små Go-containrar.
+**Host agent** (_värdagent_)
+The program on a host that receives and carries out tasks from the conductor.
 
-**Plan**
-Den ordnade mängd steg som dirigenten kör för att bygga upp företagets miljö, med beroenden mellan stegen.
+**Service** (_tjänst_)
+A company function deployed on a host, for example DNS, DHCP, LDAP, firewall, identity service or Mattermost. Our own services are small Go containers.
 
-**Steg**
-En enskild åtgärd i planen, till exempel "deploya DNS på värd 1". Ett steg har ett tillstånd (väntar, kör, klart, misslyckat, väntar på svar) och rapporterar progress.
+**Plan** (_plan_)
+The ordered set of steps that the conductor runs to build the company's environment, with dependencies between the steps.
 
-**Fråga**
-När ett steg behöver information från teknikern pausar det och ställer en fråga i GUI:t, till exempel företagets domännamn eller IP-nät.
+**Step** (_steg_)
+A single action in the plan, for example "deploy DNS on host 1". A step has a state (waiting, running, done, failed, waiting for answer) and reports progress.
 
-**Tekniker**
-Personen på plats hos det drabbade företaget som bootar USB-minnet och svarar på frågor.
+**Question** (_fråga_)
+When a step needs information from the technician it pauses and asks a question in the GUI, for example the company's domain name or IP network.
 
-**Katalog**
-LDAP-tjänsten med företagets användare och grupper. Användare läggs in i GUI:t, manuellt eller via CSV-import.
+**Technician** (_tekniker_)
+The person on site at the affected company who boots the USB stick and answers questions.
 
-**Identitetstjänst**
-Den egna Keycloak-liknande tjänsten som ger alla applikationer gemensam inloggning med passkeys, via OIDC och vid behov SAML. Användarna kommer från katalogen.
+**Directory** (_katalog_)
+The LDAP service with the company's users and groups. Users are added in the GUI, manually or by CSV import.
 
-**Windows-anslutning**
-Valet för hur Windows-maskiner domänansluts: Entra ID (via M365) eller Samba AD.
+**Identity service** (_identitetstjänst_)
+Our own Keycloak-like service that gives all applications a shared sign-in with passkeys, via OIDC and SAML where needed. The users come from the directory.
+
+**Windows join** (_Windows-anslutning_)
+The choice of how Windows machines are joined to a domain: Entra ID (via M365) or Samba AD.
 
 **socd**
-Ett separat projekt (Claes) som tar emot loggar och sköter övervakning. Alla tjänster skickar sina loggar dit.
+A separate project (Claes) that receives logs and handles monitoring. All services send their logs there.
 
 **CCCP**
-Claes granskningsverktyg ComplianceCheckerCrossPlatform (WinCompliance). Varje maskin granskar sig själv varje dygn och skickar rapporten och en SBOM till **CCCP-servern** på `cccp.<domän>`, som visar efterlevnad, sårbarheter och vad som ska patchas först.
-_Undvik_: compliance-agent, skanner.
+Claes' auditing tool ComplianceCheckerCrossPlatform (WinCompliance). Every machine audits itself every day and sends the report and an SBOM to the **CCCP server** at `cccp.<domain>`, which shows compliance, vulnerabilities and what to patch first.
+_Avoid_: compliance agent, scanner.
 
-**Windows-media**
-Den uppackade Windows-ISO:n på en värd, som både Windows-VM:ar och nätverksinstallation använder. Teknikern anger var ISO:n finns; den ligger inte på USB-minnet.
+**Windows media** (_Windows-media_)
+The unpacked Windows ISO on a host, used by both Windows VMs and network installs. The technician says where the ISO is; it is not on the USB stick.
 
-**Svarsfil**
-`autounattend.xml` som dirigenten skriver för varje Windows-installation, så att installationen går utan frågor.
+**Answer file** (_svarsfil_)
+`autounattend.xml`, which the conductor writes for each Windows installation so that it runs without questions.
 
 **Release**
-En version av USB-imagen på GitHubs releasesida, till exempel `v2026.12.21`, byggd varje natt när koden ändrats och annars varje vecka. Har en signerad **versionsfil** (`manifest.json`). Installationsprogrammet installerar den senaste releasen om den är nyare än USB-minnet och maskinen har internet (ADR 0019).
-_Undvik_: build, artefakt.
+A version of the USB image on GitHub's releases page, for example `v2026.12.21`, built every night when the code has changed and otherwise every week. Has a signed **version file** (`manifest.json`). The installer installs the latest release if it is newer than the USB stick and the machine has internet (ADR 0019).
+_Avoid_: build, artifact.
 
-**Klienthantering**
-Den egna tjänsten som håller företagets Windows-, Mac- och Linux-datorer uppdaterade och ger dem policyer, program, företagets CA, Wi-Fi och utdelningar.
-_Undvik_: MDM, Intune, SCCM.
+**Client management** (_klienthantering_)
+Our own service that keeps the company's Windows, Mac and Linux computers up to date and gives them policies, programs, the company CA, Wi-Fi and shares.
+_Avoid_: MDM, Intune, SCCM.
 
-**Klientagent**
-Programmet `ec-klient` som körs som tjänst på varje klient (Windows-tjänst, launchd på Mac, systemd på Linux) och checkar in hos klienthanteringen.
+**Client agent** (_klientagent_)
+The program `ec-klient` that runs as a service on each client (Windows service, launchd on Mac, systemd on Linux) and checks in with client management.
 
-**Datorns tunnel**
-Den VPN-tunnel (WireGuard) som klientagenten håller uppe på varje dator, från start och utanför kontoret, utan att användaren gör något (ADR 0018). Användarnas egna enheter läggs till på VPN-sidan i stället.
-_Undvik_: always-on VPN, device tunnel.
+**Computer tunnel** (_datorns tunnel_)
+The VPN tunnel (WireGuard) that the client agent keeps up on every computer, from boot and outside the office, without the user doing anything (ADR 0018). Users' own devices are added on the VPN page instead.
+_Avoid_: always-on VPN, device tunnel.
 
-**Installationsskript**
-`install.sh` från klienthanteringen, som ansluter en Mac eller Linux-dator: det installerar företagets CA och klientagenten. Dirigenten visar kommandot med skriptets kontrollsumma. Windows motsvarighet är `setup.ps1`.
+**Install script** (_installationsskript_)
+`install.sh` from client management, which connects a Mac or Linux computer: it installs the company CA and the client agent. The conductor shows the command with the script's checksum. The Windows equivalent is `setup.ps1`.
 
-**Mac-profil**
-`foretaget.mobileconfig` från klienthanteringen, med företagets CA och Wi-Fi. Användaren godkänner den i Systeminställningar.
-_Undvik_: MDM-profil (det finns ingen MDM).
+**Mac profile** (_Mac-profil_)
+`foretaget.mobileconfig` from client management, with the company CA and Wi-Fi. The user approves it in System Settings.
+_Avoid_: MDM profile (there is no MDM).
 
-**Härdning**
-De säkerhetsinställningar som varje maskin får när den deployas: dirigent och värdar via USB-imagen, klienterna via klienthanteringen. Måttet är att CCCP:s profil `baseline` går igenom, med kända avvikelser i ADR 0016.
-_Undvik_: säkerhetsbaslinje, GPO.
+**Hardening** (_härdning_)
+The security settings every machine gets when it is deployed: the conductor and hosts via the USB image, the clients via client management. The yardstick is that CCCP's `baseline` profile passes, with known deviations in ADR 0016.
+_Avoid_: security baseline, GPO.
 
-**Filserver**
-Tjänsten `filserver` på `filer.<domän>` med en utdelning per grupp i katalogen, en gemensam utdelning och hemkataloger. Användarna loggar in med användarnamn och lösenord från katalogen.
-_Undvik_: NAS, filserver i Samba AD.
+**File server** (_filserver_)
+The service `filserver` at `filer.<domain>` with one share per group in the directory, a common share and home directories. Users sign in with their username and password from the directory.
+_Avoid_: NAS, file server in Samba AD.
 
-**Utdelning**
-En mapp på filservern som nås över SMB, till exempel `\\filer.foretaget.se\ekonomi`. Gruppens medlemmar i katalogen får åtkomst.
-_Undvik_: share, nätverksenhet.
+**Share** (_utdelning_)
+A folder on the file server reached over SMB, for example `\\filer.foretaget.se\ekonomi`. The group's members in the directory get access.
+_Avoid_: network drive.
 
-**M365-tenant**
-Företagets Microsoft 365-miljö (tillval). Skapas och licensieras av en människa; dirigenten konfigurerar domän, användare och Teams via Microsoft Graph med sin egen appregistrering. Användarna kommer från katalogen. Företagets domän kan **federeras** till identitetstjänsten, så att användarna loggar in i M365 med sin passkey.
-_Undvik_: Office-kontot, Azure.
+**M365 tenant** (_M365-tenant_)
+The company's Microsoft 365 environment (optional). Created and licensed by a human; the conductor configures domain, users and Teams via Microsoft Graph with its own app registration. The users come from the directory. The company's domain can be **federated** to the identity service, so that users sign in to M365 with their passkey.
+_Avoid_: the Office account, Azure.
 
-**Exportpaket**
-Det som `ec-export` tar ut ur företagets befintliga, friska miljö i förväg: användare, grupper och datorer ur AD och Entra ID, DNS-zoner, DHCP-intervall och förslag till dirigentens första frågor. En zip-fil, eventuellt krypterad med en lösenfras (`.ecx`), som förvaras offline och läses in av dirigenten.
-_Undvik_: backup, säkerhetskopia (paketet innehåller inga data eller hemligheter).
+**Export package** (_exportpaket_)
+What `ec-export` takes out of the company's existing, healthy environment in advance: users, groups and computers from AD and Entra ID, DNS zones, DHCP ranges and suggestions for the conductor's first questions. A zip file, optionally encrypted with a passphrase (`.ecx`), kept offline and loaded by the conductor.
+_Avoid_: backup (the package contains no data or secrets).
 
 **Backup**
-Krypterade, dagliga kopior av allt i företagets miljö som inte går att bygga om från USB-minnet: dirigentens tillstånd och tjänsternas `/data`. Tas med restic.
-_Undvik_: säkerhetskopia (om exportpaketet), snapshot.
+Encrypted daily copies of everything in the company's environment that cannot be rebuilt from the USB stick: the conductor's state and the services' `/data`. Taken with restic.
+_Avoid_: backup (about the export package), snapshot.
 
-**Backupdisk**
-En USB-disk med etiketten `EC-BACKUP-<n>` och ett krypterat förråd. Minst två turas om: en sitter i backupvärden, den andra förvaras utanför huset.
+**Backup disk** (_backupdisk_)
+A USB disk labelled `EC-BACKUP-<n>` with an encrypted repository. At least two take turns: one sits in the backup host, the other is kept off site.
 
-**Backuplager**
-Tjänsten på backupvärden som tar emot backuperna till disken som sitter i, `backup.<domän>`. Den tar bara emot nya backuper och kan inte ombes radera något; bara den själv rensar gamla.
-_Undvik_: backupserver, NAS.
+**Backup store** (_backuplager_)
+The service on the backup host that receives the backups to the disk that is plugged in, `backup.<domain>`. It only accepts new backups and cannot be asked to delete anything; only it prunes old ones.
+_Avoid_: backup server, NAS.
 
-**Molnkopia**
-En kopia av backuperna i en S3-hink med Object Lock, som ingen kan radera förrän låstiden gått ut. Tillval.
+**Cloud copy** (_molnkopia_)
+A copy of the backups in an S3 bucket with Object Lock, which nobody can delete until the lock period has expired. Optional.
 
-**Återställningsnyckel**
-Det lösenord på 24 ord som krypterar backuperna. Visas en gång vid uppbyggnaden och skrivs ut. Utan den går ingen backup att läsa.
+**Recovery key** (_återställningsnyckel_)
+The 24-word password that encrypts the backups. Shown once during the build and printed. Without it no backup can be read.
 
-**Återställning**
-Att läsa tillbaka backup: en mapp på filservern, en tjänsts data, eller hela företaget när dirigenten installeras från USB-minnet.
+**Restore** (_återställning_)
+Reading back a backup: a folder on the file server, a service's data, or the whole company when the conductor is installed from the USB stick.
 
-**Underhållsfönster**
-Söndagar 05.00, då dirigenten startar om det som behöver startas om efter uppdateringar: en maskin eller tjänst i taget, routervärden sist bland värdarna och dirigenten allra sist (ADR 0021). Säkerhetsuppdateringarna installeras varje natt 04.00.
-_Undvik_: servicefönster, patchfönster.
+**Maintenance window** (_underhållsfönster_)
+Sundays at 05:00, when the conductor restarts what needs restarting after updates: one machine or service at a time, the router host last among the hosts and the conductor very last (ADR 0021). Security updates are installed every night at 04:00.
+_Avoid_: service window, patch window.
 
-**Företagsbeskrivning**
-Filen `foretaget.yaml` som beskriver hela den önskade miljön: företaget, nätet, värdarna, tjänsterna, användare och grupper, utdelningar, VPN-enheter, M365 och backup. Inga hemligheter, bara deras namn i valvet (ADR 0022).
-_Undvik_: konfigfil, manifest (manifestet är releasens versionsfil).
+**Company description** (_företagsbeskrivning_)
+The file `foretaget.yaml` that describes the whole desired environment: the company, the network, the hosts, the services, users and groups, shares, VPN devices, M365 and backup. No secrets, only their names in the vault (ADR 0022).
+_Avoid_: config file, manifest (the manifest is the release's version file).
 
-**Miljörepot**
-Git-repot med företagsbeskrivningen. Ligger på git-servern på `git.<domän>`, och under uppbyggnaden på dirigenten. Det som står på `main` gäller.
-_Undvik_: infra-repo, config-repo.
+**Environment repo** (_miljörepot_)
+The Git repo with the company description. Lives on the Git server at `git.<domain>`, and on the conductor during the build. What is on `main` applies.
+_Avoid_: infra repo, config repo.
 
-**Git-servern**
-Tjänsten Forgejo på `git.<domän>`, med inloggning via identitetstjänsten. Där ändras miljön med pull requests.
-_Undvik_: GitHub, Gitea.
+**Git server** (_Git-servern_)
+The Forgejo service at `git.<domain>`, with sign-in via the identity service. That is where the environment is changed with pull requests.
+_Avoid_: GitHub, Gitea.
 
-**Avstämning**
-När dirigenten jämför en ny företagsbeskrivning med den förra och kör om de steg som påverkas.
-_Undvik_: deploy, sync, reconcile.
+**Reconciliation** (_avstämning_)
+When the conductor compares a new company description with the previous one and reruns the steps affected.
+_Avoid_: deploy, sync.
 
-**Avvikelse**
-Skillnad mellan företagsbeskrivningen och hur det verkligen ser ut, till exempel en brandväggsregel som lagts till direkt på en värd. Larmas i socd. En administratör väljer Rätta (steget körs om) eller Ta in i repot (läget skrivs in i filen).
-_Undvik_: drift (betyder något annat på svenska).
+**Deviation** (_avvikelse_)
+A difference between the company description and how things really are, for example a firewall rule added directly on a host. Raises an alert in socd. An administrator chooses Fix (_Rätta_, the step is rerun) or Take into repo (_Ta in i repot_, the current state is written into the file).
+_Avoid_: drift (it means something else in Swedish).
