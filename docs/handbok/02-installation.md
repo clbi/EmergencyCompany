@@ -82,9 +82,11 @@ With the role **Conductor and host on the same machine**, a single machine becom
 internet ── WAN card [ conductor + host ] LAN card ── switch ── the company's new computers, access points
 ```
 
-- Answer the questions as for a host: the address `10.20.0.2/24`, gateway and DNS empty (the suggestions), and choose the LAN card.
+- Answer the questions as for a host: the address `10.20.0.2/24`, gateway and DNS empty (the suggestions), and choose the LAN card. The installer does not offer DHCP here, since the machine becomes the router. Choose a network that the old network does not use.
 - After the restart the GUI is shown full screen on the machine's screen. No pairing code is shown: the conductor pairs with the host by itself in the step that pairs a host.
 - From another computer on the switch you reach the GUI at `http://10.20.0.2:8080`, with the sign-in code from the console (**Ctrl+Alt+F1**).
+- The WAN card gets an address from the internet provider via DHCP; that is expected. The GUI is not reachable on that address, only on the LAN side, and the console only shows the LAN address.
+- The LAN card needs a cable to a switch (with link) before `10.20.0.2` comes up on the network. Without it the GUI still works on the machine's own screen, but no other computer, access point or host can reach the machine.
 - You pair more hosts as usual on the **Computers** page.
 
 ## If you make a mistake
