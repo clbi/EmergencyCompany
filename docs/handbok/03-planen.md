@@ -25,7 +25,7 @@ The page also shows internal DNS names that pointed to the old network, DHCP res
 
 ### Pair host
 
-The conductor looks for hosts on the network. The step shows "looking for hosts on the network…" until the host has started.
+The conductor looks for hosts on the network. The step shows "looking for hosts on the network…" until the host has started. If the conductor and host run on the same machine they pair by themselves, and the step asks nothing.
 
 - **Several hosts were found. Which should be paired first?** Only if several hosts respond. Choose the one with two network cards; it becomes the router and runs the plan's services. More hosts (for example a more powerful machine for VMs, or the backup host) are paired on the **Computers** page under *Add host*, with the code from their screen. If socd is running they start sending their logs there immediately; otherwise they are connected when the step Loggning och larm (Logging and alerts) runs.
 - **Enter the code shown on the screen of the host …** Six digits from the host's console. The code proves that it is the right machine.

@@ -1,6 +1,6 @@
 // Command ec-install is the installer shown when a machine boots from the
-// USB stick. The technician chooses a role (conductor or host), a disk, a
-// hostname and the network, and the installer copies the system to the disk.
+// USB stick. The technician chooses a role (conductor, host or both), a disk,
+// a hostname and the network, and the installer copies the system to the disk.
 package main
 
 import (
@@ -125,11 +125,16 @@ func (u *ui) run(ctx context.Context) error {
 	r, err := u.choose("Which role should this machine have?", []string{
 		"Conductor – shows the interface and builds the environment",
 		"Host – runs the company's services and virtual machines",
+		"Conductor and host on the same machine – for a small environment with a single server",
 	})
 	if err != nil {
 		return err
 	}
-	cfg.Role = []installer.Role{installer.Dirigent, installer.Vard}[r]
+	cfg.Role = []installer.Role{installer.Dirigent, installer.Vard, installer.DirigentOchVard}[r]
+	if cfg.Role == installer.DirigentOchVard {
+		u.printf("\nThe machine becomes both the conductor and the first host, that is the router. It needs two network cards\n" +
+			"(one to the new network and one to the internet). More hosts can be added later.\n")
+	}
 
 	labels := make([]string, len(disks))
 	for i, d := range disks {
@@ -146,7 +151,7 @@ func (u *ui) run(ctx context.Context) error {
 	}
 
 	def := "dirigent"
-	if cfg.Role == installer.Vard {
+	if cfg.Role.RunsHost() {
 		def = "vard1"
 	}
 	for {
@@ -174,7 +179,7 @@ func (u *ui) run(ctx context.Context) error {
 	} else {
 		u.printf("  Version:   %s (from the USB stick)\n", version.Version)
 	}
-	u.printf("  Role:      %s\n", map[installer.Role]string{installer.Dirigent: "conductor", installer.Vard: "host"}[cfg.Role])
+	u.printf("  Role:      %s\n", map[installer.Role]string{installer.Dirigent: "conductor", installer.Vard: "host", installer.DirigentOchVard: "conductor and host"}[cfg.Role])
 	u.printf("  Disk:      %s\n", disk)
 	u.printf("  Hostname:  %s\n", cfg.Hostname)
 	if cfg.Network.Interface != "" {
@@ -338,8 +343,13 @@ func (u *ui) network(role installer.Role) (installer.Network, error) {
 		n.DHCP = true
 		return n, nil
 	}
-	u.printf("\nThe suggestion follows the handbook: the host .2 and the conductor .3 in 10.20.0.0/24. The router gets .1 and the services .10–.19.\n" +
-		"The conductor and the host must be in the same network, and the same network must be chosen in the plan.\n")
+	if role == installer.DirigentOchVard {
+		u.printf("\nThe suggestion follows the handbook: the machine gets .2 in 10.20.0.0/24. The router gets .1 and the services .10–.19.\n" +
+			"The same network must be chosen in the plan.\n")
+	} else {
+		u.printf("\nThe suggestion follows the handbook: the host .2 and the conductor .3 in 10.20.0.0/24. The router gets .1 and the services .10–.19.\n" +
+			"The conductor and the host must be in the same network, and the same network must be chosen in the plan.\n")
+	}
 	for {
 		s, err := u.ask("Address with prefix", installer.SuggestedAddress(role).String())
 		if err != nil {

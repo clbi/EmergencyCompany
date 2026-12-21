@@ -1,6 +1,8 @@
 # 2. Installing the conductor and host
 
-Both machines are installed from the same USB stick. Install **the host first**: the conductor looks for hosts on the network as soon as the plan has reached the step that pairs a host, and the host shows its pairing code once it has started.
+Both machines are installed from the same USB stick. If you only have one machine, see [One machine for both](#one-machine-for-both) below.
+
+Install **the host first**: the conductor looks for hosts on the network as soon as the plan has reached the step that pairs a host, and the host shows its pairing code once it has started.
 
 ## Cabling
 
@@ -43,7 +45,7 @@ First it looks for up to 30 seconds for a newer version on the internet. If ther
 
 The questions:
 
-1. **Which role should this machine have?** *Conductor* shows the interface and builds the environment. *Host* runs the company's services and virtual machines.
+1. **Which role should this machine have?** *Conductor* shows the interface and builds the environment. *Host* runs the company's services and virtual machines. *Conductor and host on the same machine* does both, see [below](#one-machine-for-both).
 2. **Which disk should the system be installed on?** Everything on the disk is erased. The USB stick is not shown in the list.
 3. **Hostname**. The suggestion is `dirigent` or `vard1` respectively. Only a–z, 0–9 and hyphens.
 4. **How should the machine get its IP address?** Choose **Static address**. The network has no DHCP until the plan has started it.
@@ -71,6 +73,19 @@ Tip: watch the link lights or unplug one cable at a time to see which card is wh
 **The conductor** starts the GUI full screen on its own screen, already signed in. From another computer on the same switch you reach the GUI at `http://10.20.0.3:8080`. There it asks for an eight-digit **sign-in code**. The code and the address are on the conductor's console: press **Ctrl+Alt+F1** to see it and **Ctrl+Alt+F7** to get back to the GUI.
 
 The GUI runs over HTTP. Only use it from the new, clean network.
+
+## One machine for both
+
+With the role **Conductor and host on the same machine**, a single machine becomes both the conductor and the first host, that is the router ([ADR 0023](../adr/0023-dirigent-och-vard-pa-samma-maskin.md)). It needs two network cards and a screen (see the [hardware requirements](01-forberedelser.md#conductor-and-host-on-the-same-machine)).
+
+```
+internet ── WAN card [ conductor + host ] LAN card ── switch ── the company's new computers, access points
+```
+
+- Answer the questions as for a host: the address `10.20.0.2/24`, gateway and DNS empty (the suggestions), and choose the LAN card.
+- After the restart the GUI is shown full screen on the machine's screen. No pairing code is shown: the conductor pairs with the host by itself in the step that pairs a host.
+- From another computer on the switch you reach the GUI at `http://10.20.0.2:8080`, with the sign-in code from the console (**Ctrl+Alt+F1**).
+- You pair more hosts as usual on the **Computers** page.
 
 ## If you make a mistake
 

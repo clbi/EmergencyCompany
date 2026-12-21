@@ -29,6 +29,15 @@ type Result struct {
 // the technician read off the host's screen. The host's address and name are put in
 // the certificate.
 func Pair(ctx context.Context, ca *pki.CA, addr, code string) (Result, error) {
+	return PairAs(ctx, ca, addr, code, nil)
+}
+
+// PairAs is Pair, with more names or addresses in the host's certificate.
+// When the conductor pairs over 127.0.0.1 with the host on the same machine
+// (ADR 0023), the certificate must also be valid for the machine's address
+// in the company network, where the conductor then reaches the host
+// agent's API.
+func PairAs(ctx context.Context, ca *pki.CA, addr, code string, names []string) (Result, error) {
 	// The transport is not authenticated; authenticity comes from HMAC with the code.
 	cl := &http.Client{
 		Timeout:   15 * time.Second,
@@ -53,7 +62,7 @@ func Pair(ctx context.Context, ca *pki.CA, addr, code string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	cert, err := ca.Issue(csr.PublicKey, hello.Hostname, pki.Server, []string{host, hello.Hostname}, 5*365*24*time.Hour)
+	cert, err := ca.Issue(csr.PublicKey, hello.Hostname, pki.Server, append([]string{host, hello.Hostname}, names...), 5*365*24*time.Hour)
 	if err != nil {
 		return Result{}, err
 	}

@@ -1,22 +1,30 @@
 #!/bin/sh
-# Succeeds when the machine's agent (dirigent or vardagent) has run for half a
-# minute without restarting. Then the new kernel has booted the machine and
-# systemd-bless-boot removes the counter from the UKI's name (issue #146).
+# Succeeds when the machine's agents (dirigent, vardagent or both) have run for
+# half a minute without restarting. Then the new kernel has booted the machine
+# and systemd-bless-boot removes the counter from the UKI's name (issue #146).
 set -u
 roll=$(cat /etc/emergencycompany/roll 2>/dev/null || true)
 case $roll in
 dirigent) svc=ec-dirigent.service ;;
 vard) svc=ec-vardagent.service ;;
+dirigent-och-vard) svc="ec-dirigent.service ec-vardagent.service" ;; # ADR 0023
 *) exit 0 ;; # not installed
 esac
+# restarts gives the number of restarts for all the services, and active
+# succeeds when all of them run.
+restarts() {
+	for s in $svc; do systemctl show -P NRestarts "$s"; done | tr '\n' ' '
+}
+active() {
+	for s in $svc; do systemctl is-active --quiet "$s" || return 1; done
+}
 i=0
 while [ $i -lt 8 ]; do
 	sleep 30
-	if systemctl is-active --quiet "$svc" &&
-		[ "$(systemctl show -P NRestarts "$svc")" = "${last:-}" ]; then
+	if active && [ "$(restarts)" = "${last:-}" ]; then
 		exit 0
 	fi
-	last=$(systemctl show -P NRestarts "$svc")
+	last=$(restarts)
 	i=$((i + 1))
 done
 echo "$svc is not running after four minutes; the new kernel does not count as good" >&2

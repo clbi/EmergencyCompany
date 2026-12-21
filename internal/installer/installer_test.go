@@ -132,6 +132,33 @@ func TestWriteRoot(t *testing.T) {
 	}
 }
 
+func TestDirigentOchVard(t *testing.T) {
+	cfg := Config{Role: DirigentOchVard, Hostname: "server", Network: Network{Address: SuggestedAddress(DirigentOchVard)}}
+	if cfg.Network.Address.String() != "10.20.0.2/24" || SuggestedGateway(DirigentOchVard, cfg.Network.Address).IsValid() {
+		t.Fatal("the machine is the router: .2 without a gateway")
+	}
+	root := t.TempDir()
+	if err := cfg.WriteRoot(root); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(root, "etc/emergencycompany/roll"))
+	if string(b) != "dirigent-och-vard\n" {
+		t.Fatalf("role %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/systemd/network/05-br0.netdev")); err != nil {
+		t.Fatal("the bridge br0 is missing")
+	}
+	links := cfg.Links()
+	for _, svc := range []string{"ec-dirigent", "ec-vardagent", "ec-kiosk"} {
+		if _, ok := links["etc/systemd/system/multi-user.target.wants/"+svc+".service"]; !ok {
+			t.Errorf("%s was not enabled: %v", svc, links)
+		}
+	}
+	if _, ok := links["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"]; ok {
+		t.Fatal("the conductor's firewall would stop the host's services and the routing")
+	}
+}
+
 func TestListNICs(t *testing.T) {
 	sys := t.TempDir()
 	mk := func(name, mac, carrier string, physical bool) {

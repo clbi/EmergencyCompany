@@ -38,6 +38,9 @@ type Env struct {
 	StepDone func(id string) bool
 	// hostNotes is what has happened with hosts paired from the Computers page.
 	hostNotes hostNotes
+	// SammaMaskin is set when the conductor runs on the same machine as the
+	// host (ADR 0023). Nil otherwise.
+	SammaMaskin *sammaMaskin
 	// LocalAddrs gives the conductor's own addresses in the company network. Nil
 	// in tests means the conductor's address is not checked.
 	LocalAddrs func() []netip.Prefix

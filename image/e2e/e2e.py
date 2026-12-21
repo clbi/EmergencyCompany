@@ -45,6 +45,10 @@ libnss3-tools and Node with Playwright (Chromium). Run from the repo root after
 
 Logs, console output and screenshots end up in $EC_E2E_DIR
 (default /tmp/ec-e2e). With --keep the machines and the network are left in place.
+
+With --same-machine the conductor and host are installed on one and the same
+machine (ADR 0023): vard1 with the role "Conductor and host on the same
+machine", the GUI on 10.20.0.2 and no pairing code to read.
 """
 import codecs
 import json
@@ -65,8 +69,9 @@ KVM = os.access("/dev/kvm", os.W_OK)
 SLOW = 1 if KVM else 10  # time limits without KVM
 
 DOMAIN = "exempel.se"
-DIRIGENT = "10.20.0.3"
+SAME = "--same-machine" in sys.argv or "--samma-maskin" in sys.argv
 VARD_LAN = "10.20.0.2"
+DIRIGENT = VARD_LAN if SAME else "10.20.0.3"
 ROUTER = "10.20.0.1"
 ADM = "10.20.0.4"
 ISP = "198.51.100.1"
@@ -256,7 +261,7 @@ def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_m
     vm = VM(name, mem, 2, nics, usb + ["-drive", f"if=none,id=disk,format=raw,file={disk}", "-device", "virtio-blk-pci,drive=disk,bootindex=2"], vars_file)
     try:
         vm.expect(r"Which role should this machine have\?.*?Choose: ", timeout=900)
-        vm.send("1" if role == "dirigent" else "2")
+        vm.send({"dirigent": "1", "vard": "2", "samma": "3"}[role])
         vm.expect(r"Which disk.*?1\) /dev/vda.*?Choose: ")
         vm.send("1")
         vm.expect(r"Hostname \[[a-z0-9-]+\]: ")
@@ -284,7 +289,7 @@ def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_m
     info(f"{name}: installed as {role}")
     # A new machine has no boot entries in NVRAM; the firmware must find the disk itself.
     shutil.copy(OVMF_VARS, vars_file)
-    return lambda: VM(name, mem, 2 if role == "dirigent" else 3, nics,
+    return lambda: VM(name, mem, {"dirigent": 2, "vard": 3, "samma": 4}[role], nics,
                       ["-drive", f"if=virtio,format=raw,file={disk}"], vars_file)
 
 
@@ -363,6 +368,8 @@ def api(method, path, body=None):
 def answer_for(q, code):
     qid = q["id"]
     if qid == "vard.kod":
+        if code is None:
+            fail("the plan asked for the pairing code, but a conductor and host on the same machine should pair by themselves")
         return code
     if qid in ANSWERS:
         return ANSWERS[qid]
@@ -462,7 +469,37 @@ def main():
     network()
     t0 = time.time()
 
+    if SAME:
+        code, gui_code = install_same()
+    else:
+        code, gui_code = install_two()
+
+    step("the technician signs in to the conductor's GUI")
+    wait_for(lambda: curl(GUI + "/")[0] == 0, "the conductor's GUI answers", 300)
+    rc, out = curl("-c", f"{W}/cookies.txt", "-o", "/dev/null", "-w", "%{http_code}", "-d", f"code={gui_code}", GUI + "/login")
+    check(out in ("200", "302", "303"), f"sign-in with the code from the screen (HTTP {out})")
+    api("GET", "/api/steps")
+
+    from_file()
+    run_plan(code)
+    info(f"from the USB stick to a finished environment: {int(time.time() - t0)} s")
+    check_file()
+    u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "newPassword": True})
+    pw = u["password"]
+    info("anna.svensson has got a password via the GUI")
+
+    client(pw)
+    secrets = browser(pw)
+    wifi(pw, secrets.get("wifi-radius", ""))
+    internet()
+    finish(t0)
+
+
+def install_two():
+    """Installs a conductor and a host and reads the pairing code on the
+    host's screen."""
     step("installing from the USB stick: conductor and host")
+    t0 = time.time()
     boot = {}
 
     def inst(name, *a, **kw):
@@ -491,26 +528,24 @@ def main():
     m = vms["dirigent"].expect(r"Code to sign in:\s+(\d{4}) (\d{4})", timeout=600)
     gui_code = m.group(1) + m.group(2)
     info(f"the conductor shows the sign-in code {m.group(1)} {m.group(2)}")
+    return code, gui_code
 
-    step("the technician signs in to the conductor's GUI")
-    wait_for(lambda: curl(GUI + "/")[0] == 0, "the conductor's GUI answers", 300)
-    rc, out = curl("-c", f"{W}/cookies.txt", "-o", "/dev/null", "-w", "%{http_code}", "-d", f"code={gui_code}", GUI + "/login")
-    check(out in ("200", "302", "303"), f"sign-in with the code from the screen (HTTP {out})")
-    api("GET", "/api/steps")
 
-    from_file()
-    run_plan(code)
-    info(f"from the USB stick to a finished environment: {int(time.time() - t0)} s")
-    check_file()
-    u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "newPassword": True})
-    pw = u["password"]
-    info("anna.svensson has got a password via the GUI")
+def install_same():
+    """Installs the conductor and host on the same machine (ADR 0023). No
+    pairing code is shown; the conductor pairs with the host by itself."""
+    step("installing from the USB stick: conductor and host on the same machine")
+    t0 = time.time()
+    boot = install("vard1", "samma", [("ec-vwan0", MAC_VARD_WAN), ("ec-vlan0", MAC_VARD_LAN)],
+                   24, 9216, f"{VARD_LAN}/24", lan_mac=MAC_VARD_LAN)
+    info(f"the installation took {int(time.time() - t0)} s")
 
-    client(pw)
-    secrets = browser(pw)
-    wifi(pw, secrets.get("wifi-radius", ""))
-    internet()
-    finish(t0)
+    step("booting the installed machine from disk")
+    vms["vard1"] = boot()
+    m = vms["vard1"].expect(r"Code to sign in:\s+(\d{4}) (\d{4})", timeout=600)
+    gui_code = m.group(1) + m.group(2)
+    info(f"the conductor shows the sign-in code {m.group(1)} {m.group(2)}")
+    return None, gui_code
 
 
 def from_file():

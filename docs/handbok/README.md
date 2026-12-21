@@ -26,7 +26,7 @@ The addresses in the network are in the [network map](natverkskarta.svg), and ho
 
 ## The short version
 
-1. Bring the USB stick, two machines (conductor and a host with **two network cards**), your own switch and preferably the export package with its passphrase.
+1. Bring the USB stick, two machines (conductor and a host with **two network cards**) or one machine for both, your own switch and preferably the export package with its passphrase.
 2. Disconnect the old network. The new network is built on its own switch.
 3. Decide the IP network before you install, for example `10.20.0.0/24`. The host gets `.2`, the conductor `.3`, the router becomes `.1`.
 4. Boot the host from the USB stick, choose **Host**, static address `10.20.0.2/24`, choose the LAN card. Restart without the USB stick.

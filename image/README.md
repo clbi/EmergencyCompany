@@ -57,9 +57,9 @@ When the installer starts, it looks for up to 30 seconds for the latest release 
 ## How it works
 
 1. The machine boots from the USB stick with a read-only root. The installer is shown on the screen (and on the serial port).
-2. The technician chooses the role (conductor or host), disk, hostname and network.
+2. The technician chooses the role (conductor, host or both on the same machine, ADR 0023), disk, hostname and network.
 3. The USB stick's partitions are copied to the disk, and the role, network and hostname are written in. The root grows to the whole disk on first boot.
-4. After a restart, `ec-dirigent.service` or `ec-vardagent.service` starts. A host shows its pairing code on the console. The conductor's GUI is shown full screen on the machine's own screen (`ec-kiosk.service`, WebKitGTK's MiniBrowser in cage) and is reached from other computers on port 8080. Ctrl+Alt+F1 shows the console with the address and the sign-in code, Ctrl+Alt+F7 goes back to the GUI.
+4. After a restart, `ec-dirigent.service` or `ec-vardagent.service` starts, or both. A host shows its pairing code on the console. The conductor's GUI is shown full screen on the machine's own screen (`ec-kiosk.service`, WebKitGTK's MiniBrowser in cage) and is reached from other computers on port 8080. Ctrl+Alt+F1 shows the console with the address and the sign-in code, Ctrl+Alt+F7 goes back to the GUI.
 
 ## Hardening
 

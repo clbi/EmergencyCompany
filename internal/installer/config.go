@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/clbi/emergencycompany/internal/roll"
 )
 
 // Role is the machine's role.
@@ -17,7 +19,16 @@ type Role string
 const (
 	Dirigent Role = "dirigent"
 	Vard     Role = "vard"
+	// DirigentOchVard is both roles on the same machine (ADR 0023), for
+	// small companies with a single server.
+	DirigentOchVard Role = roll.SammaMaskin
 )
+
+// RunsDirigent says whether the role runs the conductor.
+func (r Role) RunsDirigent() bool { return r == Dirigent || r == DirigentOchVard }
+
+// RunsHost says whether the role runs the host agent.
+func (r Role) RunsHost() bool { return r == Vard || r == DirigentOchVard }
 
 // Network is the network setting for the installed machine.
 type Network struct {
@@ -53,7 +64,7 @@ func ValidHostname(s string) error {
 
 // Validate checks the configuration.
 func (c Config) Validate() error {
-	if c.Role != Dirigent && c.Role != Vard {
+	if !c.Role.RunsDirigent() && !c.Role.RunsHost() {
 		return fmt.Errorf("unknown role %q", c.Role)
 	}
 	if err := ValidHostname(c.Hostname); err != nil {
@@ -84,7 +95,7 @@ func (c Config) Files() map[string]string {
 		"etc/repart.d/50-root.conf":         "[Partition]\nType=root\n",
 		"etc/systemd/network/10-ec.network": c.networkFile(),
 	}
-	if c.Role == Vard {
+	if c.Role.RunsHost() {
 		// VMs are attached to the bridge br0, which gets the machine's address.
 		files["etc/systemd/network/05-br0.netdev"] = "[NetDev]\nName=br0\nKind=bridge\n"
 		files["etc/systemd/network/06-uplink.network"] = "[Match]\n" + c.match() + "\n[Network]\nBridge=br0\n"
@@ -95,19 +106,24 @@ func (c Config) Files() map[string]string {
 // Links returns the symlinks to create (path -> target) that enable the
 // role's service.
 func (c Config) Links() map[string]string {
-	svc := "ec-" + string(c.Role) + ".service"
-	if c.Role == Vard {
-		svc = "ec-vardagent.service"
+	links := map[string]string{}
+	wants := func(target, svc string) {
+		links["etc/systemd/system/"+target+".wants/"+svc] = "/usr/lib/systemd/system/" + svc
 	}
-	links := map[string]string{
-		"etc/systemd/system/multi-user.target.wants/" + svc: "/usr/lib/systemd/system/" + svc,
+	if c.Role.RunsHost() {
+		wants("multi-user.target", "ec-vardagent.service")
+	}
+	if c.Role.RunsDirigent() {
+		wants("multi-user.target", "ec-dirigent.service")
+		// The GUI is also shown on the conductor's own screen.
+		wants("multi-user.target", "ec-kiosk.service")
 	}
 	if c.Role == Dirigent {
-		// The GUI is also shown on the conductor's own screen.
-		links["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"] = "/usr/lib/systemd/system/ec-kiosk.service"
 		// The conductor has its own firewall that only lets in the GUI and the
-		// hosts' announcements (ADR 0016).
-		links["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"] = "/usr/lib/systemd/system/ec-brandvagg.service"
+		// hosts' announcements (ADR 0016). On a machine that is also a host,
+		// the host's firewall does that instead (ADR 0023): two tables with
+		// policy drop would stop both the services and the routing.
+		wants("sysinit.target", "ec-brandvagg.service")
 	}
 	return links
 }
@@ -122,7 +138,7 @@ func (c Config) match() string {
 func (c Config) networkFile() string {
 	var b strings.Builder
 	b.WriteString("[Match]\n")
-	if c.Role == Vard {
+	if c.Role.RunsHost() {
 		b.WriteString("Name=br0\n")
 	} else {
 		b.WriteString(c.match())
@@ -174,9 +190,9 @@ func (c Config) WriteRoot(root string) error {
 // SuggestedAddress is the address the installer suggests for the role in the
 // default network 10.20.0.0/24: the host (which becomes the router) gets .2
 // and the conductor .3. The router takes .1 once the plan has run, and the
-// services .10–.19.
+// services .10–.19. A machine with both roles is a host and gets .2.
 func SuggestedAddress(r Role) netip.Prefix {
-	if r == Vard {
+	if r.RunsHost() {
 		return netip.MustParsePrefix("10.20.0.2/24")
 	}
 	return netip.MustParsePrefix("10.20.0.3/24")
@@ -187,7 +203,7 @@ func SuggestedAddress(r Role) netip.Prefix {
 // router, which gets the network's first address. The host is the router
 // itself and has no gateway on the LAN.
 func SuggestedGateway(r Role, addr netip.Prefix) netip.Addr {
-	if r == Vard || !addr.IsValid() || !addr.Addr().Is4() {
+	if r.RunsHost() || !addr.IsValid() || !addr.Addr().Is4() {
 		return netip.Addr{}
 	}
 	return addr.Masked().Addr().Next()

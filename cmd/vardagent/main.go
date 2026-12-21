@@ -33,6 +33,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/programuppdatering"
+	"github.com/clbi/emergencycompany/internal/roll"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/vardagent"
 	"github.com/clbi/emergencycompany/internal/vardbackup"
@@ -48,19 +49,26 @@ func main() {
 		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "root directory with ec-svc for built-in services")
 		ttys        = flag.String("banner-tty", "", "comma-separated terminals where the pairing code is shown, for example /dev/tty1,/dev/ttyS0")
 		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "the CCCP tool (zip) for the host's own audit")
+		rollFil     = flag.String("roll", roll.Path, "the file with the machine's role")
+		kodFil      = flag.String("lokal-kod", roll.CodePath, "where the pairing code is left for the conductor when it runs on the same machine")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *cccpTool, strings.Split(*ttys, ",")); err != nil {
+	// When the conductor runs on the same machine (ADR 0023) it gets the
+	// pairing code from a file instead of from the screen.
+	if !roll.IsSammaMaskin(*rollFil) {
+		*kodFil = ""
+	}
+	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *cccpTool, *kodFil, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "vardagent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []string) error {
+func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -107,7 +115,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 
 	tlsDir := filepath.Join(stateDir, "tls")
 	if !pairing.Paired(tlsDir) {
-		if err := pair(ctx, tlsDir, log, ttys); err != nil {
+		if err := pair(ctx, tlsDir, log, ttys, localCode); err != nil {
 			return err
 		}
 	}
@@ -138,7 +146,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 
 	// The host's own firewall (ADR 0016). It is loaded after pairing, so that
 	// the pairing port is open until then.
-	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json")}
+	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json"), Dirigent: localCode != ""}
 	if _, err := exec.LookPath("nft"); err == nil {
 		if c, ok := rt[agentapi.Container]; ok {
 			if list, err := c.List(ctx); err == nil {
@@ -197,8 +205,10 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 }
 
 // pair waits for a conductor to pair with the host. The code is printed
-// on the console so that the technician can read it.
-func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string) error {
+// on the console so that the technician can read it. When the conductor runs
+// on the same machine, the code is instead put in the file localCode, where
+// the conductor picks it up.
+func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string, localCode string) error {
 	hostname, _ := os.Hostname()
 	actx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -209,7 +219,20 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string) erro
 			log.Warn("could not announce the host", "error", err)
 		}
 	}()
+	if localCode != "" {
+		defer func() { _ = os.Remove(localCode) }()
+	}
 	h := &pairing.Host{Dir: dir, Hostname: hostname, Log: log, OnCode: func(code string) {
+		if localCode != "" {
+			if err := roll.WriteCode(localCode, code); err != nil {
+				log.Warn("cannot leave the pairing code for the conductor", "error", err)
+			}
+			banner.Write(os.Stderr, ttys, banner.Box(
+				fmt.Sprintf("Host %s is waiting for the conductor on the same machine.", hostname),
+				"No code is needed: they pair by themselves.",
+			))
+			return
+		}
 		banner.Write(os.Stderr, ttys, banner.Box(
 			fmt.Sprintf("Host %s (%s) is waiting to be paired.", hostname, strings.Join(banner.Addresses(), ", ")),
 			"Enter this code in the conductor's web interface:",

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -70,6 +71,9 @@ type maintenance struct {
 	// (issue #146); the conductor then restarts. Nil means the kernel is not
 	// updated on the conductor.
 	installSelfKernel func(context.Context, programuppdatering.Bundle) (string, error)
+	// localHost is the host that runs on the same machine as the conductor
+	// (ADR 0023), or empty. It is restarted together with the conductor, last.
+	localHost string
 	// poll is how often a host is asked during the restart, and down/up how long
 	// it may take to go down and come up; backupWait how long an ongoing backup
 	// may hold back the restart.
@@ -82,8 +86,13 @@ type maintenance struct {
 }
 
 func newMaintenance(env *Env, log *slog.Logger) *maintenance {
+	localHost := ""
+	if env.SammaMaskin != nil {
+		localHost, _ = os.Hostname()
+	}
 	return &maintenance{
-		log: log,
+		localHost: localHost,
+		log:       log,
 		hosts: func() []namedHost {
 			var out []namedHost
 			for i, h := range env.Hosts.List() {
@@ -221,7 +230,15 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		}
 		kver = v
 	}
+	// local is the host on the same machine as the conductor, and localDone
+	// that it has already put the release's programs (the conductor's too)
+	// in place.
+	var local *namedHost
+	localDone := false
 	for _, h := range ordered {
+		if h.Name == m.localHost {
+			local = &h
+		}
 		ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		info, err := h.C.Info(ictx)
 		cancel()
@@ -240,6 +257,9 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 				info = ni
 			}
 			cancel()
+		}
+		if h.Name == m.localHost && haveProgram && !release.Newer(rel.Version, info.Version) {
+			localDone = true
 		}
 		newKernel := false
 		if kver != "" && needsKernel(info.Updates, kver) {
@@ -262,6 +282,10 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		if info.Updates == nil || !info.Updates.RebootRequired {
 			continue
 		}
+		if h.Name == m.localHost {
+			m.log.Info("the host is restarted last, together with the conductor on the same machine", "host", h.Name)
+			continue
+		}
 		if err := m.rebootHost(ctx, h, info.Updates.RebootPackages); err != nil {
 			m.log.Error("restart failed", "host", h.Name, "error", err)
 			return fmt.Errorf("%s: %w", h.Name, err)
@@ -280,7 +304,15 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			m.log.Info("the host runs the new kernel", "host", h.Name, "kernel", kver)
 		}
 	}
-	if haveProgram && m.installSelf != nil {
+	if haveProgram && localDone {
+		// The host agent on the same machine has already installed the
+		// programs and the kernel; the conductor only needs to restart.
+		m.log.Warn("new programs installed on the conductor", "version", rel.Version, "via", m.localHost)
+		if s := m.local(); !s.RebootRequired && m.restartSelf != nil {
+			m.restartSelf()
+			return nil
+		}
+	} else if haveProgram && m.installSelf != nil {
 		if err := m.installSelf(ctx, bundle); err != nil && !errors.Is(err, programuppdatering.ErrNotNewer) {
 			m.log.Error("update failed", "host", "dirigent", "workload", "dirigent", "version", rel.Version, "error", err)
 			return err
@@ -301,6 +333,13 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		}
 	}
 	if s := m.local(); s.RebootRequired {
+		if local != nil {
+			// The restart also takes the host on the same machine with it.
+			if err := m.waitBackup(ctx, *local); err != nil {
+				m.log.Error("restart failed", "host", local.Name, "error", err)
+				return err
+			}
+		}
 		m.log.Warn("the conductor restarts after security updates", "packages", strings.Join(s.RebootPackages, " "))
 		if err := m.rebootSelf(ctx); err != nil {
 			m.log.Error("restart failed", "host", "dirigent", "error", err)
@@ -377,16 +416,15 @@ func (m *maintenance) installProgram(ctx context.Context, h namedHost, b program
 	return fmt.Errorf("the host agent did not answer with version %s", want)
 }
 
-// rebootHost waits out an ongoing backup, restarts the host and waits until
-// it answers again.
-func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string) error {
+// waitBackup waits out an ongoing backup on the host, at most backupWait.
+func (m *maintenance) waitBackup(ctx context.Context, h namedHost) error {
 	deadline := m.now().Add(m.backupWait)
 	for {
 		bctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		b, err := h.C.Backup(bctx)
 		cancel()
 		if err != nil || b.State != agentapi.BackupRunning {
-			break
+			return nil
 		}
 		if m.now().After(deadline) {
 			return errors.New("the backup did not finish; the host is restarted next Sunday")
@@ -394,6 +432,14 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 		if err := sleep(ctx, m.poll); err != nil {
 			return err
 		}
+	}
+}
+
+// rebootHost waits out an ongoing backup, restarts the host and waits until
+// it answers again.
+func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string) error {
+	if err := m.waitBackup(ctx, h); err != nil {
+		return err
 	}
 	m.log.Warn("restarting the host after security updates", "host", h.Name, "packages", strings.Join(pkgs, " "))
 	before, _ := h.C.Info(ctx)

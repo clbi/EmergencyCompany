@@ -7,6 +7,7 @@
 | USB stick | At least 8 GB | The same stick is used for all machines. See the [hardware requirements](#hardware-requirements). |
 | Conductor | A computer with UEFI, one network card, screen and keyboard | Only runs the GUI and the plan. A laptop is enough. |
 | Host | A computer with UEFI and **two network cards** | Becomes the router and firewall and runs all services. A USB network adapter is fine as the second card. |
+| *or* conductor and host on the same machine | A computer with UEFI, **two network cards**, screen and keyboard | For a small company with a single server. See [below](#conductor-and-host-on-the-same-machine). |
 | Switch | A separate, clean switch for the new network | The old, infected network must not be used. |
 | Internet | A cable from the internet provider (or a 4G router) to the host's WAN card | WAN gets its address via DHCP. A static WAN address is not supported yet. |
 | Export package | `.zip` or `.ecx` from `ec-export`, and the passphrase | Optional but saves a lot of time. |
@@ -37,6 +38,12 @@ The figures apply to a company with up to about 50 users. The whole restore is t
 **The conductor** only runs the GUI and the plan and controls the nightly backup. An ordinary laptop is enough. If the whole company is to be restored from the cloud copy, a night's backup is first downloaded to the conductor's disk, so the disk must then hold the whole backup (roughly as much as the hosts' data).
 
 **The host** (the first one becomes the router) runs all services: DNS, DHCP, directory, sign-in, PKI, vault, RADIUS, VPN, socd, chat with Postgres, CCCP, file server and Samba AD. More hosts paired later need the same minimum but only one network card.
+
+#### Conductor and host on the same machine
+
+If you choose the role *Conductor and host on the same machine*, the machine needs the host's requirements plus the conductor's: at least **6 cores, 12 GB memory and 80 GB disk**, recommended 8 cores, 32 GB and 512 GB SSD. It needs two network cards and also a screen and keyboard for the GUI. The whole restore is tested this way every night too, on 4 cores, 9 GB memory and 24 GB disk.
+
+The drawback is that the GUI can't be turned off or taken away without the company's services going down, and that restarting the conductor restarts the router. If you have two machines, two machines are still the usual choice.
 
 **Backup disks** (USB disks swapped every week, prepared on the Backup page, see [ADR 0014](../adr/0014-backup.md)) should be at least twice as large as the hosts' data. Two or more, so that one is always kept off site.
 

@@ -89,14 +89,34 @@ func TestRulesetParses(t *testing.T) {
 	if _, err := exec.LookPath("nft"); err != nil || os.Geteuid() != 0 {
 		t.Skip("needs nft and root")
 	}
-	rules, _ := Ruleset(map[string]entry{
+	rules, _ := ruleset(map[string]entry{
 		"ad":  {HostNetwork: true, Inbound: &agentapi.Inbound{Ports: append(agentapi.TCP(53, 88), agentapi.InboundPort{Protocol: "tcp", Port: 49152, To: 65535})}},
 		"dns": {HostNetwork: true, Inbound: &agentapi.Inbound{Ports: append(agentapi.TCP(53), agentapi.UDP(53, 389)...)}},
-	})
+	}, true)
 	cmd := exec.Command("nft", "-c", "-f", "-")
 	cmd.Stdin = strings.NewReader(rules)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("nft -c: %v: %s\n%s", err, out, rules)
+	}
+}
+
+// On a machine that is also the conductor, the GUI and the pairing
+// announcements are let in from the company network, but not from the
+// internet (ADR 0023).
+func TestDirigentOnSameMachine(t *testing.T) {
+	entries := map[string]entry{"dns": {HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(53)}}}
+	plain, _ := Ruleset(entries)
+	if strings.Contains(plain, "8080") {
+		t.Fatalf("an ordinary host must not let in the GUI port:\n%s", plain)
+	}
+	rules, _ := ruleset(entries, true)
+	for _, want := range []string{`iifname "br0" tcp dport 8080 accept`, `iifname "br0" udp dport 7445 accept`} {
+		if !strings.Contains(rules, want) {
+			t.Errorf("missing %q:\n%s", want, rules)
+		}
+	}
+	if strings.Index(rules, "8080") > strings.Index(rules, "limit rate") {
+		t.Fatal("the opening must come before the log line")
 	}
 }
 

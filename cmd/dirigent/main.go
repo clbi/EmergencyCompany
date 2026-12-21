@@ -27,6 +27,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/osupdate"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/roll"
 	"github.com/clbi/emergencycompany/internal/useradmin"
 	"github.com/clbi/emergencycompany/internal/version"
 )
@@ -38,19 +39,20 @@ func main() {
 		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/dirigent", "directory for state and log buffer")
 		ttys        = flag.String("banner-tty", "", "comma-separated terminals where the GUI address is shown")
 		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "the CCCP tool (zip) for the conductor's own audit")
+		rollFil     = flag.String("roll", roll.Path, "the file with the machine's role")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *cccpTool, strings.Split(*ttys, ",")); err != nil {
+	if err := run(*listen, *stateDir, *cccpTool, *rollFil, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "dirigent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, cccpTool string, ttys []string) error {
+func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -60,8 +62,11 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	}
 	go exp.Run(ctx, 10*time.Second)
 	log := logging.New(logging.Options{Component: "dirigent", Output: os.Stderr, Exporter: exp})
-	// The conductor machine's system log (sign-ins, the kernel) goes to socd too.
-	if _, err := os.Stat("/run/systemd/journal/socket"); err == nil {
+	// Conductor and host on the same machine (ADR 0023).
+	sm := newSammaMaskin(rollFil)
+	// The conductor machine's system log (sign-ins, the kernel) goes to socd
+	// too. When the host agent runs on the same machine, it sends the log.
+	if _, err := os.Stat("/run/systemd/journal/socket"); err == nil && sm == nil {
 		go (&logfwd.Forwarder{Exporter: exp, Journal: true, StateDir: filepath.Join(stateDir, "logg"), Log: log}).Run(ctx)
 	}
 	log.Info("conductor starting", "version", version.Version, "listen", listen)
@@ -98,8 +103,15 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	}
 	go bs.Watch(ctx)
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
-		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs,
-		CCCP: cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)}
+		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
+	if sm != nil {
+		log.Info("the conductor runs on the same machine as the host")
+		env.SammaMaskin = sm
+		env.LocalAddrs = sm.Addrs
+	} else {
+		// The host agent audits the machine when it is also a host.
+		env.CCCP = cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)
+	}
 
 	env.LocalUpdates = func() agentapi.UpdateStatus { return osupdate.Read("/") }
 	env.Restart = func() {
