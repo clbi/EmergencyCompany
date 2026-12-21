@@ -120,7 +120,8 @@ func run(ctx context.Context, env *svc.Env) error {
 			return err
 		}
 		if err := s.CreateJoinAccount(ctx, strings.TrimSpace(string(joinPw))); err != nil {
-			return fmt.Errorf("anslutningskontot: %w", err)
+			_ = os.RemoveAll(s.Dir) // the domain is new and unused; without the account every restart would fail
+			return fmt.Errorf("the join account: %w", err)
 		}
 	}
 	if err := s.SetJoinPassword(ctx, strings.TrimSpace(string(joinPw))); err != nil {

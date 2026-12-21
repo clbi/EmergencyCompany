@@ -54,8 +54,7 @@ An environment built before the intranet existed needs the steps Firewall and ro
 `https://valv.<domain>` is the staff's place for shared passwords. The conductor adds:
 
 - *RADIUS for the Wi-Fi access points*: the secret for the access points
-- *CCCP server (fallback account)*: the account `admin` in CCCP, in case the sign-in service doesn't work
 
-The conductor also stores the services' own secrets in the vault under `tjanster/`, among them the fallback password for socd, Windows' local administrator and Samba AD's administrator. Members of the group `admins` see them on the vault's page under **The services' passwords**. They can be shown and copied but not changed there, and each viewing raises an alert in socd (*{user} viewed the service password …*). Vaults started before this change show them after the step Secrets vault has been rerun.
+The conductor also stores the services' own secrets in the vault under `tjanster/`, among them the backup's recovery key, the fallback password for socd, the fallback accounts for CCCP (`admin`) and the Git server, Windows' local administrator and Samba AD's administrator. Members of the group `admins` see them on the vault's page under **The services' passwords**. They can be shown and copied but not changed there, and each viewing raises an alert in socd (*{user} viewed the service password …*). Vaults started before this change show them after the step Secrets vault has been rerun, which also removes the copies that older versions shared with all staff.
 
 Add yourself what you gathered by hand: sign-in at the domain registrar, the internet provider, the line-of-business systems.
