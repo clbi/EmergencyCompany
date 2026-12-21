@@ -266,6 +266,9 @@ def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_m
         vm.send("1")
         vm.expect(r"Hostname \[[a-z0-9-]+\]: ")
         vm.send(name)
+        if role != "vard":
+            vm.expect(r"Which keyboard layout.*?Choose: ")
+            vm.send("1")  # Swedish
         if role != "samma":  # the router's LAN address is always static
             vm.expect(r"IP address\?.*?Choose: ")
             vm.send("1")  # static: the network has no DHCP yet
