@@ -65,7 +65,7 @@ func (f *fakeEngine) Reconcile(c plan.Change) ([]string, error) {
 func (f *fakeEngine) AffectedTitles(c plan.Change) []string {
 	var out []string
 	for _, p := range c.Paths {
-		if strings.HasPrefix(p, "anvandare") || strings.HasPrefix(p, "grupper") {
+		if strings.HasPrefix(p, "users") || strings.HasPrefix(p, "groups") {
 			return []string{"The directory's users and groups"}
 		}
 	}
@@ -125,10 +125,10 @@ func TestAvstamning(t *testing.T) {
 		t.Fatalf("changes = %v", fe.changes)
 	}
 	ch := fe.changes[0]
-	if ch.Answers["foretag.namn"] != "Contoso Sverige AB" || len(ch.Answers) != 1 {
+	if ch.Answers["company.name"] != "Contoso Sverige AB" || len(ch.Answers) != 1 {
 		t.Errorf("svar = %v", ch.Answers)
 	}
-	if !slices.Contains(ch.Paths, "anvandare.bo") || !slices.Contains(ch.Paths, "dns.poster.intranat A 10.20.0.50") {
+	if !slices.Contains(ch.Paths, "users.bo") || !slices.Contains(ch.Paths, "dns.records.intranat A 10.20.0.50") {
 		t.Errorf("paths = %v", ch.Paths)
 	}
 	list := ms.recon.snapshot()
@@ -144,7 +144,7 @@ func TestAvstamning(t *testing.T) {
 	ms.reconcileOnce(ctx)
 	ms.reconcileOnce(ctx) // does not alert twice
 	list = ms.recon.snapshot()
-	if len(list) != 2 || list[0].Commit != c3 || list[0].State != reconRejected || !strings.Contains(list[0].Errors, "foretag.doman") {
+	if len(list) != 2 || list[0].Commit != c3 || list[0].State != reconRejected || !strings.Contains(list[0].Errors, "company.domain") {
 		t.Fatalf("reconciliations = %+v", list)
 	}
 	if last, _ := ms.repo.Head(ctx, company.Reconciled); last != c2 {

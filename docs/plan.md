@@ -47,14 +47,14 @@ Backup that an attacker cannot delete ([ADR 0014](adr/0014-backup.md)): USB disk
 
 ## Phase 6: The environment as code
 
-The whole desired environment is described in `foretaget.yaml` in the environment repo, which lives on its own Git server (Forgejo at `git.<domain>`) ([ADR 0022](adr/0022-miljon-som-kod.md)). Changes in the GUI become commits, and others can make changes via pull requests that the conductor tries out. When `main` changes, the conductor reconciles and reruns the steps affected. Deviations raise alerts in socd, and an administrator fixes them with one click.
+The whole desired environment is described in `company.yaml` in the environment repo, which lives on its own Git server (Forgejo at `git.<domain>`) ([ADR 0022](adr/0022-miljon-som-kod.md)). Changes in the GUI become commits, and others can make changes via pull requests that the conductor tries out. When `main` changes, the conductor reconciles and reruns the steps affected. Deviations raise alerts in socd, and an administrator fixes them with one click.
 
-1. (#149) The company description: schema, `foretaget.yaml` is written from the conductor's state and every change in the GUI becomes a commit in a local repo.
+1. (#149) The company description: schema, `company.yaml` is written from the conductor's state and every change in the GUI becomes a commit in a local repo.
 2. (#150) Reconciliation: the conductor reads the file, the steps declare what they read and changes in the file rerun the steps affected.
 3. (#151) The Git server at `git.<domain>` with sign-in via the identity service, protected `main` and a webhook to the conductor.
 4. (#152) Review of pull requests with commit status and what will be rerun.
 5. (#153) Deviations: checks per step, the Deviations page with Fix and Take into repo, and alerts in socd.
-6. (#154) Rebuild from `foretaget.yaml` at installation, with a case in the test of the whole restore.
+6. (#154) Rebuild from `company.yaml` at installation, with a case in the test of the whole restore.
 
 **Demo:** a colleague adds a user and a DNS record in a pull request, the conductor shows what will be rerun, and after the merge both exist. Someone then adds a firewall rule directly on the router host. socd raises an alert, and the rule is removed with Fix.
 

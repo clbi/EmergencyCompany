@@ -9,8 +9,8 @@ import (
 
 // Change is a difference between two versions of the file.
 type Change struct {
-	// Path is what changed: a field ("foretag.namn"), a whole part
-	// ("dns.poster") or an item in a list ("anvandare.anna").
+	// Path is what changed: a field ("company.name"), a whole part
+	// ("dns.records") or an item in a list ("users.anna").
 	Path string `json:"sokvag"`
 	// Description is the change in plain text, for commit messages and the GUI.
 	Description string `json:"beskrivning"`
@@ -49,25 +49,25 @@ func Diff(a, b *Description) []Change {
 	if a.Version != b.Version {
 		out = append(out, Change{Path: "version", Description: fmt.Sprintf("Change the format version from %d to %d", a.Version, b.Version), Fixed: true})
 	}
-	out = append(out, diffList("dns.poster", "the DNS record", a.DNS.Records, b.DNS.Records,
+	out = append(out, diffList("dns.records", "the DNS record", a.DNS.Records, b.DNS.Records,
 		func(p DNSPost) string { return p.Name + " " + p.Type + " " + p.Value })...)
-	out = append(out, diffList("brandvagg.oppna", "the firewall opening", a.Firewall.Open, b.Firewall.Open,
+	out = append(out, diffList("firewall.open", "the firewall opening", a.Firewall.Open, b.Firewall.Open,
 		func(p Port) string { return fmt.Sprintf("%s/%d", p.Proto, p.Port) })...)
 	if a.Backup.Time != b.Backup.Time {
-		out = append(out, Change{Path: "backup.klockslag", Description: fmt.Sprintf("Run the backup at %s", orDefault(b.Backup.Time, "01:00"))})
+		out = append(out, Change{Path: "backup.time", Description: fmt.Sprintf("Run the backup at %s", orDefault(b.Backup.Time, "01:00"))})
 	}
-	out = append(out, diffList("varder", "the host", a.Hosts, b.Hosts, func(v Host) string { return v.Name })...)
+	out = append(out, diffList("hosts", "the host", a.Hosts, b.Hosts, func(v Host) string { return v.Name })...)
 	out = append(out, diffPlacement(a.Placement(), b.Placement())...)
-	out = append(out, diffList("grupper", "the group", a.Groups, b.Groups, func(g Group) string { return g.Name })...)
+	out = append(out, diffList("groups", "the group", a.Groups, b.Groups, func(g Group) string { return g.Name })...)
 	out = append(out, diffUsers(a.Users, b.Users)...)
-	out = append(out, diffList("hemligheter", "the secret", a.Secrets, b.Secrets, func(s string) string { return s })...)
-	out = append(out, diffList("vpn.enheter", "the VPN device", a.VPN.Devices, b.VPN.Devices, VPNDevice.key)...)
-	out = append(out, diffList("backup.diskar", "the backup disk", a.Backup.Disks, b.Backup.Disks, func(s string) string { return s })...)
+	out = append(out, diffList("secrets", "the secret", a.Secrets, b.Secrets, func(s string) string { return s })...)
+	out = append(out, diffList("vpn.devices", "the VPN device", a.VPN.Devices, b.VPN.Devices, VPNDevice.key)...)
+	out = append(out, diffList("backup.disks", "the backup disk", a.Backup.Disks, b.Backup.Disks, func(s string) string { return s })...)
 	out = append(out, diffClients(a.Clients, b.Clients)...)
 	return out
 }
 
-// diffPlacement gives a change "plats.<service>" for each service that has
+// diffPlacement gives a change "placement.<service>" for each service that has
 // moved between hosts, so that only that service's steps are rerun (ADR 0024).
 func diffPlacement(a, b map[string]string) []Change {
 	var out []Change
@@ -79,7 +79,7 @@ func diffPlacement(a, b map[string]string) []Change {
 		if b[t] == "" {
 			to = "back to the router"
 		}
-		out = append(out, Change{Path: "plats." + t, Description: "Move the service " + t + " " + to})
+		out = append(out, Change{Path: "placement." + t, Description: "Move the service " + t + " " + to})
 	}
 	return out
 }
@@ -91,22 +91,22 @@ func diffClients(a, b *ClientPolicy) []Change {
 		return nil
 	}
 	if b == nil {
-		return []Change{{Path: "klienter", Description: "Remove the client policy (client management goes back to its default)"}}
+		return []Change{{Path: "clients", Description: "Remove the client policy (client management goes back to its default)"}}
 	}
 	if a == nil {
-		return []Change{{Path: "klienter", Description: "Set the client policy"}}
+		return []Change{{Path: "clients", Description: "Set the client policy"}}
 	}
 	var out []Change
 	if a.Updates != b.Updates {
-		out = append(out, Change{Path: "klienter.uppdateringar", Description: "Change the computers' updates"})
+		out = append(out, Change{Path: "clients.updates", Description: "Change the computers' updates"})
 	}
 	if !reflect.DeepEqual(a.Registry, b.Registry) {
-		out = append(out, Change{Path: "klienter.register", Description: "Change the computers' registry values"})
+		out = append(out, Change{Path: "clients.registry", Description: "Change the computers' registry values"})
 	}
 	if a.CheckinMinutes != b.CheckinMinutes {
-		out = append(out, Change{Path: "klienter.incheckning", Description: fmt.Sprintf("Let the computers check in every %d minutes", max(b.CheckinMinutes, 5))})
+		out = append(out, Change{Path: "clients.checkinMinutes", Description: fmt.Sprintf("Let the computers check in every %d minutes", max(b.CheckinMinutes, 5))})
 	}
-	out = append(out, diffList("klienter.program", "the program", a.Programs, b.Programs, Program.key)...)
+	out = append(out, diffList("clients.programs", "the program", a.Programs, b.Programs, Program.key)...)
 	return out
 }
 
@@ -145,8 +145,8 @@ func diffUsers(a, b []User) []Change {
 		am[u.Username] = u
 	}
 	var out []Change
-	for _, c := range diffList("anvandare", "the user", a, b, func(u User) string { return u.Username }) {
-		uid := strings.TrimPrefix(c.Path, "anvandare.")
+	for _, c := range diffList("users", "the user", a, b, func(u User) string { return u.Username }) {
+		uid := strings.TrimPrefix(c.Path, "users.")
 		var nu *User
 		for i := range b {
 			if b[i].Username == uid {

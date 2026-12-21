@@ -1,6 +1,6 @@
 # 9. The environment as code
 
-The company's whole desired environment is in one file, `foretaget.yaml`, in a Git repo the conductor keeps: the company and the domain, the network, users and groups (each group is also a share on the file server), DNS records, the firewall's openings, the backup's time and disks, the users' VPN devices, the options that are on (for example Microsoft 365 with passkey) and client management's programs and policies. The file contains no secrets; they are in the vault. The decisions behind it are in [ADR 0022](../adr/0022-miljon-som-kod.md), and the fields in [docs/foretaget.schema.json](../foretaget.schema.json).
+The company's whole desired environment is in one file, `company.yaml`, in a Git repo the conductor keeps: the company and the domain, the network, users and groups (each group is also a share on the file server), DNS records, the firewall's openings, the backup's time and disks, the users' VPN devices, the options that are on (for example Microsoft 365 with passkey) and client management's programs and policies. The file contains no secrets; they are in the vault. The decisions behind it are in [ADR 0022](../adr/0022-miljon-som-kod.md), and the fields in [docs/company.schema.json](../company.schema.json).
 
 ## Where to make changes
 
@@ -15,23 +15,23 @@ The **Environment** page in the GUI shows the file, the history and the reconcil
 
 Every time `main` changes the conductor reconciles: it compares the new file with the last reconciled one and reruns only the plan steps affected, for example *Directory users and groups* when a user has been added, or DNS when a record has changed. The state is shown under *Reconciliation* on the Environment page.
 
-The domain (`foretag.doman`), the network (`natverk.subnat`) and the Windows join (`windows.anslutning`) are **fixed**: once set they cannot be changed in a running environment without reinstalling. Such a change is rejected, and the alert *The reconciliation against foretaget.yaml failed* appears in socd. Then go back to the previous version on the Environment page.
+The domain (`company.domain`), the network (`network.subnet`) and the Windows join (`windows.join`) are **fixed**: once set they cannot be changed in a running environment without reinstalling. Such a change is rejected, and the alert *The reconciliation against company.yaml failed* appears in socd. Then go back to the previous version on the Environment page.
 
 ### Programs and policies for the computers
 
-Client management's policy is set only in the file, under `klienter`. Without it the computers install updates automatically at 03:00. For example:
+Client management's policy is set only in the file, under `clients`. Without it the computers install updates automatically at 03:00. For example:
 
 ```yaml
-klienter:
-  uppdateringar: {automatiska: true, timme: 3, skjutUppFunktion: 30}
-  register:
-    - {nyckel: 'SOFTWARE\Policies\Microsoft\Edge', namn: HomepageLocation, typ: string, varde: 'https://intra.contoso.se'}
-  program:
-    - {namn: firefox.msi, finnsNyckel: 'SOFTWARE\Mozilla\Mozilla Firefox'}
-    - {namn: firefox.pkg, plattform: darwin, finnsFil: /Applications/Firefox.app}
+clients:
+  updates: {automatic: true, hour: 3, deferFeatureDays: 30}
+  registry:
+    - {key: 'SOFTWARE\Policies\Microsoft\Edge', name: HomepageLocation, type: string, value: 'https://intra.contoso.se'}
+  programs:
+    - {name: firefox.msi, detectKey: 'SOFTWARE\Mozilla\Mozilla Firefox'}
+    - {name: firefox.pkg, platform: darwin, detectFile: /Applications/Firefox.app}
 ```
 
-A program uploaded to client management needs no `url` and `sha256`. Every program needs `finnsNyckel` (Windows) or `finnsFil`, so that it is not installed again at every check-in. The built-in hardening ([ADR 0016](../adr/0016-hardning.md)) is always on and is not in the file.
+A program uploaded to client management needs no `url` and `sha256`. Every program needs `detectKey` (Windows) or `detectFile`, so that it is not installed again at every check-in. The built-in hardening ([ADR 0016](../adr/0016-hardning.md)) is always on and is not in the file.
 
 ### VPN devices and backup disks
 
@@ -39,14 +39,14 @@ The conductor writes the users' VPN devices and the prepared backup disks to the
 
 ### Which host runs a service
 
-All services run on the router, the first host, until the file says otherwise. To move a service, list it under another host in `varder`:
+All services run on the router, the first host, until the file says otherwise. To move a service, list it under another host in `hosts`:
 
 ```yaml
-varder:
-  - namn: vard1
-    tjanster: [idp, pki, socd]
-  - namn: vard2
-    tjanster: [chatt, filserver, valv]
+hosts:
+  - name: vard1
+    services: [idp, pki, socd]
+  - name: vard2
+    services: [chatt, filserver, valv]
 ```
 
 The services that can be moved are `pki`, `idp`, `valv`, `chatt`, `socd`, `cccp`, `git`, `filserver`, `sambaad`, `klienthantering` and `windeploy`. The router's own services (firewall, DNS, NTP, DHCP, the directory, RADIUS, VPN) and the backup store stay on the router. A service not listed runs on the router.
@@ -68,7 +68,7 @@ A push directly to `main` is blocked for everyone except the conductor. Every me
 
 ## Deviations
 
-Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router and the openings in `brandvagg.oppna`, the router's network cards (the LAN card is up with the router's address and those of the services on the router, the WAN card exists), that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Deviations** page and raises the alert *Deviation from foretaget.yaml* in socd. The conductor doesn't fix anything by itself; you choose:
+Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router and the openings in `firewall.open`, the router's network cards (the LAN card is up with the router's address and those of the services on the router, the WAN card exists), that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Deviations** page and raises the alert *Deviation from company.yaml* in socd. The conductor doesn't fix anything by itself; you choose:
 
 - **Fix** makes the environment match the file again: reruns the affected step or restarts the service.
 - **Take into repo** makes the current state the desired one, with a commit in your name. This only works for things that are in the file, for example a user added directly in the directory.
@@ -77,11 +77,11 @@ A deviation in the firewall means someone changed the rules behind the conductor
 
 ## Building the environment from a file
 
-If you have a `foretaget.yaml` from before, for example from an environment repo from another installation, the environment can be built from it. The plan then only asks about what isn't in the file, and users, groups and DNS records are created by the plan's steps.
+If you have a `company.yaml` from before, for example from an environment repo from another installation, the environment can be built from it. The plan then only asks about what isn't in the file, and users, groups and DNS records are created by the plan's steps.
 
-- **The USB stick:** put the file named `foretaget.yaml` in the root of the USB stick's visible partition (the one shown when the stick is plugged into an ordinary computer) before you install the conductor. The conductor loads it once, the first time it starts. A file that can't be loaded raises an alert in socd; fix the file and load it in the GUI instead.
-- **The export package:** `ec-export -foretaget foretaget.yaml …` includes the file in the package, and it is loaded when the package is loaded on the Export package page.
-- **The GUI:** *Load a foretaget.yaml* at the bottom of the Environment page. Do it before you answer the plan's first questions.
+- **The USB stick:** put the file named `company.yaml` in the root of the USB stick's visible partition (the one shown when the stick is plugged into an ordinary computer) before you install the conductor. The conductor loads it once, the first time it starts. A file that can't be loaded raises an alert in socd; fix the file and load it in the GUI instead.
+- **The export package:** `ec-export -foretaget company.yaml …` includes the file in the package, and it is loaded when the package is loaded on the Export package page.
+- **The GUI:** *Load a company.yaml* at the bottom of the Environment page. Do it before you answer the plan's first questions.
 
 The domain and network in the file are only used if they aren't already set. If the file says something other than what the environment was installed with, the file is rejected, since that requires a new installation.
 

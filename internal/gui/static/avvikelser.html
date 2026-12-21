@@ -14,7 +14,7 @@
 </header>
 <main>
   <section class="card">
-    <p class="help">Every hour and after every reconciliation the conductor compares the actual state with foretaget.yaml: the directory, the firewall on the router host, the company's DNS records and that the services are running. The conductor never fixes anything by itself. <strong>Fix</strong> makes the environment match the file. <strong>Take into repo</strong> writes the actual state into the file as a commit, where possible.</p>
+    <p class="help">Every hour and after every reconciliation the conductor compares the actual state with company.yaml: the directory, the firewall on the router host, the company's DNS records and that the services are running. The conductor never fixes anything by itself. <strong>Fix</strong> makes the environment match the file. <strong>Take into repo</strong> writes the actual state into the file as a commit, where possible.</p>
     <div class="inline"><button type="button" id="kontrollera">Check now</button> <span id="senast" class="help"></span></div>
     <p id="kfel" class="err" hidden></p>
     <table id="avvikelser"><thead><tr><th>Found</th><th>Deviation</th><th></th></tr></thead><tbody></tbody></table>

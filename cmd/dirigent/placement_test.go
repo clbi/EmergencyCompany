@@ -147,7 +147,7 @@ func startMoveHost(t *testing.T, reg *hosts.Registry, name string, h *moveHost) 
 	time.Sleep(2 * time.Millisecond) // the hosts are ordered by when they were paired
 }
 
-// A service that foretaget.yaml moves to another host is backed up and
+// A service that company.yaml moves to another host is backed up and
 // stopped on the old host, restored and started on the new one with its
 // address, and its data on the old host is deleted after 30 days (ADR 0024).
 func TestMoveService(t *testing.T) {
@@ -190,7 +190,7 @@ func TestMoveService(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.Preset(map[string]string{"foretag.namn": "Contoso AB", "foretag.doman": "contoso.se", "natverk.subnat": "10.20.0.0/24"})
+		e.Preset(map[string]string{"company.name": "Contoso AB", "company.domain": "contoso.se", "network.subnet": "10.20.0.0/24"})
 		if err := e.Run(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +299,7 @@ func TestMoveServiceHostDown(t *testing.T) {
 		_, err := env.site(ctx, sc, false)
 		return err
 	}}}, nil, nil)
-	e.Preset(map[string]string{"foretag.namn": "Contoso AB", "foretag.doman": "contoso.se", "natverk.subnat": "10.20.0.0/24"})
+	e.Preset(map[string]string{"company.name": "Contoso AB", "company.domain": "contoso.se", "network.subnet": "10.20.0.0/24"})
 	runCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	_ = e.Run(runCtx)

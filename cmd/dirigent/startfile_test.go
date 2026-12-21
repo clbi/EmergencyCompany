@@ -58,10 +58,10 @@ func TestStartfilFranUSB(t *testing.T) {
 	if f.Company.Domain != "fabrikam.se" || len(f.Users) != 1 || len(f.DNS.Records) != 1 {
 		t.Fatalf("file = %+v", f)
 	}
-	if log, _ := ms.repo.Log(ctx, head, 1); len(log) != 1 || log[0].Subject != "Load foretaget.yaml from the USB stick" {
+	if log, _ := ms.repo.Log(ctx, head, 1); len(log) != 1 || log[0].Subject != "Load company.yaml from the USB stick" {
 		t.Errorf("logg = %+v", log)
 	}
-	if eng.preset["foretag.doman"] != "fabrikam.se" || eng.preset["natverk.subnat"] != "10.30.0.0/24" {
+	if eng.preset["company.domain"] != "fabrikam.se" || eng.preset["network.subnet"] != "10.30.0.0/24" {
 		t.Errorf("planen fick %v", eng.preset)
 	}
 	// Reconciliation takes the file as it is: nothing runs again.
@@ -84,7 +84,7 @@ func TestStartfilFranUSB(t *testing.T) {
 func TestStartfilEfterPlanensStart(t *testing.T) {
 	ctx := context.Background()
 	_, ms, _, answers := miljoEnv(t)
-	delete(answers, "foretag.doman")
+	delete(answers, "company.domain")
 	eng := &presetEngine{}
 	ms.eng = eng
 	// The repo already exists, created from the conductor's state.
@@ -105,12 +105,12 @@ func TestStartfilEfterPlanensStart(t *testing.T) {
 		t.Fatalf("file = %+v", f.Company)
 	}
 	// Answers the plan already has but the file lacks are kept.
-	if _, ok := eng.preset["vard.kod"]; ok {
+	if _, ok := eng.preset["host.code"]; ok {
 		t.Error("vard.kod should not be in the file")
 	}
 	// The domain was not set, so it may be set without a new installation.
 	ms.reconcileOnce(ctx)
-	if len(eng.changes) != 1 || eng.changes[0].Answers["foretag.doman"] != "fabrikam.se" {
+	if len(eng.changes) != 1 || eng.changes[0].Answers["company.domain"] != "fabrikam.se" {
 		t.Fatalf("changes = %+v", eng.changes)
 	}
 	if last, _ := ms.repo.Head(ctx, company.Reconciled); last != head {
@@ -118,7 +118,7 @@ func TestStartfilEfterPlanensStart(t *testing.T) {
 	}
 
 	// A domain that is already set requires a new installation.
-	answers["foretag.doman"] = "contoso.se"
+	answers["company.domain"] = "contoso.se"
 	rec = httptest.NewRecorder()
 	ms.api(func(*http.Request) string { return "tekniker" }).ServeHTTP(rec,
 		httptest.NewRequest(http.MethodPost, "/api/miljo/fil", strings.NewReader(startYAML)))

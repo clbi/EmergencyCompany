@@ -32,7 +32,7 @@ type ComputerResponse struct {
 var validComputerID = regexp.MustCompile(`^[0-9a-f]{1,32}$`)
 
 // UserDevice is a user's own device, as the conductor sees it in
-// foretaget.yaml (ADR 0022). The conductor also adds devices for phone
+// company.yaml (ADR 0022). The conductor also adds devices for phone
 // profiles (ADR 0025), then without ID.
 type UserDevice struct {
 	ID        string `json:"id"`
@@ -62,7 +62,7 @@ func computerResponse(p Peer, s ClientSettings) ComputerResponse {
 // ComputerHandler is the API where client management adds and removes the
 // company's computers (ADR 0018). The computer's private key is created on
 // the computer; only the public one comes here. The conductor also lists
-// and removes the users' own devices here, so that they follow foretaget.yaml,
+// and removes the users' own devices here, so that they follow company.yaml,
 // and adds phones for phone profiles. maxPerUser is the most devices per user.
 //
 //	PUT    /v1/datorer/{id}  ComputerRequest -> ComputerResponse

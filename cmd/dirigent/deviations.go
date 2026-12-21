@@ -29,7 +29,7 @@ import (
 )
 
 // Deviations (ADR 0022): checks that compare the real state with
-// foretaget.yaml. The conductor never fixes anything itself; an administrator
+// company.yaml. The conductor never fixes anything itself; an administrator
 // chooses Fix or Take into the repo on the Deviations page.
 
 // deviationsFile is what the checks remember: the firewall's state when it was
@@ -184,8 +184,8 @@ func (m *envStore) checkDirectory(ctx context.Context, f *company.Description) (
 	want.Groups, want.Users = f.Groups, dirfile.Wanted(f)
 	var out []*deviation
 	for _, c := range company.Diff(want, real) {
-		key := strings.TrimPrefix(strings.TrimPrefix(c.Path, "anvandare."), "grupper.")
-		isUser := strings.HasPrefix(c.Path, "anvandare.")
+		key := strings.TrimPrefix(strings.TrimPrefix(c.Path, "users."), "groups.")
+		isUser := strings.HasPrefix(c.Path, "users.")
 		var realU *company.User
 		var realG *company.Group
 		for i := range real.Users {
@@ -199,7 +199,7 @@ func (m *envStore) checkDirectory(ctx context.Context, f *company.Description) (
 			}
 		}
 		a := &deviation{ID: "katalogen/" + c.Path, Check: "directory", CanTakeIn: true,
-			Title:  "Directory: " + lowerFirst(c.Description) + " (not so in foretaget.yaml)",
+			Title:  "Directory: " + lowerFirst(c.Description) + " (not so in company.yaml)",
 			Detail: "Someone has changed the directory behind the conductor's back. Fix makes the directory match the file; Take into repo writes the directory's state into the file.",
 			fix: func(context.Context) error {
 				return m.env.rerun([]string{"anvandare"})
@@ -266,7 +266,7 @@ func fingerprint(fw agentapi.Firewall) (string, []string) {
 
 // checkFirewall compares the firewall on the router host with the file and
 // with how its tables were when the firewall was last set up by the plan.
-// Every opening in brandvagg.oppna must be in the firewall; other changes are
+// Every opening in firewall.open must be in the firewall; other changes are
 // found with a fingerprint that is saved as the correct one the first time.
 func (m *envStore) checkFirewall(ctx context.Context, f *company.Description) ([]*deviation, error) {
 	if m.env.stepPending("router") {
@@ -298,7 +298,7 @@ func (m *envStore) checkFirewall(ctx context.Context, f *company.Description) ([
 	}
 	return append(out, &deviation{ID: "brandvaggen/" + host, Check: "firewall",
 		Title:  "The firewall on " + host + " has been changed behind the conductor's back",
-		Detail: detail + " Fix restarts the firewall so that it gets the rules from foretaget.yaml again.",
+		Detail: detail + " Fix restarts the firewall so that it gets the rules from company.yaml again.",
 		fix: func(ctx context.Context) error {
 			if _, err := c.Restart(ctx, "brandvagg"); err != nil {
 				return err
@@ -328,7 +328,7 @@ func (m *envStore) checkFirewall(ctx context.Context, f *company.Description) ([
 		}}), nil
 }
 
-// missingOpenings are the openings in the file's brandvagg.oppna that the
+// missingOpenings are the openings in the file's firewall.open that the
 // firewall's rules on the router host do not accept. Fix runs the router step
 // again, which gives the firewall the openings from the file.
 func (m *envStore) missingOpenings(host string, fw agentapi.Firewall, f *company.Description) []*deviation {
@@ -349,8 +349,8 @@ func (m *envStore) missingOpenings(host string, fw agentapi.Firewall, f *company
 			continue
 		}
 		out = append(out, &deviation{ID: fmt.Sprintf("brandvaggen/%s/%s-%d", host, p.Proto, p.Port), Check: "firewall",
-			Title:  fmt.Sprintf("foretaget.yaml opens %s port %d, but the firewall on %s does not", p.Proto, p.Port, host),
-			Detail: "Fix runs the router step again, so that the firewall gets the openings from foretaget.yaml.",
+			Title:  fmt.Sprintf("company.yaml opens %s port %d, but the firewall on %s does not", p.Proto, p.Port, host),
+			Detail: "Fix runs the router step again, so that the firewall gets the openings from company.yaml.",
 			fix: func(context.Context) error {
 				return m.env.rerun([]string{"router"})
 			}})
@@ -359,8 +359,8 @@ func (m *envStore) missingOpenings(host string, fw agentapi.Firewall, f *company
 }
 
 // checkNetwork compares the router host's network cards with the file: the
-// LAN card (natverk.lan) is up and has the router's address and the
-// services' addresses in natverk.subnat, and the WAN card (natverk.wan)
+// LAN card (network.lan) is up and has the router's address and the
+// services' addresses in network.subnet, and the WAN card (network.wan)
 // exists. The firewall service sets the LAN card's addresses when it starts.
 // The address of a service that the file places on another host must not be
 // on the router (ADR 0024).
@@ -434,7 +434,7 @@ func (m *envStore) checkNetwork(ctx context.Context, f *company.Description) ([]
 		return nil, nil
 	}
 	return []*deviation{{ID: "natverket/" + host, Check: "network",
-		Title:  "The network on " + host + " does not match foretaget.yaml",
+		Title:  "The network on " + host + " does not match company.yaml",
 		Detail: strings.ToUpper(problems[0][:1]) + strings.Join(problems, "; ")[1:] + ". Fix restarts the firewall, which sets the LAN card's addresses again. A missing card needs a person at the host.",
 		fix: func(ctx context.Context) error {
 			_, err := c.Restart(ctx, "brandvagg")
@@ -563,7 +563,7 @@ func (m *envStore) takeIn(ctx context.Context, id string, who company.Author) (s
 		return "", errors.New("the deviation no longer exists")
 	}
 	if a.takeIn == nil {
-		return "", errors.New("this state cannot be described in foretaget.yaml; choose Fix")
+		return "", errors.New("this state cannot be described in company.yaml; choose Fix")
 	}
 	// The environment already has that state, so the commit is reconciled.
 	c, err := m.editMain(ctx, who, true, func(cur []byte) ([]byte, string, error) {
