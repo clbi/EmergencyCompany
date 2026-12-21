@@ -179,7 +179,7 @@ func (u *ui) run(ctx context.Context) error {
 	} else {
 		u.printf("  Version:   %s (from the USB stick)\n", version.Version)
 	}
-	u.printf("  Role:      %s\n", map[installer.Role]string{installer.Dirigent: "conductor", installer.Vard: "host"}[cfg.Role])
+	u.printf("  Role:      %s\n", map[installer.Role]string{installer.Dirigent: "conductor", installer.Vard: "host", installer.DirigentOchVard: "conductor and host"}[cfg.Role])
 	u.printf("  Disk:      %s\n", disk)
 	u.printf("  Hostname:  %s\n", cfg.Hostname)
 	if cfg.Network.Interface != "" {
