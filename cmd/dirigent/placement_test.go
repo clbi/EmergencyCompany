@@ -33,6 +33,7 @@ type moveHost struct {
 	backups  []agentapi.BackupRequest
 	restores []agentapi.RestoreRequest
 	purged   []string
+	updated  []string
 	running  bool
 }
 

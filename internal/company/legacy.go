@@ -161,6 +161,10 @@ func renameKeys(n *yaml.Node, keys map[string]string, parent string) {
 			} else if v, ok := keys[old]; ok {
 				k.Value = v
 			}
+			// An app's env and secrets are variable names the user chose.
+			if parent == "apps" && (old == "env" || old == "secrets") {
+				continue
+			}
 			renameKeys(n.Content[i+1], keys, old)
 		}
 	case yaml.SequenceNode:

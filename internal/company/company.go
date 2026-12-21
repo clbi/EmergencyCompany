@@ -41,7 +41,9 @@ type Description struct {
 	// Without it client management keeps its default: automatic updates at 03:00.
 	Clients *ClientPolicy `yaml:"clients,omitempty" json:"clients,omitempty"`
 	// Hosts are the paired hosts and the services on them.
-	Hosts  []Host  `yaml:"hosts,omitempty" json:"hosts,omitempty"`
+	Hosts []Host `yaml:"hosts,omitempty" json:"hosts,omitempty"`
+	// Apps are the company's own containers (ADR 0026).
+	Apps   []App   `yaml:"apps,omitempty" json:"apps,omitempty"`
 	Groups []Group `yaml:"groups,omitempty" json:"groups,omitempty"`
 	Users  []User  `yaml:"users,omitempty" json:"users,omitempty"`
 	// Secrets are the names of the secrets in the conductor's vault. The values
@@ -396,13 +398,13 @@ func (f *Description) check() []string {
 			}
 		}
 	}
-	varder := map[string]bool{}
+	seenHosts := map[string]bool{}
 	placed := map[string]string{}
 	for _, v := range f.Hosts {
-		if varder[v.Name] {
+		if seenHosts[v.Name] {
 			errs = append(errs, fmt.Sprintf("hosts: %q appears twice", v.Name))
 		}
-		varder[v.Name] = true
+		seenHosts[v.Name] = true
 		for _, t := range v.Services {
 			switch {
 			case !slices.Contains(MovableServices, t):
@@ -431,7 +433,7 @@ func (f *Description) check() []string {
 			program[p.key()] = true
 		}
 	}
-	return errs
+	return append(errs, f.checkApps()...)
 }
 
 // Marshal writes the file in a stable format: lists are sorted so that the same
@@ -474,6 +476,7 @@ func (f *Description) normalize() {
 	for i := range f.Hosts {
 		slices.Sort(f.Hosts[i].Services)
 	}
+	slices.SortFunc(f.Apps, func(a, b App) int { return strings.Compare(a.Name, b.Name) })
 	slices.Sort(f.Secrets)
 	slices.SortFunc(f.VPN.Devices, func(a, b VPNDevice) int { return strings.Compare(a.key(), b.key()) })
 	slices.Sort(f.Backup.Disks)

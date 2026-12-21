@@ -241,6 +241,13 @@
         "$ref": "#/$defs/host"
       }
     },
+    "apps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/app"
+      },
+      "description": "The company's own containers (ADR 0026). They can also be added on the Apps page."
+    },
     "groups": {
       "type": "array",
       "items": {
@@ -510,6 +517,97 @@
           "items": {
             "$ref": "#/$defs/name"
           }
+        }
+      }
+    },
+    "app": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "image"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z]([a-z0-9-]{0,28}[a-z0-9])?$",
+          "description": "The app's name. With a port the app is reached at https://<name>.<domain>."
+        },
+        "image": {
+          "type": "string",
+          "pattern": "^([a-z0-9-]+(\\.[a-z0-9-]+)+|localhost)(:[0-9]+)?/[a-z0-9._/-]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$",
+          "description": "The container image with its registry, for example ghcr.io/clbi/minapp:1.2."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "The port the app answers http on in the container. Without it the app has no web address and is only reached by the other apps on the same host, by its name."
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/appPort"
+          },
+          "description": "Other ports, published on the host's address in the company network."
+        },
+        "data": {
+          "type": "string",
+          "pattern": "^/[A-Za-z0-9._/-]+$",
+          "description": "The directory in the container that is kept and backed up, for example /var/lib/minapp."
+        },
+        "owner": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The numeric user the container runs as, which gets to own data. Leave out if it runs as root."
+        },
+        "env": {
+          "type": "object",
+          "description": "Environment variables. Not for secrets."
+        },
+        "secrets": {
+          "type": "object",
+          "description": "Environment variables whose values are secrets: the variable and the secret's name. The value is set on the Apps page and is never in the file."
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Arguments to the container."
+        },
+        "host": {
+          "type": "string",
+          "description": "The host the app runs on. Without it the app runs on the router, the first host."
+        }
+      }
+    },
+    "appPort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "port"
+      ],
+      "properties": {
+        "proto": {
+          "enum": [
+            "tcp",
+            "udp"
+          ],
+          "description": "tcp if left out."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "The port on the host."
+        },
+        "container": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "The port in the container, if it is another one."
         }
       }
     }

@@ -32,6 +32,9 @@ var ErrBusy = errors.New("a backup is already running")
 // Samba AD with their own tools, the file server without pause and the rest with pause.
 func MethodFor(name string) agentapi.BackupMethod {
 	switch {
+	case strings.HasPrefix(name, agentapi.AppPrefix):
+		// The company's own apps (ADR 0026), whatever they are called.
+		return agentapi.BackupPause
 	case strings.HasSuffix(name, "-db"):
 		return agentapi.BackupPgDump
 	case name == "sambaad":

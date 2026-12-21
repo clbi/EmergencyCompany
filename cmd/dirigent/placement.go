@@ -283,7 +283,7 @@ func (p *placements) pendingMove(workload, host string) *movedWorkload {
 // so that the data is restored here. It gives the move, or nil when there is
 // nothing to move.
 func (env *Env) moveHere(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload) (*movedWorkload, error) {
-	if _, ok := movableWithWorkload(w.Name); !ok {
+	if !canMove(w.Name) {
 		return nil, nil
 	}
 	placementsMu.Lock()
@@ -319,7 +319,7 @@ func (env *Env) moveHere(ctx context.Context, sc *plan.StepContext, s *conductor
 		return nil, nil
 	}
 	m := &movedWorkload{Workload: w.Name, From: from, To: s.Host}
-	if w.Data && slices.Contains(backupWorkloads, w.Name) {
+	if w.Data && (isApp(w.Name) || slices.Contains(backupWorkloads, w.Name)) {
 		sc.Progress(0.1, "backing up "+w.Name+" on "+from+" before it moves to "+s.Host)
 		if m.Snapshot, err = env.backupForMove(ctx, from, c, w.Name); err != nil {
 			return nil, fmt.Errorf("the backup of %s on %s before the move failed, so it still runs there: %w", w.Name, from, err)
@@ -434,12 +434,23 @@ func (env *Env) restoreMoveAfter(ctx context.Context, sc *plan.StepContext, s *c
 	return waitFor(ctx, 3*time.Minute, func() error { return env.restoreMove(ctx, sc, s, m) })
 }
 
-// recordDeployed notes where a movable workload runs.
+// canMove is true for the workloads the file can place on any host: the
+// movable services' and the company's own apps.
+func canMove(workload string) bool {
+	_, ok := movableWithWorkload(workload)
+	return ok || isApp(workload)
+}
+
+// recordDeployed notes where a movable workload runs. Data it left on that
+// host earlier is in use again and must not be deleted.
 func (env *Env) recordDeployed(s *conductor.Site, name string) error {
-	if _, ok := movableWithWorkload(name); !ok {
+	if !canMove(name) {
 		return nil
 	}
-	return env.updatePlacements(func(p *placements) { p.Deployed[name] = s.Host })
+	return env.updatePlacements(func(p *placements) {
+		p.Deployed[name] = s.Host
+		p.Moved = slices.DeleteFunc(p.Moved, func(o *movedWorkload) bool { return o.Workload == name && o.From == s.Host })
+	})
 }
 
 // purgeMoved deletes the data moved workloads left on their old hosts once

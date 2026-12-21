@@ -296,6 +296,12 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 			cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: p.Name, Type: p.Type, Value: p.Value, TTL: uint32(max(p.TTL, 0))})
 		}
 	}
+	// The company's own apps, on the hosts they run on (ADR 0026).
+	apps, err := env.appRecords(ctx, s)
+	if err != nil {
+		return err
+	}
+	cfg.Zones[0].Records = append(cfg.Zones[0].Records, apps...)
 	sc.Progress(0.3, fmt.Sprintf("starting DNS for %s on %s, internet queries are forwarded to %s", s.Domain, r, strings.Join(upstream, ", ")))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dns", Service: "dns", HostNetwork: true,

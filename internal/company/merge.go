@@ -85,6 +85,9 @@ func flatten(f *Description) map[string]string {
 	for _, v := range f.Hosts {
 		put("hosts", v.Name, v)
 	}
+	for _, a := range f.Apps {
+		put("apps", a.Name, a)
+	}
 	for _, g := range f.Groups {
 		put("groups", g.Name, g)
 	}
@@ -156,6 +159,10 @@ func unflatten(m map[string]string) (*Description, error) {
 			var p Port
 			err = json.Unmarshal([]byte(v), &p)
 			f.Firewall.Open = append(f.Firewall.Open, p)
+		case prefix == "apps":
+			var x App
+			err = json.Unmarshal([]byte(v), &x)
+			f.Apps = append(f.Apps, x)
 		case prefix == "hosts":
 			var x Host
 			err = json.Unmarshal([]byte(v), &x)

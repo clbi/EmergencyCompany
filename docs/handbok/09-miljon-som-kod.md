@@ -53,6 +53,37 @@ The services that can be moved are `pki`, `idp`, `valv`, `chatt`, `socd`, `cccp`
 
 When the change is merged the conductor backs the service up on the old host, stops it there, restores it on the new host and starts it. The service keeps its address and name, so the computers notice nothing but a short break. The old host keeps the data for 30 days and then deletes it; the backup has it as usual. If the old host does not answer, nothing moves and the step on the Plan page says why. The decisions are in [ADR 0024](../adr/0024-services-on-several-hosts.md).
 
+### The company's own apps
+
+Any container image can run in the environment. Fill in the form on the page **Apps**, or list the app under `apps`:
+
+```yaml
+apps:
+  - name: orders
+    image: ghcr.io/contoso/orders:2.4   # always with the registry
+    port: 8080                          # where the app answers http in the container
+    data: /data                         # kept and backed up
+    env: {LOG_LEVEL: info}
+    secrets: {DATABASE_PASSWORD: orders.db}
+  - name: orders-db
+    image: docker.io/library/postgres:17
+    data: /var/lib/postgresql/data
+    env: {PGDATA: /var/lib/postgresql/data/pgdata}
+    secrets: {POSTGRES_PASSWORD: orders.db}
+```
+
+The conductor starts the apps and answers at `https://orders.<domain>` with a certificate from the company CA. In the example `orders` reaches its database at `orders-db:5432`, since both run on the same host.
+
+- **Secrets** are set on the page Apps, never in the file. The file only has their names. An app whose secret has no value is not started.
+- **Private images** need a sign-in to the registry, also on the page Apps. For GitHub: the registry `ghcr.io`, your user name and a personal access token (classic) with the scope `read:packages`.
+- **A new version**: change the tag in `image`. If the tag stays the same (`:latest`), the image is downloaded at night and the app restarts in the maintenance window on Sunday at 05:00; **Update now** does it at once.
+- **Another host**: set `host`. The data moves along through the backup.
+- **An image that does not run as root** needs `owner`, the user's number, to be allowed to write in `data`.
+- **Other ports** than the web go under `ports`, for example `[{port: 1883}]`. They are opened in the company network, not on the internet.
+- **Removed**: the app stops at once. Its data stays on the host for 30 days, and then only in the backup.
+
+If something is wrong, the step **Own apps** in the plan and the page Apps say what, and **Show log** shows the app's own log.
+
 ## Pull requests
 
 Preferably make changes in a branch of your own and open a pull request against `main` on the Git server. The conductor reviews it right away and writes a comment with:
@@ -80,7 +111,7 @@ A deviation in the firewall means someone changed the rules behind the conductor
 If you have a `company.yaml` from before, for example from an environment repo from another installation, the environment can be built from it. The plan then only asks about what isn't in the file, and users, groups and DNS records are created by the plan's steps.
 
 - **The USB stick:** put the file named `company.yaml` in the root of the USB stick's visible partition (the one shown when the stick is plugged into an ordinary computer) before you install the conductor. The conductor loads it once, the first time it starts. A file that can't be loaded raises an alert in socd; fix the file and load it in the GUI instead.
-- **The export package:** `ec-export -foretaget company.yaml …` includes the file in the package, and it is loaded when the package is loaded on the Export package page.
+- **The export package:** `ec-export -company-file company.yaml …` includes the file in the package, and it is loaded when the package is loaded on the Export package page.
 - **The GUI:** *Load a company.yaml* at the bottom of the Environment page. Do it before you answer the plan's first questions.
 
 The domain and network in the file are only used if they aren't already set. If the file says something other than what the environment was installed with, the file is rejected, since that requires a new installation.

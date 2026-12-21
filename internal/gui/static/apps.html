@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apps – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="apps.html" aria-current="page">Apps</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
+  <h1>Apps</h1>
+  <div id="status" class="conn" aria-live="polite"></div>
+</header>
+<main>
+  <section class="card">
+    <h2>The company's own apps</h2>
+    <p class="help">Any container image from GitHub (ghcr.io), Docker Hub or another registry. The conductor starts it on a host and gives it a name in the company's domain with HTTPS. Its data is included in the nightly backup and its log goes to socd. Every change becomes a commit in the environment repo.</p>
+    <p id="step"></p>
+    <table id="apps" hidden><thead><tr><th>App</th><th>Image</th><th>Host</th><th>State</th><th></th></tr></thead><tbody></tbody></table>
+    <p id="none" class="help" hidden>No apps yet.</p>
+    <div class="err" role="alert" id="list-err"></div>
+  </section>
+
+  <section class="card">
+    <h2 id="form-title">Add an app</h2>
+    <form id="form" class="grid">
+      <label>Name <input id="name" required pattern="[a-z]([a-z0-9\-]{0,28}[a-z0-9])?" placeholder="myapp" autocomplete="off"><span class="help" id="url"></span></label>
+      <label>Image <input id="image" required placeholder="ghcr.io/company/myapp:1.2" autocomplete="off"><span class="help">With the registry first. On Docker Hub: docker.io/library/redis:7</span></label>
+      <label>Web port <input id="port" type="number" min="1" max="65535" placeholder="8080"><span class="help">Where the app answers http in the container. Leave empty for a database and the like.</span></label>
+      <label>Data directory <input id="data" placeholder="/var/lib/myapp" autocomplete="off"><span class="help">Kept when the app is updated, and backed up.</span></label>
+      <label>Host <select id="host"></select></label>
+      <label>Runs as user number <input id="owner" type="number" min="0" max="65535" placeholder="root"><span class="help">If the image does not run as root, so that it may write its data.</span></label>
+      <label>Environment variables <textarea id="env" rows="4" placeholder="LOG_LEVEL=info" spellcheck="false"></textarea><span class="help">One per line. Not for passwords; they would end up in the environment repo.</span></label>
+      <label>Secret variables <textarea id="secrets" rows="4" placeholder="DATABASE_PASSWORD=myapp.db" spellcheck="false"></textarea><span class="help">VARIABLE=name of the secret, one per line. The value is set below.</span></label>
+      <label>Other ports <textarea id="ports" rows="2" placeholder="1883/tcp" spellcheck="false"></textarea><span class="help">Opened on the host in the company network, one per line. 8000:80/tcp is port 8000 on the host to 80 in the container.</span></label>
+      <label>Arguments <textarea id="args" rows="2" spellcheck="false"></textarea><span class="help">One per line.</span></label>
+      <div class="actions"><button class="primary" type="submit" id="save">Add</button> <button type="button" id="cancel" hidden>Cancel</button></div>
+      <div class="err" role="alert" id="form-err"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Secrets</h2>
+    <p class="help">Kept in the conductor and never shown again. The apps that use a secret restart when it gets a new value.</p>
+    <ul id="secret-list" class="plain"></ul>
+    <form id="secret-form" class="inline">
+      <input id="secret-name" list="secret-names" placeholder="myapp.db" aria-label="The secret's name" required pattern="[a-z0-9][a-z0-9._\-]{0,63}" autocomplete="off">
+      <datalist id="secret-names"></datalist>
+      <input id="secret-value" type="password" placeholder="value" aria-label="Value" required autocomplete="new-password">
+      <button type="submit">Save</button>
+    </form>
+    <div class="err" role="alert" id="secret-err"></div>
+  </section>
+
+  <section class="card">
+    <h2>Private images</h2>
+    <p class="help">For GitHub: the registry is ghcr.io, and the token is a personal access token (classic) with the scope read:packages. Public images need nothing here.</p>
+    <ul id="registry-list" class="plain"></ul>
+    <form id="registry-form" class="inline">
+      <input id="registry" value="ghcr.io" aria-label="Registry" required autocomplete="off">
+      <input id="registry-user" placeholder="user name" aria-label="User name" required autocomplete="off">
+      <input id="registry-token" type="password" placeholder="token" aria-label="Token" required autocomplete="new-password">
+      <button type="submit">Save</button>
+    </form>
+    <div class="err" role="alert" id="registry-err"></div>
+  </section>
+</main>
+<script src="apps.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>
