@@ -95,6 +95,7 @@ ANSWERS = {
     "wifi.ssid": "Exempel",
 }
 
+ANSWERED = {}  # svaren som gavs, per fråga
 procs = []
 vms = {}
 failures = []
@@ -364,6 +365,7 @@ def run_plan(code):
                 v = answer_for(q, code)
                 api("POST", "/api/answers", {"questionId": q["id"], "value": v})
                 answered.add(q["id"])
+                ANSWERED[q["id"]] = v
                 info(f"{q['id']} = {'******' if q.get('secret') else v}")
         done = sum(s["state"] == "klart" for s in steps)
         status = f"{done}/{len(steps)} klara, pågår: " + ", ".join(s["id"] for s in steps if s["state"] == "pågår")
@@ -556,10 +558,13 @@ def wifi(pw, secret):
 
 def internet():
     step("internet: brandväggen och VPN")
-    wan = re.findall(rf"\S+ {MAC_VARD_WAN} ([0-9.]+) ", open(f"{W}/dnsmasq.leases").read())
-    if not check(bool(wan), f"värdens WAN-adress från internetleverantören: {wan[-1] if wan else '?'}"):
+    # Adressen värden fick av internetleverantören, som dirigenten föreslog
+    # för VPN:et. Lease-filen kan ha flera poster för samma kort (USB-start
+    # och installerad maskin).
+    wan = ANSWERED.get("vpn.adress", "")
+    leases = re.findall(rf"\S+ {MAC_VARD_WAN} ([0-9.]+) ", open(f"{W}/dnsmasq.leases").read())
+    if not check(wan in leases, f"värdens WAN-adress {wan or '?'} kommer från internetleverantören ({', '.join(leases)})"):
         return
-    wan = wan[-1]
     sh(f"ip -n ec-inet route add 10.20.0.0/24 via {wan}")
     for what, cmd in [("dirigentens GUI", f"curl -s -m 5 {GUI}/"),
                       ("LDAP på värden", f"ldapwhoami -x -H ldap://{wan} -o nettimeout=5"),
@@ -578,7 +583,9 @@ def internet():
     os.chmod(f"{W}/wg-anna.wg", 0o600)
     ns("ec-inet", "ip link add wg0 type wireguard")
     ns("ec-inet", f"wg setconf wg0 {W}/wg-anna.wg")
-    ns("ec-inet", f"ip addr add {addr} dev wg0 && ip link set wg0 up && ip route add 10.20.0.0/24 dev wg0")
+    ns("ec-inet", f"ip addr add {addr} dev wg0")
+    ns("ec-inet", "ip link set wg0 up")
+    ns("ec-inet", "ip route add 10.20.0.0/24 dev wg0")
     out = ns("ec-inet", f"busybox nslookup chatt.{DOMAIN} {ROUTER}", check=False)
     ips = re.findall(r"Address:\s+([0-9.]+)", out)
     check(bool(ips) and ips[-1].startswith("10.20.0."), f"företagets DNS genom VPN: chatt.{DOMAIN} -> {ips[-1] if ips else '?'}")

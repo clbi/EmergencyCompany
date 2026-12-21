@@ -25,8 +25,8 @@ const save = () => {
   fs.writeFileSync(`${resultFile}.hemlig`, JSON.stringify(secrets), { mode: 0o600 });
 };
 
+// e2e.py skriver ut kontrollerna från resultatfilen.
 function check(ok, what) {
-  console.log(`   ${ok ? 'OK  ' : 'FEL '} ${what}`);
   result.checks.push({ what, ok: !!ok });
   save();
   return ok;
