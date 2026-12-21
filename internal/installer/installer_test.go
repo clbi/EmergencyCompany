@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -232,5 +233,35 @@ func TestCopyChecksSource(t *testing.T) {
 	src = Source{R: strings.NewReader(data[:10]), Size: 1000, Name: "test"}
 	if err := in.copy(context.Background(), src, dst); !errors.Is(err, ErrSource) {
 		t.Fatalf("a too short source gave %v", err)
+	}
+}
+
+// A conductor with several cards only uses the LAN card: the others must not
+// get DHCP from the image's 90-dhcp.network and land in the external network.
+func TestDirigentOtherCardsOff(t *testing.T) {
+	two := Config{Role: Dirigent, Hostname: "dirigent", Network: Network{Interface: "enp2s0", Address: SuggestedAddress(Dirigent)}}
+	files := two.Files()
+	if !strings.Contains(files["etc/systemd/network/10-ec.network"], "Name=enp2s0\n") {
+		t.Fatalf("the LAN card is not matched:\n%s", files["etc/systemd/network/10-ec.network"])
+	}
+	off, ok := files["etc/systemd/network/11-ec-other.network"]
+	if !ok || !strings.Contains(off, "ActivationPolicy=down") || !strings.Contains(off, "DHCP=no") {
+		t.Fatalf("the other cards are not turned off:\n%s", off)
+	}
+	// systemd-networkd takes the first matching file in name order: the LAN
+	// card's file must come before, the image's DHCP file after.
+	order := []string{"10-ec.network", "11-ec-other.network", "90-dhcp.network"}
+	if !sort.StringsAreSorted(order) {
+		t.Fatalf("file order: %v", order)
+	}
+	one := Config{Role: Dirigent, Hostname: "dirigent", Network: Network{Address: SuggestedAddress(Dirigent)}}
+	if _, ok := one.Files()["etc/systemd/network/11-ec-other.network"]; ok {
+		t.Fatal("a conductor with one card should not turn anything off")
+	}
+	for _, r := range []Role{Vard, DirigentOchVard} {
+		h := Config{Role: r, Hostname: "vard1", Network: Network{Interface: "enp2s0", Address: SuggestedAddress(r)}}
+		if _, ok := h.Files()["etc/systemd/network/11-ec-other.network"]; ok {
+			t.Fatalf("%s: the WAN card must keep DHCP", r)
+		}
 	}
 }

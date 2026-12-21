@@ -100,6 +100,14 @@ func (c Config) Files() map[string]string {
 		files["etc/systemd/network/05-br0.netdev"] = "[NetDev]\nName=br0\nKind=bridge\n"
 		files["etc/systemd/network/06-uplink.network"] = "[Match]\n" + c.match() + "\n[Network]\nBridge=br0\n"
 	}
+	if c.Role == Dirigent && c.Network.Interface != "" {
+		// A conductor belongs only to the company network and reaches the
+		// internet via the router. Its other cards are turned off instead of
+		// getting DHCP from the image's 90-dhcp.network: otherwise it gets an
+		// address in the old or external network, the GUI is reachable there
+		// and the plan can suggest that network.
+		files["etc/systemd/network/11-ec-other.network"] = otherCardsOff
+	}
 	return files
 }
 
@@ -127,6 +135,12 @@ func (c Config) Links() map[string]string {
 	}
 	return links
 }
+
+// otherCardsOff matches the cards that 10-ec.network did not match and keeps
+// them down without addresses.
+const otherCardsOff = "# Created by ec-install. The conductor only uses the LAN card (10-ec.network).\n" +
+	"[Match]\nType=ether\n\n[Link]\nActivationPolicy=down\n\n" +
+	"[Network]\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n"
 
 func (c Config) match() string {
 	if c.Network.Interface != "" {

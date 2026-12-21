@@ -169,7 +169,7 @@ func (u *ui) run(ctx context.Context) error {
 	if cfg.Network, err = u.network(cfg.Role); err != nil {
 		return err
 	}
-	if cfg.Network.Interface, err = u.nic(); err != nil {
+	if cfg.Network.Interface, err = u.nic(cfg.Role); err != nil {
 		return err
 	}
 
@@ -184,6 +184,9 @@ func (u *ui) run(ctx context.Context) error {
 	u.printf("  Hostname:  %s\n", cfg.Hostname)
 	if cfg.Network.Interface != "" {
 		u.printf("  Card:      %s\n", cfg.Network.Interface)
+		if cfg.Role == installer.Dirigent {
+			u.printf("             (the other cards are turned off)\n")
+		}
 	}
 	if cfg.Network.DHCP {
 		u.printf("  Network:   DHCP\n")
@@ -313,8 +316,9 @@ func (u *ui) installLatest(ctx context.Context, in *installer.Installer, boot, t
 }
 
 // nic asks which card goes to the company network, if there are several.
-// The other cards get DHCP, for example a card facing the internet.
-func (u *ui) nic() (string, error) {
+// On a host the other cards get DHCP, for example a card facing the
+// internet. On a conductor they are turned off.
+func (u *ui) nic(role installer.Role) (string, error) {
 	nics, err := installer.ListNICs("/sys")
 	if err != nil || len(nics) < 2 {
 		return "", nil //nolint:nilerr // one card or none: match all, as before
@@ -323,7 +327,11 @@ func (u *ui) nic() (string, error) {
 	for i, n := range nics {
 		labels[i] = n.String()
 	}
-	i, err := u.choose("Which network card goes to the company's new network (LAN)? The other cards get an address via DHCP, for example a card facing the internet.", labels)
+	q := "Which network card goes to the company's new network (LAN)? The other cards get an address via DHCP, for example a card facing the internet."
+	if role == installer.Dirigent {
+		q = "Which network card goes to the company's new network (LAN)? The conductor only uses that card and turns the others off; it reaches the internet via the router."
+	}
+	i, err := u.choose(q, labels)
 	if err != nil {
 		return "", err
 	}
