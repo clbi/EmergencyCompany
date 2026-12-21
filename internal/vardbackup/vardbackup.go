@@ -1,6 +1,6 @@
-// Package vardbackup tar backup av en värds arbetslaster med restic till
-// backuplagret (se ADR 0014). Varje arbetslast får en egen ögonblicksbild,
-// märkt med värd, arbetslast och dirigentens planversion.
+// Package vardbackup backs up a host's workloads with restic to
+// the backup store (see ADR 0014). Each workload gets its own snapshot,
+// tagged with host, workload and the conductor's plan version.
 package vardbackup
 
 import (
@@ -22,14 +22,14 @@ import (
 	"github.com/clbi/emergencycompany/internal/runtime"
 )
 
-// DefaultRestic är restic i tjänsternas rotkatalog på USB-minnet.
+// DefaultRestic is restic in the services' root directory on the USB stick.
 const DefaultRestic = runtime.DefaultServiceRootfs + "/restic"
 
-// ErrBusy betyder att en backup redan pågår.
-var ErrBusy = errors.New("en backup pågår redan")
+// ErrBusy means that a backup is already running.
+var ErrBusy = errors.New("a backup is already running")
 
-// MethodFor väljer sätt att ta backup efter arbetslastens namn: Postgres och
-// Samba AD med sina egna verktyg, filservern utan paus och resten med paus.
+// MethodFor chooses the way to back up by the workload's name: Postgres and
+// Samba AD with their own tools, the file server without pause and the rest with pause.
 func MethodFor(name string) agentapi.BackupMethod {
 	switch {
 	case strings.HasSuffix(name, "-db"):
@@ -42,34 +42,34 @@ func MethodFor(name string) agentapi.BackupMethod {
 	return agentapi.BackupPause
 }
 
-// Backup tar backuper, en i taget.
+// Backup takes backups, one at a time.
 type Backup struct {
-	// Restic är sökvägen till restic. Tom betyder DefaultRestic, eller restic
-	// i PATH om den inte finns.
+	// Restic is the path to restic. Empty means DefaultRestic, or restic
+	// in PATH if it does not exist.
 	Restic string
-	// Container är podman (standard) eller docker.
+	// Container is podman (default) or docker.
 	Container string
-	// Runtime används för att lista arbetslasterna och se om de kör.
+	// Runtime is used to list the workloads and see whether they run.
 	Runtime runtime.Runtime
-	// DataRoot är värdagentens katalog för arbetslaster (<namn>/data).
+	// DataRoot is the host agent's directory for workloads (<name>/data).
 	DataRoot string
-	// StateDir är värdagentens katalog; restic har sin cache där.
+	// StateDir is the host agent's directory; restic has its cache there.
 	StateDir string
-	// Hostname märker backuperna. Tom betyder os.Hostname.
+	// Hostname tags the backups. Empty means os.Hostname.
 	Hostname string
-	// Timeout är längsta tiden för en arbetslast. Standard är sex timmar.
-	// restic försöker igen om backuplagret inte svarar, så utan gräns kan
-	// en backup hänga kvar till nästa natt.
+	// Timeout is the longest time for a workload. Default is six hours.
+	// restic retries if the backup store does not answer, so without a limit
+	// a backup can hang until the next night.
 	Timeout time.Duration
 	Log     *slog.Logger
 
 	mu     sync.Mutex
 	status agentapi.BackupStatus
-	// restoring är sant medan en återställning pågår (se Restore).
+	// restoring is true while a restore is running (see Restore).
 	restoring bool
 }
 
-// Status returnerar tillståndet för den senaste backupen.
+// Status returns the state of the latest backup.
 func (b *Backup) Status() agentapi.BackupStatus {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -78,7 +78,7 @@ func (b *Backup) Status() agentapi.BackupStatus {
 	return s
 }
 
-// Start kontrollerar begäran och tar backupen i bakgrunden.
+// Start checks the request and takes the backup in the background.
 func (b *Backup) Start(ctx context.Context, req agentapi.BackupRequest) (agentapi.BackupStatus, error) {
 	if err := validate(req); err != nil {
 		return agentapi.BackupStatus{}, err
@@ -95,7 +95,7 @@ func (b *Backup) Start(ctx context.Context, req agentapi.BackupRequest) (agentap
 	return s, nil
 }
 
-// Run tar backupen och väntar tills den är klar.
+// Run takes the backup and waits until it is done.
 func (b *Backup) Run(ctx context.Context, req agentapi.BackupRequest) (agentapi.BackupStatus, error) {
 	if _, err := b.Start(ctx, req); err != nil {
 		return agentapi.BackupStatus{}, err
@@ -115,13 +115,13 @@ func (b *Backup) Run(ctx context.Context, req agentapi.BackupRequest) (agentapi.
 func validate(req agentapi.BackupRequest) error {
 	switch {
 	case req.Repository == "":
-		return errors.New("förråd saknas")
+		return errors.New("repository missing")
 	case req.Password == "":
-		return errors.New("förrådets lösenord saknas")
+		return errors.New("the repository's password is missing")
 	case (req.Cert == "") != (req.Key == ""):
-		return errors.New("klientcertifikatet behöver både certifikat och nyckel")
+		return errors.New("the client certificate needs both certificate and key")
 	case strings.ContainsAny(req.PlanVersion, ", \t\n"):
-		return fmt.Errorf("ogiltig planversion %q", req.PlanVersion)
+		return fmt.Errorf("invalid plan version %q", req.PlanVersion)
 	}
 	for _, w := range req.Workloads {
 		if err := runtime.ValidateName(w.Name); err != nil {
@@ -130,7 +130,7 @@ func validate(req agentapi.BackupRequest) error {
 		switch w.Method {
 		case "", agentapi.BackupPause, agentapi.BackupLive, agentapi.BackupPgDump, agentapi.BackupSamba:
 		default:
-			return fmt.Errorf("okänt sätt att ta backup %q för %s", w.Method, w.Name)
+			return fmt.Errorf("unknown way to back up %q for %s", w.Method, w.Name)
 		}
 	}
 	return nil
@@ -230,10 +230,10 @@ func (b *Backup) run(ctx context.Context, req agentapi.BackupRequest) {
 	b.finish(results, nil)
 }
 
-// all listar containrarna som har en datakatalog.
+// all lists the containers that have a data directory.
 func (b *Backup) all(ctx context.Context) ([]agentapi.BackupWorkload, error) {
 	if b.Runtime == nil {
-		return nil, errors.New("inga arbetslaster angivna")
+		return nil, errors.New("no workloads given")
 	}
 	ws, err := b.Runtime.List(ctx)
 	if err != nil {
@@ -251,8 +251,8 @@ func (b *Backup) all(ctx context.Context) ([]agentapi.BackupWorkload, error) {
 	return out, nil
 }
 
-// environment skriver lösenord och certifikat till en tillfällig katalog
-// som bara root kan läsa, och ger restic:s miljövariabler.
+// environment writes passwords and certificates to a temporary directory
+// that only root can read, and gives restic's environment variables.
 func (b *Backup) environment(req agentapi.BackupRequest) ([]string, func(), error) {
 	dir, err := os.MkdirTemp("", "ec-backup-")
 	if err != nil {
@@ -267,8 +267,8 @@ func (b *Backup) environment(req agentapi.BackupRequest) ([]string, func(), erro
 	if b.StateDir == "" {
 		cache = filepath.Join(dir, "cache")
 	}
-	// Värdagentens egen miljö följer med, eftersom restic startar podman
-	// för pg_dump, men inga restic-inställningar utifrån.
+	// The host agent's own environment comes along, since restic starts podman
+	// for pg_dump, but no restic settings from outside.
 	var env []string
 	for _, e := range os.Environ() {
 		if !strings.HasPrefix(e, "RESTIC_") && !strings.HasPrefix(e, "HOME=") {
@@ -295,7 +295,7 @@ func (b *Backup) environment(req agentapi.BackupRequest) ([]string, func(), erro
 		env = append(env, "RESTIC_CACERT="+p)
 	}
 	if req.Cert != "" {
-		// restic vill ha certifikat och nyckel i samma fil.
+		// restic wants certificate and key in the same file.
 		if p, err = write("klient.pem", strings.TrimSpace(req.Cert)+"\n"+strings.TrimSpace(req.Key)+"\n"); err != nil {
 			cleanup()
 			return nil, nil, err
@@ -313,11 +313,11 @@ func (b *Backup) hostname() string {
 	return h
 }
 
-// one tar backup av en arbetslast.
+// one backs up a workload.
 func (b *Backup) one(ctx context.Context, env []string, req agentapi.BackupRequest, w agentapi.BackupWorkload) (agentapi.WorkloadBackup, error) {
 	dir := b.dataDir(w.Name)
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
-		return agentapi.WorkloadBackup{}, fmt.Errorf("arbetslasten har ingen datakatalog (%s)", dir)
+		return agentapi.WorkloadBackup{}, fmt.Errorf("the workload has no data directory (%s)", dir)
 	}
 	ctr := runtime.Prefix + w.Name
 	args := []string{"backup", "--json", "--host", b.hostname(),
@@ -336,7 +336,7 @@ func (b *Backup) one(ctx context.Context, env []string, req agentapi.BackupReque
 		defer resume()
 		args = append(args, dir)
 	case agentapi.BackupPgDump:
-		// restic skapar ingen ögonblicksbild om pg_dump misslyckas.
+		// restic creates no snapshot if pg_dump fails.
 		args = append(args, "--stdin-filename", w.Name+".sql", "--stdin-from-command", "--",
 			b.container(), "exec", ctr, "sh", "-c", `pg_dump --clean --if-exists -U "$POSTGRES_USER" -d "$POSTGRES_DB"`)
 	case agentapi.BackupSamba:
@@ -357,7 +357,7 @@ func (b *Backup) one(ctx context.Context, env []string, req agentapi.BackupReque
 	return b.resticBackup(ctx, env, args)
 }
 
-// pause pausar containern om den kör. resume startar den igen.
+// pause pauses the container if it runs. resume starts it again.
 func (b *Backup) pause(ctx context.Context, name string) (func(), error) {
 	if b.Runtime != nil {
 		s, err := b.Runtime.Get(ctx, name)
@@ -365,7 +365,7 @@ func (b *Backup) pause(ctx context.Context, name string) (func(), error) {
 			return nil, err
 		}
 		if err != nil || s.State != agentapi.Running {
-			return func() {}, nil // står den still är datan redan hel
+			return func() {}, nil // if it stands still, the data is already consistent
 		}
 	}
 	ctr := runtime.Prefix + name
@@ -373,7 +373,7 @@ func (b *Backup) pause(ctx context.Context, name string) (func(), error) {
 		return nil, fmt.Errorf("pausa %s: %s", ctr, msg)
 	}
 	return func() {
-		// Startas alltid igen, även om backupen avbröts.
+		// Always started again, even if the backup was interrupted.
 		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
 		if msg, err := b.exec(uctx, b.container(), "unpause", ctr); err != nil {
@@ -394,7 +394,7 @@ func (b *Backup) exec(ctx context.Context, name string, args ...string) (string,
 	return "", nil
 }
 
-// summary är restic:s sammanfattning i --json-läge.
+// summary is restic's summary in --json mode.
 type summary struct {
 	MessageType  string `json:"message_type"`
 	FilesNew     int64  `json:"files_new"`
@@ -435,9 +435,9 @@ func (b *Backup) resticBackup(ctx context.Context, env []string, args []string) 
 	}
 	if runErr != nil {
 		var ee *exec.ExitError
-		// Kod 3: ögonblicksbilden skapades men några filer gick inte att läsa.
+		// Code 3: the snapshot was created but some files could not be read.
 		if errors.As(runErr, &ee) && ee.ExitCode() == 3 && r.Snapshot != "" {
-			r.Detail = "några filer kunde inte läsas: " + strings.Join(warnings, "; ")
+			r.Detail = "some files could not be read: " + strings.Join(warnings, "; ")
 			return r, nil
 		}
 		msg := lastLines(stderr.String(), 3)
@@ -447,7 +447,7 @@ func (b *Backup) resticBackup(ctx context.Context, env []string, args []string) 
 		return r, fmt.Errorf("restic: %s", msg)
 	}
 	if r.Snapshot == "" {
-		return r, errors.New("restic skapade ingen ögonblicksbild")
+		return r, errors.New("restic created no snapshot")
 	}
 	return r, nil
 }

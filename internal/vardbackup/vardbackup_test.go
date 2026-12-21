@@ -54,7 +54,7 @@ func TestValidate(t *testing.T) {
 		{Repository: "r", Password: "x", Workloads: []agentapi.BackupWorkload{{Name: "ldap", Method: "snabbt"}}},
 	} {
 		if validate(bad) == nil {
-			t.Errorf("godtogs: %+v", bad)
+			t.Errorf("accepted: %+v", bad)
 		}
 	}
 }
@@ -81,14 +81,14 @@ func (f fakeRuntime) List(ctx context.Context) ([]agentapi.WorkloadStatus, error
 }
 func (f fakeRuntime) Remove(context.Context, string) error { return nil }
 
-// fakePodman skriver sina argument till en logg. `exec ... sh -c pg_dump`
-// skriver en dump och `exec ... samba-tool` lägger en fil i /data/backup.
+// fakePodman writes its arguments to a log. `exec ... sh -c pg_dump`
+// writes a dump and `exec ... samba-tool` puts a file in /data/backup.
 const fakePodman = `#!/bin/sh
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
   *pg_dump*) echo "CREATE TABLE posts (id int); -- $FAKE_DUMP" ;;
   *samba-tool*) echo arkiv > "$FAKE_DATA/sambaad/data/backup/samba-backup.tar.bz2" ;;
-  *"pause ec-trasig"*) echo "kan inte pausa" >&2; exit 1 ;;
+  *"pause ec-trasig"*) echo "cannot pause" >&2; exit 1 ;;
 esac
 `
 
@@ -108,18 +108,18 @@ func (s *syncBuf) String() string {
 	return s.b.String()
 }
 
-// TestBackupAgainstRestServer tar backup med riktig restic mot rest-server
-// i append-only-läge bakom en proxy som kräver klientcertifikat, som
-// backuplagret.
+// TestBackupAgainstRestServer backs up with real restic against rest-server
+// in append-only mode behind a proxy that requires a client certificate, like
+// the backup store.
 func TestBackupAgainstRestServer(t *testing.T) {
 	resticBin, err1 := exec.LookPath("restic")
 	restServer, err2 := exec.LookPath("rest-server")
 	if err1 != nil || err2 != nil {
-		t.Skip("restic och rest-server behövs")
+		t.Skip("restic and rest-server are needed")
 	}
 	tmp := t.TempDir()
 
-	// rest-server på en lokal port, bakom en mTLS-proxy.
+	// rest-server on a local port, behind an mTLS proxy.
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestBackupAgainstRestServer(t *testing.T) {
 			break
 		}
 		if i > 100 {
-			t.Fatal("rest-server startade inte")
+			t.Fatal("rest-server did not start")
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -164,7 +164,7 @@ func TestBackupAgainstRestServer(t *testing.T) {
 	keyDER, _ := x509.MarshalPKCS8PrivateKey(cli.PrivateKey)
 	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
 
-	// Förrådet skapas av dirigenten (restic init) när disken förbereds.
+	// The repository is created by the conductor (restic init) when the disk is prepared.
 	b := &Backup{Restic: resticBin, Hostname: "vard1", DataRoot: filepath.Join(tmp, "workloads"), StateDir: filepath.Join(tmp, "state")}
 	env, cleanup, err := b.environment(agentapi.BackupRequest{Repository: repo, Password: "tjugofyra ord", CA: caPEM, Cert: certPEM, Key: keyPEM})
 	if err != nil {
@@ -177,7 +177,7 @@ func TestBackupAgainstRestServer(t *testing.T) {
 	}
 	cleanup()
 
-	// Arbetslaster på värden.
+	// Workloads on the host.
 	for name, files := range map[string]map[string]string{
 		"ldap":          {"katalog.db": "anna,bertil"},
 		"filserver":     {"ekonomi/budget.xlsx": "1", "ekonomi/plan.docx": "2"},
@@ -221,7 +221,7 @@ func TestBackupAgainstRestServer(t *testing.T) {
 		got[r.Name] = r
 	}
 	if len(got) != 5 {
-		t.Fatalf("dns har ingen /data och ska inte med: %+v", st.Results)
+		t.Fatalf("dns has no /data and should not be included: %+v", st.Results)
 	}
 	for _, n := range []string{"ldap", "filserver", "mattermost-db", "sambaad"} {
 		r := got[n]
@@ -232,31 +232,31 @@ func TestBackupAgainstRestServer(t *testing.T) {
 	if got["filserver"].FilesChanged != 2 || got["filserver"].Method != agentapi.BackupLive {
 		t.Errorf("filserver: %+v", got["filserver"])
 	}
-	if r := got["trasig"]; r.State != agentapi.BackupFailed || !strings.Contains(r.Detail, "kan inte pausa") {
+	if r := got["trasig"]; r.State != agentapi.BackupFailed || !strings.Contains(r.Detail, "cannot pause") {
 		t.Errorf("trasig: %+v", r)
 	}
 	pl, _ := os.ReadFile(podLog)
 	for _, want := range []string{"pause ec-ldap", "unpause ec-ldap", "exec ec-mattermost-db sh -c pg_dump",
 		"exec ec-sambaad samba-tool domain backup offline --targetdir=/data/backup"} {
 		if !strings.Contains(string(pl), want) {
-			t.Errorf("podman anropades inte med %q:\n%s", want, pl)
+			t.Errorf("podman was not called with %q:\n%s", want, pl)
 		}
 	}
 	for _, notWant := range []string{"pause ec-filserver", "pause ec-mattermost-db", "pause ec-sambaad"} {
 		if strings.Contains(string(pl), notWant) {
-			t.Errorf("%q ska inte pausas", notWant)
+			t.Errorf("%q should not be paused", notWant)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(b.DataRoot, "sambaad", "data", "backup")); !os.IsNotExist(err) {
-		t.Error("sambas tillfälliga backup togs inte bort")
+		t.Error("samba's temporary backup was not removed")
 	}
 	lg := logs.String()
-	if !strings.Contains(lg, `"msg":"backup klar","arbetslast":"ldap"`) || !strings.Contains(lg, `"filer_andrade":1`) ||
-		!strings.Contains(lg, `"msg":"backup misslyckades","arbetslast":"trasig"`) || !strings.Contains(lg, `"byte":`) {
+	if !strings.Contains(lg, `"msg":"backup done","workload":"ldap"`) || !strings.Contains(lg, `"files_changed":1`) ||
+		!strings.Contains(lg, `"msg":"backup failed","workload":"trasig"`) || !strings.Contains(lg, `"bytes":`) {
 		t.Errorf("loggen:\n%s", lg)
 	}
 
-	// Ögonblicksbilderna är märkta och innehåller datan.
+	// The snapshots are tagged and contain the data.
 	snaps := resticJSON(t, resticBin, b, req, "snapshots", "--json")
 	var list []struct {
 		Hostname string   `json:"hostname"`
@@ -264,11 +264,11 @@ func TestBackupAgainstRestServer(t *testing.T) {
 		Paths    []string `json:"paths"`
 	}
 	if err := json.Unmarshal(snaps, &list); err != nil || len(list) != 4 {
-		t.Fatalf("ögonblicksbilder: %v %s", err, snaps)
+		t.Fatalf("snapshots: %v %s", err, snaps)
 	}
 	for _, s := range list {
 		if s.Hostname != "vard1" || !contains(s.Tags, "vard:vard1") || !contains(s.Tags, "plan:7") {
-			t.Errorf("märkning: %+v", s)
+			t.Errorf("tagging: %+v", s)
 		}
 	}
 	dump := resticJSON(t, resticBin, b, req, "dump", "--tag", "arbetslast:mattermost-db", "latest", "/mattermost-db.sql")
@@ -276,8 +276,8 @@ func TestBackupAgainstRestServer(t *testing.T) {
 		t.Errorf("dumpen: %s", dump)
 	}
 
-	// En andra backup tar bara med det som ändrats, och pg_dump som
-	// misslyckas ger ingen ögonblicksbild.
+	// A second backup only includes what changed, and a pg_dump that
+	// fails gives no snapshot.
 	_ = os.WriteFile(filepath.Join(b.DataRoot, "ldap", "data", "katalog.db"), []byte("anna,bertil,cecilia"), 0o644)
 	req.Workloads = []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "filserver"}}
 	st, err = b.Run(context.Background(), req)
@@ -285,13 +285,13 @@ func TestBackupAgainstRestServer(t *testing.T) {
 		t.Fatalf("andra backupen: %+v %v", st, err)
 	}
 	if st.Results[0].FilesChanged != 1 || st.Results[1].FilesChanged != 0 {
-		t.Errorf("ändrade filer: %+v", st.Results)
+		t.Errorf("changed files: %+v", st.Results)
 	}
 
-	// Värdarna raderar aldrig något.
+	// The hosts never delete anything.
 	deletes.Range(func(k, _ any) bool {
 		if !strings.Contains(k.(string), "/locks/") {
-			t.Errorf("värden raderade %v", k)
+			t.Errorf("the host deleted %v", k)
 		}
 		return true
 	})
