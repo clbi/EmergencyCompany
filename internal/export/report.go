@@ -169,26 +169,54 @@ func Report(b *Bundle) string {
 		p("")
 	}
 
-	p("COLLECT BY HAND (not exported)")
-	for _, line := range ManualChecklist {
+	if len(b.Documents) > 0 {
+		p("DOCUMENTS (in the folder documents)")
+		for _, d := range b.Documents {
+			note := ""
+			if d.Publish {
+				note = ", for the intranet"
+			}
+			p("  %s: %s (%s%s)", KindOf(d.Kind).Title, d.Title, d.Name, note)
+		}
+		p("")
+	}
+
+	p("COLLECT BY HAND (not in the package)")
+	for _, line := range Checklist(b.Documents) {
 		p("  [ ] %s", line)
 	}
 	return r.String()
 }
 
-// ManualChecklist is what is needed in a rebuild but that ec-export
-// cannot take out automatically.
-var ManualChecklist = []string{
-	"Sign-in to the domain registrar and the public DNS (for MX, SPF and M365 records).",
-	"Sign-in as global administrator in M365 and a fallback sign-in whose MFA does not depend on the company's phones.",
-	"The internet provider's details: static IP addresses, gateway and support contact.",
-	"The firewall's rules and port openings (which services must be reachable from outside).",
-	"Wi-Fi: network names (SSID) and which networks exist (guest, office).",
-	"VPN connections to suppliers and other offices.",
-	"Business-critical programs (ERP, payroll, CAD ...) with licence keys and the supplier's contact details.",
-	"Printers: model and location (the IP addresses are in the DHCP reservations).",
-	"Where the backups are and how to read them back (file server, ERP).",
-	"Contact list: management, IT manager, insurance company, CERT-SE and police.",
+// manualChecklist is what is needed in a rebuild but that ec-export cannot
+// take out automatically. A document of the kind ticks the item off. Sign-ins
+// have no kind, since passwords do not belong in the package.
+var manualChecklist = []struct{ kind, text string }{
+	{"", "Sign-in to the domain registrar and the public DNS (for MX, SPF and M365 records)."},
+	{"", "Sign-in as global administrator in M365 and a fallback sign-in whose MFA does not depend on the company's phones."},
+	{"internet", "The internet provider's details: static IP addresses, gateway and support contact."},
+	{"network", "The firewall's rules and port openings (which services must be reachable from outside)."},
+	{"network", "Wi-Fi: network names (SSID) and which networks exist (guest, office)."},
+	{"network", "VPN connections to suppliers and other offices."},
+	{"systems", "Business-critical programs (ERP, payroll, CAD ...) with licence keys and the supplier's contact details."},
+	{"printers", "Printers: model and location (the IP addresses are in the DHCP reservations)."},
+	{"backups", "Where the backups are and how to read them back (file server, ERP)."},
+	{"contacts", "Contact list: management, IT manager, insurance company, CERT-SE and police."},
+}
+
+// Checklist is what remains to collect by hand when the documents are included.
+func Checklist(docs []Document) []string {
+	have := map[string]bool{}
+	for _, d := range docs {
+		have[d.Kind] = true
+	}
+	var out []string
+	for _, c := range manualChecklist {
+		if c.kind == "" || !have[c.kind] {
+			out = append(out, c.text)
+		}
+	}
+	return out
 }
 
 func wrap(items []string, width int) []string {

@@ -3,6 +3,9 @@
 // computers from Active Directory and Entra ID, DNS zones and DHCP ranges.
 // The result is an export package that the conductor reads in.
 //
+// Without flags it is a guide in the web browser that also collects documents
+// that are good to have in a crisis. The flags are for scheduled runs.
+//
 // Run it in advance, for example once a month, and keep the package
 // offline. See docs/export.md.
 package main
@@ -57,10 +60,20 @@ type options struct {
 	foretaget string
 	showVers  bool
 	overwrite bool
+	guide     bool
+	noBrowser bool
+	previous  string
+
+	// adPassword is the AD password from the guide; otherwise it is asked for.
+	adPassword string
+	// say shows progress.
+	say func(format string, a ...any)
+	// device is told the device code for Entra ID, besides say.
+	device func(uri, code string)
 }
 
 func main() {
-	var o options
+	o := options{say: say}
 	flag.StringVar(&o.out, "out", "", "file to write the package to (default emergencycompany-export-YYYYMMDD.zip or .ecx)")
 	flag.BoolVar(&o.encrypt, "encrypt", false, "encrypt the package with a passphrase (asked for, or EC_EXPORT_PASSPHRASE)")
 	flag.BoolVar(&o.ad, "ad", false, "export from Active Directory")
@@ -78,6 +91,9 @@ func main() {
 	flag.StringVar(&o.company, "company", "", "the company's name, if it cannot be read out")
 	flag.StringVar(&o.foretaget, "foretaget", "", "foretaget.yaml to include, for example from an earlier environment's environment repo")
 	flag.BoolVar(&o.overwrite, "overwrite", false, "overwrite the output file if it exists")
+	flag.StringVar(&o.previous, "previous", "", "earlier package whose documents, and data that is not collected now, are brought along")
+	flag.BoolVar(&o.guide, "guide", false, "start the guide in the web browser (the default without flags)")
+	flag.BoolVar(&o.noBrowser, "no-browser", false, "with the guide: only show the address, don't open the browser")
 	flag.BoolVar(&o.showVers, "version", false, "show the version")
 	// The Swedish flag names from older versions still work.
 	for old, cur := range map[string]string{"ut": "out", "krypterat": "encrypt", "ad-anvandare": "ad-user", "ad-bas": "ad-base",
@@ -88,10 +104,14 @@ func main() {
 	flag.Usage = func() {
 		_, _ = fmt.Fprintf(flag.CommandLine.Output(), `ec-export %s – exports what is needed to rebuild the company.
 
+Without flags a guide opens in the web browser. It also collects documents
+that are good to have in a crisis.
+
 Examples:
   ec-export -ad -dhcp-server dhcp01 -encrypt          (on a domain-joined Windows computer)
   ec-export -entra -entra-tenant foretaget.onmicrosoft.com
   ec-export -ad -ad-server dc01.corp.exempel.se -ad-user anna@corp.exempel.se -entra
+  ec-export -ad -encrypt -previous last-month.ecx     (keeps the documents from the guide)
 
 Flags:
 `, version.Version)
@@ -102,7 +122,11 @@ Flags:
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(context.Background(), o); err != nil {
+	start := run
+	if o.guide || flag.NFlag() == 0 || (o.noBrowser && flag.NFlag() == 1) {
+		start = runGuide
+	}
+	if err := start(context.Background(), o); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
@@ -113,7 +137,7 @@ func say(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }
 func run(ctx context.Context, o options) error {
 	if !o.ad && !o.entra && o.dhcpXML == "" && o.dhcpSrv == "" && len(o.axfr) == 0 {
 		flag.Usage()
-		return errors.New("say what to export: -ad, -entra, -dhcp-xml, -dhcp-server or -dns-axfr")
+		return errors.New("say what to export: -ad, -entra, -dhcp-xml, -dhcp-server or -dns-axfr, or run without flags for the guide")
 	}
 	ext := ".zip"
 	if o.encrypt {
@@ -160,7 +184,7 @@ func run(ctx context.Context, o options) error {
 		}
 		b.DHCP = append(b.DHCP, scopes...)
 		b.Manifest.Sources = append(b.Manifest.Sources, src)
-		say("  %d intervall", len(scopes))
+		say("  %d ranges", len(scopes))
 	}
 	for _, spec := range o.axfr {
 		zone, server, ok := strings.Cut(spec, "@")
@@ -174,10 +198,15 @@ func run(ctx context.Context, o options) error {
 		}
 		b.DNS = append(b.DNS, z)
 		b.Manifest.Sources = append(b.Manifest.Sources, z.Source)
-		say("  %d poster", len(z.Records))
+		say("  %d records", len(z.Records))
 	}
-	if b.Manifest.Suggestions.Subnet == "" {
-		b.Manifest.Suggestions.Subnet = network.SuggestSubnet(b.DHCP)
+	if o.previous != "" {
+		prev, err := readPrevious(o.previous, pass)
+		if err != nil {
+			return fmt.Errorf("%s: %w", o.previous, err)
+		}
+		b.Update(prev)
+		say("%d documents are brought along from %s", len(prev.Documents), o.previous)
 	}
 	if o.company != "" {
 		b.Manifest.Suggestions.Company = o.company
@@ -192,15 +221,7 @@ func run(ctx context.Context, o options) error {
 		say("foretaget.yaml is included (%d bytes)", len(data))
 	}
 
-	f, err := os.OpenFile(o.out, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	if err := export.Write(f, b, pass); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
+	if err := save(o.out, b, pass, o.overwrite); err != nil {
 		return err
 	}
 	abs, _ := filepath.Abs(o.out)
@@ -212,6 +233,50 @@ func run(ctx context.Context, o options) error {
 		say("It contains personal data and is not encrypted. Consider -encrypt.")
 	}
 	return nil
+}
+
+// save writes the package. The old file is kept until the new one is complete.
+func save(file string, b *export.Bundle, pass string, overwrite bool) error {
+	if b.Manifest.Suggestions.Subnet == "" {
+		b.Manifest.Suggestions.Subnet = network.SuggestSubnet(b.DHCP)
+	}
+	if _, err := os.Stat(file); err == nil && !overwrite {
+		return fmt.Errorf("%s: %w", file, os.ErrExist)
+	}
+	f, err := os.CreateTemp(filepath.Dir(file), ".ec-export-*") // only the owner may read it
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	if err := export.Write(f, b, pass); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), file)
+}
+
+// readPrevious reads an earlier package. A scheduled run uses the same
+// passphrase for both; otherwise it is asked for.
+func readPrevious(file, pass string) (*export.Bundle, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	b, err := export.Read(data, pass)
+	if errors.Is(err, export.ErrPassphrase) && term.IsTerminal(int(os.Stdin.Fd())) {
+		if pass, err = readSecret("Passphrase for the earlier package: ", "", ""); err != nil {
+			return nil, err
+		}
+		b, err = export.Read(data, pass)
+	}
+	return b, err
 }
 
 func passphrase() (string, error) {
@@ -247,7 +312,7 @@ func passphrase() (string, error) {
 
 func readSecret(prompt, env, legacyEnv string) (string, error) {
 	for _, e := range []string{env, legacyEnv} {
-		if v := os.Getenv(e); v != "" {
+		if v := os.Getenv(e); e != "" && v != "" {
 			return v, nil
 		}
 	}
@@ -312,7 +377,7 @@ func exportAD(o options) (*export.Bundle, error) {
 		return nil, fmt.Errorf("connect to %s: %w (try -ad-tls starttls, or -ad-insecure-cert if the certificate comes from an internal CA)", server, err)
 	}
 	defer func() { _ = conn.Close() }()
-	say("  connected to %s", server)
+	o.say("  connected to %s", server)
 
 	if o.adUser == "" {
 		if runtime.GOOS != "windows" {
@@ -325,15 +390,17 @@ func exportAD(o options) (*export.Bundle, error) {
 		if o.adTLS == "none" || o.adTLS == "ingen" {
 			return nil, errors.New("passwords are not sent unencrypted; use -ad-tls ldaps or starttls")
 		}
-		pw, err := readSecret("Password for "+o.adUser+": ", "EC_AD_PASSWORD", "EC_AD_LOSENORD")
-		if err != nil {
-			return nil, err
+		pw := o.adPassword
+		if pw == "" {
+			if pw, err = readSecret("Password for "+o.adUser+": ", "EC_AD_PASSWORD", "EC_AD_LOSENORD"); err != nil {
+				return nil, err
+			}
 		}
 		if err := conn.Bind(o.adUser, pw); err != nil {
 			return nil, fmt.Errorf("sign in as %s: %w", o.adUser, err)
 		}
 	}
-	return ad.Export(conn, ad.Options{Base: o.adBase, SkipDNS: o.adNoDNS, Progress: func(s string) { say("  reading %s", s) }})
+	return ad.Export(conn, ad.Options{Base: o.adBase, SkipDNS: o.adNoDNS, Progress: func(s string) { o.say("  reading %s", s) }})
 }
 
 func withPort(server, port string) string {
@@ -348,15 +415,18 @@ func exportEntra(ctx context.Context, o options) (*export.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	say("  Go to %s and enter the code %s", dl.VerificationURI, dl.UserCode)
-	say("  Sign in with an account that may read the directory (global reader is enough).")
+	o.say("  Go to %s and enter the code %s", dl.VerificationURI, dl.UserCode)
+	if o.device != nil {
+		o.device(dl.VerificationURI, dl.UserCode)
+	}
+	o.say("  Sign in with an account that may read the directory (global reader is enough).")
 	tok, err := dl.Wait(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
-	say("  inloggad")
+	o.say("  signed in")
 	c := &m365.Client{Token: m365.StaticToken(tok)}
-	return entra.Export(ctx, c, func(s string) { say("  reading %s", s) })
+	return entra.Export(ctx, c, func(s string) { o.say("  reading %s", s) })
 }
 
 func exportDHCP(o options) ([]export.DHCPScope, string, error) {
@@ -372,7 +442,7 @@ func exportDHCP(o options) ([]export.DHCPScope, string, error) {
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
 		file = filepath.Join(dir, "dhcp.xml")
-		say("  running Export-DhcpServer against %s", o.dhcpSrv)
+		o.say("  running Export-DhcpServer against %s", o.dhcpSrv)
 		cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
 			"Export-DhcpServer -ComputerName $env:EC_DHCP_SERVER -File $env:EC_DHCP_FILE -Force")
 		cmd.Env = append(os.Environ(), "EC_DHCP_SERVER="+o.dhcpSrv, "EC_DHCP_FILE="+file)

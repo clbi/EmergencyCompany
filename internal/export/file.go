@@ -83,6 +83,9 @@ func Write(w io.Writer, b *Bundle, passphrase string) error {
 			return err
 		}
 	}
+	if err := writeDocuments(b.Documents, add, addJSON); err != nil {
+		return err
+	}
 	if err := zw.Close(); err != nil {
 		return err
 	}
@@ -168,6 +171,9 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 			return nil, fmt.Errorf("%s: %w", FileForetaget, err)
 		}
 		b.Foretaget = string(data)
+	}
+	if b.Documents, err = readDocuments(files); err != nil {
+		return nil, err
 	}
 	if b.Manifest.Format != Format {
 		return nil, errors.New("the file is not an export package from ec-export")
