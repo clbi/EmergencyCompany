@@ -1,7 +1,7 @@
 # Avbild med Samba för EmergencyCompanys tjänster sambaad och windeploy
 # (se ADR 0008). Tjänstekoden, ec-svc, monteras in från värden, så avbilden
 # behöver bara byggas om när Samba uppdateras.
-FROM docker.io/library/ubuntu:24.04
+FROM docker.io/library/ubuntu:24.10
 LABEL org.opencontainers.image.source=https://github.com/clbi/EmergencyCompany
 LABEL org.opencontainers.image.description="Samba för EmergencyCompany"
 RUN apt-get update \
