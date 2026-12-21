@@ -41,7 +41,7 @@ func WithLogging(set func(agentapi.Logging) error) Option {
 }
 
 // WithReboot tar emot POST /v1/reboot, som dirigenten använder i
-// underhållsfönstret när en uppdatering kräver omstart (ADR 0020).
+// underhållsfönstret när en uppdatering kräver omstart (ADR 0021).
 func WithReboot(reboot func(context.Context) error) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		mux.HandleFunc("POST /v1/reboot", func(w http.ResponseWriter, r *http.Request) {

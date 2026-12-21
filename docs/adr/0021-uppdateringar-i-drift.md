@@ -1,4 +1,4 @@
-# 20. Uppdateringar av den driftsatta miljön
+# 21. Uppdateringar av den driftsatta miljön
 
 Status: beslutad. Claes: "Sen så behöver vi ju hålla allt uppdaterat när det är igång och kör både server side och på klienterna." Detaljerna nedan är antaganden gjorda av Claude.
 

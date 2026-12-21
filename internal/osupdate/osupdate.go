@@ -1,5 +1,5 @@
 // Package osupdate läser säkerhetsuppdateringarnas läge på dirigent och
-// värdar, och startar om maskinen i underhållsfönstret (ADR 0020).
+// värdar, och startar om maskinen i underhållsfönstret (ADR 0021).
 // unattended-upgrades installerar uppdateringarna; det här paketet bara
 // läser vad som hänt.
 package osupdate
@@ -52,7 +52,7 @@ func Read(root string) agentapi.UpdateStatus {
 }
 
 // Stale säger om maskinen borde ha installerat säkerhetsuppdateringar men
-// inte har gjort det på max (ADR 0020: tre dygn). En maskin utan apt är
+// inte har gjort det på max (ADR 0021: tre dygn). En maskin utan apt är
 // inte för gammal här; den visas för sig.
 func Stale(s agentapi.UpdateStatus, now time.Time, max time.Duration) bool {
 	if !s.Apt {

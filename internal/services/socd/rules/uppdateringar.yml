@@ -1,4 +1,4 @@
-# Grundregler för EmergencyCompany: uppdateringarna i drift (ADR 0020).
+# Grundregler för EmergencyCompany: uppdateringarna i drift (ADR 0021).
 # Dirigenten loggar när en maskin inte fått säkerhetsuppdateringar på tre
 # dygn (högst en gång per dygn och maskin) och när en omstart i
 # underhållsfönstret inte gick igenom.

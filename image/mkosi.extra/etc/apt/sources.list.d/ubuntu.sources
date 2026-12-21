@@ -1,5 +1,5 @@
 # Ubuntus arkiv för säkerhetsuppdateringarna på dirigent och värdar
-# (ADR 0020). unattended-upgrades installerar bara från noble-security.
+# (ADR 0021). unattended-upgrades installerar bara från noble-security.
 Types: deb
 URIs: http://archive.ubuntu.com/ubuntu
 Suites: noble noble-updates

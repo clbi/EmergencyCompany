@@ -49,7 +49,7 @@ type Env struct {
 	// Restart startar om dirigenten (efter att tillståndet lästs tillbaka
 	// från backup). Tom betyder att inget händer.
 	Restart func()
-	// LocalUpdates ger dirigentens egna säkerhetsuppdateringar (ADR 0020).
+	// LocalUpdates ger dirigentens egna säkerhetsuppdateringar (ADR 0021).
 	// Nil i tester.
 	LocalUpdates func() agentapi.UpdateStatus
 	// restoring är backupdisken som delas ut till värdarna medan hela

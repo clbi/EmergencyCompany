@@ -182,11 +182,11 @@ type HostInfo struct {
 	Interfaces []Interface `json:"interfaces,omitempty"`
 	// Nameservers är värdens DNS-servrar (till exempel från internetleverantören).
 	Nameservers []string `json:"nameservers,omitempty"`
-	// Updates är värdens säkerhetsuppdateringar (ADR 0020).
+	// Updates är värdens säkerhetsuppdateringar (ADR 0021).
 	Updates *UpdateStatus `json:"updates,omitempty"`
 }
 
-// UpdateStatus är en maskins säkerhetsuppdateringar (ADR 0020).
+// UpdateStatus är en maskins säkerhetsuppdateringar (ADR 0021).
 type UpdateStatus struct {
 	// Apt är falskt på en maskin som installerats från en image utan apt;
 	// den uppdateras bara med ett nytt USB-minne.

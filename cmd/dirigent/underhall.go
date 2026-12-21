@@ -1,6 +1,6 @@
 package main
 
-// Underhållsfönstret (ADR 0020): säkerhetsuppdateringarna installeras varje
+// Underhållsfönstret (ADR 0021): säkerhetsuppdateringarna installeras varje
 // natt av unattended-upgrades på dirigent och värdar. Kräver en uppdatering
 // omstart gör dirigenten den söndagar 05.00, en maskin i taget: övriga
 // värdar först, routervärden sist bland värdarna och dirigenten allra sist.

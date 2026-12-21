@@ -9,7 +9,7 @@ systemctl enable ec-install@tty1.service ec-install@ttyS0.service
 systemctl disable ec-dirigent.service ec-vardagent.service ec-kiosk.service ec-brandvagg.service libvirtd-tls.socket libvirtd-tcp.socket
 ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 
-# Säkerhetsuppdateringar (ADR 0020): bara Ubuntus arkiv i ubuntu.sources, och
+# Säkerhetsuppdateringar (ADR 0021): bara Ubuntus arkiv i ubuntu.sources, och
 # kärnpaketen hålls eftersom kärnan startas från en UKI och kommer med releasen.
 find /etc/apt/sources.list.d -type f ! -name ubuntu.sources -delete
 rm -f /etc/apt/sources.list

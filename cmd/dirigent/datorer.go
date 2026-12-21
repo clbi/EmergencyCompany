@@ -61,7 +61,7 @@ type hostView struct {
 	Note      string                    `json:"note,omitempty"`
 }
 
-// conductorView är dirigenten själv på sidan Datorer (ADR 0020).
+// conductorView är dirigenten själv på sidan Datorer (ADR 0021).
 type conductorView struct {
 	Version string                `json:"version"`
 	Updates agentapi.UpdateStatus `json:"updates"`

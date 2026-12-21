@@ -87,7 +87,7 @@ function workloadRow(h, w) {
   return [row, logRow];
 }
 
-// Säkerhetsuppdateringarna på dirigent och värdar (ADR 0020).
+// Säkerhetsuppdateringarna på dirigent och värdar (ADR 0021).
 function updatesFacts(u, maintenance) {
   if (!u) return [];
   if (!u.apt) return [el("dt", {}, "Uppdateringar"), el("dd", { class: "err" }, "installerad från ett äldre USB-minne utan apt; installera om för att få säkerhetsuppdateringar")];
