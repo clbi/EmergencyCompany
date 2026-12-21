@@ -3,13 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"log/slog"
 	"net"
-	"net/http/httptest"
 	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,8 +17,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
+	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
 	"github.com/clbi/emergencycompany/internal/miljo"
-	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/vardagent"
 )
@@ -70,20 +67,7 @@ func (r *routerRuntime) firewall(context.Context) (agentapi.Firewall, error) {
 
 func routerHostForTest(t *testing.T, reg *hosts.Registry, rt *routerRuntime) {
 	t.Helper()
-	cert, err := reg.CA().IssueKeyPair("router", pki.Server, []string{"127.0.0.1"}, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewUnstartedServer(vardagent.Handler(rt, rt.info, nil,
-		vardagent.WithFirewall(rt.firewall)))
-	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
-	srv.StartTLS()
-	t.Cleanup(srv.Close)
-	host, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	p, _ := strconv.Atoi(port)
-	if err := reg.Add("router", host, p, "fp-router"); err != nil {
-		t.Fatal(err)
-	}
+	hoststest.Pair(t, reg, "router", rt, rt.info, vardagent.WithFirewall(rt.firewall))
 }
 
 // A firewall rule added on the router host shows up as a deviation and

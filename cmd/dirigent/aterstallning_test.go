@@ -4,13 +4,10 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
-	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +15,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
-	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/backuplager"
 	"github.com/clbi/emergencycompany/internal/vardagent"
@@ -187,14 +184,7 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	secs, _ := openSecrets(env.StateDir)
 	env.Secrets = secs
 	fr := &fakeRestorer{}
-	cert, _ := reg.CA().IssueKeyPair("vard1", pki.Server, []string{"127.0.0.1"}, time.Hour)
-	srv := httptest.NewUnstartedServer(vardagent.Handler(&logRuntime{}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil, vardagent.WithBackup(fr)))
-	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
-	srv.StartTLS()
-	defer srv.Close()
-	h, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	p, _ := strconv.Atoi(port)
-	_ = reg.Add("vard1", h, p, "fp")
+	hoststest.Pair(t, reg, "vard1", &logRuntime{}, nil, vardagent.WithBackup(fr))
 	c, _ := reg.Client("vard1")
 	s := &conductor.Site{Host: "vard1", HostIP: "127.0.0.1", Client: c}
 	e2, _ := plan.New([]plan.Step{{ID: "ldap", Title: "LDAP", Run: func(ctx context.Context, sc *plan.StepContext) error {
