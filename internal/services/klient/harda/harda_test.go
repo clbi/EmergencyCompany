@@ -18,7 +18,7 @@ func TestFor(t *testing.T) {
 		}
 	}
 	if For("plan9") != nil {
-		t.Fatal("okänd plattform fick ett skript")
+		t.Fatal("unknown platform got a script")
 	}
 }
 
@@ -30,9 +30,9 @@ func TestShellScriptsParse(t *testing.T) {
 	}
 }
 
-// Linux-klienterna ska ha samma kärninställningar och granskning som
-// dirigent och värdar i USB-imagen (ADR 0016), utom det som bara gäller
-// servrar.
+// The Linux clients should have the same kernel settings and auditing as
+// the conductor and hosts in the USB image (ADR 0016), except what only applies to
+// servers.
 func TestLinuxMatchesImage(t *testing.T) {
 	script, err := os.ReadFile("linux.sh")
 	if err != nil {
@@ -46,10 +46,10 @@ func TestLinuxMatchesImage(t *testing.T) {
 	}
 	for _, m := range settings.FindAllStringSubmatch(string(b), -1) {
 		if m[1] == "kernel.sysrq" || strings.HasPrefix(m[1], "fs.protected_fifos") || strings.HasPrefix(m[1], "fs.protected_regular") {
-			continue // bara på servrar
+			continue // only on servers
 		}
 		if !strings.Contains(s, m[0]+"\n") {
-			t.Errorf("linux.sh saknar %q från imagen", m[0])
+			t.Errorf("linux.sh lacks %q from the image", m[0])
 		}
 	}
 	b, err = os.ReadFile("../../../../image/mkosi.extra/etc/modprobe.d/60-ec-harda.conf")
@@ -58,13 +58,13 @@ func TestLinuxMatchesImage(t *testing.T) {
 	}
 	for _, l := range strings.Split(string(b), "\n") {
 		if strings.HasPrefix(l, "install ") && !strings.Contains(s, l+"\n") {
-			t.Errorf("linux.sh saknar %q från imagen", l)
+			t.Errorf("linux.sh lacks %q from the image", l)
 		}
 	}
 }
 
-// Windows-skriptet ska inte bero på språket: grupper anges med SID och
-// granskningskategorier med GUID.
+// The Windows script should not depend on the language: groups are given with SID and
+// audit categories with GUID.
 func TestWindowsLanguageIndependent(t *testing.T) {
 	b, err := os.ReadFile("windows.ps1")
 	if err != nil {
@@ -73,10 +73,10 @@ func TestWindowsLanguageIndependent(t *testing.T) {
 	s := string(b)
 	for _, bad := range []string{`\bAdministrators\b`, `\bGuests\b`, `/subcategory:"[A-Z]`} {
 		if regexp.MustCompile(bad).MatchString(s) {
-			t.Errorf("windows.ps1 innehåller %s, som beror på språket", bad)
+			t.Errorf("windows.ps1 contains %s, which depends on the language", bad)
 		}
 	}
 	if !strings.Contains(s, "SeDebugPrivilege = *S-1-5-32-544") {
-		t.Error("användarrättigheterna saknas")
+		t.Error("the user rights are missing")
 	}
 }

@@ -13,19 +13,19 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// DefaultVMImageDir är katalogen för VM:arnas diskar.
+// DefaultVMImageDir is the directory for the VMs' disks.
 const DefaultVMImageDir = "/var/lib/libvirt/images"
 
-// VMs kör virtuella maskiner via libvirt (virsh och virt-install).
+// VMs runs virtual machines via libvirt (virsh and virt-install).
 type VMs struct {
 	Run Runner
-	// Connect är libvirt-URI, standard qemu:///system.
+	// Connect is the libvirt URI, default qemu:///system.
 	Connect string
-	// ImageDir är katalogen för nya diskar och svarsfilsskivor.
+	// ImageDir is the directory for new disks and answer-file discs.
 	ImageDir string
-	// KeyPresses är hur länge Enter skickas efter start från en
-	// installationsskiva, så att "Press any key to boot from CD" passeras.
-	// Standard 40 sekunder; negativt stänger av.
+	// KeyPresses is how long Enter is sent after starting from an
+	// installation disc, so that "Press any key to boot from CD" is passed.
+	// Default 40 seconds; negative turns it off.
 	KeyPresses time.Duration
 }
 
@@ -75,9 +75,9 @@ func validateVM(w agentapi.Workload) error {
 	return nil
 }
 
-// Apply skapar och startar VM:en om den inte finns, eller startar den om den
-// är avstängd. En ändrad specifikation för en befintlig VM tillämpas inte;
-// VM:ar har tillstånd på disken och byts bara ut genom Remove och Apply.
+// Apply creates and starts the VM if it does not exist, or starts it if it
+// is switched off. A changed specification for an existing VM is not applied;
+// VMs have state on the disk and are only replaced through Remove and Apply.
 func (v *VMs) Apply(ctx context.Context, w agentapi.Workload) (agentapi.WorkloadStatus, error) {
 	if s, err := v.Get(ctx, w.Name); err == nil {
 		if s.State != agentapi.Running {
@@ -121,7 +121,7 @@ func (v *VMs) Apply(ctx context.Context, w agentapi.Workload) (agentapi.Workload
 	return v.Get(ctx, w.Name)
 }
 
-// filesISO skriver InstallFiles till en liten ISO med xorriso.
+// filesISO writes InstallFiles to a small ISO with xorriso.
 func (v *VMs) filesISO(ctx context.Context, w agentapi.Workload) (string, error) {
 	dir, err := os.MkdirTemp("", "ec-iso-")
 	if err != nil {
@@ -149,8 +149,8 @@ func (v *VMs) filesISO(ctx context.Context, w agentapi.Workload) (string, error)
 	return iso, nil
 }
 
-// pressKeys skickar Enter till VM:en en stund efter start, så att Windows
-// installationsskiva startar utan att någon trycker på en tangent.
+// pressKeys sends Enter to the VM a while after start, so that the Windows
+// installation disc starts without anyone pressing a key.
 func (v *VMs) pressKeys(ctx context.Context, name string) {
 	d := v.KeyPresses
 	if d == 0 {
@@ -220,7 +220,7 @@ func installArgs(w agentapi.Workload, uri, disk, extraISO string) []string {
 	return args
 }
 
-// Get hämtar VM:ens tillstånd.
+// Get fetches the VM's state.
 func (v *VMs) Get(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
 	out, err := v.virsh(ctx, "domstate", Prefix+name)
 	if err != nil {
@@ -234,7 +234,7 @@ func (v *VMs) Get(ctx context.Context, name string) (agentapi.WorkloadStatus, er
 	return s, nil
 }
 
-// List listar värdagentens VM:ar.
+// List lists the host agent's VMs.
 func (v *VMs) List(ctx context.Context) ([]agentapi.WorkloadStatus, error) {
 	out, err := v.virsh(ctx, "list", "--all", "--name")
 	if err != nil {
@@ -252,7 +252,7 @@ func (v *VMs) List(ctx context.Context) ([]agentapi.WorkloadStatus, error) {
 	return list, nil
 }
 
-// Remove stänger av och tar bort VM:en. Disken lämnas kvar.
+// Remove switches off and removes the VM. The disk is left.
 func (v *VMs) Remove(ctx context.Context, name string) error {
 	s, err := v.Get(ctx, name)
 	if err != nil {

@@ -20,7 +20,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
-type fakeDir map[string]string // uid -> lösenord
+type fakeDir map[string]string // uid -> password
 
 func (f fakeDir) Authenticate(uid, pw string) (Identity, error) {
 	if want, ok := f[uid]; !ok || want != pw {
@@ -57,7 +57,7 @@ func setup(t *testing.T, clients ...Client) *env {
 		}
 	}
 	srv, err := NewServer(Config{Issuer: ts.URL, Company: "Exempel AB", Clients: clients},
-		fakeDir{"anna": "rätt-lösenord"}, t.TempDir(), nil)
+		fakeDir{"anna": "right-password"}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ var reqRE = func(page string) string {
 	return rest[:strings.IndexByte(rest, '"')]
 }
 
-// login går igenom inloggningssidan och returnerar redirect-adressen till appen.
+// login goes through the sign-in page and returns the redirect address to the app.
 func (e *env) login(authQuery url.Values, user, pw string) (*http.Response, *url.URL) {
 	e.t.Helper()
 	r := e.get("/authorize?" + authQuery.Encode())
@@ -104,18 +104,18 @@ func (e *env) login(authQuery url.Values, user, pw string) (*http.Response, *url
 	page := body(r)
 	req := reqRE(page)
 	if req == "" {
-		e.t.Fatalf("ingen inloggningssida: %d %s", r.StatusCode, page)
+		e.t.Fatalf("no sign-in page: %d %s", r.StatusCode, page)
 	}
 	r, err := e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {user}, "password": {pw}})
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	// Utan passkey erbjuds användaren att skapa en; hoppa över det.
+	// Without a passkey the user is offered to create one; skip that.
 	if r.StatusCode == http.StatusOK {
 		page := body(r)
 		i := strings.Index(page, `<a href="`)
 		if i < 0 || !strings.Contains(page, `id="skip"`) {
-			e.t.Fatalf("väntade erbjudande om passkey: %s", page)
+			e.t.Fatalf("expected a passkey offer: %s", page)
 		}
 		href := page[i+len(`<a href="`):]
 		href = html.UnescapeString(href[:strings.IndexByte(href, '"')])
@@ -161,21 +161,21 @@ func TestCodeFlowConfidentialClient(t *testing.T) {
 		t.Fatalf("discovery: %v", disc)
 	}
 
-	// Fel lösenord ger inloggningssidan igen med ett felmeddelande.
-	r, _ := e.login(authQuery("app", ""), "anna", "fel")
-	if r.StatusCode != http.StatusUnauthorized || !strings.Contains(body(r), "Fel användarnamn eller lösenord") {
-		t.Fatalf("fel lösenord: %d", r.StatusCode)
+	// A wrong password gives the sign-in page again with an error message.
+	r, _ := e.login(authQuery("app", ""), "anna", "wrong")
+	if r.StatusCode != http.StatusUnauthorized || !strings.Contains(body(r), "Wrong username or password") {
+		t.Fatalf("wrong password: %d", r.StatusCode)
 	}
 
-	_, loc := e.login(authQuery("app", ""), "anna", "rätt-lösenord")
+	_, loc := e.login(authQuery("app", ""), "anna", "right-password")
 	if loc == nil || loc.Scheme+"://"+loc.Host+loc.Path != appRedirect || loc.Query().Get("state") != "s1" {
 		t.Fatalf("redirect: %v", loc)
 	}
 	code := loc.Query().Get("code")
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {appRedirect}}
 
-	if st, out := e.token(form, "app", "fel-hemlighet"); st != 401 || out["error"] != "invalid_client" {
-		t.Fatalf("fel hemlighet: %d %v", st, out)
+	if st, out := e.token(form, "app", "wrong-secret"); st != 401 || out["error"] != "invalid_client" {
+		t.Fatalf("wrong secret: %d %v", st, out)
 	}
 	st, out := e.token(form, "app", "hemligt")
 	if st != 200 {
@@ -189,9 +189,9 @@ func TestCodeFlowConfidentialClient(t *testing.T) {
 		claims["email"] != "anna@exempel.se" || claims["groups"].([]any)[0] != "ekonomi" {
 		t.Fatalf("id_token: %v", claims)
 	}
-	// Koden kan bara användas en gång.
+	// The code can only be used once.
 	if st, out := e.token(form, "app", "hemligt"); st != 400 || out["error"] != "invalid_grant" {
-		t.Fatalf("återanvänd kod: %d %v", st, out)
+		t.Fatalf("reused code: %d %v", st, out)
 	}
 
 	req, _ := http.NewRequest("GET", e.ts.URL+"/userinfo", nil)
@@ -207,15 +207,15 @@ func TestCodeFlowConfidentialClient(t *testing.T) {
 		t.Fatalf("userinfo: %v", info)
 	}
 
-	// Sessionen gör att nästa inloggning går direkt (single sign-on).
+	// The session makes the next sign-in go straight through (single sign-on).
 	r = e.get("/authorize?" + authQuery("app", "").Encode())
 	if r.StatusCode != http.StatusFound || !strings.Contains(r.Header.Get("Location"), "code=") {
 		t.Fatalf("SSO: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
-	// Efter utloggning krävs inloggning igen.
+	// After signing out, sign-in is required again.
 	e.get("/logout")
 	if r := e.get("/authorize?" + authQuery("app", "").Encode()); r.StatusCode != 200 {
-		t.Fatalf("efter utloggning: %d", r.StatusCode)
+		t.Fatalf("after sign-out: %d", r.StatusCode)
 	}
 }
 
@@ -223,16 +223,16 @@ func TestPublicClientNeedsPKCE(t *testing.T) {
 	e := setup(t)
 	r := e.get("/authorize?" + authQuery("spa", "").Encode())
 	if loc, _ := url.Parse(r.Header.Get("Location")); r.StatusCode != 302 || loc.Query().Get("error") != "invalid_request" {
-		t.Fatalf("utan PKCE: %d %s", r.StatusCode, r.Header.Get("Location"))
+		t.Fatalf("without PKCE: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
-	verifier := "en-lång-slumpad-verifierare-1234567890"
-	_, loc := e.login(authQuery("spa", verifier), "anna", "rätt-lösenord")
+	verifier := "a-long-random-verifier-1234567890"
+	_, loc := e.login(authQuery("spa", verifier), "anna", "right-password")
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {loc.Query().Get("code")}, "redirect_uri": {appRedirect},
-		"client_id": {"spa"}, "code_verifier": {"fel"}}
+		"client_id": {"spa"}, "code_verifier": {"wrong"}}
 	if st, out := e.token(form, "", ""); st != 400 || out["error"] != "invalid_grant" {
-		t.Fatalf("fel verifierare: %d %v", st, out)
+		t.Fatalf("wrong verifier: %d %v", st, out)
 	}
-	_, loc = e.login(authQuery("spa", verifier), "anna", "rätt-lösenord")
+	_, loc = e.login(authQuery("spa", verifier), "anna", "right-password")
 	form.Set("code", loc.Query().Get("code"))
 	form.Set("code_verifier", verifier)
 	if st, out := e.token(form, "", ""); st != 200 || out["id_token"] == nil {
@@ -245,17 +245,17 @@ func TestAuthorizeRejectsUnknownRedirect(t *testing.T) {
 	q := authQuery("app", "")
 	q.Set("redirect_uri", "https://ond.example/")
 	if r := e.get("/authorize?" + q.Encode()); r.StatusCode != 400 || r.Header.Get("Location") != "" {
-		t.Fatalf("okänd redirect: %d %s", r.StatusCode, r.Header.Get("Location"))
+		t.Fatalf("unknown redirect: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
-	q = authQuery("okänd", "")
+	q = authQuery("unknown", "")
 	if r := e.get("/authorize?" + q.Encode()); r.StatusCode != 400 {
-		t.Fatalf("okänd klient: %d", r.StatusCode)
+		t.Fatalf("unknown client: %d", r.StatusCode)
 	}
 }
 
 func TestGroupRestriction(t *testing.T) {
 	e := setup(t, Client{ID: "app", Name: "Ekonomisystemet", SecretSHA256: HashSecret("x"), RedirectURIs: []string{appRedirect}, Groups: []string{"ledning"}})
-	r, _ := e.login(authQuery("app", ""), "anna", "rätt-lösenord")
+	r, _ := e.login(authQuery("app", ""), "anna", "right-password")
 	if r.StatusCode != http.StatusForbidden {
 		t.Fatalf("grupp: %d", r.StatusCode)
 	}
@@ -264,11 +264,11 @@ func TestGroupRestriction(t *testing.T) {
 func TestLockout(t *testing.T) {
 	e := setup(t)
 	for range maxFailures {
-		e.login(authQuery("app", ""), "anna", "fel")
+		e.login(authQuery("app", ""), "anna", "wrong")
 	}
-	r, _ := e.login(authQuery("app", ""), "anna", "rätt-lösenord")
+	r, _ := e.login(authQuery("app", ""), "anna", "right-password")
 	if r.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("spärr: %d", r.StatusCode)
+		t.Fatalf("lockout: %d", r.StatusCode)
 	}
 }
 
@@ -292,7 +292,7 @@ func TestLDAPDirectory(t *testing.T) {
 	if _, err := d.PutUser(ldap.User{UID: "anna", GivenName: "Anna", Surname: "Svensson", Mail: "anna@exempel.se"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.SetPassword("anna", "rätt-lösenord-123"); err != nil {
+	if err := d.SetPassword("anna", "right-password-123"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.PutGroup(ldap.Group{CN: "ekonomi", Members: []string{"anna"}}); err != nil {
@@ -311,14 +311,14 @@ func TestLDAPDirectory(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	dir := &LDAPDirectory{URL: "ldap://" + addr, BaseDN: "dc=exempel,dc=se"}
-	id, err := dir.Authenticate("Anna@exempel.se", "rätt-lösenord-123")
+	id, err := dir.Authenticate("Anna@exempel.se", "right-password-123")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if id.UID != "anna" || id.Mail != "anna@exempel.se" || len(id.Groups) != 1 || id.Groups[0] != "ekonomi" || id.GivenName != "Anna" {
 		t.Fatalf("%+v", id)
 	}
-	for _, bad := range [][2]string{{"anna", "fel"}, {"okänd", "x"}, {"anna,ou=x", "y"}, {"anna", ""}} {
+	for _, bad := range [][2]string{{"anna", "wrong"}, {"unknown", "x"}, {"anna,ou=x", "y"}, {"anna", ""}} {
 		if _, err := dir.Authenticate(bad[0], bad[1]); err != ErrBadCredentials {
 			t.Errorf("%v: %v", bad, err)
 		}
@@ -330,27 +330,27 @@ func TestRequirePasskeysForcesEnrollment(t *testing.T) {
 	e.srv.cfg.RequirePasskeys = true
 	r := e.get("/authorize?" + authQuery("app", "").Encode())
 	req := reqRE(body(r))
-	r, err := e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"rätt-lösenord"}})
+	r, err := e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"right-password"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	page := body(r)
 	if r.StatusCode != 200 || !strings.Contains(page, "passkey-register") || strings.Contains(page, `id="skip"`) {
-		t.Fatalf("registrering krävs inte: %d", r.StatusCode)
+		t.Fatalf("registration not required: %d", r.StatusCode)
 	}
-	// Sessionen räcker inte för att komma vidare utan passkey.
+	// The session is not enough to get further without a passkey.
 	r = e.get("/authorize?" + authQuery("app", "").Encode())
 	if r.StatusCode != 200 || !strings.Contains(body(r), "passkey-register") {
-		t.Fatalf("kom vidare utan passkey: %d", r.StatusCode)
+		t.Fatalf("got further without a passkey: %d", r.StatusCode)
 	}
-	// Med en passkey kan lösenordet inte längre användas.
+	// With a passkey the password can no longer be used.
 	if err := e.srv.passkeys.add("anna", webauthn.Credential{ID: []byte{1, 2, 3}}, "test", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	e.client.Jar, _ = cookiejar.New(nil)
-	r, _ = e.login(authQuery("app", ""), "anna", "rätt-lösenord")
+	r, _ = e.login(authQuery("app", ""), "anna", "right-password")
 	if r.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("lösenord godtogs trots passkey: %d", r.StatusCode)
+		t.Fatalf("password accepted despite passkey: %d", r.StatusCode)
 	}
 }
 
@@ -358,17 +358,17 @@ func TestPasskeyEndpointsNeedJSONAndSession(t *testing.T) {
 	e := setup(t)
 	r, err := e.client.PostForm(e.ts.URL+"/passkey/register/begin", url.Values{})
 	if err != nil || r.StatusCode != http.StatusUnsupportedMediaType {
-		t.Fatalf("formulär godtogs: %v %d", err, r.StatusCode)
+		t.Fatalf("form accepted: %v %d", err, r.StatusCode)
 	}
 	r, err = e.client.Post(e.ts.URL+"/passkey/register/begin", "application/json", strings.NewReader("{}"))
 	if err != nil || r.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("utan session: %v %d", err, r.StatusCode)
+		t.Fatalf("without session: %v %d", err, r.StatusCode)
 	}
-	r, err = e.client.Post(e.ts.URL+"/passkey/login/begin", "application/json", strings.NewReader(`{"req":"okänd"}`))
+	r, err = e.client.Post(e.ts.URL+"/passkey/login/begin", "application/json", strings.NewReader(`{"req":"unknown"}`))
 	if err != nil || r.StatusCode != http.StatusBadRequest {
-		t.Fatalf("okänd begäran: %v %d", err, r.StatusCode)
+		t.Fatalf("unknown request: %v %d", err, r.StatusCode)
 	}
-	// Med en giltig inloggningsbegäran får man en utmaning.
+	// With a valid sign-in request you get a challenge.
 	req := reqRE(body(e.get("/authorize?" + authQuery("app", "").Encode())))
 	r, err = e.client.Post(e.ts.URL+"/passkey/login/begin", "application/json", strings.NewReader(`{"req":"`+req+`"}`))
 	if err != nil || r.StatusCode != 200 {
@@ -388,17 +388,17 @@ func TestPasskeyEndpointsNeedJSONAndSession(t *testing.T) {
 func TestAccountPage(t *testing.T) {
 	e := setup(t)
 	if page := body(e.get("/konto")); !strings.Contains(page, `name="req"`) {
-		t.Fatal("kontosidan krävde inte inloggning")
+		t.Fatal("the account page did not require sign-in")
 	}
 	req := reqRE(body(e.get("/konto")))
-	r, err := e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"rätt-lösenord"}})
+	r, err := e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"right-password"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(body(r), "/konto") {
-		t.Fatal("registrering leder inte tillbaka till kontot")
+		t.Fatal("registration does not lead back to the account")
 	}
-	if page := body(e.get("/konto")); !strings.Contains(page, "Anna Svensson") || !strings.Contains(page, "ingen passkey") {
+	if page := body(e.get("/konto")); !strings.Contains(page, "Anna Svensson") || !strings.Contains(page, "no passkey") {
 		t.Fatalf("kontosidan: %s", page)
 	}
 }
@@ -419,9 +419,9 @@ func TestPasskeyStorePersists(t *testing.T) {
 		t.Fatalf("%v %v", ok, uid)
 	}
 	if removed, err := s2.remove("anna", s2.list("anna")[0].ID()); !removed || err != nil {
-		t.Fatal("kunde inte ta bort")
+		t.Fatal("could not remove")
 	}
 	if _, _, ok := s2.byHandle(u.handle); ok {
-		t.Fatal("användare utan passkeys ska inte kunna logga in")
+		t.Fatal("users without passkeys should not be able to sign in")
 	}
 }

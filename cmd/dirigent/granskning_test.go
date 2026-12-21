@@ -15,7 +15,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 )
 
-// fakeReview är git-serverns API för statusar och kommentarer.
+// fakeReview is the git server's API for statuses and comments.
 type fakeReview struct {
 	mu       sync.Mutex
 	statuses map[string]map[string]string
@@ -45,7 +45,7 @@ func (f *fakeReview) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPatch && strings.HasPrefix(path, "/issues/comments/"):
 		f.comments[1] = body["body"]
 	default:
-		http.Error(w, "okänt "+r.Method+" "+path, http.StatusNotFound)
+		http.Error(w, "unknown "+r.Method+" "+path, http.StatusNotFound)
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
@@ -57,8 +57,8 @@ func prBody(sha string) []byte {
 	return b
 }
 
-// En pull request som lägger till en användare får grönt status med vad som
-// körs om; en som ändrar domänen får rött med förklaring.
+// A pull request that adds a user gets a green status with what
+// runs again; one that changes the domain gets red with an explanation.
 func TestReviewPR(t *testing.T) {
 	ctx := context.Background()
 	env, ms, _, _ := miljoEnv(t)
@@ -86,7 +86,7 @@ func TestReviewPR(t *testing.T) {
 		if err := server.SetRef(ctx, "refs/heads/"+ref, c1); err != nil {
 			t.Fatal(err)
 		}
-		c, err := server.Commit(ctx, ref, c1, b, miljo.Forfattare{Namn: "eva", Epost: "e@x"}, "ändring", time.Time{})
+		c, err := server.Commit(ctx, ref, c1, b, miljo.Forfattare{Namn: "eva", Epost: "e@x"}, "change", time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,15 +122,15 @@ func TestReviewPR(t *testing.T) {
 	if st["state"] != "failure" || !strings.Contains(st["description"], "foretag.doman cannot be changed without reinstalling") {
 		t.Errorf("status = %v", st)
 	}
-	// Kommentaren uppdateras i stället för att en ny skrivs.
+	// The comment is updated instead of a new one being written.
 	if len(fake.comments) != 1 || !strings.Contains(fake.comments[1], "Cannot be changed without reinstalling") {
 		t.Errorf("kommentarer = %v", fake.comments)
 	}
 
-	// En ogiltig fil får rött status med var felet är.
+	// An invalid file gets a red status saying where the error is.
 	g := ms.granska(ctx, c1, c1)
 	if g.State != "success" || g.Description != "Nothing changes in the environment" {
-		t.Errorf("oförändrad = %+v", g)
+		t.Errorf("unchanged = %+v", g)
 	}
 	cInvalid := commitOnBranch([]byte("version: 1\nforetag: {}\nskrivare: []\n"))
 	if err := ms.reviewPR(ctx, prBody(cInvalid)); err != nil {

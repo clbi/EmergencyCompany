@@ -13,7 +13,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// Store är klienterna och policyn, sparade som JSON i datakatalogen.
+// Store is the clients and the policy, saved as JSON in the data directory.
 type Store struct {
 	path string
 
@@ -21,21 +21,21 @@ type Store struct {
 	clients map[string]*klientapi.Client
 	policy  klientapi.Policy
 	env     klientapi.Environment
-	// secrets är hemligheterna som datorerna lämnat (ADR 0016), per dator.
-	// De ligger utanför Client så att listan över datorer inte visar dem.
+	// secrets are the secrets the computers have handed over (ADR 0016), per computer.
+	// They are outside Client so that the list of computers does not show them.
 	secrets map[string][]klientapi.Escrow
 }
 
 type stored struct {
 	Clients []*klientapi.Client `json:"clients"`
 	Policy  *klientapi.Policy   `json:"policy,omitempty"`
-	// Environment är Wi-Fi, utdelningar och tjänster för Mac och Linux.
+	// Environment is Wi-Fi, shares and services for Mac and Linux.
 	Environment klientapi.Environment `json:"environment"`
-	// Secrets är administratörslösenord och BitLocker-nycklar per dator.
+	// Secrets are administrator passwords and BitLocker keys per computer.
 	Secrets map[string][]klientapi.Escrow `json:"secrets,omitempty"`
 }
 
-// OpenStore läser path, eller börjar med initial som policy.
+// OpenStore reads path, or starts with initial as the policy.
 func OpenStore(path string, initial klientapi.Policy) (*Store, error) {
 	s := &Store{path: path, clients: map[string]*klientapi.Client{}, policy: initial, secrets: map[string][]klientapi.Escrow{}}
 	b, err := os.ReadFile(path)
@@ -79,7 +79,7 @@ func (s *Store) saveLocked() error {
 	return os.Rename(tmp, s.path)
 }
 
-// Add registrerar en ny dator och ger dess id.
+// Add registers a new computer and gives its id.
 func (s *Store) Add(hostname string) (string, error) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
@@ -90,7 +90,7 @@ func (s *Store) Add(hostname string) (string, error) {
 	return id, s.saveLocked()
 }
 
-// Get ger en dator.
+// Get gives a computer.
 func (s *Store) Get(id string) (klientapi.Client, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -101,13 +101,13 @@ func (s *Store) Get(id string) (klientapi.Client, bool) {
 	return *c, true
 }
 
-// Checkin sparar en rapport.
+// Checkin saves a report.
 func (s *Store) Checkin(id string, r klientapi.Report) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.clients[id]
 	if !ok {
-		return errors.New("okänd dator")
+		return errors.New("unknown computer")
 	}
 	c.LastSeen = time.Now().UTC()
 	c.Report = &r
@@ -117,24 +117,24 @@ func (s *Store) Checkin(id string, r klientapi.Report) error {
 	return s.saveLocked()
 }
 
-// Escrow sparar en hemlighet från en dator. En hemlighet av samma typ och
-// med samma namn ersätts; den förra behålls som föregående, så att den finns
-// kvar om datorn inte hann byta till den nya.
+// Escrow saves a secret from a computer. A secret of the same kind and
+// with the same name is replaced; the previous one is kept as previous, so that it
+// remains if the computer did not manage to switch to the new one.
 func (s *Store) Escrow(id string, e klientapi.Escrow) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.clients[id]; !ok {
-		return errors.New("okänd dator")
+		return errors.New("unknown computer")
 	}
 	e.Updated = time.Now().UTC()
 	var keep []klientapi.Escrow
 	for _, old := range s.secrets[id] {
 		switch {
 		case old.Kind == e.Kind && old.Name == e.Name:
-			old.Name = e.Name + " (föregående)"
+			old.Name = e.Name + " (previous)"
 			keep = append(keep, old)
-		case old.Kind == e.Kind && old.Name == e.Name+" (föregående)":
-			// den äldsta tas bort
+		case old.Kind == e.Kind && (old.Name == e.Name+" (previous)" || old.Name == e.Name+" (föregående)"):
+			// the oldest is removed (" (föregående)" from older versions)
 		default:
 			keep = append(keep, old)
 		}
@@ -143,7 +143,7 @@ func (s *Store) Escrow(id string, e klientapi.Escrow) error {
 	return s.saveLocked()
 }
 
-// Secrets ger hemligheterna för en dator, nyaste först.
+// Secrets gives the secrets for a computer, newest first.
 func (s *Store) Secrets(id string) ([]klientapi.Escrow, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -153,19 +153,19 @@ func (s *Store) Secrets(id string) ([]klientapi.Escrow, bool) {
 	return append([]klientapi.Escrow{}, s.secrets[id]...), true
 }
 
-// Revoke spärrar en dator.
+// Revoke blocks a computer.
 func (s *Store) Revoke(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.clients[id]
 	if !ok {
-		return errors.New("okänd dator")
+		return errors.New("unknown computer")
 	}
 	c.Revoked = true
 	return s.saveLocked()
 }
 
-// Clients ger alla datorer, sorterade på namn.
+// Clients gives all computers, sorted by name.
 func (s *Store) Clients() []klientapi.Client {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,14 +177,14 @@ func (s *Store) Clients() []klientapi.Client {
 	return out
 }
 
-// Policy ger policyn.
+// Policy gives the policy.
 func (s *Store) Policy() klientapi.Policy {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.policy
 }
 
-// SetPolicy ersätter policyn.
+// SetPolicy replaces the policy.
 func (s *Store) SetPolicy(p klientapi.Policy) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -192,14 +192,14 @@ func (s *Store) SetPolicy(p klientapi.Policy) error {
 	return s.saveLocked()
 }
 
-// Environment ger det dirigenten berättat om nätet.
+// Environment gives what the conductor has said about the network.
 func (s *Store) Environment() klientapi.Environment {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.env
 }
 
-// SetEnvironment ersätter det.
+// SetEnvironment replaces it.
 func (s *Store) SetEnvironment(e klientapi.Environment) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -207,13 +207,13 @@ func (s *Store) SetEnvironment(e klientapi.Environment) error {
 	return s.saveLocked()
 }
 
-// SetVPN sparar datorns VPN-inställning.
+// SetVPN saves the computer's VPN setting.
 func (s *Store) SetVPN(id string, v *klientapi.ClientVPN) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.clients[id]
 	if !ok {
-		return errors.New("okänd dator")
+		return errors.New("unknown computer")
 	}
 	c.VPN = v
 	return s.saveLocked()

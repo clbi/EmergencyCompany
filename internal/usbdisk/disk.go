@@ -1,6 +1,6 @@
-// Package usbdisk hittar USB-minnen och skriver USB-imagen till dem på Linux,
-// macOS och Windows. Det används av ec-usb, som teknikern kör på sin egen
-// dator för att skapa USB-minnet.
+// Package usbdisk finds USB sticks and writes the USB image to them on Linux,
+// macOS and Windows. It is used by ec-usb, which the technician runs on their own
+// computer to create the USB stick.
 package usbdisk
 
 import (
@@ -15,12 +15,12 @@ import (
 	"strings"
 )
 
-// Disk är en hel disk som imagen kan skrivas till.
+// Disk is a whole disk the image can be written to.
 type Disk struct {
-	// ID är diskens namn i operativsystemet: /dev/sdb, disk4 eller 2
-	// (Windows disknummer).
+	// ID is the disk's name in the operating system: /dev/sdb, disk4 or 2
+	// (Windows disk number).
 	ID string
-	// Path är enheten som skrivs: /dev/sdb, /dev/rdisk4 eller \\.\PhysicalDrive2.
+	// Path is the device written: /dev/sdb, /dev/rdisk4 or \\.\PhysicalDrive2.
 	Path  string
 	Model string
 	Size  int64
@@ -29,17 +29,17 @@ type Disk struct {
 func (d Disk) String() string {
 	m := strings.TrimSpace(d.Model)
 	if m == "" {
-		m = "okänd modell"
+		m = "unknown model"
 	}
 	return fmt.Sprintf("%s  %s  (%s)", d.ID, HumanSize(d.Size), m)
 }
 
-// HumanSize skriver en storlek i GB med en decimal.
+// HumanSize writes a size in GB with one decimal.
 func HumanSize(n int64) string {
 	return fmt.Sprintf("%.1f GB", float64(n)/1e9)
 }
 
-// flexBool tolkar både true/false och "0"/"1" (äldre lsblk).
+// flexBool parses both true/false and "0"/"1" (older lsblk).
 type flexBool bool
 
 func (b *flexBool) UnmarshalJSON(p []byte) error {
@@ -48,7 +48,7 @@ func (b *flexBool) UnmarshalJSON(p []byte) error {
 	return nil
 }
 
-// flexInt tolkar både tal och tal i strängar (äldre lsblk).
+// flexInt parses both numbers and numbers in strings (older lsblk).
 type flexInt int64
 
 func (n *flexInt) UnmarshalJSON(p []byte) error {
@@ -93,14 +93,14 @@ func (d lsblkDev) mounts() []string {
 	return m
 }
 
-// systemMounts är monteringspunkter som visar att disken är datorns egen.
+// systemMounts are mount points that show the disk is the computer's own.
 var systemMounts = map[string]bool{"/": true, "/boot": true, "/boot/efi": true, "/efi": true, "/usr": true, "/home": true, "[SWAP]": true}
 
-// ParseLsblk tolkar utdata från
+// ParseLsblk parses the output of
 //
 //	lsblk -J -b -o NAME,PATH,SIZE,TRAN,RM,HOTPLUG,MODEL,TYPE,RO,MOUNTPOINT
 //
-// och ger USB-diskar och flyttbara diskar som inte bär datorns eget system.
+// and returns USB disks and removable disks that do not carry the computer's own system.
 func ParseLsblk(b []byte) ([]Disk, error) {
 	var out struct {
 		Blockdevices []lsblkDev `json:"blockdevices"`
@@ -139,8 +139,8 @@ func ParseLsblk(b []byte) ([]Disk, error) {
 	return disks, nil
 }
 
-// LsblkMounts ger monteringspunkterna för disken och dess partitioner ur
-// lsblk -J -o NAME,MOUNTPOINT för just den disken.
+// LsblkMounts returns the mount points of the disk and its partitions from
+// lsblk -J -o NAME,MOUNTPOINT for just that disk.
 func LsblkMounts(b []byte) ([]string, error) {
 	var out struct {
 		Blockdevices []lsblkDev `json:"blockdevices"`
@@ -165,10 +165,10 @@ type winDisk struct {
 	IsReadOnly   bool    `json:"IsReadOnly"`
 }
 
-// WindowsListCommand är PowerShell-kommandot vars utdata ParseWindows tolkar.
+// WindowsListCommand is the PowerShell command whose output ParseWindows parses.
 const WindowsListCommand = `ConvertTo-Json -InputObject @(Get-Disk | Select-Object Number,FriendlyName,Size,@{n='BusType';e={[string]$_.BusType}},IsSystem,IsBoot,IsReadOnly)`
 
-// ParseWindows tolkar utdata från WindowsListCommand och ger USB-diskarna.
+// ParseWindows parses the output of WindowsListCommand and returns the USB disks.
 func ParseWindows(b []byte) ([]Disk, error) {
 	b = bytes.TrimSpace(b)
 	if len(b) == 0 {
@@ -187,7 +187,7 @@ func ParseWindows(b []byte) ([]Disk, error) {
 	var disks []Disk
 	for _, d := range ds {
 		bus := fmt.Sprint(d.BusType)
-		// BusType 7 är USB när den inte skrivs som text.
+		// BusType 7 is USB when it is not written as text.
 		if !strings.EqualFold(bus, "USB") && bus != "7" {
 			continue
 		}
@@ -200,8 +200,8 @@ func ParseWindows(b []byte) ([]Disk, error) {
 	return disks, nil
 }
 
-// ParsePlist tolkar en XML-plist (diskutil -plist) till map, []any, string,
-// int64, bool och float64.
+// ParsePlist parses an XML plist (diskutil -plist) into map, []any, string,
+// int64, bool and float64.
 func ParsePlist(b []byte) (any, error) {
 	dec := xml.NewDecoder(bytes.NewReader(b))
 	for {
@@ -215,7 +215,7 @@ func ParsePlist(b []byte) (any, error) {
 	}
 }
 
-// plistValue läser nästa värde. Om start är satt är det värdets startelement.
+// plistValue reads the next value. If start is set, it is the value's start element.
 func plistValue(dec *xml.Decoder, start *xml.StartElement) (any, error) {
 	if start == nil {
 		for {
@@ -245,7 +245,7 @@ func plistValue(dec *xml.Decoder, start *xml.StartElement) (any, error) {
 				return m, nil
 			case xml.StartElement:
 				if t.Name.Local != "key" {
-					return nil, fmt.Errorf("väntade key, fick %s", t.Name.Local)
+					return nil, fmt.Errorf("expected key, got %s", t.Name.Local)
 				}
 				var k string
 				if err := dec.DecodeElement(&k, &t); err != nil {
@@ -297,7 +297,7 @@ func plistValue(dec *xml.Decoder, start *xml.StartElement) (any, error) {
 	}
 }
 
-// ParseDiskutilList ger diskarna i WholeDisks ur diskutil list -plist.
+// ParseDiskutilList returns the disks in WholeDisks from diskutil list -plist.
 func ParseDiskutilList(b []byte) ([]string, error) {
 	v, err := ParsePlist(b)
 	if err != nil {
@@ -305,7 +305,7 @@ func ParseDiskutilList(b []byte) ([]string, error) {
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return nil, errors.New("diskutil list: oväntat format")
+		return nil, errors.New("diskutil list: unexpected format")
 	}
 	var out []string
 	a, _ := m["WholeDisks"].([]any)
@@ -318,8 +318,8 @@ func ParseDiskutilList(b []byte) ([]string, error) {
 	return out, nil
 }
 
-// ParseDiskutilInfo ger disken ur diskutil info -plist diskN, eller ok=false
-// om den inte är en extern, skrivbar hel disk.
+// ParseDiskutilInfo returns the disk from diskutil info -plist diskN, or ok=false
+// if it is not an external, writable whole disk.
 func ParseDiskutilInfo(b []byte) (Disk, bool, error) {
 	v, err := ParsePlist(b)
 	if err != nil {
@@ -327,7 +327,7 @@ func ParseDiskutilInfo(b []byte) (Disk, bool, error) {
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return Disk{}, false, errors.New("diskutil info: oväntat format")
+		return Disk{}, false, errors.New("diskutil info: unexpected format")
 	}
 	id, _ := m["DeviceIdentifier"].(string)
 	size, _ := m["TotalSize"].(int64)

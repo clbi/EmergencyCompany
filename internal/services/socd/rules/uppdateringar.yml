@@ -1,45 +1,45 @@
-# Grundregler för EmergencyCompany: uppdateringarna i drift (ADR 0021).
-# Dirigenten loggar när en maskin inte fått säkerhetsuppdateringar på tre
-# dygn (högst en gång per dygn och maskin) och när en omstart i
-# underhållsfönstret inte gick igenom.
+# Base rules for EmergencyCompany: the updates in production (ADR 0021). The
+# conductor logs when a machine has not had security updates in three days (at
+# most once a day per machine) and when a restart in the maintenance window
+# did not go through.
 id: ec-ingen-sakerhetsuppdatering
-title: "{{server}} har inte fått säkerhetsuppdateringar på tre dygn"
+title: "{{server}} has not had security updates in three days"
 description: >-
-  unattended-upgrades har inte installerat säkerhetsuppdateringar på maskinen
-  på över tre dygn. Oftast saknar den internet eller når inte Ubuntus arkiv
-  genom routervärden. Läget står på dirigentens sida Datorer; på maskinen
-  visar /var/log/unattended-upgrades/ vad som hänt.
+  unattended-upgrades has not installed security updates on the machine for
+  over three days. Usually it has no internet or does not reach Ubuntu's
+  archive through the router host. The state is on the conductor's Computers
+  page; on the machine, /var/log/unattended-upgrades/ shows what happened.
 severity: medium
-tags: [uppdateringar]
+tags: [updates]
 where:
   app: dirigent
 regex:
-  message: '^ingen säkerhetsuppdatering(?: .*)? värd=(?P<server>\S+)'
+  message: '^no security update(?: .*)? host=(?P<server>\S+)'
 ---
 id: ec-omstart-misslyckades
-title: "Omstarten av {{server}} i underhållsfönstret misslyckades"
+title: "The restart of {{server}} in the maintenance window failed"
 description: >-
-  Dirigenten startade om maskinen efter säkerhetsuppdateringar, men den kom
-  inte tillbaka eller gick inte att starta om. Underhållet avbröts så att inga
-  fler maskiner startas om. Kontrollera maskinen på plats; felet står i
-  loggraden.
+  The conductor restarted the machine after security updates, but it did not
+  come back or could not be restarted. The maintenance was stopped so that no
+  more machines are restarted. Check the machine on site; the error is in the
+  log line.
 severity: high
-tags: [uppdateringar]
+tags: [updates]
 where:
   app: dirigent
 regex:
-  message: '^omstart misslyckades(?: .*)? värd=(?P<server>\S+)'
+  message: '^restart failed(?: .*)? host=(?P<server>\S+)'
 ---
 id: ec-uppdatering-misslyckades
-title: "Uppdateringen av {{workload}} på {{server}} misslyckades"
+title: "The update of {{workload}} on {{server}} failed"
 description: >-
-  Tjänsten skapades om med en ny avbild eller en ny version av våra program i
-  underhållsfönstret, men den kom inte igång. Läs tjänstens logg på
-  dirigentens sida Datorer. En ny avbild med samma tagg kan ha ändrat något;
-  felet står i loggraden.
+  The service was recreated with a new image or a new version of our programs
+  in the maintenance window, but it did not start. Read the service's log on
+  the conductor's Computers page. A new image with the same tag may have
+  changed something; the error is in the log line.
 severity: high
-tags: [uppdateringar]
+tags: [updates]
 where:
   app: dirigent
 regex:
-  message: '^uppdatering misslyckades(?: .*)? arbetslast=(?P<workload>\S+).*(?:^| )värd=(?P<server>\S+)'
+  message: '^update failed(?: .*)? host=(?P<server>\S+).*(?:^| )workload=(?P<workload>\S+)'

@@ -1,8 +1,8 @@
 package main
 
-// Fas 4: Windows-datorer (ADR 0008). Teknikern väljer Samba AD eller
-// Entra ID, anger var Windows-mediet finns, och dirigenten startar Samba AD,
-// klienthanteringen och nätverksinstallationen och installerar Windows-VM:ar.
+// Phase 4: Windows computers (ADR 0008). The technician chooses Samba AD or
+// Entra ID, gives the location of the Windows media, and the conductor starts
+// Samba AD, client management and the network installation and installs Windows VMs.
 
 import (
 	"context"
@@ -33,11 +33,11 @@ import (
 	"github.com/clbi/emergencycompany/internal/winunattend"
 )
 
-// Val för Windows-anslutning.
+// Choices for the Windows join.
 const (
 	joinSamba = "Samba AD"
 	joinEntra = "Entra ID"
-	// skipMedia betyder att inga Windows-datorer installeras nu.
+	// skipMedia means no Windows computers are installed now.
 	skipMedia = "skip"
 )
 
@@ -48,18 +48,18 @@ const (
 	dlOwn       = "No, I will provide the ISO myself"
 )
 
-// sambaImageDefault är Samba-avbilden för sambaad och windeploy. Den kan
-// skrivas över med Images["samba"].
+// sambaImageDefault is the Samba image for sambaad and windeploy. It can be
+// overridden with Images["samba"].
 const sambaImageDefault = "ghcr.io/clbi/emergencycompany/samba:latest"
 
-// Hemligheter som styr andra steg (DNS, DHCP och katalogen) när Windows-
-// stegen körts.
+// Secrets that steer other steps (DNS, DHCP and the directory) once the
+// Windows steps have run.
 const (
 	secretSambaActive = "windows.sambaad.aktiv"
 	secretNetBoot     = "windows.natverksboot.aktiv"
 )
 
-// Sökvägar på värden som windeploy får inmonterade.
+// Paths on the host that windeploy gets mounted.
 const (
 	hostIPXEDir = "/usr/lib/ipxe"
 	hostWimboot = "/usr/lib/emergencycompany/wimboot"
@@ -68,7 +68,7 @@ const (
 func windowsSteps(env *Env, fileServer bool) []plan.Step {
 	return []plan.Step{
 		{ID: "windows", Title: "Windows: join", DependsOn: []string{"m365", "ldap"}, Run: env.windowsJoin},
-		// Samba AD lägger sina lösenord i valvet.
+		// Samba AD puts its passwords in the vault.
 		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns", "valv"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
@@ -86,8 +86,8 @@ func (env *Env) sambaImage() string {
 	return sambaImageDefault
 }
 
-// windowsJoin frågar hur Windows-datorerna ska anslutas. Entra ID kräver
-// Microsoft 365.
+// windowsJoin asks how the Windows computers should be joined. Entra ID
+// requires Microsoft 365.
 func (env *Env) windowsJoin(ctx context.Context, sc *plan.StepContext) error {
 	m365, err := m365Enabled(ctx, sc)
 	if err != nil {
@@ -117,11 +117,11 @@ func joinChoice(ctx context.Context, sc *plan.StepContext) (string, error) {
 	return answer(ctx, sc, "windows.anslutning")
 }
 
-// realm är AD-domänen, en underdomän till företagets domän.
+// realm is the AD domain, a subdomain of the company's domain.
 func (s *site) realm() string { return "ad." + s.Domain }
 
-// netbiosName gör ett NetBIOS-namn (högst 15 tecken, A–Z och 0–9) av
-// domänens första del.
+// netbiosName makes a NetBIOS name (at most 15 characters, A–Z and 0–9) from
+// the first part of the domain.
 func netbiosName(domain string) string {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(strings.SplitN(domain, ".", 2)[0]) {
@@ -139,7 +139,7 @@ func netbiosName(domain string) string {
 	return n
 }
 
-// windowsForwardZones är DNS-zonerna som skickas till Samba AD.
+// windowsForwardZones are the DNS zones forwarded to Samba AD.
 func (env *Env) windowsForwardZones(s *site) []dns.ForwardZone {
 	if env.Secrets.value(secretSambaActive) == "" {
 		return nil
@@ -147,7 +147,7 @@ func (env *Env) windowsForwardZones(s *site) []dns.ForwardZone {
 	return []dns.ForwardZone{{Name: s.realm(), Servers: []string{net.JoinHostPort(s.svc("ad"), "53")}}}
 }
 
-// windowsNetBoot pekar PXE-klienter till nätverksinstallationen.
+// windowsNetBoot points PXE clients to the network installation.
 func (env *Env) windowsNetBoot(s *site) *dhcp.NetBoot {
 	if env.Secrets.value(secretNetBoot) == "" {
 		return nil
@@ -156,11 +156,11 @@ func (env *Env) windowsNetBoot(s *site) *dhcp.NetBoot {
 	return &dhcp.NetBoot{Server: ip, IPXEScript: "http://" + ip + "/boot.ipxe"}
 }
 
-// sambaSyncCert är namnet (CN) på Samba AD:s klientcertifikat mot katalogen.
+// sambaSyncCert is the name (CN) of Samba AD's client certificate towards the directory.
 const sambaSyncCert = "sambaad.synk"
 
-// ldapSyncClients är klientcertifikaten som får hämta lösenordssynken.
-// Filservern hämtar bara NT-hashar (ADR 0013).
+// ldapSyncClients are the client certificates that may fetch the password sync.
+// The file server only fetches NT hashes (ADR 0013).
 func (env *Env) ldapSyncClients() []string {
 	if env.Secrets.value(secretSambaActive) == "" {
 		return []string{"filserver"}
@@ -168,9 +168,9 @@ func (env *Env) ldapSyncClients() []string {
 	return []string{"filserver", sambaSyncCert}
 }
 
-// ldapListen ger katalogens adresser. Samba AD har 389 och 636 på sin egen
-// adress på samma värd, så då lyssnar katalogen bara på värdens och
-// routerns adresser och loopback i stället för på alla.
+// ldapListen gives the directory's addresses. Samba AD has 389 and 636 on its
+// own address on the same host, so then the directory listens only on the
+// host's and the router's addresses and loopback instead of on all.
 func (env *Env) ldapListen(s *site) (plain, tls string) {
 	if env.Secrets.value(secretSambaActive) == "" {
 		return "", ""
@@ -186,8 +186,8 @@ func (env *Env) ldapListen(s *site) (plain, tls string) {
 	return strings.Join(p, ","), strings.Join(t, ",")
 }
 
-// internalClientCert ger ett klientcertifikat från dirigentens CA, sparat
-// bland hemligheterna, för tjänster som ska nå katalogens admin-API.
+// internalClientCert gives a client certificate from the conductor's CA, saved
+// among the secrets, for services that need the directory's admin API.
 func (env *Env) internalClientCert(name string) (string, string, error) {
 	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
 		return c, k, nil
@@ -228,8 +228,8 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	if err != nil {
 		return err
 	}
-	// Katalogen ska lämna ut NT-hashar till Samba AD, och DNS skicka
-	// AD-zonen dit.
+	// The directory should hand out NT hashes to Samba AD, and DNS forward the
+	// AD zone there.
 	if _, err := env.Secrets.set(secretSambaActive, "1"); err != nil {
 		return err
 	}
@@ -265,17 +265,17 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	}
 	now := time.Now().UTC()
 	for _, e := range []struct{ path, title, user, pw, note string }{
-		{"tjanster/samba-ad-administrator", "Samba AD: Administrator", "Administrator@" + strings.ToUpper(cfg.Realm), adminPw, "Domänens administratör. Använd helst ett eget konto i gruppen admins."},
-		{"tjanster/samba-ad-ec-join", "Samba AD: anslutningskonto", "ec-join@" + strings.ToUpper(cfg.Realm), joinPw, "Får bara ansluta datorer till domänen."},
+		{"tjanster/samba-ad-administrator", "Samba AD: Administrator", "Administrator@" + strings.ToUpper(cfg.Realm), adminPw, "The domain's administrator. Preferably use your own account in the group admins."},
+		{"tjanster/samba-ad-ec-join", "Samba AD: join account", "ec-join@" + strings.ToUpper(cfg.Realm), joinPw, "May only join computers to the domain."},
 	} {
-		if err := env.vaultPut(ctx, s, e.path, vault.Entry{Title: e.title, Username: e.user, Value: e.pw, Note: e.note, Updated: now, UpdatedBy: "dirigenten"}); err != nil {
+		if err := env.vaultPut(ctx, s, e.path, vault.Entry{Title: e.title, Username: e.user, Value: e.pw, Note: e.note, Updated: now, UpdatedBy: "conductor"}); err != nil {
 			return err
 		}
 	}
 	msg := fmt.Sprintf("The Windows domain %s (%s) is running on %s. Users and groups are synced from the directory every minute; members of admins become domain administrators. Passwords are changed in the directory, not in Windows.",
 		strings.ToUpper(cfg.Realm), cfg.NetBIOS, ip)
 	if fileServer {
-		msg += fmt.Sprintf(` Filservern har utdelningarna \\%s\gemensam och \\%s\hem.`, cfg.Realm, cfg.Realm)
+		msg += fmt.Sprintf(` The file server has the shares \\%s\gemensam and \\%s\hem.`, cfg.Realm, cfg.Realm)
 	}
 	sc.Progress(1, msg)
 	return nil
@@ -312,9 +312,9 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.name("soc"), socdPort), ServerName: s.name("soc")},
 		CCCP:   &klientapi.CCCP{Server: "https://" + s.name("cccp"), Token: cccpToken},
 		Policy: klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}},
-		// Alla datorer får en VPN-tunnel som alltid är uppe utanför kontoret (ADR 0018).
+		// All computers get a VPN tunnel that is always up outside the office (ADR 0018).
 		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.name("vpn"), vpnComputersPort), Domain: s.Domain},
-		// Alla datorer får chattprogrammet, inställt på företagets chatt.
+		// All computers get the chat program, set up for the company's chat.
 		Chat: &klientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.name("chatt")}}
 	sc.Progress(0.3, "starting client management on "+s.name("klient"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
@@ -326,7 +326,7 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	}); err != nil {
 		return err
 	}
-	// Svarsfilerna låser installationsskriptet med dess SHA-256.
+	// The answer files lock the installation script with its SHA-256.
 	sc.Progress(0.7, "getting the install script")
 	hc, err := env.companyClient(s)
 	if err != nil {
@@ -425,8 +425,8 @@ func mediaReady(host string, st agentapi.MediaStatus) string {
 	return msg
 }
 
-// prepareMedia hämtar och packar upp Windows-mediet på en värd och väntar
-// tills det är klart. Förloppet visas mellan from och to.
+// prepareMedia downloads and unpacks the Windows media on a host and waits
+// until it is ready. The progress is shown between from and to.
 func prepareMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client, src string, from, to float64) (agentapi.MediaStatus, error) {
 	if st, err := c.Media(ctx, "windows"); err == nil && st.State == agentapi.MediaReady {
 		return st, nil
@@ -454,7 +454,7 @@ func prepareMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client,
 	}
 }
 
-// unattendBase är svarsfilens inställningar utom datornamnet.
+// unattendBase is the answer file's settings except the computer name.
 func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site, media agentapi.MediaStatus) (winunattend.Options, error) {
 	j, err := joinChoice(ctx, sc)
 	if err != nil {
@@ -472,9 +472,9 @@ func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *site,
 	} else {
 		o.Join = winunattend.Entra
 	}
-	if err := env.vaultPut(ctx, s, "tjanster/windows-administrator", vault.Entry{Title: "Windows: lokal administratör",
-		Username: "Administrator", Value: adminPw, Note: "Den inbyggda administratören på alla Windows-datorer som dirigenten installerat.",
-		Updated: time.Now().UTC(), UpdatedBy: "dirigenten"}); err != nil {
+	if err := env.vaultPut(ctx, s, "tjanster/windows-administrator", vault.Entry{Title: "Windows: local administrator",
+		Username: "Administrator", Value: adminPw, Note: "The built-in administrator on all Windows computers the conductor has installed.",
+		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return winunattend.Options{}, err
 	}
 	return o, nil
@@ -500,7 +500,7 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	ip := s.svc("deploy")
 	cfg := windeploy.Config{IP: ip, Unattend: o}
-	cfg.Unattend.AdminPassword, cfg.Unattend.JoinPassword = "", "" // ligger i egna filer
+	cfg.Unattend.AdminPassword, cfg.Unattend.JoinPassword = "", "" // kept in separate files
 	sc.Progress(0.3, "starting the network installation on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "windeploy", Image: env.sambaImage(), Service: "windeploy", HostNetwork: true, Data: true,
@@ -538,7 +538,7 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, "No Windows media, so no Windows VMs are installed.")
 		return nil
 	}
-	// Med flera värdar väljer teknikern vilken som kör VM:arna.
+	// With several hosts the technician chooses which one runs the VMs.
 	host, c, err := env.pickHost(ctx, sc, "windows.vmvard", "Which host should run the Windows VMs?")
 	if err != nil {
 		return err
@@ -572,7 +572,7 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, "No Windows VMs.")
 		return nil
 	}
-	// Mediet finns på routervärden; en annan värd hämtar det själv.
+	// The media is on the router host; another host fetches it itself.
 	if host != s.Host {
 		sc.Progress(0, "preparing the Windows media on "+host)
 		if media, err = prepareMedia(ctx, sc, c, media.Source, 0, 0.5); err != nil {
@@ -602,17 +602,17 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// chatName är namnet på företagets chatt i chattprogrammet.
+// chatName is the name of the company's chat in the chat program.
 func chatName(company string) string {
 	if c := strings.TrimSpace(company); c != "" {
 		return c
 	}
-	return "Företagets chatt"
+	return "The company chat"
 }
 
-// sambaADPorts är portarna en domänkontrollant behöver (ADR 0016): DNS,
-// Kerberos, LDAP (även CLDAP över UDP för att hitta domänkontrollanten),
-// RPC med dynamiska portar, SMB för sysvol, globala katalogen och NetBIOS.
+// sambaADPorts are the ports a domain controller needs (ADR 0016): DNS,
+// Kerberos, LDAP (also CLDAP over UDP to find the domain controller),
+// RPC with dynamic ports, SMB for sysvol, the global catalog and NetBIOS.
 var sambaADPorts = &agentapi.Inbound{Ports: slices.Concat(
 	agentapi.TCP(53, 88, 135, 139, 389, 445, 464, 636, 3268, 3269),
 	agentapi.UDP(53, 88, 137, 138, 389, 464),

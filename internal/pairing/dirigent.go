@@ -16,28 +16,29 @@ import (
 	"github.com/clbi/emergencycompany/internal/pki"
 )
 
-// ErrWrongCode betyder att koden inte stämde.
+// ErrWrongCode means the code did not match.
 var ErrWrongCode = errors.New("wrong code")
 
-// Result är en lyckad parning.
+// Result is a successful pairing.
 type Result struct {
 	Hostname    string
-	Fingerprint string // värdens certifikat
+	Fingerprint string // the host's certificate
 }
 
-// Pair parar värden på addr (host:port) med dirigentens CA, med koden som
-// teknikern läst av på värdens skärm. Värdens adress och namn läggs in i
-// certifikatet.
+// Pair pairs the host at addr (host:port) with the conductor's CA, using the code
+// the technician read off the host's screen. The host's address and name are put in
+// the certificate.
 func Pair(ctx context.Context, ca *pki.CA, addr, code string) (Result, error) {
 	return PairAs(ctx, ca, addr, code, nil)
 }
 
-// PairAs är Pair, med fler namn eller adresser i värdens certifikat. När
-// dirigenten parar över 127.0.0.1 med värden på samma maskin (ADR 0023)
-// måste certifikatet också gälla maskinens adress i företagets nät, där
-// dirigenten sedan når värdagentens API.
+// PairAs is Pair, with more names or addresses in the host's certificate.
+// When the conductor pairs over 127.0.0.1 with the host on the same machine
+// (ADR 0023), the certificate must also be valid for the machine's address
+// in the company network, where the conductor then reaches the host
+// agent's API.
 func PairAs(ctx context.Context, ca *pki.CA, addr, code string, names []string) (Result, error) {
-	// Transporten är inte autentiserad; äktheten kommer från HMAC med koden.
+	// The transport is not authenticated; authenticity comes from HMAC with the code.
 	cl := &http.Client{
 		Timeout:   15 * time.Second,
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13}}, //nolint:gosec // se paketdokumentationen

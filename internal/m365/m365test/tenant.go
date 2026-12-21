@@ -1,5 +1,5 @@
-// Package m365test är en liten Microsoft 365-tenant i minnet för tester och
-// demo: inloggning och de delar av Microsoft Graph som paketet m365 använder.
+// Package m365test is a small Microsoft 365 tenant in memory for tests and
+// demos: sign-in and the parts of Microsoft Graph that the package m365 uses.
 package m365test
 
 import (
@@ -18,34 +18,34 @@ import (
 	"time"
 )
 
-// Tenant är en liten Microsoft-tenant i minnet: inloggning och de delar
-// av Graph som paketet använder.
+// Tenant is a small Microsoft tenant in memory: sign-in and the parts
+// of Graph that the package uses.
 type Tenant struct {
 	t   testing.TB
 	srv *httptest.Server
 
 	Mu           sync.Mutex
 	n            int
-	PendingPolls int // antal "authorization_pending" innan enhetskoden godtas
+	PendingPolls int // number of "authorization_pending" before the device code is accepted
 	Apps         map[string]map[string]any
 	SPs          map[string]map[string]any // id -> {appId, ...}
 	Assignments  []map[string]string
 	Domains      map[string]*m365.Domain
 	TXTVisible   bool
-	Users        map[string]map[string]any // upn -> användare
+	Users        map[string]map[string]any // upn -> user
 	Groups       map[string]map[string]any
 	Members      map[string][]string
-	TeamRetries  int // antal 404 innan teamet kan skapas
+	TeamRetries  int // number of 404s before the team can be created
 	Teams        map[string]bool
 	SKUs         []map[string]any
-	// Federation är domänernas federation (internalDomainFederation).
+	// Federation is the domains' federation (internalDomainFederation).
 	Federation map[string]map[string]any
-	Revoked    []string // användare vars sessioner återkallats
-	Deleted    []string // borttagna användare
+	Revoked    []string // users whose sessions have been revoked
+	Deleted    []string // removed users
 }
 
-// New startar en tenant med en verifierad onmicrosoft.com-domän, en
-// global administratör och 25 licenser av SPB.
+// New starts a tenant with a verified onmicrosoft.com domain, a
+// global administrator and 25 licences of SPB.
 func New(t testing.TB) *Tenant {
 	f := &Tenant{t: t, Apps: map[string]map[string]any{}, SPs: map[string]map[string]any{},
 		Domains: map[string]*m365.Domain{"contoso.onmicrosoft.com": {ID: "contoso.onmicrosoft.com", IsVerified: true, IsDefault: true}},
@@ -69,13 +69,13 @@ func (f *Tenant) id(prefix string) string {
 	return fmt.Sprintf("%s-%d", prefix, f.n)
 }
 
-// URL är adressen till både inloggningen och Graph (under /v1.0).
+// URL is the address of both the sign-in and Graph (under /v1.0).
 func (f *Tenant) URL() string { return f.srv.URL }
 
-// HTTP är en klient mot servern.
+// HTTP is a client against the server.
 func (f *Tenant) HTTP() *http.Client { return f.srv.Client() }
 
-// Client är en Graph-klient med en godtycklig token, utan väntan mellan försök.
+// Client is a Graph client with an arbitrary token, without waiting between attempts.
 func (f *Tenant) Client() *m365.Client {
 	return &m365.Client{HTTP: f.srv.Client(), Graph: f.srv.URL + "/v1.0", Token: m365.StaticToken("tok"),
 		Sleep: func(context.Context, time.Duration) error { return nil }}
@@ -152,7 +152,7 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Header.Get("Authorization") == "" {
-		fail(401, "ingen token")
+		fail(401, "no token")
 		return
 	}
 	p = strings.TrimPrefix(p, "/v1.0")
@@ -228,7 +228,7 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 	case len(seg) >= 2 && seg[0] == "domains":
 		d := f.Domains[seg[1]]
 		if d == nil {
-			fail(404, "ingen domän")
+			fail(404, "no domain")
 			return
 		}
 		switch {
@@ -262,13 +262,13 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 				delete(f.Federation, d.ID)
 				reply(204, nil)
 			default:
-				fail(404, "ingen federation")
+				fail(404, "no federation")
 			}
 		case len(seg) == 2 && r.Method == "GET":
 			reply(200, d)
 		case len(seg) == 2 && r.Method == "PATCH":
 			if !d.IsVerified {
-				fail(400, "inte verifierad")
+				fail(400, "not verified")
 				return
 			}
 			d.IsDefault = body["isDefault"] == true
@@ -316,7 +316,7 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 		upn := fmt.Sprint(body["userPrincipalName"])
 		pw := body["passwordProfile"].(map[string]any)["password"].(string)
 		if len(pw) < 8 {
-			fail(400, "för kort lösenord")
+			fail(400, "password too short")
 			return
 		}
 		if f.federated(upn) && body["onPremisesImmutableId"] == nil {
@@ -384,7 +384,7 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 	case len(seg) >= 3 && seg[0] == "groups":
 		g := f.Groups[seg[1]]
 		if g == nil {
-			fail(404, "ingen grupp")
+			fail(404, "no group")
 			return
 		}
 		switch {
@@ -411,7 +411,7 @@ func (f *Tenant) serve(w http.ResponseWriter, r *http.Request) {
 			reply(200, map[string]string{"webUrl": "https://contoso.sharepoint.com/sites/" + fmt.Sprint(g["mailNickname"])})
 		}
 	default:
-		f.t.Errorf("oväntat anrop %s %s", r.Method, r.URL)
-		fail(404, "okänt")
+		f.t.Errorf("unexpected call %s %s", r.Method, r.URL)
+		fail(404, "unknown")
 	}
 }

@@ -16,34 +16,34 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// AdminManager sköter det lokala administratörskontot (ADR 0016).
+// AdminManager manages the local administrator account (ADR 0016).
 type AdminManager interface {
-	// SetLocalAdmin skapar kontot eller byter dess lösenord, slår på det
-	// och lägger det i gruppen Administratörer (S-1-5-32-544).
+	// SetLocalAdmin creates the account or changes its password, enables it
+	// and adds it to the group Administrators (S-1-5-32-544).
 	SetLocalAdmin(ctx context.Context, name, password string) error
-	// DisableBuiltinAdmin stänger av kontot med RID 500.
+	// DisableBuiltinAdmin disables the account with RID 500.
 	DisableBuiltinAdmin(ctx context.Context) error
 }
 
-// BitLockerManager sköter krypteringen av systemdisken (ADR 0016).
+// BitLockerManager manages the encryption of the system disk (ADR 0016).
 type BitLockerManager interface {
-	// BitLockerRecovery ser till att systemdisken har en återställningsnyckel
-	// och ger volymen och nyckeln. Utan TPM ger den ErrNoTPM.
+	// BitLockerRecovery makes sure the system disk has a recovery key
+	// and gives the volume and the key. Without a TPM it gives ErrNoTPM.
 	BitLockerRecovery(ctx context.Context) (volume, recovery string, err error)
-	// EnableBitLocker slår på krypteringen med TPM om den är av, och ger
-	// tillståndet, till exempel "krypterad".
+	// EnableBitLocker turns on encryption with the TPM if it is off, and gives
+	// the state, for example "encrypted".
 	EnableBitLocker(ctx context.Context) (status string, err error)
 }
 
-// ErrNoTPM betyder att datorn saknar en TPM som BitLocker kan använda.
-var ErrNoTPM = errors.New("ingen TPM")
+// ErrNoTPM means that the computer lacks a TPM that BitLocker can use.
+var ErrNoTPM = errors.New("no TPM")
 
 const secretsStateFile = "hemligheter.json"
 
 type secretsState struct {
 	AdminName    string    `json:"adminName,omitempty"`
 	AdminRotated time.Time `json:"adminRotated,omitempty"`
-	// BitLocker är SHA-256 av den senast lämnade återställningsnyckeln.
+	// BitLocker is the SHA-256 of the most recently escrowed recovery key.
 	BitLocker string `json:"bitlocker,omitempty"`
 }
 
@@ -60,15 +60,15 @@ func (a *Agent) saveSecretsState(st secretsState) error {
 	return os.WriteFile(filepath.Join(a.Dir, secretsStateFile), b, 0o600)
 }
 
-// escrow lämnar en hemlighet till klienthanteringen.
+// escrow hands a secret to client management.
 func (a *Agent) escrow(ctx context.Context, e klientapi.Escrow) error {
 	var out map[string]string
 	return a.post(ctx, a.client, "/v1/escrow", e, &out)
 }
 
-// localAdmin ser till att administratörskontot finns med ett lösenord som
-// klienthanteringen har, byter lösenordet efter RotateDays och stänger av
-// den inbyggda administratören. Lösenordet lämnas alltid innan det sätts.
+// localAdmin makes sure the administrator account exists with a password that
+// client management has, changes the password after RotateDays and disables
+// the built-in administrator. The password is always escrowed before it is set.
 func (a *Agent) localAdmin(ctx context.Context, la *klientapi.LocalAdmin) {
 	m, ok := a.Sys.(AdminManager)
 	if la == nil || !ok {
@@ -82,29 +82,29 @@ func (a *Agent) localAdmin(ctx context.Context, la *klientapi.LocalAdmin) {
 	if st.AdminName != la.Name || time.Since(st.AdminRotated) >= time.Duration(days)*24*time.Hour {
 		pw, err := newPassword(24)
 		if err != nil {
-			a.fail("administratörskonto: %v", err)
+			a.fail("administrator account: %v", err)
 			return
 		}
 		if err := a.escrow(ctx, klientapi.Escrow{Kind: klientapi.EscrowAdmin, Name: la.Name, Secret: pw}); err != nil {
-			a.fail("administratörskonto: lämna lösenordet: %v", err)
+			a.fail("administrator account: escrow the password: %v", err)
 			return
 		}
 		if err := m.SetLocalAdmin(ctx, la.Name, pw); err != nil {
-			a.fail("administratörskonto %s: %v", la.Name, err)
+			a.fail("administrator account %s: %v", la.Name, err)
 			return
 		}
 		st.AdminName, st.AdminRotated = la.Name, time.Now().UTC()
 		if err := a.saveSecretsState(st); err != nil {
-			a.fail("administratörskonto: %v", err)
+			a.fail("administrator account: %v", err)
 		}
-		a.log().Info("lokalt administratörskonto klart", "konto", la.Name)
+		a.log().Info("local administrator account ready", "account", la.Name)
 	}
 	if err := m.DisableBuiltinAdmin(ctx); err != nil {
-		a.fail("stäng av den inbyggda administratören: %v", err)
+		a.fail("disable the built-in administrator: %v", err)
 	}
 }
 
-// bitLocker lämnar återställningsnyckeln och slår sedan på krypteringen.
+// bitLocker escrows the recovery key and then turns on encryption.
 func (a *Agent) bitLocker(ctx context.Context, on bool) {
 	m, ok := a.Sys.(BitLockerManager)
 	if !on || !ok {
@@ -112,11 +112,11 @@ func (a *Agent) bitLocker(ctx context.Context, on bool) {
 	}
 	vol, rec, err := m.BitLockerRecovery(ctx)
 	if errors.Is(err, ErrNoTPM) {
-		a.bitlockerStatus = "ingen TPM"
+		a.bitlockerStatus = "no TPM"
 		return
 	}
 	if err != nil {
-		a.bitlockerStatus = "fel"
+		a.bitlockerStatus = "error"
 		a.fail("BitLocker: %v", err)
 		return
 	}
@@ -124,8 +124,8 @@ func (a *Agent) bitLocker(ctx context.Context, on bool) {
 	sum := sha256.Sum256([]byte(rec))
 	if hex.EncodeToString(sum[:]) != st.BitLocker {
 		if err := a.escrow(ctx, klientapi.Escrow{Kind: klientapi.EscrowBitLocker, Name: vol, Secret: rec}); err != nil {
-			a.bitlockerStatus = "fel"
-			a.fail("BitLocker: lämna återställningsnyckeln: %v", err)
+			a.bitlockerStatus = "error"
+			a.fail("BitLocker: escrow the recovery key: %v", err)
 			return
 		}
 		st.BitLocker = hex.EncodeToString(sum[:])
@@ -133,19 +133,19 @@ func (a *Agent) bitLocker(ctx context.Context, on bool) {
 			a.fail("BitLocker: %v", err)
 			return
 		}
-		a.log().Info("BitLockers återställningsnyckel lämnad", "volym", vol)
+		a.log().Info("BitLocker recovery key handed in", "volume", vol)
 	}
 	status, err := m.EnableBitLocker(ctx)
 	if err != nil {
-		a.bitlockerStatus = "fel"
+		a.bitlockerStatus = "error"
 		a.fail("BitLocker: %v", err)
 		return
 	}
 	a.bitlockerStatus = status
 }
 
-// newPassword ger ett slumpat lösenord med stora och små bokstäver, siffror
-// och tecken, utan tecken som är lätta att förväxla.
+// newPassword gives a random password with upper and lower case letters, digits
+// and symbols, without characters that are easy to confuse.
 func newPassword(n int) (string, error) {
 	sets := []string{"ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", "-_.!+=#"}
 	all := strings.Join(sets, "")
@@ -171,7 +171,7 @@ func newPassword(n int) (string, error) {
 		}
 		b = append(b, c)
 	}
-	// Blanda så att klasserna inte alltid står först.
+	// Shuffle so that the classes are not always first.
 	for i := len(b) - 1; i > 0; i-- {
 		j, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
 		if err != nil {
@@ -182,7 +182,7 @@ func newPassword(n int) (string, error) {
 	return string(b), nil
 }
 
-// SetLocalAdmin minns kontot på en simulerad dator.
+// SetLocalAdmin remembers the account on a simulated computer.
 func (s *Simulated) SetLocalAdmin(_ context.Context, name, password string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -191,7 +191,7 @@ func (s *Simulated) SetLocalAdmin(_ context.Context, name, password string) erro
 	return s.save(st)
 }
 
-// DisableBuiltinAdmin minns att den inbyggda administratören är avstängd.
+// DisableBuiltinAdmin remembers that the built-in administrator is disabled.
 func (s *Simulated) DisableBuiltinAdmin(context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -200,12 +200,12 @@ func (s *Simulated) DisableBuiltinAdmin(context.Context) error {
 	return s.save(st)
 }
 
-// BitLockerRecovery ger en fast nyckel på en simulerad Windows-dator.
+// BitLockerRecovery gives a fixed key on a simulated Windows computer.
 func (s *Simulated) BitLockerRecovery(context.Context) (string, string, error) {
 	return "C:", "111111-222222-333333-444444-555555-666666-777777-888888", nil
 }
 
-// EnableBitLocker låtsas att disken är krypterad.
+// EnableBitLocker pretends that the disk is encrypted.
 func (s *Simulated) EnableBitLocker(context.Context) (string, error) {
-	return "krypterad", nil
+	return "encrypted", nil
 }

@@ -5,11 +5,11 @@ import (
 	"sort"
 	"unicode/utf16"
 
-	"golang.org/x/crypto/md4" //nolint:staticcheck // NT-hashen är MD4 per definition
+	"golang.org/x/crypto/md4" //nolint:staticcheck // the NT hash is MD4 by definition
 )
 
-// NTHash ger NT-hashen (MD4 av lösenordet i UTF-16LE) hexkodad, som Windows
-// och Samba använder.
+// NTHash gives the NT hash (MD4 of the password in UTF-16LE) hex-encoded, as Windows
+// and Samba use.
 func NTHash(password string) string {
 	u := utf16.Encode([]rune(password))
 	b := make([]byte, 2*len(u))
@@ -21,28 +21,28 @@ func NTHash(password string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// SyncUser är en användare som den lämnas ut till en synkklient.
+// SyncUser is a user as it is handed out to a sync client.
 type SyncUser struct {
 	User
-	// Password är ett nytt lösenord i klartext, om det satts sedan förra
-	// synken. Det lämnas bara ut en gång.
+	// Password is a new password in plain text, if it has been set since the previous
+	// sync. It is only handed out once.
 	Password string `json:"password,omitempty"`
 }
 
-// SyncData är hela katalogen för en synkklient som Samba AD.
+// SyncData is the whole directory for a sync client like Samba AD.
 type SyncData struct {
 	Users  []SyncUser `json:"users"`
 	Groups []Group    `json:"groups"`
 }
 
-// Sync ger användare med NT-hash och väntande lösenord, och grupper. De
-// väntande lösenorden töms.
+// Sync gives users with NT hash and pending passwords, and groups. The
+// pending passwords are emptied.
 func (d *Directory) Sync() SyncData {
 	return d.sync(true)
 }
 
-// SyncHashes är som Sync men utan klartextlösenord, och de väntande
-// lösenorden lämnas kvar åt Samba AD. Filservern behöver bara NT-hashen.
+// SyncHashes is like Sync but without plain-text passwords, and the pending
+// passwords are left for Samba AD. The file server only needs the NT hash.
 func (d *Directory) SyncHashes() SyncData {
 	return d.sync(false)
 }

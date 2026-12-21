@@ -6,13 +6,13 @@ import (
 	"strings"
 )
 
-// Entry är en post i LDAP-trädet. Attributnamnen är små bokstäver.
+// Entry is an entry in the LDAP tree. The attribute names are lower case.
 type Entry struct {
 	DN    string
 	Attrs map[string][]string
 }
 
-// BaseDN gör en domän till en bas-DN: exempel.se -> dc=exempel,dc=se.
+// BaseDN turns a domain into a base DN: exempel.se -> dc=exempel,dc=se.
 func BaseDN(domain string) string {
 	parts := strings.Split(strings.Trim(strings.ToLower(domain), "."), ".")
 	for i, p := range parts {
@@ -21,8 +21,8 @@ func BaseDN(domain string) string {
 	return strings.Join(parts, ",")
 }
 
-// NormalizeDN gör en DN jämförbar: små bokstäver och inga mellanslag runt
-// komma och likhetstecken.
+// NormalizeDN makes a DN comparable: lower case and no spaces around
+// commas and equals signs.
 func NormalizeDN(dn string) string {
 	parts := strings.Split(dn, ",")
 	for i, p := range parts {
@@ -38,13 +38,13 @@ func NormalizeDN(dn string) string {
 func peopleDN(base string) string { return "ou=people," + base }
 func groupsDN(base string) string { return "ou=groups," + base }
 
-// UserDN är en användares DN.
+// UserDN is a user's DN.
 func UserDN(base, uid string) string { return "uid=" + uid + "," + peopleDN(base) }
 
-// GroupDN är en grupps DN.
+// GroupDN is a group's DN.
 func GroupDN(base, cn string) string { return "cn=" + cn + "," + groupsDN(base) }
 
-// Entries bygger hela trädet under base.
+// Entries builds the whole tree under base.
 func (d *Directory) Entries(base, domain string) []Entry {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -108,8 +108,8 @@ func (d *Directory) Entries(base, domain string) []Entry {
 	return out
 }
 
-// InScope säger om dn ligger inom sökningens bas och omfång.
-// scope: 0 = bara basen, 1 = direkta barn, 2 = hela underträdet.
+// InScope says whether dn is within the search's base and scope.
+// scope: 0 = only the base, 1 = direct children, 2 = the whole subtree.
 func InScope(dn, base string, scope int) bool {
 	dn, base = NormalizeDN(dn), NormalizeDN(base)
 	switch scope {

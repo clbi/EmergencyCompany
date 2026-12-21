@@ -14,7 +14,7 @@ func TestArgs(t *testing.T) {
 	for _, want := range []string{"serve ", "-tls 10.20.0.15:6514", "-client-ca /etc/ec/ca.crt", "-web 10.20.0.15:443",
 		"-web-origin https://soc.exempel.se", "-web-password-file /etc/ec/web-password", "-rules /data/rules", "-retention-days 90", "-udp  "} {
 		if !strings.Contains(got, want) {
-			t.Errorf("saknar %q i %s", want, got)
+			t.Errorf("missing %q in %s", want, got)
 		}
 	}
 	for _, bad := range []Config{
@@ -26,7 +26,7 @@ func TestArgs(t *testing.T) {
 		{Syslog: "10.20.0.15:6514", RetentionDays: -1},
 	} {
 		if _, err := Args(bad, "/etc/ec", "/data"); err == nil {
-			t.Errorf("%+v godtogs", bad)
+			t.Errorf("%+v was accepted", bad)
 		}
 	}
 }

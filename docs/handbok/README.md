@@ -4,7 +4,7 @@ This handbook is for you who arrive at a company that has been hit by ransomware
 
 The concepts (conductor, host, plan, step, question, directory …) are explained in [CONTEXT.md](../../CONTEXT.md). The decisions behind them are in [docs/adr/](../adr/).
 
-The conductor's GUI is in English. The installer on the USB stick, the alerts in socd and the pages of the vault and the sign-in service are still in Swedish; where the handbook names one of their labels it gives the Swedish label followed by the English meaning, for example **Värd** (Host).
+Everything the technician and the staff see is in English: the conductor's GUI, the installer on the USB stick, the alerts in socd and the pages of the vault, the sign-in service and the VPN.
 
 ## Overview
 
@@ -29,8 +29,8 @@ The addresses in the network are in the [network map](natverkskarta.svg), and ho
 1. Bring the USB stick, two machines (conductor and a host with **two network cards**) or one machine for both, your own switch and preferably the export package with its passphrase.
 2. Disconnect the old network. The new network is built on its own switch.
 3. Decide the IP network before you install, for example `10.20.0.0/24`. The host gets `.2`, the conductor `.3`, the router becomes `.1`.
-4. Boot the host from the USB stick, choose **Värd** (Host), static address `10.20.0.2/24`, choose the LAN card. Restart without the USB stick.
-5. Boot the conductor, choose **Dirigent** (Conductor), static address `10.20.0.3/24`, gateway and DNS `10.20.0.1`. Restart without the USB stick.
+4. Boot the host from the USB stick, choose **Host**, static address `10.20.0.2/24`, choose the LAN card. Restart without the USB stick.
+5. Boot the conductor, choose **Conductor**, static address `10.20.0.3/24`, gateway and DNS `10.20.0.1`. Restart without the USB stick.
 6. The GUI is shown on the conductor's screen. Load the export package on the **Export package** page first, then answer the questions under **Plan**. Answer `natverk.subnat` with the same network you installed with.
 7. Enter the pairing code from the host's screen when the conductor asks for it.
 8. Add the users under **Users** once the directory is running, and yourself in the group `admins`.

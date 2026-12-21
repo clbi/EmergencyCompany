@@ -1,12 +1,12 @@
-// Command ec-release skapar och kontrollerar signerade releaser (ADR 0019).
-// Det körs av arbetsflödet release.yml.
+// Command ec-release creates and checks signed releases (ADR 0019).
+// It is run by the workflow release.yml.
 //
-//	ec-release keygen                  ny privat nyckel (base64) på stdout
-//	ec-release pubkey                  publik nyckel för EC_RELEASE_KEY
-//	ec-release manifest -version v… -raw imagen -out katalog delar… -- filer…
-//	ec-release verify -key publik katalog
+//	ec-release keygen                  new private key (base64) on stdout
+//	ec-release pubkey                  public key for EC_RELEASE_KEY
+//	ec-release manifest -version v… -raw image -out directory parts… -- files…
+//	ec-release verify -key public directory
 //
-// Den privata nyckeln läses från miljövariabeln EC_RELEASE_KEY.
+// The private key is read from the environment variable EC_RELEASE_KEY.
 package main
 
 import (
@@ -47,14 +47,14 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "användning: ec-release keygen|pubkey|manifest|verify")
+	fmt.Fprintln(os.Stderr, "usage: ec-release keygen|pubkey|manifest|verify")
 	os.Exit(2)
 }
 
 func privateKey() (ed25519.PrivateKey, error) {
 	s := os.Getenv("EC_RELEASE_KEY")
 	if s == "" {
-		return nil, errors.New("EC_RELEASE_KEY saknas")
+		return nil, errors.New("EC_RELEASE_KEY is missing")
 	}
 	return release.ParsePrivateKey(s)
 }
@@ -79,12 +79,12 @@ func pubkey() error {
 
 func manifest(args []string) error {
 	fs := flag.NewFlagSet("manifest", flag.ExitOnError)
-	version := fs.String("version", "", "releasens version, till exempel v2026.12.21")
-	commit := fs.String("commit", "", "commit som releasen byggs från")
-	raw := fs.String("raw", "", "den okomprimerade imagen")
-	out := fs.String("out", ".", "katalog för manifest.json och manifest.json.sig")
+	version := fs.String("version", "", "the release's version, for example v2026.12.21")
+	commit := fs.String("commit", "", "the commit the release is built from")
+	raw := fs.String("raw", "", "the uncompressed image")
+	out := fs.String("out", ".", "directory for manifest.json and manifest.json.sig")
 	_ = fs.Parse(args)
-	// Delarna av imagen kommer först, sedan "--" och övriga filer.
+	// The parts of the image come first, then "--" and other files.
 	var parts, files []string
 	rest := fs.Args()
 	for i, a := range rest {
@@ -114,14 +114,14 @@ func manifest(args []string) error {
 	return os.WriteFile(filepath.Join(*out, release.SignatureName), release.Sign(k, b), 0o644)
 }
 
-// verify kontrollerar signaturen och alla filer i katalogen, som de ska
-// laddas upp.
+// verify checks the signature and all files in the directory, as they are to
+// be uploaded.
 func verify(args []string) error {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
-	keyStr := fs.String("key", release.PublicKey, "publik nyckel, base64")
+	keyStr := fs.String("key", release.PublicKey, "public key, base64")
 	_ = fs.Parse(args)
 	if fs.NArg() != 1 {
-		return errors.New("ange katalogen med releasen")
+		return errors.New("give the directory with the release")
 	}
 	dir := fs.Arg(0)
 	key, err := release.ParseKey(*keyStr)
@@ -146,9 +146,9 @@ func verify(args []string) error {
 			return err
 		}
 		if got != f {
-			return fmt.Errorf("%s stämmer inte med versionsfilen", f.Name)
+			return fmt.Errorf("%s does not match the version file", f.Name)
 		}
 	}
-	fmt.Printf("%s: signaturen och %d filer stämmer\n", m.Version, len(m.Files))
+	fmt.Printf("%s: the signature and %d files match\n", m.Version, len(m.Files))
 	return nil
 }

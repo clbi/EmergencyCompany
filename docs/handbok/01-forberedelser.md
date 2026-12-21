@@ -41,7 +41,7 @@ The figures apply to a company with up to about 50 users. The whole restore is t
 
 #### Conductor and host on the same machine
 
-If you choose the role *Dirigent och värd på samma maskin* (conductor and host on the same machine), the machine needs the host's requirements plus the conductor's: at least **6 cores, 12 GB memory and 80 GB disk**, recommended 8 cores, 32 GB and 512 GB SSD. It needs two network cards and also a screen and keyboard for the GUI. The whole restore is tested this way every night too, on 4 cores, 9 GB memory and 24 GB disk.
+If you choose the role *Conductor and host on the same machine*, the machine needs the host's requirements plus the conductor's: at least **6 cores, 12 GB memory and 80 GB disk**, recommended 8 cores, 32 GB and 512 GB SSD. It needs two network cards and also a screen and keyboard for the GUI. The whole restore is tested this way every night too, on 4 cores, 9 GB memory and 24 GB disk.
 
 The drawback is that the GUI can't be turned off or taken away without the company's services going down, and that restarting the conductor restarts the router. If you have two machines, two machines are still the usual choice.
 
@@ -70,7 +70,7 @@ curl -fsSL https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/
 irm https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.ps1 | iex
 ```
 
-The program lists the USB sticks, you choose one by number and confirm with `ja` (yes). It then downloads the latest release, checks it against the signed version file and writes it straight to the stick, without saving anything on your computer. It takes 5–20 minutes depending on the internet connection and the stick. Only USB disks are listed, never the computer's own disk, and everything on the chosen stick is erased.
+The program lists the USB sticks, you choose one by number and confirm with `yes`. It then downloads the latest release, checks it against the signed version file and writes it straight to the stick, without saving anything on your computer. It takes 5–20 minutes depending on the internet connection and the stick. Only USB disks are listed, never the computer's own disk, and everything on the chosen stick is erased.
 
 A new release is built every night when the code has changed and otherwise every week. An older USB stick works too: if the machine has internet when it starts, the installer fetches the latest version (see [the installation](02-installation.md#the-installer)).
 
@@ -81,7 +81,7 @@ A new release is built every night when the code has changed and otherwise every
 On a domain-joined Windows computer, signed in as an ordinary domain user:
 
 ```powershell
-.\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -entra -krypterat
+.\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -entra -encrypt
 ```
 
 All flags and what is included are in [docs/export.md](../export.md).

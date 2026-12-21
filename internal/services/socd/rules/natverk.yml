@@ -1,15 +1,15 @@
-# Grundregler för EmergencyCompany: nätet och värdarna.
+# Base rules for EmergencyCompany: the network and the hosts.
 id: ec-wifi-gissar-losenord
-title: "Många nekade Wi-Fi-inloggningar från {{device}}"
+title: "Many denied Wi-Fi sign-ins from {{device}}"
 description: >-
-  En enhet har nekats Wi-Fi många gånger på kort tid. Det kan vara en dator
-  med ett gammalt lösenord, eller någon som gissar.
+  A device has been denied Wi-Fi many times in a short time. It may be a
+  computer with an old password, or someone guessing.
 severity: medium
 tags: [wifi, radius, bruteforce]
 where:
   app: ec-radius
 regex:
-  message: '^inloggning nekad(?: .*)? enhet=(?P<device>\S+)'
+  message: '^(?:sign-in denied|inloggning nekad)(?: .*)? (?:device|enhet)=(?P<device>\S+)'
 threshold:
   count: 10
   window: 10m
@@ -17,16 +17,16 @@ threshold:
 suppress: 1h
 ---
 id: ec-radius-fel-hemlighet
-title: "RADIUS får paket med fel hemlighet från {{client}}"
+title: "RADIUS receives packets with the wrong secret from {{client}}"
 description: >-
-  En accesspunkt med fel RADIUS-hemlighet, eller någon som utger sig för att
-  vara en accesspunkt.
+  An access point with the wrong RADIUS secret, or someone pretending to be
+  an access point.
 severity: medium
 tags: [wifi, radius]
 where:
   app: ec-radius
 regex:
-  message: 'Message-Authenticator(?: .*)? klient=(?P<client>\S+)'
+  message: 'Message-Authenticator(?: .*)? (?:client|klient)=(?P<client>\S+)'
 threshold:
   count: 5
   window: 10m
@@ -34,27 +34,27 @@ threshold:
 suppress: 1h
 ---
 id: ec-dhcp-slut
-title: "DHCP har inga lediga adresser"
+title: "DHCP has no free addresses"
 severity: medium
-tags: [nät, dhcp]
+tags: [network, dhcp]
 where:
   app: ec-dhcp
 regex:
-  message: '^adresspoolen är slut'
+  message: '^(?:the address pool is exhausted|adresspoolen är slut)'
 suppress: 1h
 ---
 id: ec-tjanst-startar-inte
-title: "En tjänst kunde inte startas på {{host}}"
+title: "A service could not be started on {{host}}"
 severity: high
-tags: [drift]
+tags: [operations]
 where:
   app: vardagent
 regex:
-  message: '^arbetslast misslyckades(?: .*)? namn="?(?P<name>[^" ]+)'
+  message: '^(?:workload failed|arbetslast misslyckades)(?: .*)? (?:name|namn)="?(?P<name>[^" ]+)'
 suppress: 30m
 ---
 id: linux-ssh-gissar-losenord
-title: "SSH-bruteforce mot {{host}} från {{src_ip}}"
+title: "SSH brute force against {{host}} from {{src_ip}}"
 severity: high
 tags: [ssh, bruteforce]
 where:
@@ -68,7 +68,7 @@ threshold:
 suppress: 30m
 ---
 id: linux-ssh-ny-inloggning
-title: "Ny SSH-inloggning: {{user}}@{{host}} från {{src_ip}}"
+title: "New SSH sign-in: {{user}}@{{host}} from {{src_ip}}"
 severity: medium
 tags: [ssh]
 where:
@@ -79,7 +79,7 @@ first_seen:
   fields: [host, user, src_ip]
 ---
 id: linux-ny-anvandare
-title: "Ny lokal användare {{user}} på {{host}}"
+title: "New local user {{user}} on {{host}}"
 severity: high
 tags: [linux]
 where:
@@ -88,7 +88,7 @@ regex:
   message: '^new user: name=(?P<user>[^,]+)'
 ---
 id: linux-sudo-fel-losenord
-title: "Fel lösenord till sudo på {{host}}"
+title: "Wrong password for sudo on {{host}}"
 severity: medium
 tags: [linux]
 where:

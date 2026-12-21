@@ -4,7 +4,7 @@ A bootable USB stick that rebuilds the critical IT of a company hit by ransomwar
 
 ## Glossary
 
-The code and older texts use the Swedish terms, so each entry gives the Swedish term in brackets. The conductor's GUI uses the English terms.
+Code identifiers, file names and question IDs use the Swedish terms, so each entry gives the Swedish term in brackets. Everything shown to people (the GUI, the installer, logs, alerts and documentation) uses the English terms.
 
 **Conductor** (_dirigent_)
 The machine that has been booted from the USB stick and installed in the conductor role. Runs the web GUI and orchestrates the whole build. Runs no company services itself, but can share its machine with a host (see Role).
@@ -15,7 +15,7 @@ A machine installed from the same USB stick in the host role. Runs service conta
 _Avoid_: node, worker, hypervisor.
 
 **Role** (_roll_)
-The choice made when installing from the USB stick: conductor, host, or conductor and host on the same machine (_dirigent och värd på samma maskin_, ADR 0023). In the last case the conductor pairs with the host by itself.
+The choice made when installing from the USB stick: conductor, host, or conductor and host on the same machine (role file value `dirigent-och-vard`, ADR 0023). In the last case the conductor pairs with the host by itself.
 
 **Host agent** (_värdagent_)
 The program on a host that receives and carries out tasks from the conductor.

@@ -15,7 +15,7 @@ The **Environment** page in the GUI shows the file, the history and the reconcil
 
 Every time `main` changes the conductor reconciles: it compares the new file with the last reconciled one and reruns only the plan steps affected, for example *Directory users and groups* when a user has been added, or DNS when a record has changed. The state is shown under *Reconciliation* on the Environment page.
 
-The domain (`foretag.doman`), the network (`natverk.subnat`) and the Windows join (`windows.anslutning`) are **fixed**: once set they cannot be changed in a running environment without reinstalling. Such a change is rejected, and the alert *Avstämningen mot foretaget.yaml misslyckades* (The reconciliation against foretaget.yaml failed) appears in socd. Then go back to the previous version on the Environment page.
+The domain (`foretag.doman`), the network (`natverk.subnat`) and the Windows join (`windows.anslutning`) are **fixed**: once set they cannot be changed in a running environment without reinstalling. Such a change is rejected, and the alert *The reconciliation against foretaget.yaml failed* appears in socd. Then go back to the previous version on the Environment page.
 
 ## Pull requests
 
@@ -26,13 +26,13 @@ Preferably make changes in a branch of your own and open a pull request against 
 - which steps are rerun when it is merged;
 - whether it touches a fixed field and therefore cannot be merged.
 
-The review is also a status check (*dirigenten*) that must be green before `main` accepts the merge. If someone makes a change in the GUI meanwhile, the GUI change is redone on top of `main`. If they clash (the same field changed in both places) the Git server wins, and the alert *En ändring i dirigentens GUI krockade …* (A change in the conductor's GUI clashed …) says which GUI change must be redone.
+The review is also a status check (*dirigenten*, the conductor) that must be green before `main` accepts the merge. If someone makes a change in the GUI meanwhile, the GUI change is redone on top of `main`. If they clash (the same field changed in both places) the Git server wins, and the alert *A change in the conductor's GUI collided with a change on the git server* says which GUI change must be redone.
 
-A push directly to `main` is blocked for everyone except the conductor. Every merged change is logged, and socd shows *{användare} ändrade miljön på git-servern* ({user} changed the environment on the Git server).
+A push directly to `main` is blocked for everyone except the conductor. Every merged change is logged, and socd shows *{user} changed the environment on the git server*.
 
 ## Deviations
 
-Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router, that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Deviations** page and raises the alert *Avvikelse från foretaget.yaml* (Deviation from foretaget.yaml) in socd. The conductor doesn't fix anything by itself; you choose:
+Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router, that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Deviations** page and raises the alert *Deviation from foretaget.yaml* in socd. The conductor doesn't fix anything by itself; you choose:
 
 - **Fix** makes the environment match the file again: reruns the affected step or restarts the service.
 - **Take into repo** makes the current state the desired one, with a commit in your name. This only works for things that are in the file, for example a user added directly in the directory.

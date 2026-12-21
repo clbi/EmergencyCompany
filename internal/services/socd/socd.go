@@ -1,8 +1,8 @@
-// Package socd kör Claes socd (github.com/clbi/proxmoxsoc) som en inbyggd
-// tjänst: loggmottagning (syslog över TLS med klientcertifikat), regler,
-// larm och webbgränssnitt. socd byggs separat och ligger som /socd i
-// tjänsternas rotkatalog; den här tjänsten startar den med företagets
-// certifikat (ADR 0004 och 0009).
+// Package socd runs Claes' socd (github.com/clbi/proxmoxsoc) as a built-in
+// service: log reception (syslog over TLS with client certificates), rules,
+// alerts and web interface. socd is built separately and is /socd in
+// the services' root directory; this service starts it with the company's
+// certificates (ADR 0004 and 0009).
 package socd
 
 import (
@@ -22,30 +22,30 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens konfiguration (/etc/ec/config.json). Certifikaten
-// ligger bredvid: tls.crt och tls.key (socd:s eget), ca.crt (CA:n som
-// avsändarnas klientcertifikat ska komma från) och web-password (bcrypt).
+// Config is the service's configuration (/etc/ec/config.json). The certificates
+// are next to it: tls.crt and tls.key (socd's own), ca.crt (the CA that
+// the senders' client certificates must come from) and web-password (bcrypt).
 type Config struct {
-	// Syslog är adressen för syslog över TLS, till exempel 10.20.0.15:6514.
+	// Syslog is the address for syslog over TLS, for example 10.20.0.15:6514.
 	Syslog string `json:"syslog"`
-	// UDP tar emot okrypterad syslog från enheter som inte klarar TLS, till
-	// exempel accesspunkter och switchar. Tomt stänger av den.
+	// UDP receives unencrypted syslog from devices that cannot do TLS, for
+	// example access points and switches. Empty turns it off.
 	UDP string `json:"udp,omitempty"`
-	// Web är webbgränssnittets adress, till exempel 10.20.0.15:443.
+	// Web is the web interface's address, for example 10.20.0.15:443.
 	Web string `json:"web,omitempty"`
-	// Origin är adressen användarna surfar till; den slår på passkeys.
+	// Origin is the address the users browse to; it turns on passkeys.
 	Origin string `json:"origin,omitempty"`
-	// RetentionDays är hur länge händelser sparas (standard 90).
+	// RetentionDays is how long events are kept (default 90).
 	RetentionDays int `json:"retentionDays,omitempty"`
 }
 
-// Binary är socd-programmet. EC_SOCD_BIN skriver över det, för tester.
+// Binary is the socd program. EC_SOCD_BIN overrides it, for tests.
 const Binary = "/socd"
 
-// Service är socd som inbyggd tjänst.
+// Service is socd as a built-in service.
 var Service = svc.Service{
 	Name:        "socd",
-	Description: "loggning, regler och larm (socd)",
+	Description: "logging, rules and alerts (socd)",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -66,7 +66,7 @@ var Service = svc.Service{
 		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 		cmd.WaitDelay = 10 * time.Second
-		env.Log.Info("startar socd", "syslog", cfg.Syslog, "webb", cfg.Web, "udp", cfg.UDP)
+		env.Log.Info("starting socd", "syslog", cfg.Syslog, "web", cfg.Web, "udp", cfg.UDP)
 		err = cmd.Run()
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -81,12 +81,12 @@ var Service = svc.Service{
 //go:embed rules/*.yml
 var rulesFS embed.FS
 
-// RulesDir är katalogen under socd:s regelkatalog där grundreglerna läggs.
-// Den skrivs om vid varje start; egna regler läggs bredvid.
+// RulesDir is the directory under socd's rule directory where the base rules are put.
+// It is rewritten at every start; own rules are put next to it.
 const RulesDir = "emergencycompany"
 
-// InstallRules lägger grundreglerna i dir/emergencycompany och tar bort
-// gamla grundregler som inte längre finns.
+// InstallRules puts the base rules in dir/emergencycompany and removes
+// old base rules that no longer exist.
 func InstallRules(dir string) error {
 	target := filepath.Join(dir, RulesDir)
 	if err := os.MkdirAll(target, 0o750); err != nil {
@@ -121,29 +121,29 @@ func InstallRules(dir string) error {
 	return nil
 }
 
-// Args ger argumenten till `socd serve`.
+// Args gives the arguments to `socd serve`.
 func Args(cfg Config, configDir, dataDir string) ([]string, error) {
 	if _, _, err := net.SplitHostPort(cfg.Syslog); err != nil {
-		return nil, fmt.Errorf("ogiltig syslog-adress %q", cfg.Syslog)
+		return nil, fmt.Errorf("invalid syslog address %q", cfg.Syslog)
 	}
 	for _, a := range []string{cfg.UDP, cfg.Web} {
 		if a == "" {
 			continue
 		}
 		if _, _, err := net.SplitHostPort(a); err != nil {
-			return nil, fmt.Errorf("ogiltig adress %q", a)
+			return nil, fmt.Errorf("invalid address %q", a)
 		}
 	}
 	if cfg.Origin != "" {
 		if u, err := url.Parse(cfg.Origin); err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" {
-			return nil, fmt.Errorf("ogiltigt ursprung %q, ange till exempel https://soc.exempel.se", cfg.Origin)
+			return nil, fmt.Errorf("invalid origin %q, give for example https://soc.exempel.se", cfg.Origin)
 		}
 	}
 	if cfg.RetentionDays == 0 {
 		cfg.RetentionDays = 90
 	}
 	if cfg.RetentionDays < 1 {
-		return nil, errors.New("retentionDays måste vara minst 1")
+		return nil, errors.New("retentionDays must be at least 1")
 	}
 	etc := func(n string) string { return filepath.Join(configDir, n) }
 	args := []string{"serve",

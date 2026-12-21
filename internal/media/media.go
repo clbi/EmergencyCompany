@@ -1,6 +1,6 @@
-// Package media hämtar och packar upp installationsmedier på en värd, till
-// exempel en Windows-ISO som både VM:ar och nätverksinstallation använder
-// (se ADR 0008).
+// Package media downloads and unpacks installation media on a host, for
+// example a Windows ISO that both VMs and network installation use
+// (see ADR 0008).
 package media
 
 import (
@@ -25,22 +25,22 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// DefaultRoot är katalogen för medier på en värd.
+// DefaultRoot is the directory for media on a host.
 const DefaultRoot = "/var/lib/emergencycompany/media"
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
 
-// Extractor packar upp iso till dir. Standard är 7z, som läser UDF.
+// Extractor unpacks iso to dir. Default is 7z, which reads UDF.
 type Extractor func(ctx context.Context, iso, dir string) error
 
-// Store håller reda på medierna.
+// Store keeps track of the media.
 type Store struct {
 	Root    string
 	Extract Extractor
 	Client  *http.Client
 	Log     *slog.Logger
-	// EvalPage och Microsoft byts ut i tester; tomma betyder Microsofts
-	// riktiga adresser.
+	// EvalPage and Microsoft are replaced in tests; empty means Microsoft's
+	// real addresses.
 	EvalPage  string
 	Microsoft Microsoft
 
@@ -81,7 +81,7 @@ func (s *Store) markerPath(name string) string {
 	return filepath.Join(s.root(), name+".json")
 }
 
-// Get ger mediets tillstånd. Ett färdigt medium finns kvar efter omstart.
+// Get gives the medium's state. A finished medium remains after a restart.
 func (s *Store) Get(name string) (agentapi.MediaStatus, bool) {
 	s.mu.Lock()
 	if st, ok := s.status[name]; ok {
@@ -101,8 +101,8 @@ func (s *Store) Get(name string) (agentapi.MediaStatus, bool) {
 	return s.set(name, func(m *agentapi.MediaStatus) { *m = st }), true
 }
 
-// Prepare startar hämtning och uppackning i bakgrunden. Är mediet redan
-// klart från samma källa, eller håller på att förberedas, händer inget.
+// Prepare starts download and unpacking in the background. If the medium is already
+// done from the same source, or is being prepared, nothing happens.
 func (s *Store) Prepare(ctx context.Context, name string, req agentapi.MediaRequest) (agentapi.MediaStatus, error) {
 	if !validName.MatchString(name) {
 		return agentapi.MediaStatus{}, fmt.Errorf("invalid name %q", name)
@@ -256,7 +256,7 @@ func fileSHA256(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// SevenZip packar upp med 7z, som läser både ISO 9660 och UDF.
+// SevenZip unpacks with 7z, which reads both ISO 9660 and UDF.
 func SevenZip(ctx context.Context, iso, dir string) error {
 	out, err := exec.CommandContext(ctx, "7z", "x", "-y", "-o"+dir, iso).CombinedOutput()
 	if err != nil {
@@ -269,7 +269,7 @@ func SevenZip(ctx context.Context, iso, dir string) error {
 	return nil
 }
 
-// WindowsLanguage läser mediets språk ur sources/lang.ini, eller ger "".
+// WindowsLanguage reads the medium's language from sources/lang.ini, or gives "".
 func WindowsLanguage(dir string) string {
 	f, err := os.Open(filepath.Join(dir, "sources", "lang.ini"))
 	if err != nil {

@@ -57,10 +57,10 @@ func TestExport(t *testing.T) {
 	}
 	s := b.Manifest.Suggestions
 	if s.Company != "Exempel AB" || s.Domain != "exempel.se" || s.TenantDomain != "exempel.onmicrosoft.com" {
-		t.Fatalf("förslag: %+v", s)
+		t.Fatalf("suggestions: %+v", s)
 	}
 	if len(b.Licenses) != 1 || b.Licenses[0].Enabled != 5 || len(b.Domains) != 2 {
-		t.Fatalf("licenser/domäner: %+v %+v", b.Licenses, b.Domains)
+		t.Fatalf("licences/domains: %+v %+v", b.Licenses, b.Domains)
 	}
 	byUID := map[string]int{}
 	for i, u := range b.Users {
@@ -75,7 +75,7 @@ func TestExport(t *testing.T) {
 		t.Fatalf("bertil: %+v", bertil)
 	}
 	if len(b.Users) != 3 || !b.Users[byUID["gast_x.seext"]].System {
-		t.Fatalf("användare: %+v", b.Users)
+		t.Fatalf("users: %+v", b.Users)
 	}
 	if b.Groups[0].Kind != "team" || b.Groups[1].Kind != "security" {
 		t.Fatalf("grupper: %+v", b.Groups)

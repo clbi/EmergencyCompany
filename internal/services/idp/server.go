@@ -30,10 +30,10 @@ const (
 	tokenTTL      = time.Hour
 )
 
-// Server är identitetstjänstens HTTP-del.
+// Server is the identity service's HTTP part.
 type Server struct {
 	cfg     Config
-	base    string // sökvägen i Issuer, till exempel "" eller "/id"
+	base    string // the path in Issuer, for example "" or "/id"
 	dir     Directory
 	keys    *signer
 	store   *store
@@ -46,7 +46,7 @@ type Server struct {
 	saml     *samlIdP
 }
 
-// NewServer skapar servern. Signeringsnyckel och passkeys sparas i dataDir.
+// NewServer creates the server. The signing key and passkeys are stored in dataDir.
 func NewServer(cfg Config, dir Directory, dataDir string, log *slog.Logger) (*Server, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -64,7 +64,7 @@ func NewServer(cfg Config, dir Directory, dataDir string, log *slog.Logger) (*Se
 	}
 	u, _ := url.Parse(cfg.Issuer)
 	if cfg.Company == "" {
-		cfg.Company = "Logga in"
+		cfg.Company = "Sign in"
 	}
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID:          u.Hostname(),
@@ -90,7 +90,7 @@ func NewServer(cfg Config, dir Directory, dataDir string, log *slog.Logger) (*Se
 	return s, nil
 }
 
-// Handler returnerar alla endpoints.
+// Handler returns all endpoints.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	b := s.base
@@ -138,18 +138,18 @@ func (s *Server) discovery(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// authorize tar emot en app:s inloggningsbegäran. Fel i client_id eller
-// redirect_uri visas för användaren; övriga fel skickas tillbaka till appen.
+// authorize receives an app's sign-in request. Errors in client_id or
+// redirect_uri are shown to the user; other errors are sent back to the app.
 func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	c, ok := s.clients[q.Get("client_id")]
 	if !ok {
-		s.message(w, http.StatusBadRequest, "Okänd app", "Appen som skickade dig hit är inte registrerad hos identitetstjänsten.")
+		s.message(w, http.StatusBadRequest, "Unknown app", "The app that sent you here is not registered with the identity service.")
 		return
 	}
 	redirect := q.Get("redirect_uri")
 	if !c.allowsRedirect(redirect) {
-		s.message(w, http.StatusBadRequest, "Felaktig adress", "Appen bad om att skicka dig tillbaka till en adress som inte är godkänd.")
+		s.message(w, http.StatusBadRequest, "Invalid address", "The app asked to send you back to an address that is not approved.")
 		return
 	}
 	req := authRequest{ClientID: c.ID, RedirectURI: redirect, State: q.Get("state"), Nonce: q.Get("nonce"),
@@ -159,16 +159,16 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case q.Get("response_type") != "code":
-		s.redirectError(w, r, req, "unsupported_response_type", "bara response_type=code stöds")
+		s.redirectError(w, r, req, "unsupported_response_type", "only response_type=code is supported")
 		return
 	case !hasScope(req.Scope, "openid"):
-		s.redirectError(w, r, req, "invalid_scope", "scope måste innehålla openid")
+		s.redirectError(w, r, req, "invalid_scope", "scope must contain openid")
 		return
 	case req.CodeChallenge != "" && q.Get("code_challenge_method") != "S256":
-		s.redirectError(w, r, req, "invalid_request", "bara code_challenge_method=S256 stöds")
+		s.redirectError(w, r, req, "invalid_request", "only code_challenge_method=S256 is supported")
 		return
 	case c.public() && req.CodeChallenge == "":
-		s.redirectError(w, r, req, "invalid_request", "publika klienter måste använda PKCE")
+		s.redirectError(w, r, req, "invalid_request", "public clients must use PKCE")
 		return
 	}
 	now := s.now()
@@ -183,7 +183,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if q.Get("prompt") == "none" {
-		s.redirectError(w, r, req, "login_required", "användaren är inte inloggad")
+		s.redirectError(w, r, req, "login_required", "the user is not signed in")
 		return
 	}
 	s.loginPage(w, http.StatusOK, s.store.putRequest(req, now), c, q.Get("login_hint"), "")
@@ -201,13 +201,13 @@ func (s *Server) loginPage(w http.ResponseWriter, code int, reqID string, c Clie
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := r.ParseForm(); err != nil {
-		s.message(w, http.StatusBadRequest, "Ogiltig begäran", "Försök logga in igen från appen.")
+		s.message(w, http.StatusBadRequest, "Invalid request", "Try signing in again from the app.")
 		return
 	}
 	now := s.now()
 	req, ok := s.store.takeRequest(r.PostFormValue("req"), now)
 	if !ok {
-		s.message(w, http.StatusBadRequest, "Inloggningen har gått ut", "Gå tillbaka till appen och försök igen.")
+		s.message(w, http.StatusBadRequest, "The sign-in has expired", "Go back to the app and try again.")
 		return
 	}
 	c := s.appFor(req)
@@ -216,29 +216,29 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.loginPage(w, code, s.store.putRequest(req, now), c, user, msg)
 	}
 	if s.store.locked(user, now) {
-		retry(http.StatusTooManyRequests, "För många misslyckade försök. Vänta några minuter och försök igen.")
+		retry(http.StatusTooManyRequests, "Too many failed attempts. Wait a few minutes and try again.")
 		return
 	}
 	id, err := s.dir.Authenticate(user, r.PostFormValue("password"))
 	if errors.Is(err, ErrBadCredentials) {
 		s.store.fail(user, now)
-		s.log.Warn("misslyckad inloggning", "användare", user, "app", c.ID)
-		retry(http.StatusUnauthorized, "Fel användarnamn eller lösenord.")
+		s.log.Warn("failed sign-in", "user", user, "app", c.ID)
+		retry(http.StatusUnauthorized, "Wrong username or password.")
 		return
 	}
 	if err != nil {
-		s.log.Error("katalogen svarar inte", "fel", err)
-		retry(http.StatusServiceUnavailable, "Katalogen svarar inte just nu. Försök igen om en stund.")
+		s.log.Error("the directory is not responding", "error", err)
+		retry(http.StatusServiceUnavailable, "The directory is not responding right now. Try again in a while.")
 		return
 	}
 	s.store.succeed(user)
 	has := len(s.passkeys.list(id.UID)) > 0
 	if s.cfg.RequirePasskeys && has {
-		retry(http.StatusUnauthorized, "Logga in med din passkey i stället för lösenord.")
+		retry(http.StatusUnauthorized, "Sign in with your passkey instead of a password.")
 		return
 	}
 	s.startSession(w, id, now, false)
-	s.log.Info("inloggad med lösenord", "användare", id.UID, "app", c.ID)
+	s.log.Info("signed in with password", "user", id.UID, "app", c.ID)
 	if !has {
 		s.enrollPage(w, req, s.cfg.RequirePasskeys)
 		return
@@ -252,13 +252,13 @@ func (s *Server) startSession(w http.ResponseWriter, id Identity, now time.Time,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL.Seconds())})
 }
 
-// mustEnroll säger om användaren måste skapa en passkey innan den kommer vidare.
+// mustEnroll says whether the user must create a passkey before going on.
 func (s *Server) mustEnroll(uid string) bool {
 	return s.cfg.RequirePasskeys && len(s.passkeys.list(uid)) == 0
 }
 
-// continueURL är adressen som tar användaren vidare efter registrering:
-// samma begäran igen, som nu går direkt tack vare sessionen.
+// continueURL is the address that takes the user on after registration:
+// the same request again, which now goes straight through thanks to the session.
 func (s *Server) continueURL(req authRequest) string {
 	if req.SAML != "" {
 		return s.base + "/saml/sso?pending=" + url.QueryEscape(req.SAML)
@@ -286,17 +286,17 @@ func (s *Server) enrollPage(w http.ResponseWriter, req authRequest, required boo
 	})
 }
 
-// finish skickar användaren tillbaka till appen med en kod.
+// finish sends the user back to the app with a code.
 func (s *Server) finish(w http.ResponseWriter, r *http.Request, req authRequest, id Identity, authTime time.Time) {
 	loc, err := s.codeLocation(req, id, authTime)
 	if err != nil {
-		s.message(w, http.StatusForbidden, "Ingen behörighet", "Ditt konto har inte tillgång till "+s.appFor(req).Name+". Kontakta IT.")
+		s.message(w, http.StatusForbidden, "Access denied", "Your account does not have access to "+s.appFor(req).Name+". Contact IT.")
 		return
 	}
 	http.Redirect(w, r, loc, http.StatusFound)
 }
 
-// appFor ger appen som inloggningen gäller, även för SAML-appar.
+// appFor gives the app the sign-in is for, also for SAML apps.
 func (s *Server) appFor(req authRequest) Client {
 	if req.SAML != "" {
 		s.saml.mu.Lock()
@@ -307,12 +307,12 @@ func (s *Server) appFor(req authRequest) Client {
 	return s.clients[req.ClientID]
 }
 
-var errForbidden = errors.New("användaren saknar behörighet till appen")
+var errForbidden = errors.New("the user has no access to the app")
 
-// codeLocation utfärdar en kod och ger adressen tillbaka till appen.
+// codeLocation issues a code and gives the address back to the app.
 func (s *Server) codeLocation(req authRequest, id Identity, authTime time.Time) (string, error) {
 	if req.SAML != "" {
-		// SAML-svaret skapas när användaren kommer tillbaka med sessionen.
+		// The SAML response is created when the user comes back with the session.
 		if !s.appFor(req).allows(id.Groups) {
 			return "", errForbidden
 		}
@@ -366,7 +366,7 @@ type tokenError struct {
 func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := r.ParseForm(); err != nil {
-		s.tokenFail(w, tokenError{http.StatusBadRequest, "invalid_request", "kunde inte läsa formuläret"})
+		s.tokenFail(w, tokenError{http.StatusBadRequest, "invalid_request", "could not read the form"})
 		return
 	}
 	resp, terr := s.exchange(r)
@@ -389,11 +389,11 @@ func (s *Server) tokenFail(w http.ResponseWriter, e tokenError) {
 
 func (s *Server) exchange(r *http.Request) (map[string]any, *tokenError) {
 	if r.PostFormValue("grant_type") != "authorization_code" {
-		return nil, &tokenError{http.StatusBadRequest, "unsupported_grant_type", "bara authorization_code stöds"}
+		return nil, &tokenError{http.StatusBadRequest, "unsupported_grant_type", "only authorization_code is supported"}
 	}
 	clientID, secret, basic := r.BasicAuth()
 	if basic {
-		// RFC 6749 2.3.1: värdena är formulärkodade i Basic-huvudet.
+		// RFC 6749 2.3.1: the values are form-encoded in the Basic header.
 		clientID, _ = url.QueryUnescape(clientID)
 		secret, _ = url.QueryUnescape(secret)
 	} else {
@@ -401,17 +401,17 @@ func (s *Server) exchange(r *http.Request) (map[string]any, *tokenError) {
 	}
 	c, ok := s.clients[clientID]
 	if !ok || (!c.public() && !c.checkSecret(secret)) {
-		return nil, &tokenError{http.StatusUnauthorized, "invalid_client", "okänd klient eller fel hemlighet"}
+		return nil, &tokenError{http.StatusUnauthorized, "invalid_client", "unknown client or wrong secret"}
 	}
 	now := s.now()
 	g, ok := s.store.takeCode(r.PostFormValue("code"), now)
 	if !ok || g.ClientID != c.ID || g.RedirectURI != r.PostFormValue("redirect_uri") {
-		return nil, &tokenError{http.StatusBadRequest, "invalid_grant", "koden är ogiltig, redan använd eller har gått ut"}
+		return nil, &tokenError{http.StatusBadRequest, "invalid_grant", "the code is invalid, already used or expired"}
 	}
 	if g.CodeChallenge != "" {
 		sum := sha256.Sum256([]byte(r.PostFormValue("code_verifier")))
 		if base64.RawURLEncoding.EncodeToString(sum[:]) != g.CodeChallenge {
-			return nil, &tokenError{http.StatusBadRequest, "invalid_grant", "code_verifier stämmer inte"}
+			return nil, &tokenError{http.StatusBadRequest, "invalid_grant", "code_verifier does not match"}
 		}
 	}
 	claims := s.claims(g.Identity, g.Scope)
@@ -427,8 +427,8 @@ func (s *Server) exchange(r *http.Request) (map[string]any, *tokenError) {
 	if err != nil {
 		return nil, &tokenError{http.StatusInternalServerError, "server_error", err.Error()}
 	}
-	// Åtkomsttoken bär användarens uppgifter, så userinfo behöver varken
-	// katalogen eller något tillstånd.
+	// The access token carries the user's details, so userinfo needs neither the
+	// directory nor any state.
 	accessClaims := map[string]any{"iss": s.cfg.Issuer, "aud": s.cfg.Issuer + "/userinfo",
 		"client_id": c.ID, "scope": g.Scope, "iat": now.Unix(), "exp": now.Add(tokenTTL).Unix(), "jti": randomID()}
 	for k, v := range claims {
@@ -442,7 +442,7 @@ func (s *Server) exchange(r *http.Request) (map[string]any, *tokenError) {
 		"id_token": idToken, "scope": g.Scope}, nil
 }
 
-// claims är användarens uppgifter utifrån scope.
+// claims are the user's details based on scope.
 func (s *Server) claims(id Identity, scope string) map[string]any {
 	c := map[string]any{"sub": id.UID}
 	if hasScope(scope, "profile") {
@@ -453,7 +453,7 @@ func (s *Server) claims(id Identity, scope string) map[string]any {
 	}
 	if hasScope(scope, "email") && id.Mail != "" {
 		c["email"] = id.Mail
-		c["email_verified"] = true // adresserna läggs in av IT, inte av användaren
+		c["email_verified"] = true // the addresses are entered by IT, not by the user
 	}
 	if hasScope(scope, "groups") {
 		c["groups"] = id.Groups
@@ -461,7 +461,7 @@ func (s *Server) claims(id Identity, scope string) map[string]any {
 	return c
 }
 
-// accessClaims kontrollerar åtkomsttoken i Authorization-huvudet.
+// accessClaims checks the access token in the Authorization header.
 func (s *Server) accessClaims(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
 	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok {
@@ -478,8 +478,8 @@ func (s *Server) accessClaims(w http.ResponseWriter, r *http.Request) (map[strin
 	return claims, true
 }
 
-// gitlabUser svarar som GitLabs /api/v4/user, för appar som loggar in
-// som mot GitLab. id är ett stabilt tal härlett ur användarnamnet.
+// gitlabUser answers like GitLab's /api/v4/user, for apps that sign in as
+// against GitLab. id is a stable number derived from the username.
 func (s *Server) gitlabUser(w http.ResponseWriter, r *http.Request) {
 	claims, ok := s.accessClaims(w, r)
 	if !ok {
@@ -487,7 +487,7 @@ func (s *Server) gitlabUser(w http.ResponseWriter, r *http.Request) {
 	}
 	cid, _ := claims["client_id"].(string)
 	if c, ok := s.clients[cid]; !ok || !c.GitLab {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "appen använder inte GitLab-gränssnittet"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "the app does not use the GitLab interface"})
 		return
 	}
 	uid, _ := claims["sub"].(string)
@@ -498,9 +498,9 @@ func (s *Server) gitlabUser(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// gitlabEmail ger användarens e-postadress. Appar som loggar in som mot
-// GitLab (Mattermost) vägrar användare utan adress, så den som saknar en i
-// katalogen får användarnamn@domän.
+// gitlabEmail gives the user's e-mail address. Apps that sign in as against
+// GitLab (Mattermost) refuse users without an address, so those without one
+// in the directory get username@domain.
 func gitlabEmail(claims map[string]any, domain string) string {
 	if e, _ := claims["email"].(string); e != "" {
 		return e
@@ -539,7 +539,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.message(w, http.StatusOK, "Utloggad", "Du är utloggad. Du kan stänga fönstret.")
+	s.message(w, http.StatusOK, "Signed out", "You are signed out. You can close the window.")
 }
 
 func (s *Server) message(w http.ResponseWriter, code int, title, msg string) {

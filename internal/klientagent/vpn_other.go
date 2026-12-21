@@ -2,5 +2,5 @@
 
 package klientagent
 
-// NewTunnel ger ingen tunnel på system som agenten inte stöder.
+// NewTunnel gives no tunnel on systems the agent does not support.
 func NewTunnel(System) Tunnel { return nil }

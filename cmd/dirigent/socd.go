@@ -19,8 +19,8 @@ import (
 
 const socdPort = "6514"
 
-// socdStep driftsätter socd och kopplar in dirigenten och alla värdar, så att
-// alla servrar loggar dit (ADR 0004 och 0009).
+// socdStep deploys socd and connects the conductor and all hosts, so that
+// all servers log there (ADR 0004 and 0009).
 func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
@@ -62,7 +62,7 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 
-	sc.Progress(0.5, "kopplar in dirigenten")
+	sc.Progress(0.5, "connecting the conductor")
 	own, err := env.socdSettings(ctx, s, "dirigent")
 	if err != nil {
 		return err
@@ -86,18 +86,18 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 	}
 
-	if err := env.vaultPut(ctx, s, "delat/socd", vault.Entry{Title: "socd (loggar och larm)", Username: "lösenord", Value: pw,
-		URL: "https://" + s.name("soc"), Note: "Logga in en gång med lösenordet och lägg till en passkey under Passkeys.",
-		Updated: time.Now().UTC(), UpdatedBy: "dirigenten"}); err != nil {
+	if err := env.vaultPut(ctx, s, "delat/socd", vault.Entry{Title: "socd (logs and alerts)", Username: "password", Value: pw,
+		URL: "https://" + s.name("soc"), Note: "Sign in once with the password and add a passkey under Passkeys.",
+		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("Logs and alerts are at https://%s; the password is in the vault under \"socd (loggar och larm)\". The conductor and %d host(s) send their logs there, with the logs from all containers. Devices that can only do unencrypted syslog (access points, switches) send to %s port 514 (UDP).",
+	sc.Progress(1, fmt.Sprintf("Logs and alerts are at https://%s; the password is in the vault under \"socd (logs and alerts)\". The conductor and %d host(s) send their logs there, with the logs from all containers. Devices that can only do unencrypted syslog (access points, switches) send to %s port 514 (UDP).",
 		s.name("soc"), len(env.Hosts.List()), ip))
 	return nil
 }
 
-// socdSettings är loggkonfigurationen för cn (dirigenten eller en värd),
-// med ett klientcertifikat från företagets PKI.
+// socdSettings is the log configuration for cn (the conductor or a host),
+// with a client certificate from the company PKI.
 func (env *Env) socdSettings(ctx context.Context, s *site, cn string) (logging.Settings, error) {
 	caPEM, _, err := env.companyCA()
 	if err != nil {
@@ -107,7 +107,7 @@ func (env *Env) socdSettings(ctx context.Context, s *site, cn string) (logging.S
 	return logging.Settings{Address: net.JoinHostPort(s.svc("soc"), socdPort), ServerName: s.name("soc"), CA: string(caPEM), Cert: c, Key: k}, err
 }
 
-// hostLogging låter värden skicka sina loggar, och containrarnas, till socd.
+// hostLogging lets the host send its logs, and the containers', to socd.
 func (env *Env) hostLogging(ctx context.Context, s *site, host string) error {
 	hs, err := env.socdSettings(ctx, s, host)
 	if err != nil {
@@ -123,7 +123,7 @@ func (env *Env) hostLogging(ctx context.Context, s *site, host string) error {
 	return nil
 }
 
-// dialSocd kontrollerar att socd svarar och godtar klientcertifikatet.
+// dialSocd checks that socd answers and accepts the client certificate.
 func dialSocd(ctx context.Context, st logging.Settings) error {
 	tc, err := st.TLSConfig()
 	if err != nil {

@@ -9,7 +9,7 @@ import (
 	"syscall"
 )
 
-// installService gör inget utanför Windows; kör "ec-klient run" själv.
+// installService does nothing outside Windows; run "ec-klient run" yourself.
 func installService() error { return nil }
 
 func runService(run func(context.Context) error) error {

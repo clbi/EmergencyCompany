@@ -7,23 +7,23 @@ import (
 	"strings"
 )
 
-// NIC är ett fysiskt nätverkskort.
+// NIC is a physical network card.
 type NIC struct {
 	Name    string
 	MAC     string
-	Carrier bool // kabel ansluten
+	Carrier bool // cable connected
 }
 
 func (n NIC) String() string {
 	s := n.Name + "  " + n.MAC
 	if n.Carrier {
-		return s + "  (kabel ansluten)"
+		return s + "  (cable connected)"
 	}
-	return s + "  (ingen kabel)"
+	return s + "  (no cable)"
 }
 
-// ListNICs listar fysiska nätverkskort (de som har en enhet i /sys), sorterade
-// efter namn.
+// ListNICs lists physical network cards (those with a device in /sys), sorted
+// by name.
 func ListNICs(sysRoot string) ([]NIC, error) {
 	dir := filepath.Join(sysRoot, "class", "net")
 	entries, err := os.ReadDir(dir)
@@ -34,7 +34,7 @@ func ListNICs(sysRoot string) ([]NIC, error) {
 	for _, e := range entries {
 		base := filepath.Join(dir, e.Name())
 		if _, err := os.Stat(filepath.Join(base, "device")); err != nil {
-			continue // virtuellt kort: lo, bryggor, veth
+			continue // virtual card: lo, bridges, veth
 		}
 		mac, _ := os.ReadFile(filepath.Join(base, "address"))
 		carrier, _ := os.ReadFile(filepath.Join(base, "carrier"))

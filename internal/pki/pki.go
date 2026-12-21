@@ -1,5 +1,5 @@
-// Package pki hanterar certifikaten för den ömsesidiga TLS:en mellan dirigent
-// och värdar. Dirigenten är certifikatutfärdare (CA) för sina värdar.
+// Package pki handles the certificates for the mutual TLS between conductor
+// and hosts. The conductor is the certificate authority (CA) for its hosts.
 package pki
 
 import (
@@ -21,13 +21,13 @@ import (
 	"time"
 )
 
-// CA är en certifikatutfärdare.
+// CA is a certificate authority.
 type CA struct {
 	Cert *x509.Certificate
 	Key  *ecdsa.PrivateKey
 }
 
-// NewCA skapar en ny CA med ett namn som visas i certifikaten.
+// NewCA creates a new CA with a name shown in the certificates.
 func NewCA(name string) (*CA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -54,16 +54,16 @@ func NewCA(name string) (*CA, error) {
 	return &CA{Cert: cert, Key: key}, nil
 }
 
-// Usage anger vad ett certifikat ska användas till.
+// Usage says what a certificate is used for.
 type Usage int
 
-// Användningar för certifikat.
+// Certificate usages.
 const (
 	Server Usage = 1 << iota
 	Client
 )
 
-// Issue utfärdar ett certifikat för en publik nyckel.
+// Issue issues a certificate for a public key.
 func (ca *CA) Issue(pub any, name string, usage Usage, hosts []string, validity time.Duration) (*x509.Certificate, error) {
 	tmpl := &x509.Certificate{
 		SerialNumber: serial(),
@@ -92,7 +92,7 @@ func (ca *CA) Issue(pub any, name string, usage Usage, hosts []string, validity 
 	return x509.ParseCertificate(der)
 }
 
-// IssueKeyPair skapar en ny nyckel och ett certifikat för den.
+// IssueKeyPair creates a new key and a certificate for it.
 func (ca *CA) IssueKeyPair(name string, usage Usage, hosts []string, validity time.Duration) (tls.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -105,14 +105,14 @@ func (ca *CA) IssueKeyPair(name string, usage Usage, hosts []string, validity ti
 	return tls.Certificate{Certificate: [][]byte{cert.Raw}, PrivateKey: key, Leaf: cert}, nil
 }
 
-// Pool returnerar en certifikatpool som bara litar på denna CA.
+// Pool returns a certificate pool that only trusts this CA.
 func (ca *CA) Pool() *x509.CertPool {
 	p := x509.NewCertPool()
 	p.AddCert(ca.Cert)
 	return p
 }
 
-// Fingerprint är SHA-256 av certifikatets DER, i hex.
+// Fingerprint is the SHA-256 of the certificate's DER, in hex.
 func Fingerprint(c *x509.Certificate) string {
 	sum := sha256.Sum256(c.Raw)
 	return hex.EncodeToString(sum[:])
@@ -126,14 +126,14 @@ func serial() *big.Int {
 	return n
 }
 
-// Spara och läsa PEM-filer.
+// Saving and reading PEM files.
 
-// EncodeCert kodar ett certifikat som PEM.
+// EncodeCert encodes a certificate as PEM.
 func EncodeCert(c *x509.Certificate) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw})
 }
 
-// EncodeKey kodar en privat nyckel som PEM.
+// EncodeKey encodes a private key as PEM.
 func EncodeKey(k *ecdsa.PrivateKey) ([]byte, error) {
 	der, err := x509.MarshalECPrivateKey(k)
 	if err != nil {
@@ -142,25 +142,25 @@ func EncodeKey(k *ecdsa.PrivateKey) ([]byte, error) {
 	return pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), nil
 }
 
-// DecodeCert läser ett PEM-certifikat.
+// DecodeCert reads a PEM certificate.
 func DecodeCert(b []byte) (*x509.Certificate, error) {
 	blk, _ := pem.Decode(b)
 	if blk == nil || blk.Type != "CERTIFICATE" {
-		return nil, errors.New("inget certifikat i PEM")
+		return nil, errors.New("no certificate in PEM")
 	}
 	return x509.ParseCertificate(blk.Bytes)
 }
 
-// DecodeKey läser en PEM-nyckel.
+// DecodeKey reads a PEM key.
 func DecodeKey(b []byte) (*ecdsa.PrivateKey, error) {
 	blk, _ := pem.Decode(b)
 	if blk == nil || blk.Type != "EC PRIVATE KEY" {
-		return nil, errors.New("ingen nyckel i PEM")
+		return nil, errors.New("no key in PEM")
 	}
 	return x509.ParseECPrivateKey(blk.Bytes)
 }
 
-// LoadOrCreateCA läser CA:n från dir, eller skapar och sparar en ny.
+// LoadOrCreateCA reads the CA from dir, or creates and saves a new one.
 func LoadOrCreateCA(dir, name string) (*CA, error) {
 	certPath, keyPath := filepath.Join(dir, "ca.crt"), filepath.Join(dir, "ca.key")
 	cb, cerr := os.ReadFile(certPath)
@@ -168,11 +168,11 @@ func LoadOrCreateCA(dir, name string) (*CA, error) {
 	if cerr == nil && kerr == nil {
 		cert, err := DecodeCert(cb)
 		if err != nil {
-			return nil, fmt.Errorf("läs %s: %w", certPath, err)
+			return nil, fmt.Errorf("read %s: %w", certPath, err)
 		}
 		key, err := DecodeKey(kb)
 		if err != nil {
-			return nil, fmt.Errorf("läs %s: %w", keyPath, err)
+			return nil, fmt.Errorf("read %s: %w", keyPath, err)
 		}
 		return &CA{Cert: cert, Key: key}, nil
 	}
@@ -186,7 +186,7 @@ func LoadOrCreateCA(dir, name string) (*CA, error) {
 	return ca, nil
 }
 
-// SaveKeyPair sparar name.crt och name.key i dir. Nyckeln får rättigheter 0600.
+// SaveKeyPair saves name.crt and name.key in dir. The key gets permissions 0600.
 func SaveKeyPair(dir, name string, cert *x509.Certificate, key *ecdsa.PrivateKey) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

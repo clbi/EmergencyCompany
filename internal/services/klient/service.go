@@ -1,7 +1,7 @@
-// Package klient är klienthanteringen: den tar emot klientagenterna på
-// företagets Windows-, Mac- och Linux-datorer och ger dem policyer,
-// uppdateringsinställningar, program, Wi-Fi, utdelningar och certifikat för
-// socd (se ADR 0008 och ADR 0015).
+// Package klient is client management: it receives the client agents on
+// the company's Windows, Mac and Linux computers and gives them policies,
+// update settings, programs, Wi-Fi, shares and certificates for
+// socd (see ADR 0008 and ADR 0015).
 package klient
 
 import (
@@ -20,46 +20,46 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens konfiguration. I /etc/ec finns också tls.crt och
-// tls.key (från företagets PKI), foretags-ca.crt, admin-ca.crt (dirigentens
-// CA) samt admin.crt och admin.key (klientcertifikat från dirigentens CA,
-// för företagets PKI).
+// Config is the service's configuration. In /etc/ec there are also tls.crt and
+// tls.key (from the company PKI), foretags-ca.crt, admin-ca.crt (the conductor's
+// CA) and admin.crt and admin.key (client certificate from the conductor's CA,
+// for the company PKI).
 type Config struct {
-	// URL är klienthanteringens adress, till exempel https://klient.exempel.se.
+	// URL is client management's address, for example https://klient.exempel.se.
 	URL string `json:"url"`
-	// IP är adressen tjänsten lyssnar på (80, 443 och AdminPort).
+	// IP is the address the service listens on (80, 443 and AdminPort).
 	IP string `json:"ip"`
-	// AdminPort är dirigentens API, standard 7444 (värdagenten har 7443 på alla adresser).
+	// AdminPort is the conductor's API, default 7444 (the host agent has 7443 on all addresses).
 	AdminPort int `json:"adminPort,omitempty"`
-	// Token är installationstoken i setup.ps1.
+	// Token is the installation token in setup.ps1.
 	Token string `json:"token"`
-	// PKI är företagets PKI, till exempel https://pki.exempel.se.
+	// PKI is the company PKI, for example https://pki.exempel.se.
 	PKI string `json:"pki,omitempty"`
-	// Socd är var datorerna skickar sina loggar, om socd finns.
+	// Socd is where the computers send their logs, if socd exists.
 	Socd *klientapi.Socd `json:"socd,omitempty"`
-	// Policy gäller tills dirigenten sätter en annan via API:t.
+	// Policy applies until the conductor sets another via the API.
 	Policy klientapi.Policy `json:"policy"`
-	// BuiltinDir har ec-klient.exe och socd-agent.exe, standard /windows.
+	// BuiltinDir has ec-klient.exe and socd-agent.exe, default /windows.
 	BuiltinDir string `json:"builtinDir,omitempty"`
-	// UnixDir har agenterna för Mac och Linux, standard /klienter.
+	// UnixDir has the agents for Mac and Linux, default /klienter.
 	UnixDir string `json:"unixDir,omitempty"`
-	// VPN ger alla datorer en VPN-tunnel som alltid är uppe utanför
-	// kontoret (ADR 0018). Den kräver admin.crt och admin.key.
+	// VPN gives all computers a VPN tunnel that is always up outside
+	// the office (ADR 0018). It requires admin.crt and admin.key.
 	VPN *VPNConfig `json:"vpn,omitempty"`
-	// CCCP är CCCP-servern som datorerna skickar sina granskningsrapporter
-	// till, om den finns (ADR 0017).
+	// CCCP is the CCCP server the computers send their audit reports
+	// to, if it exists (ADR 0017).
 	CCCP *klientapi.CCCP `json:"cccp,omitempty"`
-	// CCCPTool är granskningsverktyget, standard /cccp/wincompliance-tool.zip.
+	// CCCPTool is the audit tool, default /cccp/wincompliance-tool.zip.
 	CCCPTool string `json:"cccpTool,omitempty"`
-	// Chat är företagets chatt: chattprogrammet installeras och ställs in
-	// för den på alla datorer.
+	// Chat is the company chat: the chat program is installed and set up
+	// for it on all computers.
 	Chat *klientapi.Chat `json:"chat,omitempty"`
 }
 
-// Service är klienthanteringen.
+// Service is client management.
 var Service = svc.Service{
 	Name:        "klient",
-	Description: "klienthantering för Windows-, Mac- och Linux-datorerna",
+	Description: "client management for the Windows, Mac and Linux computers",
 	Run:         run,
 }
 
@@ -69,7 +69,7 @@ func run(ctx context.Context, env *svc.Env) error {
 		return err
 	}
 	if cfg.URL == "" || cfg.IP == "" || cfg.Token == "" {
-		return errors.New("url, ip och token krävs")
+		return errors.New("url, ip and token are required")
 	}
 	if cfg.AdminPort == 0 {
 		cfg.AdminPort = 7444
@@ -94,7 +94,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	companyCA := read("foretags-ca.crt")
 	companyPool, adminPool := x509.NewCertPool(), x509.NewCertPool()
 	if !companyPool.AppendCertsFromPEM(companyCA) || !adminPool.AppendCertsFromPEM(read("admin-ca.crt")) {
-		return errors.New("foretags-ca.crt eller admin-ca.crt saknas")
+		return errors.New("foretags-ca.crt or admin-ca.crt is missing")
 	}
 	ca, err := pki.LoadOrCreateCA(filepath.Join(env.DataDir, "agent-ca"), "Klientagenter")
 	if err != nil {
@@ -147,7 +147,7 @@ func run(ctx context.Context, env *svc.Env) error {
 			}
 		}()
 	}
-	env.Log.Info("lyssnar", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil, "cccp", cfg.CCCP != nil, "vpn", cfg.VPN != nil)
+	env.Log.Info("listening", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil, "cccp", cfg.CCCP != nil, "vpn", cfg.VPN != nil)
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()

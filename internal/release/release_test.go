@@ -42,7 +42,7 @@ func TestNewer(t *testing.T) {
 	}
 }
 
-// testRelease bygger en release i en katalog och serverar den som GitHub gör.
+// testRelease builds a release in a directory and serves it as GitHub does.
 type testRelease struct {
 	dir  string
 	raw  []byte
@@ -122,7 +122,7 @@ func TestLatestAndImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.Version != "v2026.12.21" || !m.HasImage() || len(m.Image.Parts) != 2 {
-		t.Fatalf("oväntad versionsfil: %+v", m)
+		t.Fatalf("unexpected version file: %+v", m)
 	}
 	r, err := tr.client().OpenImage(ctx, m)
 	if err != nil {
@@ -134,14 +134,14 @@ func TestLatestAndImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, tr.raw) {
-		t.Fatal("imagen blev fel")
+		t.Fatal("the image came out wrong")
 	}
 	var prog bytes.Buffer
 	if err := tr.client().Fetch(ctx, m, "ec-program-linux-amd64.tar.zst", &prog); err != nil || prog.String() != "program" {
 		t.Fatalf("Fetch: %v %q", err, prog.String())
 	}
-	if err := tr.client().Fetch(ctx, m, "finns-inte", io.Discard); err == nil {
-		t.Fatal("Fetch av okänd fil gick igenom")
+	if err := tr.client().Fetch(ctx, m, "does-not-exist", io.Discard); err == nil {
+		t.Fatal("Fetch of an unknown file went through")
 	}
 }
 
@@ -151,12 +151,12 @@ func TestWrongKey(t *testing.T) {
 	c := tr.client()
 	c.Key = base64.StdEncoding.EncodeToString(other)
 	if _, err := c.Latest(context.Background()); !errors.Is(err, ErrSignature) {
-		t.Fatalf("fel nyckel gav %v", err)
+		t.Fatalf("wrong key gave %v", err)
 	}
 	c.Key = ""
 	if PublicKey == "" {
 		if _, err := c.Latest(context.Background()); !errors.Is(err, ErrNoKey) {
-			t.Fatalf("ingen nyckel gav %v", err)
+			t.Fatalf("no key gave %v", err)
 		}
 	}
 }
@@ -167,7 +167,7 @@ func TestTamperedManifest(t *testing.T) {
 	b, _ := os.ReadFile(path)
 	write(t, path, bytes.Replace(b, []byte(`"abc"`), []byte(`"abd"`), 1))
 	if _, err := tr.client().Latest(context.Background()); !errors.Is(err, ErrSignature) {
-		t.Fatalf("ändrad versionsfil gav %v", err)
+		t.Fatalf("changed version file gave %v", err)
 	}
 }
 
@@ -188,13 +188,13 @@ func TestTamperedPart(t *testing.T) {
 	}
 	defer func() { _ = r.Close() }()
 	if _, err := io.ReadAll(r); err == nil {
-		t.Fatal("ändrad del gick igenom")
+		t.Fatal("changed part went through")
 	}
 }
 
 func TestTamperedImageHash(t *testing.T) {
-	// Delarna stämmer men imagens kontrollsumma i den signerade versionsfilen
-	// gör det inte: felet ska komma i slutet, inte som io.EOF.
+	// The parts match but the image's checksum in the signed version file
+	// does not: the error should come at the end, not as io.EOF.
 	tr := newTestRelease(t, "v2026.12.21")
 	ctx := context.Background()
 	m, err := tr.client().Latest(ctx)
@@ -217,18 +217,18 @@ func TestTamperedImageHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := r.Finish(); err == nil {
-		t.Fatal("fel kontrollsumma för imagen gick igenom")
+		t.Fatal("wrong checksum for the image went through")
 	}
 }
 
 func TestValidateRejectsPaths(t *testing.T) {
 	m := &Manifest{Version: "v2026.12.21", Files: []File{{Name: "../x", SHA256: strings.Repeat("a", 64)}}}
 	if m.Validate() == nil {
-		t.Fatal("sökväg i filnamn gick igenom")
+		t.Fatal("path in file name went through")
 	}
 	m = &Manifest{Version: "v2026.12.21/../x"}
 	if m.Validate() == nil {
-		t.Fatal("sökväg i version gick igenom")
+		t.Fatal("path in version went through")
 	}
 }
 

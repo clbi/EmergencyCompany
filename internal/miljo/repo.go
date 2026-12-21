@@ -15,36 +15,36 @@ import (
 	"time"
 )
 
-// Gren är miljörepots huvudgren. Det som står där är den önskade miljön.
+// Gren is the environment repo's main branch. What is there is the desired environment.
 const Gren = "main"
 
-// readme följer med i varje commit så att den som klonar repot vet vad det är.
-const readme = `# Miljörepot
+// readme comes along in every commit so that whoever clones the repo knows what it is.
+const readme = `# The environment repo
 
-Här står företagets önskade miljö i ` + "`foretaget.yaml`" + ` (ADR 0022 i EmergencyCompany).
+This is the company's desired environment in ` + "`foretaget.yaml`" + ` (ADR 0022 in EmergencyCompany).
 
-- Ändringar i dirigentens GUI blir commits här, med administratören som författare.
-- Vill du ändra något själv: gör en gren och en pull request. Dirigenten provar
-  filen och visar vad som körs om. När pull requesten mergas till main stämmer
-  dirigenten av och kör om de steg som påverkas.
-- Inga hemligheter står här. De finns i dirigentens valv och nämns bara med namn.
+- Changes in the conductor's GUI become commits here, with the administrator as author.
+- If you want to change something yourself: make a branch and a pull request. The conductor tries
+  the file and shows what runs again. When the pull request is merged to main the
+  conductor reconciles and reruns the steps that are affected.
+- No secrets are here. They are in the conductor's vault and are only mentioned by name.
 `
 
-// Repo är miljörepot: ett git-repo utan arbetskatalog, där varje commit har
-// foretaget.yaml. Commits görs med gits lågnivåkommandon, så inget kan
-// ligga kvar halvfärdigt i en arbetskatalog.
+// Repo is the environment repo: a git repo without a working directory, where every commit has
+// foretaget.yaml. Commits are made with git's low-level commands, so nothing can
+// be left half-finished in a working directory.
 type Repo struct {
 	Dir string
 	mu  sync.Mutex
 }
 
-// Forfattare är den som gjort en ändring.
+// Forfattare is the one who made a change.
 type Forfattare struct {
 	Namn  string `json:"namn"`
 	Epost string `json:"epost"`
 }
 
-// Commit är en version av filen.
+// Commit is a version of the file.
 type Commit struct {
 	Hash       string    `json:"hash"`
 	Forfattare string    `json:"forfattare"`
@@ -55,10 +55,10 @@ type Commit struct {
 	Foraldrar  []string  `json:"foraldrar,omitempty"`
 }
 
-// ErrTomt betyder att repot inte har någon commit än.
+// ErrTomt means that the repo has no commit yet.
 var ErrTomt = errors.New("the environment repo has no commit yet")
 
-// OpenRepo öppnar repot i dir och skapar det om det saknas.
+// OpenRepo opens the repo in dir and creates it if it is missing.
 func OpenRepo(dir string) (*Repo, error) {
 	if _, err := exec.LookPath("git"); err != nil {
 		return nil, fmt.Errorf("git is missing: %w", err)
@@ -76,7 +76,7 @@ func OpenRepo(dir string) (*Repo, error) {
 	return r, nil
 }
 
-// git kör ett git-kommando i repot.
+// git runs a git command in the repo.
 func (r *Repo) git(ctx context.Context, stdin []byte, env []string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--git-dir=" + r.Dir}, args...)...)
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
@@ -92,7 +92,7 @@ func (r *Repo) git(ctx context.Context, stdin []byte, env []string, args ...stri
 	return out.String(), nil
 }
 
-// Head ger senaste commit på ref (till exempel "main"), eller ErrTomt.
+// Head gives the latest commit on ref (for example "main"), or ErrTomt.
 func (r *Repo) Head(ctx context.Context, ref string) (string, error) {
 	out, err := r.git(ctx, nil, nil, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	if err != nil {
@@ -101,7 +101,7 @@ func (r *Repo) Head(ctx context.Context, ref string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// Read ger filen i rev.
+// Read gives the file in rev.
 func (r *Repo) Read(ctx context.Context, rev string) ([]byte, error) {
 	if _, err := r.Head(ctx, rev); err != nil {
 		return nil, err
@@ -113,7 +113,7 @@ func (r *Repo) Read(ctx context.Context, rev string) ([]byte, error) {
 	return []byte(out), nil
 }
 
-// Load läser och validerar filen i rev.
+// Load reads and validates the file in rev.
 func (r *Repo) Load(ctx context.Context, rev string) (*Foretaget, error) {
 	b, err := r.Read(ctx, rev)
 	if err != nil {
@@ -122,9 +122,9 @@ func (r *Repo) Load(ctx context.Context, rev string) (*Foretaget, error) {
 	return Parse(b)
 }
 
-// Commit skriver content som foretaget.yaml i en ny commit ovanpå parent
-// (tom för den första) och flyttar ref dit, om ref fortfarande pekar på
-// parent. Det ger den nya commitens hash.
+// Commit writes content as foretaget.yaml in a new commit on top of parent
+// (empty for the first) and moves ref there, if ref still points to
+// parent. It gives the new commit's hash.
 func (r *Repo) Commit(ctx context.Context, ref, parent string, content []byte, who Forfattare, msg string, when time.Time) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -146,14 +146,14 @@ func (r *Repo) commitLocked(ctx context.Context, ref, parent string, content []b
 	return c, nil
 }
 
-// SetRef flyttar ref till commit, till exempel en markering av vad som
-// senast stämts av.
+// SetRef moves ref to commit, for example a marker of what was
+// last reconciled.
 func (r *Repo) SetRef(ctx context.Context, ref, commit string) error {
 	_, err := r.git(ctx, nil, nil, "update-ref", ref, commit)
 	return err
 }
 
-// Log ger de senaste n commits på rev, nyast först.
+// Log gives the latest n commits on rev, newest first.
 func (r *Repo) Log(ctx context.Context, rev string, n int) ([]Commit, error) {
 	if _, err := r.Head(ctx, rev); err != nil {
 		return nil, nil
@@ -180,7 +180,7 @@ func (r *Repo) Log(ctx context.Context, rev string, n int) ([]Commit, error) {
 	return cs, nil
 }
 
-// Show ger diffen som commit införde i foretaget.yaml.
+// Show gives the diff that commit introduced in foretaget.yaml.
 func (r *Repo) Show(ctx context.Context, commit string) (string, error) {
 	if _, err := r.Head(ctx, commit); err != nil {
 		return "", err
@@ -188,19 +188,19 @@ func (r *Repo) Show(ctx context.Context, commit string) (string, error) {
 	return r.git(ctx, nil, nil, "show", "--format=", "--no-color", "--first-parent", commit, "--", Filnamn)
 }
 
-// Avstamd är referensen till den version som dirigenten senast stämt av
-// mot: det läge som miljön faktiskt har.
+// Avstamd is the reference to the version that the conductor last reconciled
+// against: the state the environment actually has.
 const Avstamd = "refs/ec/avstamd"
 
-// ErrKrock betyder att en ändring inte gick att göra ovanpå de ändringar som
-// kommit till main sedan, eftersom samma sak (ett fält, en användare, en
-// DNS-post) ändrats på båda håll.
+// ErrKrock means that a change could not be made on top of the changes that
+// have come to main since, because the same item (a field, a user, a
+// DNS record) has been changed on both sides.
 var ErrKrock = errors.New("the change clashes with another change in foretaget.yaml")
 
-// CommitOnto gör en commit med content ovanpå base och för in den i ref.
-// Har ref flyttats förbi base görs ändringen om ovanpå ref med en
-// trevägssammanslagning (Merge), så att historiken blir rak. Krockar den ges
-// ErrKrock och ref lämnas orörd.
+// CommitOnto makes a commit with content on top of base and brings it into ref.
+// If ref has moved past base the change is redone on top of ref with a
+// three-way merge (Merge), so that the history stays linear. If it collides,
+// ErrKrock is given and ref is left untouched.
 func (r *Repo) CommitOnto(ctx context.Context, ref, base string, content []byte, who Forfattare, msg string, when time.Time) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -220,7 +220,7 @@ func (r *Repo) CommitOnto(ctx context.Context, ref, base string, content []byte,
 	return r.commitLocked(ctx, ref, head, merged, who, msg, when)
 }
 
-// merge för in ändringen från base till content ovanpå head, fält för fält.
+// merge brings the change from base to content on top of head, field by field.
 func (r *Repo) merge(ctx context.Context, base, head string, content []byte) ([]byte, error) {
 	load := func(rev string) (*Foretaget, error) {
 		if rev == "" {
@@ -247,7 +247,7 @@ func (r *Repo) merge(ctx context.Context, base, head string, content []byte) ([]
 	return m.Marshal()
 }
 
-// commitObject skapar en commit utan att flytta någon referens.
+// commitObject creates a commit without moving any reference.
 func (r *Repo) commitObject(ctx context.Context, parent string, content []byte, who Forfattare, msg string, when time.Time) (string, error) {
 	blob, err := r.git(ctx, content, nil, "hash-object", "-w", "--stdin")
 	if err != nil {
@@ -272,26 +272,26 @@ func (r *Repo) commitObject(ctx context.Context, parent string, content []byte, 
 	date := "@" + strconv.FormatInt(when.Unix(), 10) + " +0000"
 	env := []string{
 		"GIT_AUTHOR_NAME=" + who.Namn, "GIT_AUTHOR_EMAIL=" + who.Epost, "GIT_AUTHOR_DATE=" + date,
-		"GIT_COMMITTER_NAME=Dirigenten", "GIT_COMMITTER_EMAIL=dirigenten@emergencycompany.invalid", "GIT_COMMITTER_DATE=" + date,
+		"GIT_COMMITTER_NAME=Conductor", "GIT_COMMITTER_EMAIL=dirigenten@emergencycompany.invalid", "GIT_COMMITTER_DATE=" + date,
 	}
 	c, err := r.git(ctx, []byte(msg+"\n"), env, append(args, "-F", "-")...)
 	return strings.TrimSpace(c), err
 }
 
-// Fjarr är git-servern som repot hålls i takt med (ADR 0022).
+// Fjarr is the git server the repo is kept in step with (ADR 0022).
 type Fjarr struct {
-	// URL är repots adress, till exempel https://git.exempel.se/foretaget/miljo.git.
+	// URL is the repo's address, for example https://git.exempel.se/foretaget/miljo.git.
 	URL string
-	// Anvandare och Losenord är dirigentens konto.
+	// Anvandare and Losenord are the conductor's account.
 	Anvandare, Losenord string
-	// CAFile är företagets CA, som git-serverns certifikat kommer från.
+	// CAFile is the company CA, which the git server's certificate comes from.
 	CAFile string
 }
 
-// RemoteMain är referensen till main på git-servern efter Fetch.
+// RemoteMain is the reference to main on the git server after Fetch.
 const RemoteMain = "refs/remotes/origin/main"
 
-// env ger git inloggningen utan att lösenordet syns bland argumenten.
+// env gives git the sign-in without the password being visible among the arguments.
 func (f Fjarr) env() []string {
 	auth := base64.StdEncoding.EncodeToString([]byte(f.Anvandare + ":" + f.Losenord))
 	e := []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic " + auth}
@@ -301,14 +301,14 @@ func (f Fjarr) env() []string {
 	return e
 }
 
-// Fetch hämtar main och pull requesternas grenar från git-servern.
+// Fetch fetches main and the pull requests' branches from the git server.
 func (r *Repo) Fetch(ctx context.Context, f Fjarr) error {
 	_, err := r.git(ctx, nil, f.env(), "fetch", "--quiet", "--prune", "--no-tags", f.URL,
 		"+refs/heads/*:refs/remotes/origin/*")
 	return err
 }
 
-// Push skickar main till git-servern. Den skriver inte över ändringar där.
+// Push sends main to the git server. It does not overwrite changes there.
 func (r *Repo) Push(ctx context.Context, f Fjarr) error {
 	head, err := r.Head(ctx, Gren)
 	if err != nil {
@@ -320,15 +320,15 @@ func (r *Repo) Push(ctx context.Context, f Fjarr) error {
 	return r.SetRef(ctx, RemoteMain, head)
 }
 
-// IsAncestor är sant när a finns i b:s historik.
+// IsAncestor is true when a is in b's history.
 func (r *Repo) IsAncestor(ctx context.Context, a, b string) bool {
 	_, err := r.git(ctx, nil, nil, "merge-base", "--is-ancestor", a, b)
 	return err == nil
 }
 
-// RebaseOnto gör om commits som finns i upto men inte i onto ovanpå onto, en
-// i taget med trevägssammanslagning (Merge), och ger den nya toppen. En commit som
-// krockar hoppas över och står i skipped.
+// RebaseOnto redoes commits that are in upto but not in onto on top of onto, one
+// at a time with a three-way merge (Merge), and gives the new top. A commit that
+// collides is skipped and is listed in skipped.
 func (r *Repo) RebaseOnto(ctx context.Context, onto, upto string) (head string, skipped []Commit, err error) {
 	out, err := r.git(ctx, nil, nil, "rev-list", "--reverse", "--no-merges", upto, "^"+onto)
 	if err != nil {
@@ -367,7 +367,7 @@ func (r *Repo) RebaseOnto(ctx context.Context, onto, upto string) (head string, 
 	return head, skipped, nil
 }
 
-// MoveRef flyttar ref från old till new, om den fortfarande pekar på old.
+// MoveRef moves ref from old to new, if it still points to old.
 func (r *Repo) MoveRef(ctx context.Context, ref, newHash, old string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -375,7 +375,7 @@ func (r *Repo) MoveRef(ctx context.Context, ref, newHash, old string) error {
 	return err
 }
 
-// Refs ger referenserna under prefix med sina commits, till exempel
+// Refs gives the references under prefix with their commits, for example
 // refs/remotes/origin/.
 func (r *Repo) Refs(ctx context.Context, prefix string) (map[string]string, error) {
 	out, err := r.git(ctx, nil, nil, "for-each-ref", "--format=%(refname) %(objectname)", prefix)
@@ -391,7 +391,7 @@ func (r *Repo) Refs(ctx context.Context, prefix string) (map[string]string, erro
 	return refs, nil
 }
 
-// MergeBase ger den senaste gemensamma commiten för a och b.
+// MergeBase gives the latest common commit for a and b.
 func (r *Repo) MergeBase(ctx context.Context, a, b string) (string, error) {
 	out, err := r.git(ctx, nil, nil, "merge-base", a, b)
 	return strings.TrimSpace(out), err

@@ -8,10 +8,10 @@ import (
 	goldap "github.com/go-ldap/ldap/v3"
 )
 
-// Filter är ett kompilerat LDAP-filter.
+// Filter is a compiled LDAP filter.
 type Filter struct{ p *ber.Packet }
 
-// CompileFilter tolkar ett filter som (&(objectClass=person)(uid=a*)).
+// CompileFilter interprets a filter like (&(objectClass=person)(uid=a*)).
 func CompileFilter(s string) (Filter, error) {
 	if strings.TrimSpace(s) == "" {
 		s = "(objectClass=*)"
@@ -23,7 +23,7 @@ func CompileFilter(s string) (Filter, error) {
 	return Filter{p: p}, nil
 }
 
-// Match säger om attributen uppfyller filtret.
+// Match says whether the attributes satisfy the filter.
 func (f Filter) Match(attrs map[string][]string) bool {
 	return match(f.p, attrs)
 }
@@ -93,7 +93,7 @@ func match(p *ber.Packet, attrs map[string][]string) bool {
 		}
 		return false
 	}
-	return false // extensibleMatch stöds inte
+	return false // extensibleMatch is not supported
 }
 
 func substrings(v string, parts []*ber.Packet) bool {
@@ -120,7 +120,7 @@ func substrings(v string, parts []*ber.Packet) bool {
 	return true
 }
 
-// compare jämför numeriskt om båda är tal, annars som text.
+// compare compares numerically if both are numbers, otherwise as text.
 func compare(a, b string) int {
 	var x, y int64
 	if _, err := fmt.Sscan(a, &x); err == nil {

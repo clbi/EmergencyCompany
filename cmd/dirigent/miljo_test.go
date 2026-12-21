@@ -13,7 +13,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
-// fakeDirectory är en katalog i minnet.
+// fakeDirectory is a directory in memory.
 type fakeDirectory struct {
 	mu     sync.Mutex
 	users  map[string]ldap.User
@@ -80,7 +80,7 @@ func (d *fakeDirectory) DeleteGroup(_ context.Context, cn string) error {
 	return nil
 }
 
-// miljoEnv är en dirigent med svar, en katalog och ett miljörepo.
+// miljoEnv is a conductor with answers, a directory and an environment repo.
 func miljoEnv(t *testing.T) (*Env, *miljoStore, *fakeDirectory, map[string]string) {
 	t.Helper()
 	answers := map[string]string{"foretag.namn": "Contoso AB", "foretag.doman": "contoso.se", "vard.kod": "123456"}
@@ -119,18 +119,18 @@ func TestMiljoSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.Foretag.Doman != "contoso.se" || len(f.Anvandare) != 1 || f.Anvandare[0].Grupper[0] != "ekonomi" {
-		t.Fatalf("filen = %+v", f)
+		t.Fatalf("file = %+v", f)
 	}
 	b, _ := ms.repo.Read(ctx, c1)
 	for _, s := range []string{"hemligt", "123456"} {
 		if strings.Contains(string(b), s) {
-			t.Errorf("%q står i filen:\n%s", s, b)
+			t.Errorf("%q is in the file:\n%s", s, b)
 		}
 	}
 
-	// Inget ändrat: ingen ny commit.
+	// Nothing changed: no new commit.
 	if c, _ := ms.Sync(ctx, dirigentenForfattare); c != c1 {
-		t.Error("en commit utan ändringar")
+		t.Error("a commit without changes")
 	}
 
 	_, _ = dir.PutUser(ctx, ldap.User{UID: "bo", GivenName: "Bo", Surname: "Berg"})
@@ -155,13 +155,13 @@ func TestMiljoSync(t *testing.T) {
 		log[0].Rubrik != `Change foretag.namn from "Contoso AB" to "Contoso Sverige AB"` {
 		t.Errorf("commit = %+v", log[0])
 	}
-	if log[2].Forfattare != "Dirigenten" {
-		t.Errorf("första commiten = %+v", log[2])
+	if log[2].Forfattare != "Conductor" {
+		t.Errorf("first commit = %+v", log[2])
 	}
 }
 
-// Egna DNS-poster finns bara i filen och ska inte försvinna när dirigentens
-// tillstånd skrivs dit.
+// Custom DNS records exist only in the file and must not disappear when the conductor's
+// state is written there.
 func TestMiljoSyncBehallerDetSomBaraFinnsIFilen(t *testing.T) {
 	ctx := context.Background()
 	_, ms, _, _ := miljoEnv(t)
@@ -174,7 +174,7 @@ func TestMiljoSyncBehallerDetSomBaraFinnsIFilen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c, _ := ms.Sync(ctx, dirigentenForfattare); c != c2 {
-		t.Fatal("synken ändrade filen")
+		t.Fatal("the sync changed the file")
 	}
 }
 
@@ -201,7 +201,7 @@ func TestMiljoMiddleware(t *testing.T) {
 	if len(log) != 2 {
 		t.Fatalf("log = %+v", log)
 	}
-	// Det misslyckade anropet gjorde ingen commit; nästa tog med båda.
+	// The failed call made no commit; the next one included both.
 	if log[0].Forfattare != "anna" || !strings.Contains(log[0].Meddelande, "Add the user bo") {
 		t.Errorf("commit = %+v", log[0])
 	}
@@ -214,6 +214,6 @@ func TestMiljoMiddleware(t *testing.T) {
 	rec = httptest.NewRecorder()
 	ms.api(func(*http.Request) string { return "" }).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/miljo/historik/HEAD", nil))
 	if rec.Code != http.StatusBadRequest {
-		t.Errorf("ogiltig commit gav %d", rec.Code)
+		t.Errorf("invalid commit gave %d", rec.Code)
 	}
 }

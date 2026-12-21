@@ -26,47 +26,47 @@ import (
 	dsig "github.com/russellhaering/goxmldsig"
 )
 
-// SAMLServiceProvider är en app som loggar in med SAML 2.0 i stället för
+// SAMLServiceProvider is an app that signs in with SAML 2.0 instead of
 // OpenID Connect.
 type SAMLServiceProvider struct {
-	// EntityID är appens SAML-identitet (Issuer i dess AuthnRequest).
+	// EntityID is the app's SAML identity (Issuer in its AuthnRequest).
 	EntityID string `json:"entityID"`
 	Name     string `json:"name"`
-	// ACSURLs är godkända adresser för AssertionConsumerService.
+	// ACSURLs are approved addresses for AssertionConsumerService.
 	ACSURLs []string `json:"acsURLs"`
-	// NameID är "uid" (standard) eller "email".
+	// NameID is "uid" (default) or "email".
 	NameID string `json:"nameID,omitempty"`
-	// Groups begränsar, om angivet, vilka som får logga in.
+	// Groups, if set, limits who may sign in.
 	Groups []string `json:"groups,omitempty"`
-	// EntraDomain gör svaret till det Microsoft Entra ID kräver av en
-	// federerad domän: NameID är beständigt med användarnamnet (som är
-	// användarens onPremisesImmutableId i tenanten), attributet IDPEmail är
-	// uid@EntraDomain (användarens UPN) och en inloggning med passkey
-	// räknas som MFA. NameID ignoreras då.
+	// EntraDomain makes the response what Microsoft Entra ID requires of a
+	// federated domain: NameID is persistent with the username (which is the
+	// user's onPremisesImmutableId in the tenant), the attribute IDPEmail is
+	// uid@EntraDomain (the user's UPN) and a sign-in with a passkey counts as
+	// MFA. NameID is then ignored.
 	EntraDomain string `json:"entraDomain,omitempty"`
 }
 
-// Microsoft Entra ID (Microsoft 365) som SAML-app; se ADR 0011.
+// Microsoft Entra ID (Microsoft 365) as a SAML app; see ADR 0011.
 const (
-	// EntraEntityID är Entra ID:s identitet i AuthnRequest och Audience.
+	// EntraEntityID is Entra ID's identity in AuthnRequest and Audience.
 	EntraEntityID = "urn:federation:MicrosoftOnline"
-	// EntraACS är adressen dit Entra ID vill ha svaret.
+	// EntraACS is the address where Entra ID wants the response.
 	EntraACS = "https://login.microsoftonline.com/login.srf"
-	// entraMFAClaim och entraMultipleAuthn säger till Entra ID att
-	// användaren redan har loggat in med flera faktorer.
+	// entraMFAClaim and entraMultipleAuthn tell Entra ID that the user has
+	// already signed in with several factors.
 	entraMFAClaim      = "http://schemas.microsoft.com/claims/authnmethodsreferences"
 	entraMultipleAuthn = "http://schemas.microsoft.com/claims/multipleauthn"
 	nameIDPersistent   = "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent"
 )
 
-// EntraServiceProvider är Microsoft 365 som SAML-app för företagets
-// domän, så att användarna loggar in i M365 via identitetstjänsten.
+// EntraServiceProvider is Microsoft 365 as a SAML app for the company's
+// domain, so the users sign in to M365 via the identity service.
 func EntraServiceProvider(domain string) SAMLServiceProvider {
 	return SAMLServiceProvider{EntityID: EntraEntityID, Name: "Microsoft 365", ACSURLs: []string{EntraACS}, EntraDomain: domain}
 }
 
-// SAMLEntityID är identitetstjänstens SAML-identitet (Issuer i svaren) för
-// en tjänst med adressen issuer.
+// SAMLEntityID is the identity service's SAML identity (Issuer in the
+// responses) for a service with the address issuer.
 func SAMLEntityID(issuer string) string { return issuer + "/saml/metadata" }
 
 const (
@@ -82,7 +82,7 @@ const (
 	samlMaxSkew   = 2 * time.Minute
 )
 
-// samlPending är en AuthnRequest som väntar på att användaren loggar in.
+// samlPending is an AuthnRequest waiting for the user to sign in.
 type samlPending struct {
 	sp         SAMLServiceProvider
 	requestID  string
@@ -103,8 +103,8 @@ type samlIdP struct {
 // GetKeyPair implementerar dsig.X509KeyStore.
 func (p *samlIdP) GetKeyPair() (*rsa.PrivateKey, []byte, error) { return p.key, p.cert.Raw, nil }
 
-// loadOrCreateSAMLCert ger ett självsignerat certifikat för signeringsnyckeln;
-// SAML-appar litar på det via metadata.
+// loadOrCreateSAMLCert gives a self-signed certificate for the signing key;
+// SAML apps trust it via the metadata.
 func loadOrCreateSAMLCert(path string, key *rsa.PrivateKey, issuer string) (*x509.Certificate, error) {
 	b, err := os.ReadFile(path)
 	if err == nil {
@@ -132,7 +132,7 @@ func loadOrCreateSAMLCert(path string, key *rsa.PrivateKey, issuer string) (*x50
 
 func (s *Server) samlEntityID() string { return SAMLEntityID(s.cfg.Issuer) }
 
-// samlMetadataHandler publicerar IdP-metadata som apparna läser in.
+// samlMetadataHandler publishes the IdP metadata the apps read in.
 func (s *Server) samlMetadataHandler(w http.ResponseWriter, _ *http.Request) {
 	doc := etree.NewDocument()
 	doc.CreateProcInst("xml", `version="1.0" encoding="UTF-8"`)
@@ -160,7 +160,7 @@ func (s *Server) samlMetadataHandler(w http.ResponseWriter, _ *http.Request) {
 	_, _ = doc.WriteTo(w)
 }
 
-// authnRequest är det vi läser ur appens AuthnRequest.
+// authnRequest is what we read from the app's AuthnRequest.
 type authnRequest struct {
 	XMLName     xml.Name `xml:"urn:oasis:names:tc:SAML:2.0:protocol AuthnRequest"`
 	ID          string   `xml:"ID,attr"`
@@ -180,36 +180,36 @@ func decodeAuthnRequest(r *http.Request) (*authnRequest, string, error) {
 		}
 		b, err := base64.StdEncoding.DecodeString(r.PostFormValue("SAMLRequest"))
 		if err != nil {
-			return nil, "", errors.New("SAMLRequest är inte base64")
+			return nil, "", errors.New("SAMLRequest is not base64")
 		}
 		raw, relay = b, r.PostFormValue("RelayState")
 	} else {
 		q := r.URL.Query()
 		b, err := base64.StdEncoding.DecodeString(q.Get("SAMLRequest"))
 		if err != nil {
-			return nil, "", errors.New("SAMLRequest är inte base64")
+			return nil, "", errors.New("SAMLRequest is not base64")
 		}
 		raw, err = io.ReadAll(io.LimitReader(flate.NewReader(bytes.NewReader(b)), 64<<10))
 		if err != nil {
-			return nil, "", errors.New("SAMLRequest kan inte packas upp")
+			return nil, "", errors.New("SAMLRequest cannot be decompressed")
 		}
 		relay = q.Get("RelayState")
 	}
 	var ar authnRequest
 	if err := xml.Unmarshal(raw, &ar); err != nil {
-		return nil, "", fmt.Errorf("ogiltig AuthnRequest: %w", err)
+		return nil, "", fmt.Errorf("invalid AuthnRequest: %w", err)
 	}
 	if ar.ID == "" || ar.Issuer == "" {
-		return nil, "", errors.New("AuthnRequest saknar ID eller Issuer")
+		return nil, "", errors.New("AuthnRequest has no ID or Issuer")
 	}
 	if len(relay) > 1024 {
-		return nil, "", errors.New("RelayState är för lång")
+		return nil, "", errors.New("RelayState is too long")
 	}
 	return &ar, relay, nil
 }
 
-// samlSSO tar emot en AuthnRequest (Redirect eller POST), eller en
-// återkomst efter inloggning (?pending=).
+// samlSSO receives an AuthnRequest (Redirect or POST), or a return after
+// sign-in (?pending=).
 func (s *Server) samlSSO(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	var pid string
@@ -218,13 +218,13 @@ func (s *Server) samlSSO(w http.ResponseWriter, r *http.Request) {
 	} else {
 		ar, relay, err := decodeAuthnRequest(r)
 		if err != nil {
-			s.message(w, http.StatusBadRequest, "Ogiltig inloggning", "Appen skickade en felaktig SAML-begäran.")
-			s.log.Warn("ogiltig SAML-begäran", "fel", err)
+			s.message(w, http.StatusBadRequest, "Invalid sign-in", "The app sent an invalid SAML request.")
+			s.log.Warn("invalid SAML request", "error", err)
 			return
 		}
 		sp, ok := s.saml.sps[ar.Issuer]
 		if !ok {
-			s.message(w, http.StatusBadRequest, "Okänd app", "Appen som skickade dig hit är inte registrerad hos identitetstjänsten.")
+			s.message(w, http.StatusBadRequest, "Unknown app", "The app that sent you here is not registered with the identity service.")
 			return
 		}
 		acs := ar.ACS
@@ -232,11 +232,11 @@ func (s *Server) samlSSO(w http.ResponseWriter, r *http.Request) {
 			acs = sp.ACSURLs[0]
 		}
 		if !contains(sp.ACSURLs, acs) {
-			s.message(w, http.StatusBadRequest, "Felaktig adress", "Appen bad om att skicka dig tillbaka till en adress som inte är godkänd.")
+			s.message(w, http.StatusBadRequest, "Invalid address", "The app asked to send you back to an address that is not approved.")
 			return
 		}
 		if ar.Binding != "" && ar.Binding != bindingPOST {
-			s.message(w, http.StatusBadRequest, "Stöds inte", "Appen bad om ett svarssätt som inte stöds (bara HTTP-POST).")
+			s.message(w, http.StatusBadRequest, "Not supported", "The app asked for a response binding that is not supported (only HTTP-POST).")
 			return
 		}
 		pid = randomID()
@@ -253,7 +253,7 @@ func (s *Server) samlSSO(w http.ResponseWriter, r *http.Request) {
 	pend, ok := s.saml.pending[pid]
 	s.saml.mu.Unlock()
 	if !ok || now.After(pend.expires) {
-		s.message(w, http.StatusBadRequest, "Inloggningen har gått ut", "Gå tillbaka till appen och försök igen.")
+		s.message(w, http.StatusBadRequest, "The sign-in has expired", "Go back to the app and try again.")
 		return
 	}
 	req := authRequest{SAML: pid}
@@ -279,13 +279,13 @@ func contains(list []string, v string) bool {
 	return false
 }
 
-// samlRespond skickar en signerad Response till appen via ett formulär som
+// samlRespond sends a signed Response to the app via a form that
 // skickas automatiskt.
 func (s *Server) samlRespond(w http.ResponseWriter, pid string, p samlPending, ss session) {
 	id := ss.Identity
 	c := Client{Name: p.sp.Name, Groups: p.sp.Groups}
 	if !c.allows(id.Groups) {
-		s.message(w, http.StatusForbidden, "Ingen behörighet", "Ditt konto har inte tillgång till "+p.sp.Name+". Kontakta IT.")
+		s.message(w, http.StatusForbidden, "Access denied", "Your account does not have access to "+p.sp.Name+". Contact IT.")
 		return
 	}
 	s.saml.mu.Lock()
@@ -293,11 +293,11 @@ func (s *Server) samlRespond(w http.ResponseWriter, pid string, p samlPending, s
 	s.saml.mu.Unlock()
 	resp, err := s.samlResponse(p, id, ss.AuthTime, ss.Passkey)
 	if err != nil {
-		s.log.Error("kunde inte skapa SAML-svar", "fel", err)
-		s.message(w, http.StatusInternalServerError, "Något gick fel", "Inloggningen kunde inte slutföras.")
+		s.log.Error("could not create SAML response", "error", err)
+		s.message(w, http.StatusInternalServerError, "Something went wrong", "The sign-in could not be completed.")
 		return
 	}
-	s.log.Info("SAML-inloggning", "användare", id.UID, "app", p.sp.EntityID)
+	s.log.Info("SAML sign-in", "user", id.UID, "app", p.sp.EntityID)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = templates.ExecuteTemplate(w, "samlpost.html", map[string]string{
@@ -309,8 +309,8 @@ func samlID() string { return "_" + strings.ReplaceAll(randomID(), "-", "x") }
 
 func samlTime(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
 
-// samlResponse bygger och signerar svaret. Assertionen signeras (enveloped,
-// exklusiv kanonisering, RSA-SHA256), vilket alla vanliga SAML-appar godtar.
+// samlResponse builds and signs the response. The assertion is signed (enveloped,
+// exclusive canonicalisation, RSA-SHA256), which all common SAML apps accept.
 func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time, passkey bool) ([]byte, error) {
 	now := s.now()
 	issuer := s.samlEntityID()
@@ -395,7 +395,7 @@ func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time, pa
 	if err != nil {
 		return nil, err
 	}
-	// Schemat kräver att signaturen ligger direkt efter Issuer.
+	// The schema requires the signature directly after Issuer.
 	a.InsertChildAt(1, sig)
 	resp.AddChild(a)
 	return doc.WriteToBytes()

@@ -16,7 +16,7 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// User är en användare i katalogen.
+// User is a user in the directory.
 type User struct {
 	UID         string `json:"uid"`
 	GivenName   string `json:"givenName"`
@@ -25,14 +25,14 @@ type User struct {
 	Mail        string `json:"mail,omitempty"`
 	UIDNumber   int    `json:"uidNumber"`
 	Disabled    bool   `json:"disabled,omitempty"`
-	// PasswordHash är en argon2id-hash i PHC-format. Den lämnas aldrig ut av API:t.
+	// PasswordHash is an argon2id hash in PHC format. It is never handed out by the API.
 	PasswordHash string `json:"passwordHash,omitempty"`
-	// NTHash är MD4 av lösenordet i UTF-16LE, hexkodad, för Samba AD (se
-	// ADR 0008). Den lämnas bara ut till synkklienter.
+	// NTHash is MD4 of the password in UTF-16LE, hex-encoded, for Samba AD (see
+	// ADR 0008). It is only handed out to sync clients.
 	NTHash string `json:"ntHash,omitempty"`
 }
 
-// Group är en grupp i katalogen.
+// Group is a group in the directory.
 type Group struct {
 	CN          string   `json:"cn"`
 	Description string   `json:"description,omitempty"`
@@ -40,10 +40,10 @@ type Group struct {
 	Members     []string `json:"members"` // uid
 }
 
-// Fel från katalogen.
+// Errors from the directory.
 var (
-	ErrNotFound   = errors.New("finns inte")
-	ErrBadRequest = errors.New("ogiltig begäran")
+	ErrNotFound   = errors.New("does not exist")
+	ErrBadRequest = errors.New("invalid request")
 )
 
 var (
@@ -51,29 +51,29 @@ var (
 	groupRE = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 )
 
-// Första numren för POSIX-id, långt ovanför systemanvändare.
+// First numbers for POSIX ids, far above system users.
 const (
 	firstUIDNumber = 10000
 	firstGIDNumber = 20000
 	usersGIDNumber = 10000
 )
 
-// MinPasswordLength är kortaste tillåtna lösenord.
+// MinPasswordLength is the shortest allowed password.
 const MinPasswordLength = 10
 
-// Directory är katalogens data, sparad som JSON.
+// Directory is the directory's data, saved as JSON.
 type Directory struct {
 	path string
 
 	mu     sync.RWMutex
 	users  map[string]*User
 	groups map[string]*Group
-	// pending är nya lösenord i klartext som väntar på att hämtas av en
-	// synkklient (Samba AD), så att den kan skapa AES-nycklar. De sparas
-	// aldrig på disk och lämnas ut en gång.
+	// pending are new passwords in plain text waiting to be fetched by a
+	// sync client (Samba AD), so that it can create AES keys. They are never
+	// saved on disk and are handed out once.
 	pending map[string]string
-	// SyncClients är namnen (CN) på klientcertifikat som får hämta synken.
-	// Finns det synkklienter sparas nya lösenord tills de hämtats.
+	// SyncClients are the names (CN) of client certificates that may fetch the sync.
+	// If there are sync clients, new passwords are kept until they have been fetched.
 	SyncClients []string
 }
 
@@ -82,7 +82,7 @@ type stored struct {
 	Groups []*Group `json:"groups"`
 }
 
-// OpenDirectory läser katalogen från path, eller skapar en tom.
+// OpenDirectory reads the directory from path, or creates an empty one.
 func OpenDirectory(path string) (*Directory, error) {
 	d := &Directory{path: path, users: map[string]*User{}, groups: map[string]*Group{}}
 	b, err := os.ReadFile(path)
@@ -94,7 +94,7 @@ func OpenDirectory(path string) (*Directory, error) {
 	}
 	var s stored
 	if err := json.Unmarshal(b, &s); err != nil {
-		return nil, fmt.Errorf("läs katalogen: %w", err)
+		return nil, fmt.Errorf("read the directory: %w", err)
 	}
 	for _, u := range s.Users {
 		d.users[u.UID] = u
@@ -126,7 +126,7 @@ func (d *Directory) saveLocked() error {
 	return os.Rename(tmp, d.path)
 }
 
-// Users returnerar alla användare utan lösenordshashar.
+// Users returns all users without password hashes.
 func (d *Directory) Users() []User {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -140,7 +140,7 @@ func (d *Directory) Users() []User {
 	return out
 }
 
-// User returnerar en användare utan lösenordshash.
+// User returns a user without password hash.
 func (d *Directory) User(uid string) (User, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -153,23 +153,23 @@ func (d *Directory) User(uid string) (User, error) {
 	return c, nil
 }
 
-// PutUser skapar eller uppdaterar en användare. Lösenord och UID-nummer
-// behålls vid uppdatering.
+// PutUser creates or updates a user. Password and UID number
+// are kept on update.
 func (d *Directory) PutUser(u User) (User, error) {
 	u.UID = strings.ToLower(strings.TrimSpace(u.UID))
 	if !uidRE.MatchString(u.UID) {
-		return User{}, fmt.Errorf("%w: användarnamnet får bara innehålla a–z, 0–9, punkt, bindestreck och understreck och måste börja med en bokstav", ErrBadRequest)
+		return User{}, fmt.Errorf("%w: the user name may only contain a–z, 0–9, dot, hyphen and underscore and must start with a letter", ErrBadRequest)
 	}
 	u.GivenName, u.Surname = strings.TrimSpace(u.GivenName), strings.TrimSpace(u.Surname)
 	if u.GivenName == "" || u.Surname == "" {
-		return User{}, fmt.Errorf("%w: förnamn och efternamn krävs", ErrBadRequest)
+		return User{}, fmt.Errorf("%w: first name and last name are required", ErrBadRequest)
 	}
 	if u.DisplayName == "" {
 		u.DisplayName = u.GivenName + " " + u.Surname
 	}
 	u.Mail = strings.TrimSpace(u.Mail)
 	if u.Mail != "" && !strings.Contains(u.Mail, "@") {
-		return User{}, fmt.Errorf("%w: ogiltig e-postadress %q", ErrBadRequest, u.Mail)
+		return User{}, fmt.Errorf("%w: invalid email address %q", ErrBadRequest, u.Mail)
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -205,7 +205,7 @@ func (d *Directory) nextLocked(first int, used func() []int) int {
 	return n
 }
 
-// DeleteUser tar bort en användare och dess gruppmedlemskap.
+// DeleteUser removes a user and their group memberships.
 func (d *Directory) DeleteUser(uid string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -220,10 +220,10 @@ func (d *Directory) DeleteUser(uid string) error {
 	return d.saveLocked()
 }
 
-// SetPassword sätter en användares lösenord.
+// SetPassword sets a user's password.
 func (d *Directory) SetPassword(uid, password string) error {
 	if len([]rune(password)) < MinPasswordLength {
-		return fmt.Errorf("%w: lösenordet måste ha minst %d tecken", ErrBadRequest, MinPasswordLength)
+		return fmt.Errorf("%w: the password must have at least %d characters", ErrBadRequest, MinPasswordLength)
 	}
 	h, err := HashPassword(password)
 	if err != nil {
@@ -246,8 +246,8 @@ func (d *Directory) SetPassword(uid, password string) error {
 	return d.saveLocked()
 }
 
-// Authenticate kontrollerar ett lösenord. Avstängda användare och användare
-// utan lösenord kan inte logga in.
+// Authenticate checks a password. Disabled users and users
+// without a password cannot sign in.
 func (d *Directory) Authenticate(uid, password string) bool {
 	d.mu.RLock()
 	u, ok := d.users[uid]
@@ -257,7 +257,7 @@ func (d *Directory) Authenticate(uid, password string) bool {
 	}
 	d.mu.RUnlock()
 	if hash == "" {
-		// Jämför ändå, så att svarstiden inte avslöjar om användaren finns.
+		// Compare anyway, so that the response time does not reveal whether the user exists.
 		_, _ = VerifyPassword(dummyHash, password)
 		return false
 	}
@@ -265,7 +265,7 @@ func (d *Directory) Authenticate(uid, password string) bool {
 	return okPw
 }
 
-// Groups returnerar alla grupper.
+// Groups returns all groups.
 func (d *Directory) Groups() []Group {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
@@ -279,11 +279,11 @@ func (d *Directory) Groups() []Group {
 	return out
 }
 
-// PutGroup skapar eller uppdaterar en grupp. Alla medlemmar måste finnas.
+// PutGroup creates or updates a group. All members must exist.
 func (d *Directory) PutGroup(g Group) (Group, error) {
 	g.CN = strings.ToLower(strings.TrimSpace(g.CN))
 	if !groupRE.MatchString(g.CN) {
-		return Group{}, fmt.Errorf("%w: ogiltigt gruppnamn %q", ErrBadRequest, g.CN)
+		return Group{}, fmt.Errorf("%w: invalid group name %q", ErrBadRequest, g.CN)
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -292,7 +292,7 @@ func (d *Directory) PutGroup(g Group) (Group, error) {
 	for _, m := range g.Members {
 		m = strings.ToLower(strings.TrimSpace(m))
 		if _, ok := d.users[m]; !ok {
-			return Group{}, fmt.Errorf("%w: användaren %q finns inte", ErrBadRequest, m)
+			return Group{}, fmt.Errorf("%w: the user %q does not exist", ErrBadRequest, m)
 		}
 		if !seen[m] {
 			seen[m] = true
@@ -319,7 +319,7 @@ func (d *Directory) PutGroup(g Group) (Group, error) {
 	return g, nil
 }
 
-// DeleteGroup tar bort en grupp.
+// DeleteGroup removes a group.
 func (d *Directory) DeleteGroup(cn string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -330,7 +330,7 @@ func (d *Directory) DeleteGroup(cn string) error {
 	return d.saveLocked()
 }
 
-// groupsOf returnerar namnen på grupperna en användare är med i.
+// groupsOf returns the names of the groups a user is in.
 func (d *Directory) groupsOfLocked(uid string) []string {
 	var out []string
 	for _, g := range d.groups {
@@ -354,16 +354,16 @@ func remove(xs []string, x string) []string {
 	return out
 }
 
-// Argon2id-parametrar (OWASP:s rekommendation). Kan sänkas i tester.
+// Argon2id parameters (OWASP's recommendation). Can be lowered in tests.
 var argonParams = struct {
 	Memory  uint32
 	Time    uint32
 	Threads uint8
 }{Memory: 19 * 1024, Time: 2, Threads: 1}
 
-var dummyHash, _ = HashPassword("ingen-användare-har-detta-lösenord")
+var dummyHash, _ = HashPassword("no-user-has-this-password")
 
-// HashPassword hashar ett lösenord med argon2id i PHC-format.
+// HashPassword hashes a password with argon2id in PHC format.
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
@@ -376,11 +376,11 @@ func HashPassword(password string) (string, error) {
 		enc.EncodeToString(salt), enc.EncodeToString(key)), nil
 }
 
-// VerifyPassword kontrollerar ett lösenord mot en hash i PHC-format.
+// VerifyPassword checks a password against a hash in PHC format.
 func VerifyPassword(hash, password string) (bool, error) {
 	parts := strings.Split(hash, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {
-		return false, errors.New("okänt hashformat")
+		return false, errors.New("unknown hash format")
 	}
 	var m, t uint32
 	var p uint8

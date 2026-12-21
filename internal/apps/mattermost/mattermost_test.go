@@ -40,7 +40,7 @@ func TestWorkloads(t *testing.T) {
 		t.Fatalf("databasen: %+v", db)
 	}
 	if !strings.Contains(app.Env["MM_SQLSETTINGS_DATASOURCE"], "@ec-mattermost-db:5432/") {
-		t.Fatalf("datakälla: %s", app.Env["MM_SQLSETTINGS_DATASOURCE"])
+		t.Fatalf("data source: %s", app.Env["MM_SQLSETTINGS_DATASOURCE"])
 	}
 	if app.Env["MM_GITLABSETTINGS_USERAPIENDPOINT"] != "https://id.exempel.se/api/v4/user" || app.Owner != 2000 {
 		t.Fatalf("chatten: %+v", app.Env)
@@ -53,7 +53,7 @@ func TestWorkloads(t *testing.T) {
 	}
 	for _, bad := range []Settings{{SiteURL: "http://x"}, {SiteURL: "https://x"}, func() Settings { b := s; b.DBPassword = "a@b"; return b }()} {
 		if _, err := Workloads(bad); err == nil {
-			t.Errorf("%+v godtogs", bad)
+			t.Errorf("%+v accepted", bad)
 		}
 	}
 }
@@ -104,15 +104,15 @@ func (d dir) Lookup(uid string) (idp.Identity, error) {
 	return idp.Identity{UID: uid, Name: "Anna Svensson", GivenName: "Anna", Surname: "Svensson", Mail: uid + "@exempel.se"}, nil
 }
 
-// TestMattermostLoginThroughIdP kör riktiga Mattermost- och PostgreSQL-
-// containrar och loggar in genom identitetstjänsten. Det tar ett par
-// minuter och kräver root, podman och att imagesen finns; kör med
+// TestMattermostLoginThroughIdP runs real Mattermost and PostgreSQL
+// containers and signs in through the identity service. It takes a couple of
+// minutes and needs root, podman and the images; run with
 // EC_MATTERMOST_TEST=1.
 func TestMattermostLoginThroughIdP(t *testing.T) {
 	if os.Getenv("EC_MATTERMOST_TEST") == "" {
-		t.Skip("sätt EC_MATTERMOST_TEST=1 (kräver root, podman och Mattermost-imagen)")
+		t.Skip("set EC_MATTERMOST_TEST=1 (needs root, podman and the Mattermost image)")
 	}
-	// Podman skickar annars vidare värdens proxy till containrarna.
+	// Otherwise podman passes the host's proxy on to the containers.
 	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"} {
 		t.Setenv(k, "")
 	}
@@ -126,7 +126,7 @@ func TestMattermostLoginThroughIdP(t *testing.T) {
 	mmCert, mmKey := ca.issue(t, siteHost)
 	site := "https://" + siteHost + ":" + strconv.Itoa(sitePort)
 
-	// Identitetstjänsten på värden; containern når den via host.containers.internal.
+	// The identity service on the host; the container reaches it via host.containers.internal.
 	l, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestMattermostLoginThroughIdP(t *testing.T) {
 	issuer := "https://" + idpHost + ":" + strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
 	srv, err := idp.NewServer(idp.Config{Issuer: issuer, Company: "Exempel AB", Clients: []idp.Client{{
 		ID: "mattermost", Name: "Chatten", SecretSHA256: idp.HashSecret("mm-klient-hemlis"), RedirectURIs: []string{RedirectURI(site)}, GitLab: true,
-	}}}, dir{"anna": "rätt-lösenord"}, t.TempDir(), nil)
+	}}}, dir{"anna": "right-password"}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestMattermostLoginThroughIdP(t *testing.T) {
 				return dialer.DialContext(ctx, n, strings.Replace(addr, idpHost, "127.0.0.1", 1))
 			}}}
 
-	// Vänta tills Mattermost svarar.
+	// Wait until Mattermost answers.
 	deadline := time.Now().Add(5 * time.Minute)
 	for {
 		r, err := c.Get(site + "/api/v4/system/ping")
@@ -183,7 +183,7 @@ func TestMattermostLoginThroughIdP(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			out, _ := exec.Command("podman", "logs", "--tail", "40", "ec-mattermost").CombinedOutput()
-			t.Fatalf("Mattermost startade inte: %v\n%s", err, out)
+			t.Fatalf("Mattermost did not start: %v\n%s", err, out)
 		}
 		time.Sleep(3 * time.Second)
 	}
@@ -200,25 +200,25 @@ func TestMattermostLoginThroughIdP(t *testing.T) {
 		_ = r.Body.Close()
 		return string(b)
 	}
-	// Mattermosts GitLab-knapp → identitetstjänsten.
+	// Mattermost's GitLab button → the identity service.
 	r := get(site + "/oauth/gitlab/login")
 	loc := r.Header.Get("Location")
 	_ = read(r)
 	if !strings.HasPrefix(loc, issuer+"/authorize") {
-		t.Fatalf("Mattermost skickade inte till identitetstjänsten: %d %s", r.StatusCode, loc)
+		t.Fatalf("Mattermost did not send to the identity service: %d %s", r.StatusCode, loc)
 	}
 	page := read(get(loc))
 	i := strings.Index(page, `name="req" value="`)
 	if i < 0 {
-		t.Fatalf("ingen inloggningssida: %s", page)
+		t.Fatalf("no sign-in page: %s", page)
 	}
 	req := page[i+18:]
 	req = req[:strings.IndexByte(req, '"')]
-	r, err = c.PostForm(issuer+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"rätt-lösenord"}})
+	r, err = c.PostForm(issuer+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"right-password"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.StatusCode == http.StatusOK { // erbjudande om passkey: hoppa över
+	if r.StatusCode == http.StatusOK { // passkey offer: skip
 		p := read(r)
 		i := strings.Index(p, `<a href="`)
 		href := p[i+9:]
@@ -227,13 +227,13 @@ func TestMattermostLoginThroughIdP(t *testing.T) {
 	loc = r.Header.Get("Location")
 	_ = read(r)
 	if !strings.HasPrefix(loc, RedirectURI(site)) {
-		t.Fatalf("identitetstjänsten skickade inte tillbaka till Mattermost: %s", loc)
+		t.Fatalf("the identity service did not send back to Mattermost: %s", loc)
 	}
 	r = get(loc)
 	body := read(r)
 	if r.StatusCode >= 400 {
 		out, _ := exec.Command("podman", "logs", "--tail", "30", "ec-mattermost").CombinedOutput()
-		t.Fatalf("Mattermost godtog inte inloggningen: %d %s\n%s", r.StatusCode, body, out)
+		t.Fatalf("Mattermost did not accept the sign-in: %d %s\n%s", r.StatusCode, body, out)
 	}
 	meReq, _ := http.NewRequest("GET", site+"/api/v4/users/me", nil)
 	meReq.Header.Set("X-Requested-With", "XMLHttpRequest")
@@ -245,7 +245,7 @@ func TestMattermostLoginThroughIdP(t *testing.T) {
 	_ = json.NewDecoder(r.Body).Decode(&me)
 	_ = r.Body.Close()
 	if me["username"] != "anna" || me["auth_service"] != "gitlab" || me["email"] != "anna@exempel.se" {
-		t.Fatalf("inloggad som: %d %v", r.StatusCode, me)
+		t.Fatalf("signed in as: %d %v", r.StatusCode, me)
 	}
-	t.Logf("inloggad i Mattermost som %v (%v %v), roller %v", me["username"], me["first_name"], me["last_name"], me["roles"])
+	t.Logf("signed in to Mattermost as %v (%v %v), roles %v", me["username"], me["first_name"], me["last_name"], me["roles"])
 }

@@ -1,5 +1,5 @@
-// Package gui är dirigentens webbgränssnitt: det visar planens steg och
-// progress live och låter teknikern svara på frågor och köra om steg.
+// Package gui is the conductor's web interface: it shows the plan's steps and
+// progress live and lets the technician answer questions and rerun steps.
 package gui
 
 import (
@@ -16,7 +16,7 @@ import (
 //go:embed static
 var static embed.FS
 
-// Engine är det GUI:t behöver av planmotorn.
+// Engine is what the GUI needs from the plan engine.
 type Engine interface {
 	Snapshot() []plan.Status
 	Subscribe() (<-chan plan.Event, func())
@@ -26,8 +26,8 @@ type Engine interface {
 	ChangeAnswer(questionID string) error
 }
 
-// Handler returnerar GUI:ts HTTP-handler. directory, om den inte är nil,
-// hanterar användaradministrationens API under /api/katalog/.
+// Handler returns the GUI's HTTP handler. directory, if not nil,
+// handles the user administration API under /api/katalog/.
 func Handler(e Engine, directory http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	if directory != nil {
@@ -88,7 +88,7 @@ func events(w http.ResponseWriter, r *http.Request, e Engine) {
 	defer unsub()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
-	// Börja med en full ögonblicksbild så att klienten aldrig missar något.
+	// Start with a full snapshot so that the client never misses anything.
 	send := func(name string, v any) bool {
 		b, _ := json.Marshal(v)
 		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b); err != nil {

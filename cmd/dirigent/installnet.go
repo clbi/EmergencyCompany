@@ -1,9 +1,9 @@
 package main
 
-// Installationens adresser (issue #97): dirigenten och värden får statiska
-// adresser i installationsprogrammet innan planen frågar efter IP-nätet. Planens
-// nät måste innehålla dem, annars hamnar routern, tjänsterna och DHCP i ett
-// annat nät än maskinerna.
+// The installation's addresses (issue #97): the conductor and the host get static
+// addresses in the installer before the plan asks for the IP network. The plan's
+// network must contain them, otherwise the router, the services and DHCP end up in
+// another network than the machines.
 
 import (
 	"fmt"
@@ -12,17 +12,17 @@ import (
 	"strings"
 )
 
-// defaultSubnet är nätet som föreslås när inga installationsadresser är kända.
+// defaultSubnet is the network suggested when no installation addresses are known.
 const defaultSubnet = "10.20.0.0/24"
 
-// machineAddr är en installerad maskins adress i företagets nät.
+// machineAddr is an installed machine's address in the company network.
 type machineAddr struct {
-	Who    string // "dirigenten" eller "värden <namn>"
+	Who    string // "the conductor" or "the host <name>"
 	Addr   netip.Addr
-	Prefix netip.Prefix // nätet adressen installerades i, om känt
+	Prefix netip.Prefix // the network the address was installed in, if known
 }
 
-// localAddrs ger maskinens egna privata IPv4-adresser med prefix.
+// localAddrs gives the machine's own private IPv4 addresses with prefix.
 func localAddrs() []netip.Prefix {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
@@ -47,7 +47,7 @@ func localAddrs() []netip.Prefix {
 	return out
 }
 
-// installedAddrs ger dirigentens och de parade värdarnas adresser.
+// installedAddrs gives the addresses of the conductor and the paired hosts.
 func (env *Env) installedAddrs() (dirigent []machineAddr, hostsAt []machineAddr) {
 	if env.LocalAddrs != nil {
 		for _, p := range env.LocalAddrs() {
@@ -68,8 +68,8 @@ func (env *Env) installedAddrs() (dirigent []machineAddr, hostsAt []machineAddr)
 	return dirigent, hostsAt
 }
 
-// suggestSubnet föreslår nätet som dirigenten installerades i, om det också
-// innehåller värdarna och duger som plan. Annars standardnätet.
+// suggestSubnet suggests the network the conductor was installed in, if it also
+// contains the hosts and works as a plan. Otherwise the default network.
 func suggestSubnet(dirigent, hostsAt []machineAddr) string {
 	for _, d := range dirigent {
 		p := d.Prefix.Masked()
@@ -83,8 +83,8 @@ func suggestSubnet(dirigent, hostsAt []machineAddr) string {
 	return defaultSubnet
 }
 
-// checkSubnet kontrollerar att nätet v innehåller dirigenten och värdarna och
-// att ingen av dem har en adress som routern, tjänsterna eller DHCP ska använda.
+// checkSubnet checks that the network v contains the conductor and the hosts and
+// that none of them has an address the router, the services or DHCP will use.
 func checkSubnet(v string, dirigent, hostsAt []machineAddr) error {
 	ap, err := planAddresses(v)
 	if err != nil {
@@ -127,8 +127,8 @@ func checkSubnet(v string, dirigent, hostsAt []machineAddr) error {
 	return nil
 }
 
-// oldNetWarnings varnar om en installerad maskin ligger i ett av det gamla
-// nätets IP-nät från exportpaketet.
+// oldNetWarnings warns if an installed machine is in one of the old
+// network's IP networks from the export package.
 func oldNetWarnings(old []netip.Prefix, machines []machineAddr, suggestion string) []string {
 	var out []string
 	for _, m := range machines {

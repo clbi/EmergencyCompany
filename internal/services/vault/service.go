@@ -15,22 +15,22 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens config.json.
+// Config is the service's config.json.
 type Config struct {
-	// Listen är adressen, standard ":443".
+	// Listen is the address, default ":443".
 	Listen string `json:"listen,omitempty"`
-	// Access styr vilka klientcertifikat som når vilka hemligheter i /v1/.
+	// Access controls which client certificates reach which secrets in /v1/.
 	Access []Access `json:"access"`
-	// OIDC är inloggningen för personalens sida; utan den är sidan avstängd.
+	// OIDC is the sign-in for the staff page; without it the page is off.
 	OIDC *oidcclient.Config `json:"oidc,omitempty"`
-	// Groups begränsar, om angivet, personalens sida till dessa grupper.
+	// Groups, if set, limits the staff page to these groups.
 	Groups []string `json:"groups,omitempty"`
-	// AdminGroups får dessutom läsa tjänsternas lösenord (allt under
-	// "tjanster/") på personalens sida. Varje visning loggas som varning.
+	// AdminGroups may also read the services' passwords (everything under
+	// "tjanster/") on the staff page. Every view is logged as a warning.
 	AdminGroups []string `json:"adminGroups,omitempty"`
 }
 
-// Handler bygger valvets alla endpoints. groups och adminGroups är som i
+// Handler builds all of the vault's endpoints. groups and adminGroups are as in
 // Config.
 func Handler(store *Store, access []Access, oidc *oidcclient.Client, groups, adminGroups []string, log *slog.Logger) http.Handler {
 	if log == nil {
@@ -49,17 +49,17 @@ func Handler(store *Store, access []Access, oidc *oidcclient.Client, groups, adm
 func certPool(b []byte, name string) (*x509.CertPool, error) {
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(b) {
-		return nil, fmt.Errorf("%s innehåller inget certifikat", name)
+		return nil, fmt.Errorf("%s contains no certificate", name)
 	}
 	return pool, nil
 }
 
-// Service är valvet. Det läser config.json, vault.key (valvnyckeln),
-// tls.crt och tls.key, admin-ca.crt (CA för klientcertifikat) och ca.crt
-// (företagets CA, för identitetstjänsten) från konfigurationskatalogen.
+// Service is the vault. It reads config.json, vault.key (the vault key),
+// tls.crt and tls.key, admin-ca.crt (CA for client certificates) and ca.crt
+// (the company CA, for the identity service) from the configuration directory.
 var Service = svc.Service{
 	Name:        "vault",
-	Description: "hemlighetsvalv för tjänster och delade lösenord",
+	Description: "secrets vault for services and shared passwords",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -70,7 +70,7 @@ var Service = svc.Service{
 		}
 		kb, err := env.File("vault.key")
 		if err != nil {
-			return fmt.Errorf("valvnyckeln saknas: %w", err)
+			return fmt.Errorf("the vault key is missing: %w", err)
 		}
 		key, err := ParseKey(string(kb))
 		if err != nil {
@@ -86,7 +86,7 @@ var Service = svc.Service{
 				return err
 			}
 		} else {
-			env.Log.Warn("admin-ca.crt saknas; API:t för tjänster är avstängt")
+			env.Log.Warn("admin-ca.crt missing; the API for services is off")
 			tc.ClientAuth = tls.NoClientCert
 		}
 		var oc *oidcclient.Client
@@ -110,7 +110,7 @@ var Service = svc.Service{
 			ReadHeaderTimeout: 10 * time.Second, TLSConfig: tc}
 		errc := make(chan error, 1)
 		go func() { errc <- hs.ListenAndServeTLS("", "") }()
-		env.Log.Info("lyssnar", "adress", cfg.Listen, "hemligheter", len(store.List("")))
+		env.Log.Info("listening", "address", cfg.Listen, "secrets", len(store.List("")))
 		select {
 		case <-ctx.Done():
 			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -28,7 +28,7 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 		_ = os.WriteFile(filepath.Join(unix, "ec-klient-"+p), []byte("agent "+p), 0o644)
 		_ = os.WriteFile(filepath.Join(unix, "socd-agent-"+p), []byte("socd "+p), 0o644)
 	}
-	company, _ := pki.NewCA("Företagets CA")
+	company, _ := pki.NewCA("Company CA")
 	agentCA, _ := pki.NewCA("Klientagenter")
 	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	store, err := OpenStore(filepath.Join(dir, "klienter.json"), klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}})
@@ -52,7 +52,7 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 	defer ts.Close()
 	s.BaseURL = ts.URL
 
-	// Dirigenten berättar om nätet.
+	// The conductor tells about the network.
 	admin := httptest.NewServer(s.AdminHandler())
 	defer admin.Close()
 	put := func(path string, v any) int {
@@ -71,12 +71,12 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 		Links:  []klientapi.Link{{Name: "Chatt", URL: "https://chatt.exempel.se"}},
 	}
 	if c := put("/v1/miljo", klientapi.Environment{Wifi: &klientapi.Wifi{SSID: `a"b`, ServerName: "radius.exempel.se"}}); c != 422 {
-		t.Errorf("SSID med citattecken gav %d", c)
+		t.Errorf("SSID with quotes gave %d", c)
 	}
 	if c := put("/v1/miljo", env); c != 204 {
-		t.Fatalf("miljö: %d", c)
+		t.Fatalf("environment: %d", c)
 	}
-	// Ett Linux-paket och ett Windows-paket i policyn; bara Linux-paketet ska nå Linux.
+	// A Linux package and a Windows package in the policy; only the Linux package should reach Linux.
 	_ = os.MkdirAll(s.PackageDir, 0o700)
 	_ = os.WriteFile(filepath.Join(s.PackageDir, "verktyg.deb"), []byte("deb"), 0o600)
 	_ = os.WriteFile(filepath.Join(s.PackageDir, "verktyg.msi"), []byte("msi"), 0o600)
@@ -89,7 +89,7 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 		t.Fatalf("policy: %d", c)
 	}
 
-	// install.sh har CA:n, token och kontrollsummorna, och är giltig sh.
+	// install.sh has the CA, the token and the checksums, and is valid sh.
 	resp, err := ts.Client().Get(ts.URL + "/install.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 	_ = resp.Body.Close()
 	for _, want := range []string{"BEGIN CERTIFICATE", "hemlig-token", "linux-arm64) sum=", "darwin-arm64) sum=", ts.URL + "/agent/ec-klient-$os-$arch"} {
 		if !strings.Contains(string(script), want) {
-			t.Errorf("install.sh saknar %q", want)
+			t.Errorf("install.sh lacks %q", want)
 		}
 	}
 	sh := filepath.Join(dir, "install.sh")
@@ -106,7 +106,7 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 	if out, err := exec.Command("sh", "-n", sh).CombinedOutput(); err != nil {
 		t.Errorf("install.sh: %v %s", err, out)
 	}
-	// Agenterna för Mac och Linux kan hämtas utan certifikat, men inget annat.
+	// The agents for Mac and Linux can be fetched without certificates, but nothing else.
 	for path, code := range map[string]int{"/agent/ec-klient-darwin-arm64": 200, "/agent/socd-agent-linux-amd64": 404, "/agent/..%2fklienter.json": 404} {
 		resp, err := ts.Client().Get(ts.URL + path)
 		if err != nil {
@@ -114,25 +114,25 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 		}
 		_ = resp.Body.Close()
 		if resp.StatusCode != code {
-			t.Errorf("%s gav %d, väntade %d", path, resp.StatusCode, code)
+			t.Errorf("%s gave %d, expected %d", path, resp.StatusCode, code)
 		}
 	}
 
-	// Profilen för Mac är giltig XML med CA och Wi-Fi.
+	// The profile for Mac is valid XML with CA and Wi-Fi.
 	mc, err := s.MobileConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := xml.Unmarshal(mc, new(struct{})); err != nil {
-		t.Errorf("mobileconfig är inte giltig XML: %v", err)
+		t.Errorf("mobileconfig is not valid XML: %v", err)
 	}
 	for _, want := range []string{"com.apple.security.root", "com.apple.wifi.managed", "<string>Företaget</string>", "<string>radius.exempel.se</string>", "<integer>21</integer>"} {
 		if !strings.Contains(string(mc), want) {
-			t.Errorf("mobileconfig saknar %q", want)
+			t.Errorf("mobileconfig lacks %q", want)
 		}
 	}
 
-	// En simulerad Linux-dator registrerar sig och får sina instruktioner.
+	// A simulated Linux computer registers and gets its instructions.
 	adir := filepath.Join(dir, "linux")
 	_ = klientagent.SaveConfig(adir, klientagent.Config{Server: ts.URL, Token: "hemlig-token"})
 	sys := &klientagent.Simulated{Dir: adir, Platform: klientapi.Linux}
@@ -152,10 +152,10 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 	sb, _ := os.ReadFile(filepath.Join(adir, "simulerad.json"))
 	_ = json.Unmarshal(sb, &sim)
 	if len(sim.Registry) != 0 {
-		t.Errorf("Linux fick registervärden: %v", sim.Registry)
+		t.Errorf("Linux got registry values: %v", sim.Registry)
 	}
 	if sim.Hardened != "linux.sh" {
-		t.Errorf("Linux fick härdningsskriptet %q", sim.Hardened)
+		t.Errorf("Linux got the hardening script %q", sim.Hardened)
 	}
 	c := sim.Configured
 	if c == nil || !strings.Contains(c.CA, "BEGIN CERTIFICATE") || c.Wifi == nil || c.Wifi.SSID != "Företaget" || len(c.Shares) != 1 || len(c.Links) != 1 || c.Updates == nil || c.Updates.Hour != 3 {
@@ -172,13 +172,13 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 
 func TestValidateUnixPackages(t *testing.T) {
 	for name, p := range map[string]klientapi.Package{
-		"mac utan pkg":   {Name: "a.dmg", Platform: klientapi.Darwin, DetectFile: "/Applications/A.app"},
-		"linux utan fil": {Name: "a.deb", Platform: klientapi.Linux, DetectKey: `SOFTWARE\A`},
-		"relativ fil":    {Name: "a.deb", Platform: klientapi.Linux, DetectFile: "usr/bin/a"},
-		"okänd":          {Name: "a.apk", Platform: "android", DetectFile: "/a"},
+		"mac without pkg":    {Name: "a.dmg", Platform: klientapi.Darwin, DetectFile: "/Applications/A.app"},
+		"linux without file": {Name: "a.deb", Platform: klientapi.Linux, DetectKey: `SOFTWARE\A`},
+		"relative file":      {Name: "a.deb", Platform: klientapi.Linux, DetectFile: "usr/bin/a"},
+		"unknown":            {Name: "a.apk", Platform: "android", DetectFile: "/a"},
 	} {
 		if Validate(klientapi.Policy{Packages: []klientapi.Package{p}}) == nil {
-			t.Errorf("%s godtogs", name)
+			t.Errorf("%s was accepted", name)
 		}
 	}
 	if err := Validate(klientapi.Policy{Packages: []klientapi.Package{{Name: "Firefox.pkg", Platform: klientapi.Darwin, DetectFile: "/Applications/Firefox.app"}}}); err != nil {

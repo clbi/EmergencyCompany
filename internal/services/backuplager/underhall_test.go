@@ -13,14 +13,14 @@ import (
 	"time"
 )
 
-// resticBin är restic för testerna: EC_RESTIC_BIN eller restic i PATH.
+// resticBin is restic for the tests: EC_RESTIC_BIN or restic in PATH.
 func resticBin(t *testing.T) string {
 	if p := os.Getenv("EC_RESTIC_BIN"); p != "" {
 		return p
 	}
 	p, err := exec.LookPath("restic")
 	if err != nil {
-		t.Skip("restic saknas (sätt EC_RESTIC_BIN)")
+		t.Skip("restic missing (set EC_RESTIC_BIN)")
 	}
 	return p
 }
@@ -54,8 +54,8 @@ func TestMaintainAndCloud(t *testing.T) {
 	if err := os.MkdirAll(data, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Tre backuper samma dag: rensningen behåller den senaste och den
-	// äldsta (restic behåller alltid den äldsta i varje intervall).
+	// Three backups the same day: pruning keeps the latest and the
+	// oldest (restic always keeps the oldest in each interval).
 	for i := range 3 {
 		if err := os.WriteFile(filepath.Join(data, "katalog.json"), []byte(strings.Repeat("x", i+1)), 0o644); err != nil {
 			t.Fatal(err)
@@ -75,15 +75,15 @@ func TestMaintainAndCloud(t *testing.T) {
 	l.Maintain(ctx, u)
 	st := l.Status()
 	if st.Prune == nil || !st.Prune.OK || st.RestoreTest == nil || !st.RestoreTest.OK {
-		t.Fatalf("underhåll: %+v %+v\n%s", st.Prune, st.RestoreTest, lb.String())
+		t.Fatalf("maintenance: %+v %+v\n%s", st.Prune, st.RestoreTest, lb.String())
 	}
 	var snaps []json.RawMessage
 	if err := json.Unmarshal(run(t, bin, pw, "-r", repo, "snapshots", "--json"), &snaps); err != nil || len(snaps) != 2 {
-		t.Fatalf("efter rensning: %d ögonblicksbilder (%v)", len(snaps), err)
+		t.Fatalf("after pruning: %d snapshots (%v)", len(snaps), err)
 	}
-	for _, s := range []string{"rensning klar", "återställningsprov klart"} {
+	for _, s := range []string{"pruning done", "restore test done"} {
 		if !strings.Contains(lb.String(), s) {
-			t.Fatalf("%q loggades inte:\n%s", s, lb.String())
+			t.Fatalf("%q was not logged:\n%s", s, lb.String())
 		}
 	}
 
@@ -92,12 +92,12 @@ func TestMaintainAndCloud(t *testing.T) {
 		t.Fatalf("molnkopia: %+v\n%s", st.Cloud, lb.String())
 	}
 	if err := json.Unmarshal(run(t, bin, pw, "-r", cloud, "snapshots", "--json"), &snaps); err != nil || len(snaps) != 2 {
-		t.Fatalf("i molnet: %d ögonblicksbilder (%v)", len(snaps), err)
+		t.Fatalf("in the cloud: %d snapshots (%v)", len(snaps), err)
 	}
-	// En andra kopiering lägger inte till något.
+	// A second copy adds nothing.
 	l.CopyToCloud(ctx, u)
 	if err := json.Unmarshal(run(t, bin, pw, "-r", cloud, "snapshots", "--json"), &snaps); err != nil || len(snaps) != 2 {
-		t.Fatalf("i molnet efter andra kopian: %d", len(snaps))
+		t.Fatalf("in the cloud after the second copy: %d", len(snaps))
 	}
 	if st := l.Status(); st.Size == 0 || st.Free == 0 {
 		t.Fatalf("storlek: %+v", st)
@@ -118,7 +118,7 @@ func TestProveFailsWithoutBackup(t *testing.T) {
 	if st := l.Status(); st.RestoreTest == nil || st.RestoreTest.OK {
 		t.Fatalf("provet borde misslyckas: %+v", st.RestoreTest)
 	}
-	if !strings.Contains(lb.String(), "återställningsprov misslyckades") {
+	if !strings.Contains(lb.String(), "restore test failed") {
 		t.Fatal(lb.String())
 	}
 }
@@ -134,7 +134,7 @@ func TestMaintainWithoutDisk(t *testing.T) {
 
 func TestNextAt(t *testing.T) {
 	loc := time.UTC
-	now := time.Date(2026, 12, 20, 4, 0, 0, 0, loc) // söndag
+	now := time.Date(2026, 12, 20, 4, 0, 0, 0, loc) // Sunday
 	if got := nextAt(now, 5, 0, 0, false); !got.Equal(time.Date(2026, 12, 20, 5, 0, 0, 0, loc)) {
 		t.Fatal(got)
 	}

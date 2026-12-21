@@ -23,27 +23,27 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ntp"
 )
 
-// fallbackDNS används om värden inte fått några DNS-servrar från internet-
-// leverantören (Quad9 och Cloudflare).
+// fallbackDNS is used if the host has not got any DNS servers from the
+// internet provider (Quad9 and Cloudflare).
 var fallbackDNS = []string{"9.9.9.9", "1.1.1.1"}
 
-// addressPlan är adresserna i det nya nätet.
+// addressPlan is the addresses in the new network.
 type addressPlan struct {
 	Subnet     netip.Prefix
-	Router     netip.Addr // första adressen, gateway, DNS och NTP
+	Router     netip.Addr // the first address, gateway, DNS and NTP
 	RangeStart netip.Addr
 	RangeEnd   netip.Addr
-	// Services är egna adresser för tjänsterna (id, chatt, valv, vpn, pki,
-	// soc, filer, backup, cccp med flera), under DHCP-intervallet. Routern sätter dem på LAN-kortet.
+	// Services are own addresses for the services (id, chatt, valv, vpn, pki,
+	// soc, filer, backup, cccp and more), below the DHCP range. The router puts them on the LAN card.
 	Services map[string]netip.Addr
 }
 
-// serviceNames är tjänsterna med egen adress, i ordning från .10.
+// serviceNames are the services with their own address, in order from .10.
 var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp", "git"}
 
-// planAddresses räknar fram adresserna i subnet. Routern får första adressen.
-// DHCP delar ut .100–.249 i ett /24 och motsvarande i större nät; i mindre
-// nät den övre halvan. Adresserna under DHCP-intervallet är till för servrar.
+// planAddresses works out the addresses in subnet. The router gets the first address.
+// DHCP hands out .100–.249 in a /24 and the equivalent in larger networks; in
+// smaller networks the upper half. The addresses below the DHCP range are for servers.
 func planAddresses(s string) (addressPlan, error) {
 	p, err := netip.ParsePrefix(strings.TrimSpace(s))
 	if err != nil || !p.Addr().Is4() {
@@ -61,7 +61,7 @@ func planAddresses(s string) (addressPlan, error) {
 	if hosts < 250 {
 		start, end = hosts/2+1, hosts
 	}
-	// Tjänsternas adresser får inte hamna i DHCP-intervallet i små nät.
+	// The services' addresses must not end up in the DHCP range in small networks.
 	if first := uint32(10 + len(serviceNames)); start < first {
 		start = first
 	}
@@ -78,7 +78,7 @@ func planAddresses(s string) (addressPlan, error) {
 	return ap, nil
 }
 
-// site är det stegen för nätverkstjänsterna behöver veta.
+// site is what the steps for the network services need to know.
 type site struct {
 	Company string
 	Domain  string
@@ -86,26 +86,26 @@ type site struct {
 	WAN     string
 	LAN     string
 
-	Host   string // värdens namn
-	HostIP string // adressen dirigenten når värden på
+	Host   string // the host's name
+	HostIP string // the address the conductor reaches the host on
 	Info   agentapi.HostInfo
 	Client *agentapi.Client
 }
 
-// answer hämtar ett sparat svar. Stegen beror på stegen som ställde frågan,
-// så svaret finns alltid.
+// answer fetches a saved answer. The steps depend on the steps that asked the
+// question, so the answer always exists.
 func answer(ctx context.Context, sc *plan.StepContext, id string) (string, error) {
 	return sc.Ask(ctx, plan.Question{ID: id, Prompt: id})
 }
 
-// site samlar svar och värdens uppgifter. WAN och LAN är tomma innan
-// routersteget frågat efter dem.
+// site gathers answers and the host's details. WAN and LAN are empty before
+// the router step has asked for them.
 func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) (*site, error) {
 	return env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts)
 }
 
-// savedSite är site utanför planen, till exempel för GUI:ts sidor, med de
-// svar som finns sparade.
+// savedSite is site outside the plan, for example for the GUI's pages, with
+// the answers that are saved.
 func (env *Env) savedSite(ctx context.Context, withPorts bool) (*site, error) {
 	answers := map[string]string{}
 	if env.Answers != nil {
@@ -136,7 +136,7 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 	if s.Addr, err = planAddresses(subnet); err != nil {
 		return nil, err
 	}
-	// Tjänsterna kör på den först parade värden, som också är router.
+	// The services run on the first paired host, which is also the router.
 	h, ok := env.Hosts.Primary()
 	if !ok {
 		return nil, errors.New("no host is paired")
@@ -163,7 +163,7 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 	return s, nil
 }
 
-// interfaceLabel visar ett kort för teknikern.
+// interfaceLabel shows a card for the technician.
 func interfaceLabel(i agentapi.Interface) string {
 	l := i.Name
 	if len(i.Addresses) > 0 {
@@ -175,8 +175,8 @@ func interfaceLabel(i agentapi.Interface) string {
 	return l
 }
 
-// guessPorts föreslår LAN (kortet dirigenten når värden på) och WAN (kortet
-// med standardväg, annars första övriga).
+// guessPorts suggests LAN (the card the conductor reaches the host on) and WAN
+// (the card with the default route, otherwise the first of the others).
 func guessPorts(ifs []agentapi.Interface, hostIP string) (lan, wan string) {
 	ip, _ := netip.ParseAddr(hostIP)
 	for _, i := range ifs {
@@ -207,7 +207,7 @@ func guessPorts(ifs []agentapi.Interface, hostIP string) (lan, wan string) {
 	return lan, wan
 }
 
-// hostPort är kortet som har adressen hostIP, om något.
+// hostPort is the card that has the address hostIP, if any.
 func hostPort(ifs []agentapi.Interface, hostIP string) string {
 	ip, _ := netip.ParseAddr(hostIP)
 	for _, i := range ifs {
@@ -222,7 +222,7 @@ func hostPort(ifs []agentapi.Interface, hostIP string) string {
 
 func nameOf(label string) string { return strings.Fields(label)[0] }
 
-// router frågar efter WAN och LAN och startar brandväggen.
+// router asks for WAN and LAN and starts the firewall.
 func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, false)
 	if err != nil {
@@ -265,7 +265,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 			if nameOf(v) == lanName {
 				return errors.New("WAN and LAN must be different cards")
 			}
-			// Kortet som dirigenten når värden på sitter på företagets nät.
+			// The card the conductor reaches the host on is on the company network.
 			if nameOf(v) == hostPort(s.Info.Interfaces, s.HostIP) {
 				return fmt.Errorf("the conductor reaches the host at %s through this card, so it goes to the company network and not to the internet. Choose another card, or change the LAN answer under Answered questions", s.HostIP)
 			}
@@ -277,9 +277,9 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	}
 	cfg := firewall.Config{WAN: nameOf(wan), LAN: lanName,
 		LANAddress: netip.PrefixFrom(s.Addr.Router, s.Addr.Subnet.Bits()).String(),
-		// VPN:et (WireGuard) är det enda som nås från internet.
+		// The VPN (WireGuard) is the only thing reached from the internet.
 		OpenPorts: []firewall.Port{{Proto: "udp", Port: vpnPort}}}
-	// Egna öppningar från foretaget.yaml (ADR 0022).
+	// Own openings from foretaget.yaml (ADR 0022).
 	if f := env.desired(ctx); f != nil {
 		for _, p := range f.Brandvagg.Oppna {
 			cfg.OpenPorts = append(cfg.OpenPorts, firewall.Port{Proto: p.Proto, Port: uint16(p.Port)}) // 1–65535 enligt schemat
@@ -292,7 +292,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "brandvagg", Service: "firewall",
 		HostNetwork: true, IPForward: true, Capabilities: []string{"NET_ADMIN"},
-		// Routern tar inte emot något själv; VPN:et öppnar sin port.
+		// The router does not accept anything itself; the VPN opens its port.
 		Inbound: &agentapi.Inbound{},
 		Files:   map[string]string{"config.json": mustJSON(cfg)},
 	})
@@ -331,18 +331,18 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	for _, n := range serviceNames {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: n, Type: "A", Value: s.Addr.Services[n].String()})
 	}
-	// Microsoft 365 (tillval): samma poster som i den publika DNS:en, så att
-	// e-post, Teams och Windows-anslutning fungerar inifrån.
+	// Microsoft 365 (option): the same records as in the public DNS, so that
+	// e-mail, Teams and Windows join work from inside.
 	for _, r := range env.m365Records() {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: r.Name + ".", Type: r.Type, Value: r.Value, TTL: uint32(max(r.TTL, 0))})
 	}
-	// Exportpaketet (tillval): företagets egna poster från den gamla DNS:en,
-	// utom de som pekade in i det gamla nätet.
+	// The export package (option): the company's own records from the old DNS,
+	// except those that pointed into the old network.
 	carry, _ := exportDNS(env.Export.get(), s.Domain)
 	if n := addExportRecords(&cfg.Zones[0], carry); n > 0 {
-		sc.Log.Info("DNS-poster från exportpaketet", "antal", n)
+		sc.Log.Info("DNS records from the export package", "count", n)
 	}
-	// Egna poster från foretaget.yaml (ADR 0022).
+	// Own records from foretaget.yaml (ADR 0022).
 	if f := env.desired(ctx); f != nil {
 		for _, p := range f.DNS.Poster {
 			cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: p.Namn, Type: p.Typ, Value: p.Varde, TTL: uint32(max(p.TTL, 0))})
@@ -395,7 +395,7 @@ func (env *Env) dhcp(ctx context.Context, sc *plan.StepContext) error {
 	})
 }
 
-// ldapAdminPort är katalogens admin-API.
+// ldapAdminPort is the directory's admin API.
 const ldapAdminPort = "7389"
 
 func (env *Env) ldap(ctx context.Context, sc *plan.StepContext) error {
@@ -410,12 +410,12 @@ func (env *Env) ldap(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// deployLDAP startar (eller startar om) katalogen med de tjänstekonton
-// som finns och väntar på admin-API:t.
+// deployLDAP starts (or restarts) the directory with the service accounts
+// that exist and waits for the admin API.
 func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) error {
-	// Certifikatet utfärdas av dirigentens CA, som också är den enda CA som
-	// admin-API:t litar på för klientcertifikat. Det sparas så att katalogen
-	// inte startas om i onödan när steget körs igen.
+	// The certificate is issued by the conductor's CA, which is also the only CA
+	// the admin API trusts for client certificates. It is saved so the directory
+	// is not restarted needlessly when the step runs again.
 	crt, key, err := env.internalCert("ldap", []string{"ldap." + s.Domain, s.Host, s.Host + "." + s.Domain, s.Addr.Router.String(), s.HostIP})
 	if err != nil {
 		return err
@@ -447,8 +447,8 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) e
 	return env.Katalog.SetAdminURL(url)
 }
 
-// internalCert ger ett certifikat från dirigentens CA, sparat bland
-// hemligheterna.
+// internalCert gives a certificate from the conductor's CA, saved among the
+// secrets.
 func (env *Env) internalCert(name string, names []string) (string, string, error) {
 	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
 		return c, k, nil
@@ -464,7 +464,7 @@ func (env *Env) internalCert(name string, names []string) (string, string, error
 	return env.storePair(name, string(pki.EncodeCert(c.Leaf)), string(k))
 }
 
-// storePair sparar ett certifikat och dess nyckel.
+// storePair saves a certificate and its key.
 func (env *Env) storePair(name, crt, key string) (string, string, error) {
 	if _, err := env.Secrets.set(name+".key", key); err != nil {
 		return "", "", err
@@ -475,7 +475,7 @@ func (env *Env) storePair(name, crt, key string) (string, string, error) {
 	return crt, key, nil
 }
 
-// waitFor anropar f tills den lyckas eller tiden gått ut.
+// waitFor calls f until it succeeds or the time has run out.
 func waitFor(ctx context.Context, d time.Duration, f func() error) error {
 	deadline := time.Now().Add(d)
 	for {
@@ -494,7 +494,7 @@ func waitFor(ctx context.Context, d time.Duration, f func() error) error {
 	}
 }
 
-// summary är sista steget: det sammanfattar vad som byggts.
+// summary is the last step: it summarises what has been built.
 func (env *Env) summary(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
@@ -505,7 +505,7 @@ func (env *Env) summary(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// deploy startar en arbetslast och kontrollerar att den fortsätter köra.
+// deploy starts a workload and checks that it keeps running.
 func (env *Env) deploy(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
 	if err := env.deployOnly(ctx, sc, s, w); err != nil {
 		return err
@@ -523,8 +523,8 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 	if err != nil {
 		return err
 	}
-	// En tjänst med fel i konfigurationen avslutas direkt och startas om av
-	// Podman, så kontrollera en stund att den varken stannat eller startats om.
+	// A service with an error in the configuration exits right away and is
+	// restarted by Podman, so check for a while that it has neither stopped nor restarted.
 	sc.Progress(0.5, w.Name+" started, checking that it keeps running")
 	first := st.Restarts
 	for range 4 {
@@ -543,12 +543,12 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 	return env.restoreAfterDeploy(ctx, sc, s, w)
 }
 
-// failLogLines är hur många loggrader ett misslyckat steg visar.
+// failLogLines is how many log lines a failed step shows.
 const failLogLines = 25
 
-// withLog lägger arbetslastens senaste loggrader till felet, så att
-// teknikern ser varför tjänsten inte startar direkt i stegets fel i GUI:t.
-// Hela loggen finns på sidan Datorer.
+// withLog adds the workload's latest log lines to the error, so the
+// technician sees why the service does not start directly in the step's error in the GUI.
+// The whole log is on the Computers page.
 func withLog(ctx context.Context, c *agentapi.Client, name string, err error) error {
 	lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

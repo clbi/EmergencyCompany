@@ -28,10 +28,10 @@ func TestEscrowKeepsPrevious(t *testing.T) {
 	if !ok || len(sec) != 3 {
 		t.Fatalf("%+v", sec)
 	}
-	if sec[0].Kind != klientapi.EscrowBitLocker || sec[1].Secret != "tredje-123" || sec[2].Secret != "andra-1234" || sec[2].Name != "ec-admin (föregående)" {
+	if sec[0].Kind != klientapi.EscrowBitLocker || sec[1].Secret != "tredje-123" || sec[2].Secret != "andra-1234" || sec[2].Name != "ec-admin (previous)" {
 		t.Fatalf("%+v", sec)
 	}
-	if err := s.Escrow("okänd", klientapi.Escrow{Kind: klientapi.EscrowAdmin, Name: "x", Secret: "12345678"}); err == nil {
-		t.Fatal("okänd dator fick lämna en hemlighet")
+	if err := s.Escrow("unknown", klientapi.Escrow{Kind: klientapi.EscrowAdmin, Name: "x", Secret: "12345678"}); err == nil {
+		t.Fatal("an unknown computer could hand over a secret")
 	}
 }

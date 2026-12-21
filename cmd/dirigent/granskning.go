@@ -17,13 +17,13 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/gitserver"
 )
 
-// commentMarker känns igen i dirigentens kommentar, så att den uppdateras i
-// stället för att en ny skrivs vid varje ändring av pull requesten.
+// commentMarker is recognised in the conductor's comment, so that it is updated
+// instead of a new one being written at every change to the pull request.
 const commentMarker = "<!-- dirigenten -->"
 
-// granskning är dirigentens bedömning av en version av foretaget.yaml.
+// granskning is the conductor's assessment of a version of foretaget.yaml.
 type granskning struct {
-	// State är commit-statusens läge: success eller failure.
+	// State is the commit status's state: success or failure.
 	State       string
 	Description string
 	Andringar   []miljo.Andring
@@ -32,8 +32,8 @@ type granskning struct {
 	Fel         string
 }
 
-// granska provar filen i commit mot schemat och jämför den med base: vad
-// körs om, och går det att göra i en körande miljö?
+// granska tries the file in commit against the schema and compares it with base: what
+// runs again, and can it be done in a running environment?
 func (m *miljoStore) granska(ctx context.Context, base, commit string) granskning {
 	cur, err := m.repo.Load(ctx, commit)
 	if err != nil {
@@ -76,7 +76,7 @@ func (m *miljoStore) granska(ctx context.Context, base, commit string) gransknin
 	return g
 }
 
-// comment är dirigentens kommentar i pull requesten.
+// comment is the conductor's comment in the pull request.
 func (g granskning) comment(commit string) string {
 	var b strings.Builder
 	b.WriteString(commentMarker + "\n")
@@ -113,7 +113,7 @@ func (g granskning) comment(commit string) string {
 	return b.String()
 }
 
-// prEvent är det dirigenten läser ur git-serverns webhook om en pull request.
+// prEvent is what the conductor reads from the git server's webhook about a pull request.
 type prEvent struct {
 	Action      string `json:"action"`
 	Number      int    `json:"number"`
@@ -129,8 +129,8 @@ type prEvent struct {
 	} `json:"pull_request"`
 }
 
-// reviewPR provar en pull request mot main och sätter ett commit-status och en
-// kommentar på git-servern.
+// reviewPR tries a pull request against main and sets a commit status and a
+// comment on the git server.
 func (m *miljoStore) reviewPR(ctx context.Context, body []byte) error {
 	var ev prEvent
 	if err := json.Unmarshal(body, &ev); err != nil {
@@ -181,11 +181,11 @@ func (m *miljoStore) reviewPR(ctx context.Context, body []byte) error {
 			return api.do(ctx, http.MethodPatch, fmt.Sprintf("%s/issues/comments/%d", repo, c.ID), text, nil)
 		}
 	}
-	m.log.Info("pull request provad", "nummer", ev.Number, "läge", g.State, "beskrivning", g.Description)
+	m.log.Info("pull request tried", "number", ev.Number, "state", g.State, "description", g.Description)
 	return api.do(ctx, http.MethodPost, issue, text, nil)
 }
 
-// forgejo ger git-serverns API med dirigentens konto.
+// forgejo gives the git server's API with the conductor's account.
 func (m *miljoStore) forgejo() (*forgejoAPI, *miljo.Fjarr, error) {
 	ff, fj := m.loadFjarr()
 	if fj == nil || ff.API == "" {
@@ -205,7 +205,7 @@ func (m *miljoStore) forgejo() (*forgejoAPI, *miljo.Fjarr, error) {
 	return &forgejoAPI{base: ff.API, user: fj.Anvandare, pw: fj.Losenord, hc: hc}, fj, nil
 }
 
-// setStatus sätter dirigentens commit-status på git-servern.
+// setStatus sets the conductor's commit status on the git server.
 func setStatus(ctx context.Context, api *forgejoAPI, sha string, g granskning) error {
 	desc := g.Description
 	if r := []rune(desc); len(r) > 140 {
@@ -215,8 +215,8 @@ func setStatus(ctx context.Context, api *forgejoAPI, sha string, g granskning) e
 		map[string]string{"state": g.State, "context": gitStatusContext, "description": desc}, nil)
 }
 
-// reviewBranch provar en gren som ändrats, utan pull request, mot main och
-// sätter ett commit-status.
+// reviewBranch tries a changed branch, without a pull request, against main and
+// sets a commit status.
 func (m *miljoStore) reviewBranch(ctx context.Context, sha string) error {
 	api, fj, err := m.forgejo()
 	if err != nil {

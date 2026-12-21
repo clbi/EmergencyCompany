@@ -1,5 +1,5 @@
-// Package winunattend skriver svarsfiler (autounattend.xml) för Windows 11,
-// så att installationen går utan frågor (se ADR 0008).
+// Package winunattend writes answer files (autounattend.xml) for Windows 11,
+// so that the installation runs without questions (see ADR 0008).
 package winunattend
 
 import (
@@ -12,49 +12,49 @@ import (
 	"text/template"
 )
 
-// GenericProKey är Microsofts generiska installationsnyckel för Windows 11
-// Pro. Den installerar men aktiverar inte.
+// GenericProKey is Microsoft's generic installation key for Windows 11
+// Pro. It installs but does not activate.
 const GenericProKey = "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
 
-// Join är hur datorn ansluts.
+// Join is how the computer is joined.
 type Join string
 
-// Sätt att ansluta datorn.
+// Ways to join the computer.
 const (
-	// SambaAD ansluter datorn till Samba AD i specialize-steget.
+	// SambaAD joins the computer to Samba AD in the specialize pass.
 	SambaAD Join = "samba-ad"
-	// Entra låter användaren logga in med sitt jobbkonto i OOBE, vilket
-	// ansluter datorn till Entra ID.
+	// Entra lets the user sign in with their work account in OOBE, which
+	// joins the computer to Entra ID.
 	Entra Join = "entra"
 )
 
-// Options är det som skiljer installationerna åt.
+// Options is what differs between installations.
 type Options struct {
-	ComputerName string // högst 15 tecken
+	ComputerName string // at most 15 characters
 	Organization string
-	// UILanguage är installationsmediets språk, till exempel sv-SE.
+	// UILanguage is the installation media's language, for example sv-SE.
 	UILanguage string
-	// Locale är språk för tangentbord, format och region, standard sv-SE.
+	// Locale is the language for keyboard, formats and region, by default sv-SE.
 	Locale   string
 	TimeZone string // standard W. Europe Standard Time
-	// Edition är namnet på avbilden i install.wim, standard Windows 11 Pro.
+	// Edition is the name of the image in install.wim, by default Windows 11 Pro.
 	Edition    string
 	ProductKey string // standard GenericProKey
-	// Evaluation installerar Windows 11 Enterprise Evaluation, den enda
-	// avbilden på Evaluation Centers ISO. Den tar ingen produktnyckel, så
-	// Edition och ProductKey används inte.
+	// Evaluation installs Windows 11 Enterprise Evaluation, the only
+	// image on the Evaluation Center's ISO. It takes no product key, so
+	// Edition and ProductKey are not used.
 	Evaluation bool
-	// AdminPassword blir lösenord för den inbyggda administratören.
+	// AdminPassword becomes the password of the built-in administrator.
 	AdminPassword string
 
 	Join Join
-	// Domain, JoinUser och JoinPassword används för SambaAD.
+	// Domain, JoinUser and JoinPassword are used for SambaAD.
 	Domain       string
 	JoinUser     string
 	JoinPassword string
 
-	// SetupURL är skriptet som körs i specialize-steget, efter att
-	// SHA-256 kontrollerats mot SetupSHA256. Det får SetupArgs.
+	// SetupURL is the script run in the specialize pass, after its
+	// SHA-256 has been checked against SetupSHA256. It gets SetupArgs.
 	SetupURL    string
 	SetupSHA256 string
 	SetupArgs   string
@@ -104,16 +104,16 @@ func (o *Options) defaults() error {
 	return nil
 }
 
-// SetupCommand är PowerShell-kommandot som hämtar installationsskriptet,
-// kontrollerar det och kör det.
+// SetupCommand is the PowerShell command that downloads the installation script,
+// checks it and runs it.
 func (o *Options) SetupCommand() string {
 	return fmt.Sprintf(`powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$f=Join-Path $env:WINDIR 'Temp\ec-setup.ps1'; `+
 		`for($i=0;$i -lt 30;$i++){try{Invoke-WebRequest -UseBasicParsing -Uri '%s' -OutFile $f; break}catch{Start-Sleep 10}}; `+
-		`if((Get-FileHash -Algorithm SHA256 $f).Hash -ne '%s'){Write-Error 'fel kontrollsumma'; exit 1}; & $f %s"`,
+		`if((Get-FileHash -Algorithm SHA256 $f).Hash -ne '%s'){Write-Error 'wrong checksum'; exit 1}; & $f %s"`,
 		o.SetupURL, strings.ToUpper(o.SetupSHA256), o.SetupArgs)
 }
 
-// Generate skriver svarsfilen.
+// Generate writes the answer file.
 func Generate(o Options) ([]byte, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err
@@ -134,7 +134,7 @@ func esc(s string) string {
 const component = `processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"`
 
 var tmpl = template.Must(template.New("unattend").Funcs(template.FuncMap{"x": esc}).Parse(`<?xml version="1.0" encoding="utf-8"?>
-<!-- Skapad av EmergencyCompany. -->
+<!-- Created by EmergencyCompany. -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
   <settings pass="windowsPE">
     <component name="Microsoft-Windows-International-Core-WinPE" ` + component + `>

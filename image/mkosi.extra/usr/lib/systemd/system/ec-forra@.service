@@ -1,5 +1,5 @@
 [Unit]
-Description=Återställ förra versionen av %i efter en misslyckad uppdatering
+Description=Restore the previous version of %i after a failed update
 
 [Service]
 Type=oneshot

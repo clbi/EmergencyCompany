@@ -1,4 +1,4 @@
-name: Samba-avbild
+name: Samba image
 
 on:
   workflow_dispatch:
@@ -21,15 +21,15 @@ jobs:
           go-version-file: go.mod
       - name: Bygg avbilden
         run: docker build -t samba-test -f images/samba/Containerfile images/samba
-      - name: Samba AD mot katalogen
+      - name: Samba AD against the directory
         run: |
           CGO_ENABLED=0 go test -c -tags sambaintegration -o sambaad.test ./internal/services/sambaad
           docker run --rm --cap-add SYS_ADMIN -v "$PWD/sambaad.test:/sambaad.test:ro" samba-test /sambaad.test -test.v
-      - name: Nätverksinstallationens SMB-utdelning
+      - name: The network installation's SMB share
         run: |
           CGO_ENABLED=0 go test -c -tags sambaintegration -o windeploy.test ./internal/services/windeploy
           docker run --rm -v "$PWD/windeploy.test:/windeploy.test:ro" samba-test /windeploy.test -test.v
-      - name: Filservern med riktig smbd
+      - name: The file server with real smbd
         run: |
           CGO_ENABLED=0 go test -c -tags filserverintegration -o filserver.test ./internal/services/filserver
           docker run --rm -v "$PWD/filserver.test:/filserver.test:ro" samba-test /filserver.test -test.v

@@ -11,14 +11,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Tabellnamn. Allt vi lägger ligger i dessa så att vi kan byta ut reglerna
-// atomärt utan att röra andras (till exempel Podmans).
+// Table names. Everything we add is in these so that we can replace the rules
+// atomically without touching others' (for example Podman's).
 const (
 	filterTable = "ec_firewall"
 	natTable    = "ec_nat"
 )
 
-// apply ersätter våra tabeller med regler för r i en enda transaktion.
+// apply replaces our tables with rules for r in a single transaction.
 func apply(r rules) error {
 	c, err := nftables.New()
 	if err != nil {
@@ -53,7 +53,7 @@ func applyConn(c *nftables.Conn, r rules) error {
 		c.AddRule(&nftables.Rule{Table: ft, Chain: ch, Exprs: all})
 	}
 
-	// input: från WAN släpps bara svar, ICMP, DHCP-svar och öppningar in.
+	// input: from WAN only replies, ICMP, DHCP replies and openings are let in.
 	add(input, iif(r.wan), ctState(expr.CtStateBitESTABLISHED|expr.CtStateBitRELATED), verdict(expr.VerdictAccept))
 	add(input, iif(r.wan), ctState(expr.CtStateBitINVALID), verdict(expr.VerdictDrop))
 	add(input, iif(r.wan), l4(unix.IPPROTO_ICMP), verdict(expr.VerdictAccept))
@@ -66,14 +66,14 @@ func applyConn(c *nftables.Conn, r rules) error {
 	}
 	add(input, iif(r.wan), verdict(expr.VerdictDrop))
 
-	// forward: LAN ut mot WAN tillåts, WAN in bara som svar eller via DNAT.
+	// forward: LAN out to WAN is allowed, WAN in only as replies or via DNAT.
 	add(fwd, iif(r.wan), ctState(expr.CtStateBitESTABLISHED|expr.CtStateBitRELATED), verdict(expr.VerdictAccept))
 	add(fwd, iif(r.wan), ctStatus(0x20 /* IPS_DST_NAT */), verdict(expr.VerdictAccept))
 	add(fwd, iif(r.wan), verdict(expr.VerdictDrop))
 	add(fwd, iif(r.lan), oif(r.wan), verdict(expr.VerdictAccept))
 	add(fwd, oif(r.wan), verdict(expr.VerdictDrop))
 
-	// NAT (bara IPv4).
+	// NAT (only IPv4).
 	nt := c.AddTable(&nftables.Table{Family: nftables.TableFamilyIPv4, Name: natTable})
 	pre := c.AddChain(&nftables.Chain{Name: "prerouting", Table: nt, Type: nftables.ChainTypeNAT,
 		Hooknum: nftables.ChainHookPrerouting, Priority: nftables.ChainPriorityNATDest})
@@ -163,7 +163,7 @@ func saddrIn(p netip.Prefix) []expr.Any {
 
 func verdict(k expr.VerdictKind) []expr.Any { return []expr.Any{&expr.Verdict{Kind: k}} }
 
-// ensureLANAddresses sätter routerns adress och tjänsteadresserna.
+// ensureLANAddresses sets the router's address and the service addresses.
 func ensureLANAddresses(r rules) error {
 	if err := ensureLANAddress(r.lan, r.lanAddr); err != nil {
 		return err
@@ -176,7 +176,7 @@ func ensureLANAddresses(r rules) error {
 	return nil
 }
 
-// ensureLANAddress sätter routerns adress på LAN-kortet och tar upp länken.
+// ensureLANAddress sets the router's address on the LAN card and brings up the link.
 func ensureLANAddress(name string, p netip.Prefix) error {
 	link, err := netlink.LinkByName(name)
 	if err != nil {

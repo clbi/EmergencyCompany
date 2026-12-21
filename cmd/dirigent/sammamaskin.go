@@ -15,19 +15,19 @@ import (
 	"github.com/clbi/emergencycompany/internal/roll"
 )
 
-// sammaMaskin är det dirigenten behöver när den kör på samma maskin som
-// värden (rollen dirigent-och-vard, ADR 0023).
+// sammaMaskin is what the conductor needs when it runs on the same machine as
+// the host (the role dirigent-och-vard, ADR 0023).
 type sammaMaskin struct {
-	// CodePath är där värdagenten lägger parningskoden (roll.CodePath).
+	// CodePath is where the host agent leaves the pairing code (roll.CodePath).
 	CodePath string
-	// NetworkFile är nätverksinställningen som installationsprogrammet
-	// skrev, med maskinens adress i företagets nät.
+	// NetworkFile is the network setting the installer wrote, with the
+	// machine's address in the company network.
 	NetworkFile string
-	// PairAddr är värdagentens parningsport på maskinen själv. Tom betyder
-	// 127.0.0.1.
+	// PairAddr is the host agent's pairing port on the machine itself. Empty
+	// means 127.0.0.1.
 	PairAddr string
-	// Bridge är bryggan mot företagets nät, för en maskin som fick sin
-	// adress via DHCP.
+	// Bridge is the bridge to the company network, for a machine that got its
+	// address via DHCP.
 	Bridge string
 }
 
@@ -38,7 +38,7 @@ func newSammaMaskin(rollFil string) *sammaMaskin {
 	return &sammaMaskin{CodePath: roll.CodePath, NetworkFile: "/etc/systemd/network/10-ec.network", Bridge: "br0"}
 }
 
-// installedPrefixes läser adresserna (Address=) i en systemd-networkd-fil.
+// installedPrefixes reads the addresses (Address=) in a systemd-networkd file.
 func installedPrefixes(path string) []netip.Prefix {
 	f, err := os.Open(path)
 	if err != nil {
@@ -59,11 +59,11 @@ func installedPrefixes(path string) []netip.Prefix {
 	return out
 }
 
-// Addrs är maskinens adresser i företagets nät: den installerade adressen,
-// eller bryggans adresser om maskinen fick sin adress via DHCP. Routerns
-// adress (.1) och tjänsternas adresser, som värden lägger på samma kort,
-// räknas inte, så att planens kontroll av nätet inte tror att dirigenten
-// har tagit dem.
+// Addrs is the machine's addresses in the company network: the installed
+// address, or the bridge's address if the machine got its address via DHCP.
+// The router's address (.1) and the services' addresses, which the host adds
+// to the same card, don't count, so that the plan's network check doesn't
+// think the conductor has taken them.
 func (s *sammaMaskin) Addrs() []netip.Prefix {
 	if ps := installedPrefixes(s.NetworkFile); len(ps) > 0 {
 		return ps
@@ -86,17 +86,18 @@ func (s *sammaMaskin) Addrs() []netip.Prefix {
 			continue
 		}
 		ones, _ := ipn.Mask.Size()
-		// Den första adressen är den maskinen fick via DHCP; de som
-		// värden lägger till senare kommer efter.
+		// The first address is the one the machine got via DHCP; the ones
+		// the host adds later come after it.
 		return []netip.Prefix{netip.PrefixFrom(ip.Unmap(), ones)}
 	}
 	return nil
 }
 
-// pairLocal parar ihop dirigenten med värdagenten på samma maskin. Koden
-// hämtas från filen som värdagenten skriver, så teknikern behöver inte
-// göra något. Värden registreras med maskinens adress i företagets nät,
-// som planen använder för att föreslå LAN-kortet.
+// pairLocal pairs the conductor with the host agent on the same machine. The
+// code is read from the file the host agent writes, so the technician
+// doesn't have to do anything. The host is registered with the machine's
+// address in the company network, which the plan uses to suggest the LAN
+// card, and its certificate is also valid for that address.
 func (env *Env) pairLocal(ctx context.Context, sc *plan.StepContext) error {
 	s := env.SammaMaskin
 	sc.Progress(0, "pairing with the host on the same machine… waiting for the host agent")
@@ -114,7 +115,7 @@ func (env *Env) pairLocal(ctx context.Context, sc *plan.StepContext) error {
 			}
 		}
 		if attempt == 60 && lastErr != nil {
-			// Efter två minuter får teknikern veta vad som hänger.
+			// After two minutes the technician is told what is holding it up.
 			sc.Progress(0, "waiting for the host agent on the same machine: "+lastErr.Error())
 		}
 		addrs := s.Addrs()
@@ -138,7 +139,7 @@ func (env *Env) pairLocal(ctx context.Context, sc *plan.StepContext) error {
 		if err := env.Hosts.Add(res.Hostname, lan, pairing.APIPort, res.Fingerprint); err != nil {
 			return err
 		}
-		sc.Log.Info("värd parad", "värd", res.Hostname, "samma maskin", true, "adress", lan)
+		sc.Log.Info("host paired", "host", res.Hostname, "same machine", true, "address", lan)
 		return env.waitForAgent(ctx, sc, res.Hostname)
 	}
 }

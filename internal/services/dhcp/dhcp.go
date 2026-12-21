@@ -1,5 +1,5 @@
-// Package dhcp är företagets DHCPv4-server. Den delar ut adresser från en
-// pool, respekterar fasta adresser och sparar leases på disk.
+// Package dhcp is the company's DHCPv4 server. It hands out addresses from a
+// pool, respects fixed addresses and saves leases on disk.
 package dhcp
 
 import (
@@ -23,12 +23,12 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens konfiguration.
+// Config is the service's configuration.
 type Config struct {
-	// Interface är nätverkskortet servern lyssnar på, till exempel br0.
+	// Interface is the network card the server listens on, for example br0.
 	Interface    string        `json:"interface"`
 	ServerIP     string        `json:"serverIP"`
-	Subnet       string        `json:"subnet"` // till exempel 10.20.0.0/24
+	Subnet       string        `json:"subnet"` // for example 10.20.0.0/24
 	RangeStart   string        `json:"rangeStart"`
 	RangeEnd     string        `json:"rangeEnd"`
 	Router       string        `json:"router,omitempty"`
@@ -37,35 +37,35 @@ type Config struct {
 	Domain       string        `json:"domain,omitempty"`
 	LeaseSeconds int           `json:"leaseSeconds,omitempty"`
 	Reservations []Reservation `json:"reservations,omitempty"`
-	// NetBoot pekar PXE-klienter till en boot-server (se ADR 0008).
+	// NetBoot points PXE clients to a boot server (see ADR 0008).
 	NetBoot *NetBoot `json:"netBoot,omitempty"`
 }
 
-// NetBoot är nätverksboot via TFTP och iPXE.
+// NetBoot is network boot via TFTP and iPXE.
 type NetBoot struct {
-	// Server är TFTP-serverns adress (next-server).
+	// Server is the TFTP server's address (next-server).
 	Server string `json:"server"`
-	// BIOSFile och UEFIFile hämtas över TFTP av datorns PXE-firmware,
-	// standard undionly.kpxe och snponly.efi (Ubuntus ipxe.efi är en länk
-	// till /boot som inte finns i containern).
+	// BIOSFile and UEFIFile are fetched over TFTP by the computer's PXE firmware,
+	// by default undionly.kpxe and snponly.efi (Ubuntu's ipxe.efi is a link
+	// to /boot, which does not exist in the container).
 	BIOSFile string `json:"biosFile,omitempty"`
 	UEFIFile string `json:"uefiFile,omitempty"`
-	// IPXEScript är skriptet som iPXE hämtar när det väl startat, till
-	// exempel http://10.20.0.15/boot.ipxe.
+	// IPXEScript is the script iPXE fetches once it has started, for
+	// example http://10.20.0.15/boot.ipxe.
 	IPXEScript string `json:"ipxeScript"`
 }
 
-// Reservation är en fast adress för en MAC-adress.
+// Reservation is a fixed address for a MAC address.
 type Reservation struct {
 	MAC      string `json:"mac"`
 	IP       string `json:"ip"`
 	Hostname string `json:"hostname,omitempty"`
 }
 
-// Service är DHCP-tjänsten.
+// Service is the DHCP service.
 var Service = svc.Service{
 	Name:        "dhcp",
-	Description: "DHCP för företagets nät",
+	Description: "DHCP for the company network",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -77,9 +77,9 @@ var Service = svc.Service{
 		}
 		srv, err := server4.NewServer(cfg.Interface, &net.UDPAddr{IP: net.IPv4zero, Port: dhcpv4.ServerPort}, p.handler)
 		if err != nil {
-			return fmt.Errorf("lyssna på %s: %w", cfg.Interface, err)
+			return fmt.Errorf("listen on %s: %w", cfg.Interface, err)
 		}
-		env.Log.Info("lyssnar", "kort", cfg.Interface, "pool", cfg.RangeStart+"–"+cfg.RangeEnd)
+		env.Log.Info("listening", "interface", cfg.Interface, "pool", cfg.RangeStart+"–"+cfg.RangeEnd)
 		go func() { <-ctx.Done(); _ = srv.Close() }()
 		err = srv.Serve()
 		if ctx.Err() != nil {
@@ -89,7 +89,7 @@ var Service = svc.Service{
 	},
 }
 
-// Lease är en utdelad adress.
+// Lease is an address handed out.
 type Lease struct {
 	MAC      string    `json:"mac"`
 	IP       string    `json:"ip"`
@@ -97,7 +97,7 @@ type Lease struct {
 	Expires  time.Time `json:"expires"`
 }
 
-// Pool håller reda på adresser och leases.
+// Pool keeps track of addresses and leases.
 type Pool struct {
 	cfg      Config
 	server   netip.Addr
@@ -120,10 +120,10 @@ type Pool struct {
 	declined map[netip.Addr]time.Time
 }
 
-// offerHold är hur länge en erbjuden adress hålls för klienten.
+// offerHold is how long an offered address is held for the client.
 const offerHold = time.Minute
 
-// NewPool validerar konfigurationen och läser sparade leases från path.
+// NewPool validates the configuration and reads saved leases from path.
 func NewPool(cfg Config, path string, log *slog.Logger) (*Pool, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -139,7 +139,7 @@ func NewPool(cfg Config, path string, log *slog.Logger) (*Pool, error) {
 	parse := func(field, s string) (netip.Addr, error) {
 		a, err := netip.ParseAddr(s)
 		if err != nil || !a.Is4() || !p.prefix.Contains(a) {
-			return netip.Addr{}, fmt.Errorf("%s %q är ingen IPv4-adress i %s", field, s, p.prefix)
+			return netip.Addr{}, fmt.Errorf("%s %q is not an IPv4 address in %s", field, s, p.prefix)
 		}
 		return a, nil
 	}
@@ -148,10 +148,10 @@ func NewPool(cfg Config, path string, log *slog.Logger) (*Pool, error) {
 	}
 	if nb := cfg.NetBoot; nb != nil {
 		if p.netboot, err = netip.ParseAddr(nb.Server); err != nil || !p.netboot.Is4() {
-			return nil, fmt.Errorf("netBoot.server %q är ingen IPv4-adress", nb.Server)
+			return nil, fmt.Errorf("netBoot.server %q is not an IPv4 address", nb.Server)
 		}
 		if nb.IPXEScript == "" {
-			return nil, fmt.Errorf("netBoot.ipxeScript saknas")
+			return nil, fmt.Errorf("netBoot.ipxeScript missing")
 		}
 		if nb.BIOSFile == "" {
 			p.cfg.NetBoot.BIOSFile = "undionly.kpxe"
@@ -167,7 +167,7 @@ func NewPool(cfg Config, path string, log *slog.Logger) (*Pool, error) {
 		return nil, err
 	}
 	if p.end.Less(p.start) {
-		return nil, errors.New("rangeEnd ligger före rangeStart")
+		return nil, errors.New("rangeEnd is before rangeStart")
 	}
 	if cfg.Router != "" {
 		if p.router, err = parse("router", cfg.Router); err != nil {
@@ -181,7 +181,7 @@ func NewPool(cfg Config, path string, log *slog.Logger) (*Pool, error) {
 		for _, s := range list.in {
 			a, err := netip.ParseAddr(s)
 			if err != nil || !a.Is4() {
-				return nil, fmt.Errorf("ogiltig adress %q", s)
+				return nil, fmt.Errorf("invalid address %q", s)
 			}
 			*list.out = append(*list.out, net.IP(a.AsSlice()))
 		}
@@ -200,7 +200,7 @@ func NewPool(cfg Config, path string, log *slog.Logger) (*Pool, error) {
 			return nil, err
 		}
 		if other, dup := p.resIPs[ip]; dup {
-			return nil, fmt.Errorf("adressen %s är reserverad för både %s och %s", ip, other, mac)
+			return nil, fmt.Errorf("the address %s is reserved for both %s and %s", ip, other, mac)
 		}
 		r.MAC = mac.String()
 		p.reserved[r.MAC] = r
@@ -222,12 +222,12 @@ func (p *Pool) load() error {
 	}
 	var list []*Lease
 	if err := json.Unmarshal(b, &list); err != nil {
-		return fmt.Errorf("läs leases: %w", err)
+		return fmt.Errorf("read leases: %w", err)
 	}
 	for _, l := range list {
 		ip, err := netip.ParseAddr(l.IP)
 		if err != nil || !p.prefix.Contains(ip) {
-			continue // nätet har ändrats
+			continue // the network has changed
 		}
 		p.leases[l.MAC] = l
 		p.byIP[ip] = l.MAC
@@ -248,10 +248,10 @@ func (p *Pool) saveLocked() {
 			return
 		}
 	}
-	p.log.Error("kunde inte spara leases", "fil", p.path)
+	p.log.Error("could not save leases", "file", p.path)
 }
 
-// Leases returnerar alla giltiga leases.
+// Leases returns all valid leases.
 func (p *Pool) Leases() []Lease {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -264,7 +264,7 @@ func (p *Pool) Leases() []Lease {
 	return out
 }
 
-// free säger om ip kan ges till mac.
+// free says whether ip can be given to mac.
 func (p *Pool) freeLocked(ip netip.Addr, mac string) bool {
 	if !p.prefix.Contains(ip) || ip == p.server || ip == p.router || ip == p.prefix.Addr() {
 		return false
@@ -287,7 +287,7 @@ func (p *Pool) inRange(ip netip.Addr) bool {
 	return !ip.Less(p.start) && !p.end.Less(ip)
 }
 
-// choose väljer adress för mac, med requested som önskemål.
+// choose picks an address for mac, with requested as a preference.
 func (p *Pool) chooseLocked(mac string, requested netip.Addr) (netip.Addr, bool) {
 	if r, ok := p.reserved[mac]; ok {
 		return netip.MustParseAddr(r.IP), true
@@ -320,7 +320,7 @@ func (p *Pool) bindLocked(mac string, ip netip.Addr, hostname string, d time.Dur
 	p.byIP[ip] = mac
 }
 
-// Handle besvarar ett DHCP-meddelande. nil betyder inget svar.
+// Handle answers a DHCP message. nil means no answer.
 func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 	if req.OpCode != dhcpv4.OpcodeBootRequest {
 		return nil
@@ -334,7 +334,7 @@ func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 		requested, _ := netip.AddrFromSlice(req.RequestedIPAddress().To4())
 		ip, ok := p.chooseLocked(mac, requested)
 		if !ok {
-			p.log.Warn("adresspoolen är slut", "mac", mac)
+			p.log.Warn("the address pool is exhausted", "mac", mac)
 			return nil
 		}
 		p.bindLocked(mac, ip, req.HostName(), offerHold)
@@ -342,7 +342,7 @@ func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 
 	case dhcpv4.MessageTypeRequest:
 		if sid := req.ServerIdentifier(); sid != nil && !sid.Equal(net.IP(p.server.AsSlice())) {
-			// Klienten valde en annan server; släpp vårt erbjudande.
+			// The client chose another server; release our offer.
 			if l, ok := p.leases[mac]; ok && l.Expires.Sub(p.now()) <= offerHold {
 				delete(p.byIP, netip.MustParseAddr(l.IP))
 				delete(p.leases, mac)
@@ -355,7 +355,7 @@ func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 		}
 		ip, ok := netip.AddrFromSlice(want.To4())
 		if !ok || !p.freeLocked(ip, mac) || (!p.inRange(ip) && p.resIPs[ip] != mac) {
-			p.log.Info("nekar adress", "mac", mac, "ip", want.String())
+			p.log.Info("declining address", "mac", mac, "ip", want.String())
 			return p.reply(req, dhcpv4.MessageTypeNak, netip.Addr{})
 		}
 		if r, reserved := p.reserved[mac]; reserved && r.IP != ip.String() {
@@ -370,7 +370,7 @@ func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 		}
 		p.bindLocked(mac, ip, host, p.lease)
 		p.saveLocked()
-		p.log.Info("adress utdelad", "mac", mac, "ip", ip.String(), "namn", host)
+		p.log.Info("address handed out", "mac", mac, "ip", ip.String(), "name", host)
 		return p.reply(req, dhcpv4.MessageTypeAck, ip)
 
 	case dhcpv4.MessageTypeRelease:
@@ -386,7 +386,7 @@ func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 			p.declined[ip] = p.now().Add(10 * time.Minute)
 			delete(p.byIP, ip)
 			delete(p.leases, mac)
-			p.log.Warn("klienten avböjde adressen, den används redan", "ip", ip.String(), "mac", mac)
+			p.log.Warn("the client declined the address, it is already in use", "ip", ip.String(), "mac", mac)
 		}
 		return nil
 
@@ -436,8 +436,8 @@ func (p *Pool) reply(req *dhcpv4.DHCPv4, typ dhcpv4.MessageType, ip netip.Addr) 
 	return resp
 }
 
-// bootFile väljer bootfil för en PXE-klient: iPXE-skriptet om klienten
-// redan kör iPXE, annars iPXE för UEFI eller BIOS. Tom för vanliga klienter.
+// bootFile picks the boot file for a PXE client: the iPXE script if the client
+// already runs iPXE, otherwise iPXE for UEFI or BIOS. Empty for ordinary clients.
 func (p *Pool) bootFile(req *dhcpv4.DHCPv4) string {
 	nb := p.cfg.NetBoot
 	if nb == nil {
@@ -469,11 +469,11 @@ func (p *Pool) handler(conn net.PacketConn, peer net.Addr, req *dhcpv4.DHCPv4) {
 	}
 	dst := replyAddr(req, peer)
 	if _, err := conn.WriteTo(resp.ToBytes(), dst); err != nil {
-		p.log.Warn("kunde inte skicka svar", "till", dst.String(), "fel", err)
+		p.log.Warn("could not send a reply", "to", dst.String(), "error", err)
 	}
 }
 
-// replyAddr väljer vart svaret ska skickas enligt RFC 2131 4.1.
+// replyAddr picks where the reply is sent according to RFC 2131 4.1.
 func replyAddr(req *dhcpv4.DHCPv4, peer net.Addr) net.Addr {
 	switch {
 	case !req.GatewayIPAddr.IsUnspecified():
@@ -485,7 +485,7 @@ func replyAddr(req *dhcpv4.DHCPv4, peer net.Addr) net.Addr {
 	}
 }
 
-// String gör leases läsbara i loggar.
+// String makes leases readable in logs.
 func (l Lease) String() string {
 	return strings.TrimSpace(fmt.Sprintf("%s %s %s", l.MAC, l.IP, l.Hostname))
 }

@@ -6,8 +6,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 )
 
-// backupAPI är sidan Backup i GUI:t (ADR 0014): senaste backup per
-// arbetslast, backupdisken, molnkopian och återställningsprovet.
+// backupAPI is the Backup page in the GUI (ADR 0014): the latest backup per
+// workload, the backup disk, the cloud copy and the restore test.
 func backupAPI(st *backupstatus.Store) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/backup", func(w http.ResponseWriter, _ *http.Request) {

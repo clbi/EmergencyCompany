@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Domain är en domän i tenanten.
+// Domain is a domain in the tenant.
 type Domain struct {
 	ID                string   `json:"id"`
 	IsVerified        bool     `json:"isVerified"`
@@ -17,8 +17,8 @@ type Domain struct {
 	SupportedServices []string `json:"supportedServices"`
 }
 
-// DNSRecord är en DNS-post som ska finnas för domänen. Name är fullständigt
-// utan avslutande punkt och Value skrivs som i en zonfil.
+// DNSRecord is a DNS record that should exist for the domain. Name is fully qualified
+// without a trailing dot and Value is written as in a zone file.
 type DNSRecord struct {
 	Name    string `json:"name"`
 	Type    string `json:"type"`
@@ -31,11 +31,11 @@ func (r DNSRecord) String() string {
 	return fmt.Sprintf("%s %s %s", r.Name, r.Type, r.Value)
 }
 
-// DomainServices är tjänsterna som företagets domän används för: e-post,
-// Teams och Intune (som ger posterna för Windows-anslutning till Entra ID).
+// DomainServices are the services the company's domain is used for: email,
+// Teams and Intune (which gives the records for Windows join to Entra ID).
 var DomainServices = []string{"Email", "OfficeCommunicationsOnline", "Intune"}
 
-// EnsureDomain lägger till domänen i tenanten om den inte redan finns.
+// EnsureDomain adds the domain to the tenant if it does not already exist.
 func (c *Client) EnsureDomain(ctx context.Context, name string) (*Domain, error) {
 	var d Domain
 	err := c.Do(ctx, http.MethodGet, "/domains/"+url.PathEscape(name), nil, &d)
@@ -48,7 +48,7 @@ func (c *Client) EnsureDomain(ctx context.Context, name string) (*Domain, error)
 	return &d, nil
 }
 
-// graphRecord är en domainDnsRecord i Graph, med fälten för alla posttyper.
+// graphRecord is a domainDnsRecord in Graph, with the fields for all record types.
 type graphRecord struct {
 	Label         string `json:"label"`
 	RecordType    string `json:"recordType"`
@@ -104,7 +104,7 @@ func (c *Client) records(ctx context.Context, path string) ([]DNSRecord, error) 
 	return out, nil
 }
 
-// VerificationRecord ger TXT-posten som bevisar att företaget äger domänen.
+// VerificationRecord gives the TXT record that proves the company owns the domain.
 func (c *Client) VerificationRecord(ctx context.Context, name string) (DNSRecord, error) {
 	rs, err := c.records(ctx, "/domains/"+url.PathEscape(name)+"/verificationDnsRecords")
 	if err != nil {
@@ -119,8 +119,8 @@ func (c *Client) VerificationRecord(ctx context.Context, name string) (DNSRecord
 	return DNSRecord{}, fmt.Errorf("no TXT record from Microsoft to verify %s", name)
 }
 
-// VerifyDomain ber Microsoft kontrollera verifieringsposten. Den ger false
-// om posten inte syns än.
+// VerifyDomain asks Microsoft to check the verification record. It gives false
+// if the record is not visible yet.
 func (c *Client) VerifyDomain(ctx context.Context, name string) (bool, error) {
 	var d Domain
 	err := c.Do(ctx, http.MethodPost, "/domains/"+url.PathEscape(name)+"/verify", nil, &d)
@@ -133,7 +133,7 @@ func (c *Client) VerifyDomain(ctx context.Context, name string) (bool, error) {
 	return d.IsVerified, nil
 }
 
-// ConfigureDomain gör domänen till standard och slår på DomainServices.
+// ConfigureDomain makes the domain the default and turns on DomainServices.
 func (c *Client) ConfigureDomain(ctx context.Context, name string) error {
 	return c.Do(ctx, http.MethodPatch, "/domains/"+url.PathEscape(name), map[string]any{
 		"isDefault":         true,
@@ -141,8 +141,8 @@ func (c *Client) ConfigureDomain(ctx context.Context, name string) error {
 	}, nil)
 }
 
-// EntraJoinRecords är posterna som Windows behöver för att hitta Entra ID
-// och Intune vid anslutning.
+// EntraJoinRecords are the records Windows needs to find Entra ID
+// and Intune when joining.
 func EntraJoinRecords(domain string) []DNSRecord {
 	return []DNSRecord{
 		{Name: "enterpriseregistration." + domain, Type: "CNAME", Value: "enterpriseregistration.windows.net.", TTL: 3600, Purpose: "Intune"},
@@ -150,7 +150,7 @@ func EntraJoinRecords(domain string) []DNSRecord {
 	}
 }
 
-// ServiceRecords ger DNS-posterna för e-post, Teams och Windows-anslutning.
+// ServiceRecords gives the DNS records for email, Teams and Windows join.
 func (c *Client) ServiceRecords(ctx context.Context, name string) ([]DNSRecord, error) {
 	rs, err := c.records(ctx, "/domains/"+url.PathEscape(name)+"/serviceConfigurationRecords")
 	if err != nil {

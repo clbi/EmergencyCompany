@@ -15,55 +15,55 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 )
 
-// Env är det stegen behöver från dirigenten.
+// Env is what the steps need from the conductor.
 type Env struct {
 	Hosts     *hosts.Registry
 	Discovery *pairing.Discovery
 	Katalog   *katalog
 	Secrets   *secretStore
 	StateDir  string
-	// GUIURLs ger de adresser dirigentens GUI nås på, för OIDC-återhopp.
+	// GUIURLs gives the addresses the conductor's GUI is reached on, for OIDC returns.
 	GUIURLs func() []string
-	// Images skriver över standardavbilder, till exempel "mattermost".
+	// Images overrides default images, for example "mattermost".
 	Images map[string]string
-	// Logs är dirigentens egen loggexport; socd-steget kopplar in den.
+	// Logs is the conductor's own log export; the socd step connects it.
 	Logs *logging.Exporter
-	// M365 är tillvalet Microsoft 365.
+	// M365 is the Microsoft 365 option.
 	M365 *m365Env
-	// Export är det inlästa exportpaketet från ec-export, om något.
+	// Export is the read-in export package from ec-export, if any.
 	Export *exportStore
-	// Answers ger planens sparade svar och StepDone säger om ett steg är
-	// klart, för GUI:ts sidor utanför planen. Sätts när planen skapats.
+	// Answers gives the plan's saved answers and StepDone says whether a step is
+	// done, for the GUI's pages outside the plan. Set when the plan has been created.
 	Answers  func() map[string]string
 	StepDone func(id string) bool
-	// hostNotes är vad som hänt med värdar som parats från sidan Datorer.
+	// hostNotes is what has happened with hosts paired from the Computers page.
 	hostNotes hostNotes
-	// SammaMaskin är satt när dirigenten kör på samma maskin som värden
-	// (ADR 0023). Nil annars.
+	// SammaMaskin is set when the conductor runs on the same machine as the
+	// host (ADR 0023). Nil otherwise.
 	SammaMaskin *sammaMaskin
-	// LocalAddrs ger dirigentens egna adresser i företagets nät. Nil i tester
-	// betyder att dirigentens adress inte kontrolleras.
+	// LocalAddrs gives the conductor's own addresses in the company network. Nil
+	// in tests means the conductor's address is not checked.
 	LocalAddrs func() []netip.Prefix
-	// Backup är backupens läge: backupsteget och schemaläggningen fyller i
-	// det, sidan Backup visar det och det larmar via socd (ADR 0014).
+	// Backup is the backup's state: the backup step and the scheduling fill it
+	// in, the Backup page shows it and it raises alerts via socd (ADR 0014).
 	Backup *backupstatus.Store
-	// CCCP är dirigentens egen CCCP-granskning (ADR 0017), eller nil.
+	// CCCP is the conductor's own CCCP audit (ADR 0017), or nil.
 	CCCP *cccpscan.Runner
-	// Restart startar om dirigenten (efter att tillståndet lästs tillbaka
-	// från backup). Tom betyder att inget händer.
+	// Restart restarts the conductor (after the state has been read back from
+	// backup). Empty means nothing happens.
 	Restart func()
-	// LocalUpdates ger dirigentens egna säkerhetsuppdateringar (ADR 0021).
-	// Nil i tester.
+	// LocalUpdates gives the conductor's own security updates (ADR 0021).
+	// Nil in tests.
 	LocalUpdates func() agentapi.UpdateStatus
-	// Programs är nya versioner av våra program från releasen (ADR 0021).
+	// Programs are new versions of our programs from the release (ADR 0021).
 	Programs *programUpdates
-	// Rerun kör om steg i planen, för Rätta på sidan Avvikelser. Sätts när
-	// planen skapats.
+	// Rerun reruns steps in the plan, for Fix on the Deviations page. Set when
+	// the plan has been created.
 	Rerun func(ids []string) error
-	// Miljo är företagsbeskrivningen i miljörepot (ADR 0022). Nil i tester.
+	// Miljo is the company description in the environment repo (ADR 0022). Nil in tests.
 	Miljo *miljoStore
-	// restoring är backupdisken som delas ut till värdarna medan hela
-	// företaget återställs.
+	// restoring is the backup disk served to the hosts while the whole company
+	// is restored.
 	restoring restorer
 }
 
@@ -108,8 +108,8 @@ func Steps(env *Env) []plan.Step {
 			Run:       env.pairHost,
 		},
 		{
-			// Nätet frågas efter parningen så att förslaget och kontrollen kan
-			// utgå från adresserna dirigent och värd fick vid installationen.
+			// The network is asked after the pairing so the suggestion and the check can
+			// start from the addresses the conductor and the host got at installation.
 			ID:        "natverk",
 			Title:     "Network plan",
 			DependsOn: []string{"vard"},
@@ -142,7 +142,7 @@ func Steps(env *Env) []plan.Step {
 			Run:       env.ldap,
 		},
 		{
-			// Katalogens användare och grupper följer foretaget.yaml (ADR 0022).
+			// The directory's users and groups follow foretaget.yaml (ADR 0022).
 			ID:        "anvandare",
 			Title:     "Directory users and groups",
 			DependsOn: []string{"ldap"},
@@ -165,8 +165,8 @@ func Steps(env *Env) []plan.Step {
 	return withWindows(env, steps)
 }
 
-// network frågar efter den nya miljöns IP-nät. Förslaget är nätet dirigenten
-// installerades i, och svaret måste innehålla både dirigenten och värden.
+// network asks for the new environment's IP network. The suggestion is the
+// network the conductor was installed in, and the answer must contain both the conductor and the host.
 func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 	dirigent, hostsAt := env.installedAddrs()
 	_, err := sc.Ask(ctx, plan.Question{
@@ -176,7 +176,7 @@ func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 			"The router gets the first address (.1), the services .10–.19 and DHCP hands out .100–.249.",
 		Default: suggestSubnet(dirigent, hostsAt),
 		Validate: func(v string) error {
-			// Läs om adresserna: en värd kan ha parats sedan frågan ställdes.
+			// Reread the addresses: a host may have been paired since the question was asked.
 			d, h := env.installedAddrs()
 			return checkSubnet(v, d, h)
 		},
@@ -188,8 +188,8 @@ func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// withWindows lägger till Windows-stegen och stegen för Mac och Linux. Finns
-// filservern sköter den utdelningarna, annars gör Samba AD det.
+// withWindows adds the Windows steps and the steps for Mac and Linux. If the
+// file server exists it manages the shares, otherwise Samba AD does.
 func withWindows(env *Env, steps []plan.Step) []plan.Step {
 	fileServer := false
 	for _, st := range steps {

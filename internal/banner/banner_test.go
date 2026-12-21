@@ -14,9 +14,9 @@ func TestWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	var w bytes.Buffer
-	Write(&w, []string{tty, "/finns/inte"}, Box("rad 1", "rad 2"))
+	Write(&w, []string{tty, "/does/not-exist"}, Box("line 1", "line 2"))
 	got, _ := os.ReadFile(tty)
-	if !strings.Contains(w.String(), "rad 2") || !strings.Contains(string(got), "rad 1\r\n") {
+	if !strings.Contains(w.String(), "line 2") || !strings.Contains(string(got), "line 1\r\n") {
 		t.Fatalf("%q %q", w.String(), got)
 	}
 }

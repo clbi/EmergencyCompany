@@ -37,62 +37,62 @@ function render() {
   $("#empty").hidden = items.length > 0;
   for (const it of shown) {
     const secret = el("span", { className: "secret", textContent: "••••••••••" });
-    const show = el("button", { type: "button", className: "ghost", textContent: "Visa" });
-    const copy = el("button", { type: "button", className: "ghost", textContent: "Kopiera" });
-    const edit = el("button", { type: "button", className: "ghost", textContent: "Ändra" });
-    const del = el("button", { type: "button", className: "danger", textContent: "Ta bort" });
+    const show = el("button", { type: "button", className: "ghost", textContent: "Show" });
+    const copy = el("button", { type: "button", className: "ghost", textContent: "Copy" });
+    const edit = el("button", { type: "button", className: "ghost", textContent: "Edit" });
+    const del = el("button", { type: "button", className: "danger", textContent: "Delete" });
     show.onclick = async () => {
-      if (show.textContent === "Dölj") { secret.textContent = "••••••••••"; show.textContent = "Visa"; return; }
-      try { secret.textContent = (await call("GET", "/api/delat/" + it.name)).value; show.textContent = "Dölj"; }
+      if (show.textContent === "Hide") { secret.textContent = "••••••••••"; show.textContent = "Show"; return; }
+      try { secret.textContent = (await call("GET", "/api/delat/" + it.name)).value; show.textContent = "Hide"; }
       catch (e) { $("#msg").textContent = e.message; }
     };
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText((await call("GET", "/api/delat/" + it.name)).value);
-        copy.textContent = "Kopierat"; setTimeout(() => (copy.textContent = "Kopiera"), 1500);
+        copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1500);
       } catch (e) { $("#msg").textContent = e.message; }
     };
     edit.onclick = () => openEdit(it);
     del.onclick = async () => {
-      if (!confirm("Ta bort " + it.title + "?")) return;
+      if (!confirm("Delete " + it.title + "?")) return;
       try { await call("DELETE", "/api/delat/" + it.name); await load(); }
       catch (e) { $("#msg").textContent = e.message; }
     };
     const link = it.url ? el("a", { href: it.url, textContent: it.url, rel: "noopener noreferrer", target: "_blank" }) : null;
     list.append(el("li", {},
       el("div", { className: "top" }, el("b", { textContent: it.title }),
-        el("small", { textContent: "Ändrad " + new Date(it.updated).toLocaleDateString("sv-SE") + " av " + it.updatedBy })),
-      it.username ? el("div", { textContent: "Användarnamn: " + it.username }) : null,
+        el("small", { textContent: "Changed " + new Date(it.updated).toLocaleDateString("en-GB") + " by " + it.updatedBy })),
+      it.username ? el("div", { textContent: "Username: " + it.username }) : null,
       el("div", { className: "row" }, secret),
       link, it.note ? el("small", { textContent: it.note }) : null,
       el("div", { className: "actions" }, show, copy, edit, del)));
   }
 }
 
-// Tjänsternas lösenord (bara för administratörer): kan visas och kopieras
-// men inte ändras. Varje visning loggas och larmar i socd.
+// The services' passwords (administrators only): can be shown and copied but
+// not changed. Every view is logged and raises an alert in socd.
 function renderServices() {
   const q = $("#search").value.trim().toLowerCase();
   const list = $("#services");
   list.replaceChildren();
   for (const it of services.filter((i) => !q || [i.title, i.name, i.username, i.note].join(" ").toLowerCase().includes(q))) {
     const secret = el("span", { className: "secret", textContent: "••••••••••" });
-    const show = el("button", { type: "button", className: "ghost", textContent: "Visa" });
-    const copy = el("button", { type: "button", className: "ghost", textContent: "Kopiera" });
+    const show = el("button", { type: "button", className: "ghost", textContent: "Show" });
+    const copy = el("button", { type: "button", className: "ghost", textContent: "Copy" });
     show.onclick = async () => {
-      if (show.textContent === "Dölj") { secret.textContent = "••••••••••"; show.textContent = "Visa"; return; }
-      try { secret.textContent = (await call("GET", "/api/tjanster/" + it.name)).value; show.textContent = "Dölj"; }
+      if (show.textContent === "Hide") { secret.textContent = "••••••••••"; show.textContent = "Show"; return; }
+      try { secret.textContent = (await call("GET", "/api/tjanster/" + it.name)).value; show.textContent = "Hide"; }
       catch (e) { $("#msg").textContent = e.message; }
     };
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText((await call("GET", "/api/tjanster/" + it.name)).value);
-        copy.textContent = "Kopierat"; setTimeout(() => (copy.textContent = "Kopiera"), 1500);
+        copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1500);
       } catch (e) { $("#msg").textContent = e.message; }
     };
     list.append(el("li", {},
       el("div", { className: "top" }, el("b", { textContent: it.title }), el("small", { textContent: "tjanster/" + it.name })),
-      it.username ? el("div", { textContent: "Användarnamn: " + it.username }) : null,
+      it.username ? el("div", { textContent: "Username: " + it.username }) : null,
       el("div", { className: "row" }, secret),
       it.note ? el("small", { textContent: it.note }) : null,
       el("div", { className: "actions" }, show, copy)));
@@ -101,15 +101,15 @@ function renderServices() {
 
 async function loadServices() {
   services = await call("GET", "/api/tjanster");
-  // Lösenord med titel (som människor behöver) först.
-  services.sort((a, b) => (a.title === a.name) - (b.title === b.name) || a.title.localeCompare(b.title, "sv"));
+  // Passwords with a title (the ones people need) first.
+  services.sort((a, b) => (a.title === a.name) - (b.title === b.name) || a.title.localeCompare(b.title, "en"));
   $("#services-card").hidden = false;
   renderServices();
 }
 
 async function load() {
   items = await call("GET", "/api/delat");
-  items.sort((a, b) => a.title.localeCompare(b.title, "sv"));
+  items.sort((a, b) => a.title.localeCompare(b.title, "en"));
   render();
 }
 
@@ -118,7 +118,7 @@ function openEdit(it) {
   const f = $("#form");
   f.reset();
   $("#form-msg").textContent = "";
-  $("#edit-title").textContent = it ? "Ändra " + it.title : "Nytt lösenord";
+  $("#edit-title").textContent = it ? "Edit " + it.title : "New password";
   $("#keep").hidden = !it;
   f.elements.value.required = !it;
   if (it) {
@@ -133,7 +133,7 @@ async function save(ev) {
   const f = $("#form");
   const name = editing ? editing.name : slug(f.elements.title.value);
   if (!editing && items.some((i) => i.name === name)) {
-    $("#form-msg").textContent = "Det finns redan ett lösenord med det namnet.";
+    $("#form-msg").textContent = "There is already a password with that name.";
     return;
   }
   try {

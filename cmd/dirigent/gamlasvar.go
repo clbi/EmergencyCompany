@@ -5,9 +5,9 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 )
 
-// gamlaVal är val i planens frågor som en äldre dirigent sparade på svenska,
-// innan GUI:t blev engelskt, med det engelska valet de motsvarar. Svar i
-// foretaget.yaml översätts av miljo.NyttSvar.
+// gamlaVal are choices in the plan's questions that an older conductor saved in Swedish,
+// before the GUI became English, with the English choice they correspond to. Answers in
+// foretaget.yaml are translated by miljo.NyttSvar.
 var gamlaVal = map[string]string{
 	"Börja från blankt papper":                              startBlank,
 	"Återställ från backup":                                 startRestore,
@@ -29,18 +29,18 @@ var gamlaVal = map[string]string{
 	"hoppa över":                                            skipMedia,
 }
 
-// nyttSvar översätter ett sparat svar till dagens engelska val.
+// nyttSvar translates a saved answer to today's English choice.
 func nyttSvar(id, v string) string {
 	if n, ok := gamlaVal[v]; ok {
 		return n
 	}
-	// Licensvalet "SKU (5 av 10 lediga)" behöver inte översättas: det
-	// matchas på SKU:n.
+	// The licence choice "SKU (5 of 10 free)" needs no translation: it is
+	// matched on the SKU.
 	return miljo.NyttSvar(id, v)
 }
 
-// gamlaSvarStore översätter tillstånd och svar som en äldre dirigent
-// sparade på svenska när planen läses in.
+// gamlaSvarStore translates states and answers that an older conductor
+// saved in Swedish when the plan is loaded.
 type gamlaSvarStore struct{ plan.Store }
 
 func (s gamlaSvarStore) Load() (plan.Saved, error) {

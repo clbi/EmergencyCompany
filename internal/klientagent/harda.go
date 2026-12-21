@@ -17,8 +17,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// Härdningen (ADR 0016) körs igen så här ofta även om skriptet inte har
-// ändrats, så att lokala ändringar rättas till.
+// Hardening (ADR 0016) runs again this often even if the script has not
+// changed, so that local changes are corrected.
 const (
 	hardenEvery      = 24 * time.Hour
 	hardenRetryAfter = time.Hour
@@ -26,13 +26,13 @@ const (
 	hardenStateFile  = "harda.json"
 )
 
-// ScriptRunner kör ett härdningsskript som SYSTEM eller root och ger dess
-// felutskrift. System som saknar den härdas inte.
+// ScriptRunner runs a hardening script as SYSTEM or root and gives its
+// error output. Systems that lack it are not hardened.
 type ScriptRunner interface {
 	RunScript(ctx context.Context, file string) (stderr string, err error)
 }
 
-// runScript är standardsättet: PowerShell på Windows, sh annars.
+// runScript is the default: PowerShell on Windows, sh otherwise.
 func runScript(ctx context.Context, file string) (string, error) {
 	var cmd *exec.Cmd
 	if strings.HasSuffix(file, ".ps1") {
@@ -54,7 +54,7 @@ func (a *Agent) hardenState() klientapi.HardeningResult {
 	return r
 }
 
-// hardenDue säger om skriptet ska köras nu.
+// hardenDue says whether the script should run now.
 func hardenDue(last klientapi.HardeningResult, h *klientapi.Hardening, now time.Time) bool {
 	switch {
 	case last.SHA256 != h.SHA256:
@@ -66,8 +66,8 @@ func hardenDue(last klientapi.HardeningResult, h *klientapi.Hardening, now time.
 	}
 }
 
-// harden kör härdningsskriptet om det är dags och sparar resultatet, som
-// rapporteras vid nästa incheckning.
+// harden runs the hardening script if it is time and saves the result, which
+// is reported at the next check-in.
 func (a *Agent) harden(ctx context.Context, h *klientapi.Hardening) {
 	if h == nil {
 		return
@@ -82,23 +82,23 @@ func (a *Agent) harden(ctx context.Context, h *klientapi.Hardening) {
 	res := klientapi.HardeningResult{SHA256: h.SHA256, Applied: time.Now().UTC()}
 	if err := a.runHardening(ctx, r, h); err != nil {
 		res.Error = err.Error()
-		a.fail("härdning: %v", err)
+		a.fail("hardening: %v", err)
 	} else {
-		a.log().Info("datorn härdad", "skript", h.Name, "sha256", h.SHA256)
+		a.log().Info("the computer is hardened", "script", h.Name, "sha256", h.SHA256)
 	}
 	b, _ := json.Marshal(res)
 	if err := os.WriteFile(filepath.Join(a.Dir, hardenStateFile), b, 0o600); err != nil {
-		a.fail("härdning: spara resultatet: %v", err)
+		a.fail("hardening: save the result: %v", err)
 	}
 }
 
 func (a *Agent) runHardening(ctx context.Context, r ScriptRunner, h *klientapi.Hardening) error {
 	sum := sha256.Sum256([]byte(h.Script))
 	if hex.EncodeToString(sum[:]) != h.SHA256 {
-		return errors.New("skriptets SHA-256 stämmer inte")
+		return errors.New("the script's SHA-256 does not match")
 	}
 	if h.Name != filepath.Base(h.Name) || (filepath.Ext(h.Name) != ".ps1" && filepath.Ext(h.Name) != ".sh") {
-		return fmt.Errorf("ogiltigt skriptnamn %q", h.Name)
+		return fmt.Errorf("invalid script name %q", h.Name)
 	}
 	file := filepath.Join(a.Dir, h.Name)
 	if err := os.WriteFile(file, []byte(h.Script), 0o600); err != nil {
@@ -119,7 +119,7 @@ func (a *Agent) runHardening(ctx context.Context, r ScriptRunner, h *klientapi.H
 	return nil
 }
 
-// lastHardening ger senaste resultatet till rapporten.
+// lastHardening gives the latest result to the report.
 func (a *Agent) lastHardening() *klientapi.HardeningResult {
 	r := a.hardenState()
 	if r.SHA256 == "" {
@@ -128,7 +128,7 @@ func (a *Agent) lastHardening() *klientapi.HardeningResult {
 	return &r
 }
 
-// RunScript kör härdningsskriptet. I tester (Root satt) körs inget.
+// RunScript runs the hardening script. In tests (Root set) nothing runs.
 func (u *Unix) RunScript(ctx context.Context, file string) (string, error) {
 	if u.Root != "" {
 		return "", nil
@@ -136,8 +136,8 @@ func (u *Unix) RunScript(ctx context.Context, file string) (string, error) {
 	return runScript(ctx, file)
 }
 
-// RunScript kör inget skript på en simulerad dator, men minns vilket som
-// skulle ha körts.
+// RunScript runs no script on a simulated computer, but remembers which one
+// would have run.
 func (s *Simulated) RunScript(_ context.Context, file string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

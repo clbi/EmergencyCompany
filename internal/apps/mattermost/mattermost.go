@@ -1,8 +1,8 @@
-// Package mattermost beskriver företagets chatt: Mattermost Team Edition med
-// PostgreSQL, i två containrar på ett eget podman-nät. Inloggningen går via
-// identitetstjänsten, som Team Edition ser som en GitLab-server (Team
-// Edition kan bara logga in med e-post eller GitLab). Den första som loggar
-// in blir systemadministratör i Mattermost.
+// Package mattermost describes the company's chat: Mattermost Team Edition with
+// PostgreSQL, in two containers on their own podman network. Sign-in goes via
+// the identity service, which Team Edition sees as a GitLab server (Team
+// Edition can only sign in with email or GitLab). The first one to sign
+// in becomes system administrator in Mattermost.
 package mattermost
 
 import (
@@ -13,59 +13,59 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// Standardimages. De ska finnas på USB-minnet (#18); annars hämtas de.
+// Default images. They should be on the USB stick (#18); otherwise they are pulled.
 const (
 	DefaultImage   = "docker.io/mattermost/mattermost-team-edition:10.11"
 	DefaultDBImage = "docker.io/library/postgres:16-alpine"
-	// mattermostUID är användaren i Mattermosts image.
+	// mattermostUID is the user in Mattermost's image.
 	mattermostUID = 2000
-	// postgresUID är postgres-användaren i alpine-imagen.
+	// postgresUID is the postgres user in the alpine image.
 	postgresUID = 70
 	network     = "ec"
 	dbName      = "mattermost-db"
 )
 
-// Settings är det som behövs för att köra chatten.
+// Settings is what is needed to run the chat.
 type Settings struct {
-	// SiteURL är chattens adress, t.ex. https://chatt.exempel.se.
+	// SiteURL is the chat's address, e.g. https://chat.example.com.
 	SiteURL string
-	// BindIP och Port är var på värden chatten svarar (standard alla
-	// adresser och 443).
+	// BindIP and Port are where on the host the chat answers (by default all
+	// addresses and 443).
 	BindIP string
 	Port   int
-	// Issuer är identitetstjänstens adress; ClientID och ClientSecret är
-	// chattens klient där (med GitLab-gränssnittet påslaget).
+	// Issuer is the identity service's address; ClientID and ClientSecret are
+	// the chat's client there (with the GitLab interface turned on).
 	Issuer       string
 	ClientID     string
 	ClientSecret string
-	// DBPassword är databaslösenordet (från valvet).
+	// DBPassword is the database password (from the vault).
 	DBPassword string
-	// CAPEM är företagets CA, som chatten litar på när den pratar med
-	// identitetstjänsten. CertPEM och KeyPEM är chattens TLS-certifikat.
+	// CAPEM is the company's CA, which the chat trusts when it talks to the
+	// identity service. CertPEM and KeyPEM are the chat's TLS certificate.
 	CAPEM, CertPEM, KeyPEM string
 	Image, DBImage         string
 }
 
-// RedirectURI är adressen som ska registreras för klienten i
-// identitetstjänsten.
+// RedirectURI is the address to register for the client in the
+// identity service.
 func RedirectURI(siteURL string) string {
 	return strings.TrimSuffix(siteURL, "/") + "/signup/gitlab/complete"
 }
 
-// Workloads ger databasen och chatten.
+// Workloads returns the database and the chat.
 func Workloads(s Settings) ([]agentapi.Workload, error) {
 	u, err := url.Parse(s.SiteURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return nil, fmt.Errorf("SiteURL måste vara en https-adress, fick %q", s.SiteURL)
+		return nil, fmt.Errorf("SiteURL must be an https address, got %q", s.SiteURL)
 	}
 	if s.Issuer == "" || s.ClientID == "" || s.ClientSecret == "" || s.DBPassword == "" {
-		return nil, fmt.Errorf("identitetstjänst, klient och databaslösenord måste anges")
+		return nil, fmt.Errorf("identity service, client and database password must be given")
 	}
 	if s.CAPEM == "" || s.CertPEM == "" || s.KeyPEM == "" {
-		return nil, fmt.Errorf("CA och TLS-certifikat måste anges")
+		return nil, fmt.Errorf("CA and TLS certificate must be given")
 	}
 	if strings.ContainsAny(s.DBPassword, "@/:?#% ") {
-		return nil, fmt.Errorf("databaslösenordet får inte innehålla tecken som måste kodas i en URL")
+		return nil, fmt.Errorf("the database password must not contain characters that need encoding in a URL")
 	}
 	if s.Image == "" {
 		s.Image = DefaultImage
@@ -114,8 +114,8 @@ func Workloads(s Settings) ([]agentapi.Workload, error) {
 			"MM_LOGSETTINGS_CONSOLELEVEL":                          "INFO",
 			"MM_LOCALIZATIONSETTINGS_DEFAULTSERVERLOCALE":          "sv",
 			"MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE":          "sv",
-			// Företagets CA läggs till systemets, så att Mattermost litar på
-			// identitetstjänsten men fortfarande når internet.
+			// The company's CA is added to the system's, so that Mattermost trusts
+			// the identity service but still reaches the internet.
 			"SSL_CERT_DIR": "/etc/ssl/certs:/etc/ec",
 		},
 	}

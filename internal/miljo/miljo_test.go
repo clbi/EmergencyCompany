@@ -38,26 +38,26 @@ func TestParseOchMarshal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if f.Foretag.Doman != "contoso.se" || len(f.Anvandare) != 1 || f.DNS.Poster[0].Varde != "10.20.0.50" {
-		t.Fatalf("fel innehåll: %+v", f)
+		t.Fatalf("wrong content: %+v", f)
 	}
 	b, err := f.Marshal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Listorna sorteras och filen kan läsas igen till samma miljö.
+	// The lists are sorted and the file can be read again to the same environment.
 	if strings.Index(string(b), "namn: admins") > strings.Index(string(b), "namn: ekonomi") {
-		t.Errorf("grupperna är inte sorterade:\n%s", b)
+		t.Errorf("the groups are not sorted:\n%s", b)
 	}
 	g, err := Parse(b)
 	if err != nil {
-		t.Fatalf("den skrivna filen går inte att läsa: %v\n%s", err, b)
+		t.Fatalf("the written file cannot be read: %v\n%s", err, b)
 	}
 	if !Lika(f, g) {
-		t.Error("filen ändrades av att skrivas och läsas")
+		t.Error("the file changed by being written and read")
 	}
 	b2, _ := g.Marshal()
 	if !bytes.Equal(b, b2) {
-		t.Error("samma miljö gav olika filer")
+		t.Error("the same environment gave different files")
 	}
 }
 
@@ -65,36 +65,36 @@ func TestSchemaFel(t *testing.T) {
 	for _, tc := range []struct{ namn, fil, fel string }{
 		{"version", "version: 2\nforetag: {}\n", "version: must be 1"},
 		{"saknad", "foretag: {}\n", "version is missing"},
-		{"okänt fält", "version: 1\nforetag: {}\nskrivare: []\n", "skrivare: unknown field"},
-		{"domän", "version: 1\nforetag: {doman: Contoso}\n", "foretag.doman"},
+		{"unknown field", "version: 1\nforetag: {}\nskrivare: []\n", "skrivare: unknown field"},
+		{"domain", "version: 1\nforetag: {doman: Contoso}\n", "foretag.doman"},
 		{"port", "version: 1\nforetag: {}\nbrandvagg: {oppna: [{proto: tcp, port: 70000}]}\n", "brandvagg.oppna[0].port"},
 		{"posttyp", "version: 1\nforetag: {}\ndns: {poster: [{namn: a, typ: X, varde: b}]}\n", "dns.poster[0].typ"},
 		{"klockslag", "version: 1\nforetag: {}\nbackup: {klockslag: '25:00'}\n", "backup.klockslag"},
 		{"lista", "version: 1\nforetag: {}\nanvandare: anna\n", "anvandare: must be a list"},
-		{"okänd grupp", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, fornamn: A, efternamn: B, grupper: [ekonomi]}]\n", "the group \"ekonomi\", which is not under grupper"},
+		{"unknown group", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, fornamn: A, efternamn: B, grupper: [ekonomi]}]\n", "the group \"ekonomi\", which is not under grupper"},
 		{"dubbel", "version: 1\nforetag: {}\ngrupper: [{namn: a}, {namn: a}]\n", "appears twice"},
 	} {
 		t.Run(tc.namn, func(t *testing.T) {
 			_, err := Parse([]byte(tc.fil))
 			if err == nil || !strings.Contains(err.Error(), tc.fel) {
-				t.Fatalf("fel = %v, vill ha %q", err, tc.fel)
+				t.Fatalf("error = %v, want %q", err, tc.fel)
 			}
 		})
 	}
 }
 
-// Kopian i docs är den som editorer och granskare läser.
+// The copy in docs is the one editors and reviewers read.
 func TestSchemaKopianIDocs(t *testing.T) {
 	b, err := os.ReadFile("../../docs/foretaget.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(b, Schema) {
-		t.Fatal("docs/foretaget.schema.json skiljer sig från internal/miljo/foretaget.schema.json; kopiera den")
+		t.Fatal("docs/foretaget.schema.json differs from internal/miljo/foretaget.schema.json; copy it")
 	}
 }
 
-// Fälten som besvarar planens frågor, och de fasta fälten, finns i schemat.
+// The fields that answer the plan's questions, and the fixed fields, are in the schema.
 func TestSvarenStammerMedSchemat(t *testing.T) {
 	f := Ny()
 	for _, fl := range Svar {
@@ -116,7 +116,7 @@ func TestSvarenStammerMedSchemat(t *testing.T) {
 		}
 	}
 	if got, want := strings.Join(FastaSokvagar(), ","), strings.Join(fasta, ","); got != "foretag.doman,natverk.subnat,windows.anslutning" || want != "foretag.doman,natverk.subnat,windows.anslutning" {
-		t.Errorf("fasta fält i schemat %s, i koden %s", got, want)
+		t.Errorf("fixed fields in the schema %s, in the code %s", got, want)
 	}
 }
 
@@ -169,16 +169,16 @@ func TestDiff(t *testing.T) {
 	if f := Fasta(got); len(f) != 1 || f[0].Sokvag != "foretag.doman" {
 		t.Errorf("fasta = %v", f)
 	}
-	// Att sätta en domän som saknas är att svara på planens fråga.
+	// Setting a missing domain is answering the plan's question.
 	tom := Ny()
 	if f := Fasta(Diff(tom, b)); len(f) != 0 {
-		t.Errorf("fasta från tom fil = %v", f)
+		t.Errorf("fixed from an empty file = %v", f)
 	}
 	if m := Meddelande(got); !strings.HasPrefix(m, "Change foretag.doman") || !strings.Contains(m, "- Add the user bo to ekonomi") {
 		t.Errorf("meddelande = %q", m)
 	}
 	if len(Diff(a, a.Kopia())) != 0 {
-		t.Error("en kopia ska inte skilja sig")
+		t.Error("a copy should not differ")
 	}
 }
 
@@ -194,22 +194,22 @@ func TestRepo(t *testing.T) {
 	f, _ := Parse([]byte(exempel))
 	b, _ := f.Marshal()
 	anna := Forfattare{Namn: "anna", Epost: "anna@contoso.se"}
-	c1, err := r.Commit(ctx, Gren, "", b, anna, "Första versionen", time.Unix(1000, 0))
+	c1, err := r.Commit(ctx, Gren, "", b, anna, "First version", time.Unix(1000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.Foretag.Namn = "Contoso Sverige AB"
 	b2, _ := f.Marshal()
-	c2, err := r.Commit(ctx, Gren, c1, b2, Forfattare{Namn: "Dirigenten", Epost: "d@x"}, "Byt namn\n\n- mer", time.Unix(2000, 0))
+	c2, err := r.Commit(ctx, Gren, c1, b2, Forfattare{Namn: "Conductor", Epost: "d@x"}, "Rename\n\n- more", time.Unix(2000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// En commit ovanpå en gammal förälder avvisas.
+	// A commit on top of an old parent is rejected.
 	if _, err := r.Commit(ctx, Gren, c1, b, anna, "krock", time.Time{}); err == nil {
-		t.Fatal("commit ovanpå en gammal version godtogs")
+		t.Fatal("commit on top of an old version was accepted")
 	}
 	if h, _ := r.Head(ctx, Gren); h != c2 {
-		t.Fatalf("head = %s, vill ha %s", h, c2)
+		t.Fatalf("head = %s, want %s", h, c2)
 	}
 	got, err := r.Load(ctx, Gren)
 	if err != nil || got.Foretag.Namn != "Contoso Sverige AB" {
@@ -219,20 +219,20 @@ func TestRepo(t *testing.T) {
 	if err != nil || len(log) != 2 {
 		t.Fatalf("log: %v %v", err, log)
 	}
-	if log[0].Rubrik != "Byt namn" || log[0].Meddelande != "- mer" || log[1].Forfattare != "anna" || log[1].Epost != "anna@contoso.se" || !log[1].Tid.Equal(time.Unix(1000, 0)) {
+	if log[0].Rubrik != "Rename" || log[0].Meddelande != "- more" || log[1].Forfattare != "anna" || log[1].Epost != "anna@contoso.se" || !log[1].Tid.Equal(time.Unix(1000, 0)) {
 		t.Errorf("log = %+v", log)
 	}
 	d, err := r.Show(ctx, c2)
 	if err != nil || !strings.Contains(d, "+  namn: Contoso Sverige AB") {
 		t.Errorf("show: %v\n%s", err, d)
 	}
-	// Repot öppnas igen utan att skrivas över.
+	// The repo is opened again without being overwritten.
 	r2, err := OpenRepo(r.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if h, _ := r2.Head(ctx, Gren); h != c2 {
-		t.Error("repot skrevs över när det öppnades igen")
+		t.Error("the repo was overwritten when it was opened again")
 	}
 }
 
@@ -246,14 +246,14 @@ func TestCommitOnto(t *testing.T) {
 	f, _ := Parse([]byte(exempel))
 	b, _ := f.Marshal()
 	c1, _ := r.Commit(ctx, Gren, "", b, who, "1", time.Time{})
-	// Någon annan byter namn på main.
+	// Someone else renames main.
 	g := f.Kopia()
 	g.Foretag.Namn = "Contoso Sverige AB"
 	b2, _ := g.Marshal()
 	if _, err := r.Commit(ctx, Gren, c1, b2, who, "namn", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	// Dirigenten lägger till en användare utifrån c1.
+	// The conductor adds a user based on c1.
 	h := f.Kopia()
 	h.Anvandare = append(h.Anvandare, Anvandare{Anvandarnamn: "bo", Fornamn: "Bo", Efternamn: "Berg"})
 	b3, _ := h.Marshal()
@@ -266,9 +266,9 @@ func TestCommitOnto(t *testing.T) {
 		t.Fatalf("sammanslaget: %v %+v", err, got)
 	}
 	if log, _ := r.Log(ctx, Gren, 5); len(log) != 3 || len(log[0].Foraldrar) != 1 {
-		t.Errorf("historiken är inte rak: %+v", log)
+		t.Errorf("the history is not linear: %+v", log)
 	}
-	// Samma rad ändrad på båda håll krockar.
+	// The same line changed on both sides collides.
 	k := f.Kopia()
 	k.Foretag.Namn = "Fabrikam"
 	b4, _ := k.Marshal()
@@ -276,7 +276,7 @@ func TestCommitOnto(t *testing.T) {
 		t.Fatalf("krock gav %v", err)
 	}
 	if head, _ := r.Head(ctx, Gren); head != c3 {
-		t.Error("main flyttades vid krock")
+		t.Error("main was moved on a collision")
 	}
 }
 
@@ -293,7 +293,7 @@ func TestFjarr(t *testing.T) {
 	if err := local.Push(ctx, fj); err != nil {
 		t.Fatal(err)
 	}
-	// En pull request mergas på servern medan dirigenten gör en egen ändring.
+	// A pull request is merged on the server while the conductor makes its own change.
 	g := f.Kopia()
 	g.Foretag.Namn = "Contoso Sverige AB"
 	b2, _ := g.Marshal()
@@ -304,9 +304,9 @@ func TestFjarr(t *testing.T) {
 	h := f.Kopia()
 	h.DNS.Poster = append(h.DNS.Poster, DNSPost{Namn: "wiki", Typ: "A", Varde: "10.20.0.51"})
 	b3, _ := h.Marshal()
-	c3, _ := local.Commit(ctx, Gren, c1, b3, Forfattare{Namn: "Dirigenten", Epost: "d@x"}, "Lägg till wiki", time.Time{})
+	c3, _ := local.Commit(ctx, Gren, c1, b3, Forfattare{Namn: "Conductor", Epost: "d@x"}, "Add wiki", time.Time{})
 	if err := local.Push(ctx, fj); err == nil {
-		t.Fatal("push över en annan ändring godtogs")
+		t.Fatal("push over another change was accepted")
 	}
 	if err := local.Fetch(ctx, fj); err != nil {
 		t.Fatal(err)
@@ -327,9 +327,9 @@ func TestFjarr(t *testing.T) {
 	}
 	got, _ := server.Load(ctx, Gren)
 	if got.Foretag.Namn != "Contoso Sverige AB" || len(got.DNS.Poster) != 2 {
-		t.Fatalf("servern har %+v", got)
+		t.Fatalf("the server has %+v", got)
 	}
-	if log, _ := server.Log(ctx, Gren, 1); log[0].Rubrik != "Lägg till wiki" || log[0].Forfattare != "Dirigenten" {
+	if log, _ := server.Log(ctx, Gren, 1); log[0].Rubrik != "Add wiki" || log[0].Forfattare != "Conductor" {
 		t.Errorf("commit = %+v", log[0])
 	}
 }
@@ -355,13 +355,13 @@ func TestMerge(t *testing.T) {
 			t.Errorf("anna = %+v", a)
 		}
 	}
-	// Båda tar bort samma sak: ingen krock.
+	// Both remove the same item: no collision.
 	o2, t2 := base.Kopia(), base.Kopia()
 	o2.DNS.Poster, t2.DNS.Poster = nil, nil
 	if _, err := Merge(base, o2, t2); err != nil {
-		t.Errorf("samma borttagning gav %v", err)
+		t.Errorf("the same removal gave %v", err)
 	}
-	// Samma användare ändrad på olika sätt krockar.
+	// The same user changed in different ways collides.
 	o3, t3 := base.Kopia(), base.Kopia()
 	o3.Anvandare[0].Epost = "x@contoso.se"
 	t3.Anvandare[0].Epost = "y@contoso.se"
@@ -371,7 +371,7 @@ func TestMerge(t *testing.T) {
 	}
 }
 
-// En foretaget.yaml från en dirigent med svenskt GUI har svenska val.
+// A foretaget.yaml from a conductor with a Swedish GUI has Swedish choices.
 func TestGamlaSvar(t *testing.T) {
 	f, err := Parse([]byte("version: 1\nforetag: {}\nm365: {val: Nej}\nbackup: {moln: 'Ja, en S3-hink med Object Lock'}\nwifi: {ssid: inget}\n"))
 	if err != nil {

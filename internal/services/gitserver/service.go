@@ -1,8 +1,8 @@
-// Package gitserver kör git-servern för miljörepot (ADR 0022): Forgejo från
-// en låst containeravbild, med ec-svc inmonterad som startar den. Tjänsten
-// skriver Forgejos konfiguration, skapar dirigentens konto och kopplar
-// inloggningen till identitetstjänsten (OIDC). Organisationen, repot,
-// skyddet av main och webhooken sätter dirigenten upp via Forgejos API.
+// Package gitserver runs the git server for the environment repo (ADR 0022):
+// Forgejo from a pinned container image, with ec-svc mounted in to start it.
+// The service writes Forgejo's configuration, creates the conductor's account
+// and connects sign-in to the identity service (OIDC). The organisation, the repo,
+// the protection of main and the webhook are set up by the conductor via Forgejo's API.
 package gitserver
 
 import (
@@ -22,79 +22,79 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Image är Forgejos låsta version (LTS). Den uppdateras som de andra
-// avbilderna (ADR 0021) och står också i image/avbilder.txt.
+// Image is Forgejo's pinned version (LTS). It is updated like the other
+// images (ADR 0021) and is also listed in image/avbilder.txt.
 const Image = "codeberg.org/forgejo/forgejo:11.0"
 
-// Port är Forgejos HTTPS-port i containern.
+// Port is Forgejo's HTTPS port in the container.
 const Port = 3000
 
-// Användaren git i Forgejos avbild.
+// The user git in Forgejo's image.
 const (
 	gitUID = 1000
 	gitGID = 1000
 )
 
-// DirigentUser är dirigentens konto på git-servern.
+// DirigentUser is the conductor's account on the git server.
 const DirigentUser = "dirigenten"
 
-// Config är tjänstens konfiguration. I /etc/ec finns också tls.crt, tls.key,
-// ca.crt (företagets CA, för identitetstjänsten), client-secret (OIDC) och
-// dirigent-password (dirigentens konto).
+// Config is the service's configuration. /etc/ec also holds tls.crt, tls.key,
+// ca.crt (the company's CA, for the identity service), client-secret (OIDC) and
+// dirigent-password (the conductor's account).
 type Config struct {
-	// Name är företagets namn, som visas i Forgejo.
+	// Name is the company's name, shown in Forgejo.
 	Name string `json:"name"`
-	// Domain är git-serverns namn, till exempel git.exempel.se.
+	// Domain is the git server's name, for example git.example.com.
 	Domain string `json:"domain"`
-	// Issuer är identitetstjänsten, till exempel https://id.exempel.se.
+	// Issuer is the identity service, for example https://id.example.com.
 	Issuer string `json:"issuer"`
-	// ClientID är git-serverns klient i identitetstjänsten.
+	// ClientID is the git server's client in the identity service.
 	ClientID string `json:"clientId"`
-	// AdminGroup blir administratörer och får skriva i miljörepot.
+	// AdminGroup become administrators and may write to the environment repo.
 	AdminGroup string `json:"adminGroup"`
-	// Org är organisationen där miljörepot ligger.
+	// Org is the organisation that holds the environment repo.
 	Org string `json:"org"`
-	// DirigentEmail är dirigentens kontos e-postadress.
+	// DirigentEmail is the conductor account's email address.
 	DirigentEmail string `json:"dirigentEmail"`
-	// WebhookHosts är adresserna som webhooks får gå till (dirigenten).
+	// WebhookHosts are the addresses webhooks may go to (the conductor).
 	WebhookHosts []string `json:"webhookHosts,omitempty"`
 }
 
 func (c *Config) validate() error {
 	switch {
 	case c.Domain == "":
-		return errors.New("domain saknas")
+		return errors.New("domain missing")
 	case c.Issuer == "" || c.ClientID == "":
-		return errors.New("issuer och clientId krävs")
+		return errors.New("issuer and clientId are required")
 	case c.Org == "" || c.AdminGroup == "":
-		return errors.New("org och adminGroup krävs")
+		return errors.New("org and adminGroup are required")
 	}
 	if c.DirigentEmail == "" {
 		c.DirigentEmail = DirigentUser + "@" + strings.TrimPrefix(c.Domain, "git.")
 	}
 	if c.Name == "" {
-		c.Name = "Miljörepot"
+		c.Name = "Environment repo"
 	}
 	return nil
 }
 
-// Service är git-servern.
+// Service is the git server.
 var Service = svc.Service{
 	Name:        "git",
-	Description: "git-servern (Forgejo) för miljörepot",
+	Description: "the git server (Forgejo) for the environment repo",
 	Run:         run,
 }
 
-// Forgejo kör Forgejos kommandon som användaren git.
+// Forgejo runs Forgejo's commands as the user git.
 type Forgejo struct {
 	Bin    string // forgejo
 	Work   string // /data/forgejo
 	Config string // app.ini
-	// Run kör ett kommando; byts ut i tester.
+	// Run runs a command; replaced in tests.
 	Run func(ctx context.Context, name string, args []string, env []string) ([]byte, error)
 }
 
-// Cmd kör forgejo med args.
+// Cmd runs forgejo with args.
 func (f *Forgejo) Cmd(ctx context.Context, args ...string) (string, error) {
 	out, err := f.Run(ctx, f.Bin, append([]string{"--config", f.Config, "--work-path", f.Work}, args...), f.env())
 	if err != nil {
@@ -108,7 +108,7 @@ func (f *Forgejo) env() []string {
 		"GITEA_WORK_DIR=" + f.Work, "SSL_CERT_FILE=" + filepath.Join(f.Work, "ca.pem")}
 }
 
-// execAsGit kör ett kommando som användaren git.
+// execAsGit runs a command as the user git.
 func execAsGit(ctx context.Context, name string, args []string, env []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append([]string{"PATH=/usr/local/bin:/usr/bin:/bin"}, env...)
@@ -129,11 +129,11 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 	secret, err := env.File("client-secret")
 	if err != nil {
-		return fmt.Errorf("client-secret saknas: %w", err)
+		return fmt.Errorf("client-secret missing: %w", err)
 	}
 	pw, err := env.File("dirigent-password")
 	if err != nil {
-		return fmt.Errorf("dirigent-password saknas: %w", err)
+		return fmt.Errorf("dirigent-password missing: %w", err)
 	}
 	work := filepath.Join(env.DataDir, "forgejo")
 	f := &Forgejo{Bin: "forgejo", Work: work, Config: filepath.Join(work, "app.ini"), Run: execAsGit}
@@ -143,7 +143,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	if err := Setup(ctx, f, cfg, strings.TrimSpace(string(secret)), strings.TrimSpace(string(pw)), env.Log); err != nil {
 		return err
 	}
-	env.Log.Info("git-servern startar", "adress", "https://"+cfg.Domain)
+	env.Log.Info("the git server is starting", "address", "https://"+cfg.Domain)
 	cmd := exec.CommandContext(ctx, f.Bin, "--config", f.Config, "--work-path", f.Work, "web")
 	cmd.Env = append([]string{"PATH=/usr/local/bin:/usr/bin:/bin"}, f.env()...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: gitUID, Gid: gitGID}}
@@ -151,8 +151,8 @@ func run(ctx context.Context, env *svc.Env) error {
 	return cmd.Run()
 }
 
-// prepare skapar katalogerna, ger dem till git och lägger företagets CA bland
-// de betrodda så att Forgejo litar på identitetstjänsten.
+// prepare creates the directories, gives them to git and adds the company's CA
+// to the trusted ones so that Forgejo trusts the identity service.
 func prepare(env *svc.Env, f *Forgejo) error {
 	for _, d := range []string{f.Work, filepath.Join(f.Work, "home"), filepath.Join(f.Work, "repos")} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
@@ -161,25 +161,25 @@ func prepare(env *svc.Env, f *Forgejo) error {
 	}
 	ca, err := env.File("ca.crt")
 	if err != nil {
-		return fmt.Errorf("ca.crt saknas: %w", err)
+		return fmt.Errorf("ca.crt missing: %w", err)
 	}
 	system, _ := os.ReadFile("/etc/ssl/certs/ca-certificates.crt")
 	if err := os.WriteFile(filepath.Join(f.Work, "ca.pem"), append(append(system, '\n'), ca...), 0o644); err != nil {
 		return err
 	}
-	// Forgejo läser certifikatet som git; /etc/ec är bara läsbart för root.
+	// Forgejo reads the certificate as git; /etc/ec is only readable by root.
 	for _, n := range []string{"tls.crt", "tls.key"} {
 		b, err := env.File(n)
 		if err != nil {
-			return fmt.Errorf("%s saknas: %w", n, err)
+			return fmt.Errorf("%s missing: %w", n, err)
 		}
 		if err := os.WriteFile(filepath.Join(f.Work, n), b, 0o600); err != nil {
 			return err
 		}
 	}
-	// Forgejo kör som git och måste kunna gå igenom katalogerna ovanför
-	// arbetskatalogen (tjänstens /data är bara root:s). Bara x, inte r: git
-	// kan inte lista något där.
+	// Forgejo runs as git and must be able to traverse the directories above
+	// the working directory (the service's /data belongs to root). Only x, not r:
+	// git cannot list anything there.
 	if err := traversable(f.Work); err != nil {
 		return err
 	}
@@ -191,8 +191,8 @@ func prepare(env *svc.Env, f *Forgejo) error {
 	})
 }
 
-// traversable ger alla rätt att gå igenom (men inte lista) katalogerna
-// ovanför dir.
+// traversable lets everyone traverse (but not list) the directories
+// above dir.
 func traversable(dir string) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -212,8 +212,8 @@ func traversable(dir string) error {
 	return nil
 }
 
-// Setup skriver konfigurationen, skapar databasen, dirigentens konto och
-// inloggningen via identitetstjänsten. Den kan köras vid varje start.
+// Setup writes the configuration, creates the database, the conductor's account
+// and the sign-in via the identity service. It can run at every start.
 func Setup(ctx context.Context, f *Forgejo, cfg Config, clientSecret, dirigentPassword string, log *slog.Logger) error {
 	secrets, err := loadSecrets(ctx, f)
 	if err != nil {
@@ -236,7 +236,7 @@ func Setup(ctx context.Context, f *Forgejo, cfg Config, clientSecret, dirigentPa
 			return err
 		}
 	} else {
-		log.Info("skapar dirigentens konto på git-servern")
+		log.Info("creating the conductor's account on the git server")
 		if _, err := f.Cmd(ctx, "admin", "user", "create", "--username", DirigentUser, "--password", dirigentPassword,
 			"--email", cfg.DirigentEmail, "--admin", "--must-change-password=false"); err != nil {
 			return err
@@ -255,13 +255,13 @@ func Setup(ctx context.Context, f *Forgejo, cfg Config, clientSecret, dirigentPa
 	if id := rowID(sources, "id"); id != "" {
 		_, err = f.Cmd(ctx, append([]string{"admin", "auth", "update-oauth", "--id", id}, oauth...)...)
 	} else {
-		log.Info("kopplar inloggningen till identitetstjänsten", "issuer", cfg.Issuer)
+		log.Info("connecting the sign-in to the identity service", "issuer", cfg.Issuer)
 		_, err = f.Cmd(ctx, append([]string{"admin", "auth", "add-oauth"}, oauth...)...)
 	}
 	return err
 }
 
-// Secrets är Forgejos egna nycklar, skapade vid första starten.
+// Secrets are Forgejo's own keys, created at the first start.
 type Secrets struct {
 	SecretKey     string `json:"secretKey"`
 	InternalToken string `json:"internalToken"`
@@ -296,14 +296,14 @@ func loadSecrets(ctx context.Context, f *Forgejo) (Secrets, error) {
 	return s, nil
 }
 
-// AppIni är Forgejos konfiguration.
+// AppIni is Forgejo's configuration.
 func AppIni(cfg Config, work string, s Secrets) string {
 	hosts := "private"
 	if len(cfg.WebhookHosts) > 0 {
 		hosts = strings.Join(cfg.WebhookHosts, ",")
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "APP_NAME = %s\nRUN_USER = git\nRUN_MODE = prod\nWORK_PATH = %s\n\n", "Miljörepot – "+cfg.Name, work)
+	fmt.Fprintf(&b, "APP_NAME = %s\nRUN_USER = git\nRUN_MODE = prod\nWORK_PATH = %s\n\n", "Environment repo – "+cfg.Name, work)
 	section := func(name string, kv ...string) {
 		fmt.Fprintf(&b, "[%s]\n", name)
 		for i := 0; i+1 < len(kv); i += 2 {
@@ -335,8 +335,8 @@ func AppIni(cfg Config, work string, s Secrets) string {
 	return b.String()
 }
 
-// hasRow är sant när någon rad i Forgejos tabellutskrift har value i
-// kolumnen col (räknat från 0).
+// hasRow is true when some row in Forgejo's table output has value in
+// column col (counted from 0).
 func hasRow(table string, col int, value string) bool {
 	for _, l := range strings.Split(table, "\n") {
 		f := strings.Fields(l)
@@ -347,7 +347,7 @@ func hasRow(table string, col int, value string) bool {
 	return false
 }
 
-// rowID ger ID:t (första kolumnen) på raden vars namn (andra kolumnen) är name.
+// rowID returns the ID (first column) of the row whose name (second column) is name.
 func rowID(table, name string) string {
 	for _, l := range strings.Split(table, "\n") {
 		f := strings.Fields(l)

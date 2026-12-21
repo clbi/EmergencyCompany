@@ -20,7 +20,7 @@ func TestTenantID(t *testing.T) {
 		t.Fatalf("m365.TenantID = %q, %v", id, err)
 	}
 	if _, err := m365.TenantID(context.Background(), f.HTTP(), f.URL(), "okand.onmicrosoft.com"); err == nil {
-		t.Fatal("okänd tenant godtogs")
+		t.Fatal("unknown tenant was accepted")
 	}
 	if m365.ValidTenantDomain("contoso.onmicrosoft.com") != nil || m365.ValidTenantDomain("contoso.se") == nil {
 		t.Fatal("m365.ValidTenantDomain")
@@ -52,16 +52,16 @@ func TestSetupWithDeviceLogin(t *testing.T) {
 		t.Fatalf("setup %+v", s)
 	}
 	if len(f.Assignments) != len(m365.AppPermissions) {
-		t.Fatalf("%d behörigheter, vill ha %d", len(f.Assignments), len(m365.AppPermissions))
+		t.Fatalf("%d permissions, want %d", len(f.Assignments), len(m365.AppPermissions))
 	}
 
-	// En andra körning återanvänder appen och ger ingen behörighet två gånger.
+	// A second run reuses the app and gives no permission twice.
 	s2, err := m365.CreateApp(ctx, admin, "EmergencyCompany")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if s2.App.ClientID != s.App.ClientID || len(f.Apps) != 1 || len(f.Assignments) != len(m365.AppPermissions) {
-		t.Fatalf("andra körningen: app %s, %d appar, %d behörigheter", s2.App.ClientID, len(f.Apps), len(f.Assignments))
+		t.Fatalf("second run: app %s, %d apps, %d permissions", s2.App.ClientID, len(f.Apps), len(f.Assignments))
 	}
 
 	app := f.Client()
@@ -69,9 +69,9 @@ func TestSetupWithDeviceLogin(t *testing.T) {
 	if err := m365.WaitReady(ctx, app, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	// Den gamla hemligheten är ersatt i den här falska tenanten.
+	// The old secret is replaced in this fake tenant.
 	if _, err := s.App.TokenSource(f.HTTP(), f.URL())(ctx); err == nil {
-		t.Fatal("gammal hemlighet godtogs")
+		t.Fatal("old secret was accepted")
 	}
 }
 
@@ -84,14 +84,14 @@ func TestDomain(t *testing.T) {
 		t.Fatalf("EnsureDomain = %+v, %v", d, err)
 	}
 	if _, err := c.EnsureDomain(ctx, "contoso.se"); err != nil || len(f.Domains) != 2 {
-		t.Fatalf("andra EnsureDomain: %v, %d domäner", err, len(f.Domains))
+		t.Fatalf("second EnsureDomain: %v, %d domains", err, len(f.Domains))
 	}
 	rec, err := c.VerificationRecord(ctx, "contoso.se")
 	if err != nil || rec != (m365.DNSRecord{Name: "contoso.se", Type: "TXT", Value: "MS=ms12345", TTL: 3600, Purpose: "Verifiering"}) {
 		t.Fatalf("VerificationRecord = %+v, %v", rec, err)
 	}
 	if ok, err := c.VerifyDomain(ctx, "contoso.se"); ok || err != nil {
-		t.Fatalf("VerifyDomain före posten = %v, %v", ok, err)
+		t.Fatalf("VerifyDomain before the record = %v, %v", ok, err)
 	}
 	f.TXTVisible = true
 	if ok, err := c.VerifyDomain(ctx, "contoso.se"); !ok || err != nil {
@@ -101,7 +101,7 @@ func TestDomain(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !f.Domains["contoso.se"].IsDefault || len(f.Domains["contoso.se"].SupportedServices) != len(m365.DomainServices) {
-		t.Fatalf("domänen %+v", f.Domains["contoso.se"])
+		t.Fatalf("the domain %+v", f.Domains["contoso.se"])
 	}
 	rs, err := c.ServiceRecords(ctx, "contoso.se")
 	if err != nil {
@@ -148,20 +148,20 @@ func TestSyncUsers(t *testing.T) {
 		t.Fatalf("bo: %+v %v", res[1], f.Users["bo@contoso.se"])
 	}
 
-	// Andra körningen ändrar bara det som skiljer sig.
+	// The second run only changes what differs.
 	users[0].Surname = "Ekström"
 	res, err = c.SyncUsers(ctx, users, opt)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res[0].Action != m365.Updated || res[0].Password != "" || f.Users["anna@contoso.se"]["surname"] != "Ekström" {
-		t.Fatalf("anna andra gången: %+v", res[0])
+		t.Fatalf("anna the second time: %+v", res[0])
 	}
 	if res[1].Action != m365.Unchanged {
-		t.Fatalf("bo andra gången: %+v", res[1])
+		t.Fatalf("bo the second time: %+v", res[1])
 	}
 
-	// Utan landskod kan licensen inte delas ut; felet står per användare.
+	// Without a country code the licence cannot be assigned; the error is per user.
 	res, err = c.SyncUsers(ctx, []m365.User{{UID: "cecilia", GivenName: "Cecilia"}}, m365.SyncOptions{Domain: "contoso.se", SKU: "sku-bp", NewPassword: opt.NewPassword})
 	if err != nil {
 		t.Fatal(err)
@@ -195,18 +195,18 @@ func TestEnsureTeam(t *testing.T) {
 	if res2.Created || res2.Added != 1 || res2.GroupID != res.GroupID || len(f.Groups) != 1 {
 		t.Fatalf("andra EnsureTeam = %+v", res2)
 	}
-	if _, err := c.EnsureTeam(ctx, m365.Team{Name: "Utan ägare"}, nil); err == nil {
-		t.Fatal("team utan ägare godtogs")
+	if _, err := c.EnsureTeam(ctx, m365.Team{Name: "Without owner"}, nil); err == nil {
+		t.Fatal("team without owner was accepted")
 	}
 }
 
 func TestGraphErrorsAndRetry(t *testing.T) {
 	f := m365test.New(t)
 	c := f.Client()
-	err := c.Do(context.Background(), "GET", "/users/finns-inte@contoso.se", nil, nil)
+	err := c.Do(context.Background(), "GET", "/users/does-not-exist@contoso.se", nil, nil)
 	var ge *m365.Error
 	if !m365.IsNotFound(err) || !errors.As(err, &ge) || ge.Message != "Resource does not exist" {
-		t.Fatalf("fel = %v", err)
+		t.Fatalf("error = %v", err)
 	}
 	if got := m365.MailNickname("Åsa Öberg's team!"); got != "asa-oberg-s-team" {
 		t.Fatalf("m365.MailNickname = %q", got)

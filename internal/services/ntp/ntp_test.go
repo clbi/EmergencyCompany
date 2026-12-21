@@ -36,10 +36,10 @@ func TestServeAnswersClient(t *testing.T) {
 		t.Fatalf("%d %v", n, err)
 	}
 	if resp[0]&0x7 != 4 || (resp[0]>>3)&0x7 != 4 || resp[1] != 10 {
-		t.Fatalf("fel huvud: %x", resp[:4])
+		t.Fatalf("wrong header: %x", resp[:4])
 	}
 	if binary.BigEndian.Uint64(resp[24:32]) != 0x1122334455667788 {
-		t.Fatal("originate kopierades inte")
+		t.Fatal("originate was not copied")
 	}
 	got := FromNTP(binary.BigEndian.Uint64(resp[40:48]))
 	if d := got.Sub(fixed); d < -time.Millisecond || d > time.Millisecond {
@@ -49,11 +49,11 @@ func TestServeAnswersClient(t *testing.T) {
 
 func TestIgnoresNonClientPackets(t *testing.T) {
 	req := make([]byte, 48)
-	req[0] = 4<<3 | 4 // server-läge
+	req[0] = 4<<3 | 4 // server mode
 	if _, ok := Response(req, time.Now(), time.Now, 10); ok {
-		t.Fatal("svarade på ett serverpaket")
+		t.Fatal("answered a server packet")
 	}
 	if _, ok := Response(req[:10], time.Now(), time.Now, 10); ok {
-		t.Fatal("svarade på för kort paket")
+		t.Fatal("answered a too short packet")
 	}
 }

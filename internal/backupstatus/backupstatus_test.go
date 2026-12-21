@@ -33,21 +33,21 @@ func TestOverdue(t *testing.T) {
 	c.t = c.t.Add(25 * time.Hour)
 	st.Check()
 	if buf.Len() != 0 {
-		t.Fatalf("larm för tidigt: %s", buf)
+		t.Fatalf("alert too early: %s", buf)
 	}
-	_ = st.RecordBackup(Backup{Host: "vard1", Workload: "idp", OK: false, Error: "lagret saknas"})
+	_ = st.RecordBackup(Backup{Host: "vard1", Workload: "idp", OK: false, Error: "the store is missing"})
 	c.t = c.t.Add(2 * time.Hour)
 	st.Check()
 	out := buf.String()
-	if !strings.Contains(out, "ingen lyckad backup") || !strings.Contains(out, "arbetslast=ldap") ||
-		!strings.Contains(out, "arbetslast=idp") || !strings.Contains(out, "senast=aldrig") || !strings.Contains(out, `fel="lagret saknas"`) {
-		t.Fatalf("fel loggrader:\n%s", out)
+	if !strings.Contains(out, "no successful backup") || !strings.Contains(out, "workload=ldap") ||
+		!strings.Contains(out, "workload=idp") || !strings.Contains(out, "last=never") || !strings.Contains(out, `error="the store is missing"`) {
+		t.Fatalf("wrong log lines:\n%s", out)
 	}
 	buf.Reset()
 	c.t = c.t.Add(time.Hour)
 	st.Check()
 	if buf.Len() != 0 {
-		t.Fatalf("samma larm loggades igen inom ett dygn: %s", buf)
+		t.Fatalf("the same alert was logged again within a day: %s", buf)
 	}
 	s := st.Get()
 	for _, w := range s.Workloads {
@@ -57,7 +57,7 @@ func TestOverdue(t *testing.T) {
 	}
 	_ = st.RecordBackup(Backup{Host: "vard1", Workload: "ldap", OK: true})
 	if st.Get().Workloads[1].Overdue {
-		t.Error("ldap är fortfarande sen efter en lyckad backup")
+		t.Error("ldap is still late after a successful backup")
 	}
 }
 
@@ -67,7 +67,7 @@ func TestNotEnabled(t *testing.T) {
 	c.t = c.t.Add(72 * time.Hour)
 	st.Check()
 	if buf.Len() != 0 {
-		t.Fatalf("larm fast backupen inte är driftsatt: %s", buf)
+		t.Fatalf("alert although the backup is not deployed: %s", buf)
 	}
 }
 
@@ -76,25 +76,25 @@ func TestDisk(t *testing.T) {
 	_ = st.Enable("01:00", nil)
 	_ = st.DiskInserted("EC-BACKUP-1", time.Time{})
 	c.t = c.t.Add(8 * 24 * time.Hour)
-	_ = st.DiskInserted("EC-BACKUP-1", time.Time{}) // samma disk igen
+	_ = st.DiskInserted("EC-BACKUP-1", time.Time{}) // the same disk again
 	s := st.Get()
 	if !s.SwapDue || s.DiskOverdue {
-		t.Fatalf("efter 8 dagar: påminnelse=%v larm=%v", s.SwapDue, s.DiskOverdue)
+		t.Fatalf("after 8 days: reminder=%v alert=%v", s.SwapDue, s.DiskOverdue)
 	}
 	st.Check()
 	if buf.Len() != 0 {
-		t.Fatalf("larm för tidigt: %s", buf)
+		t.Fatalf("alert too early: %s", buf)
 	}
 	c.t = c.t.Add(7 * 24 * time.Hour)
 	st.Check()
-	if !strings.Contains(buf.String(), "samma backupdisk har suttit i länge") || !strings.Contains(buf.String(), "disk=EC-BACKUP-1") {
-		t.Fatalf("inget larm efter 15 dagar: %s", buf)
+	if !strings.Contains(buf.String(), "the same backup disk has been in for a long time") || !strings.Contains(buf.String(), "disk=EC-BACKUP-1") {
+		t.Fatalf("no alert after 15 days: %s", buf)
 	}
 	_ = st.DiskRemoved(time.Time{})
 	_ = st.DiskInserted("EC-BACKUP-2", time.Time{})
 	s = st.Get()
 	if s.SwapDue || s.Disk.Label != "EC-BACKUP-2" || !s.Disk.Removed.Equal(c.t) {
-		t.Fatalf("efter byte: %+v", s)
+		t.Fatalf("after swap: %+v", s)
 	}
 }
 
@@ -105,16 +105,16 @@ func TestUnusual(t *testing.T) {
 		c.t = c.t.Add(24 * time.Hour)
 	}
 	if buf.Len() != 0 {
-		t.Fatalf("larm för vanliga backuper: %s", buf)
+		t.Fatalf("alert for ordinary backups: %s", buf)
 	}
 	_ = st.RecordBackup(Backup{Host: "vard1", Workload: "filserver", OK: true, Files: 40000})
-	if !strings.Contains(buf.String(), "ovanligt många ändrade filer i backup") || !strings.Contains(buf.String(), "filer_andrade=40000") {
-		t.Fatalf("inget larm: %s", buf)
+	if !strings.Contains(buf.String(), "unusually many changed files in backup") || !strings.Contains(buf.String(), "files_changed=40000") {
+		t.Fatalf("no alert: %s", buf)
 	}
 	if !st.Get().Workloads[0].Unusual {
-		t.Error("GUI:t visar inte att backupen är ovanlig")
+		t.Error("the GUI does not show that the backup is unusual")
 	}
-	// Få ändrade filer i absoluta tal är aldrig ovanligt.
+	// Few changed files in absolute numbers is never unusual.
 	buf.Reset()
 	st2, _, buf2 := open(t)
 	for range 5 {
@@ -122,7 +122,7 @@ func TestUnusual(t *testing.T) {
 	}
 	_ = st2.RecordBackup(Backup{Host: "h", Workload: "ldap", OK: true, Files: 200})
 	if buf2.Len() != 0 {
-		t.Fatalf("larm för 200 filer: %s", buf2)
+		t.Fatalf("alert for 200 files: %s", buf2)
 	}
 }
 
@@ -141,7 +141,7 @@ func TestPersist(t *testing.T) {
 	s := st2.Get()
 	if !s.Enabled || s.Disk.Label != "EC-BACKUP-3" || s.Cloud == nil || s.Cloud.Bucket != "s3.exempel.se/backup" ||
 		!s.Cloud.Last.OK || s.RestoreTest == nil || s.RestoreTest.Error != "kontrollsumma" || len(s.Workloads) != 1 {
-		t.Fatalf("läget sparades inte: %+v", s)
+		t.Fatalf("the state was not saved: %+v", s)
 	}
 }
 
@@ -161,7 +161,7 @@ func TestSchedule(t *testing.T) {
 	if err := st.SetSchedule("22:30"); err != nil {
 		t.Fatal(err)
 	}
-	// Planen kör Enable igen; det valda klockslaget ligger kvar.
+	// The plan runs Enable again; the chosen time remains.
 	_ = st.Enable("01:00", nil)
 	if s := st.Get().Schedule; s != "22:30" {
 		t.Fatal(s)

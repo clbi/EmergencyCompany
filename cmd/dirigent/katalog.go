@@ -13,8 +13,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/useradmin"
 )
 
-// katalog håller reda på var katalogens admin-API finns. Planens katalogsteg
-// sparar adressen när tjänsten är driftsatt; GUI:t läser den.
+// katalog keeps track of where the directory's admin API is. The plan's directory step
+// saves the address when the service is deployed; the GUI reads it.
 type katalog struct {
 	path string
 	reg  *hosts.Registry
@@ -22,7 +22,7 @@ type katalog struct {
 	mu     sync.Mutex
 	url    string
 	client *dirclient.Client
-	// fake ersätter katalogen i tester.
+	// fake replaces the directory in tests.
 	fake useradmin.Directory
 }
 
@@ -47,7 +47,7 @@ func openKatalog(stateDir string, reg *hosts.Registry) (*katalog, error) {
 	return k, nil
 }
 
-// SetAdminURL sparar admin-API:ts adress, till exempel https://10.20.0.5:7389.
+// SetAdminURL saves the admin API's address, for example https://10.20.0.5:7389.
 func (k *katalog) SetAdminURL(u string) error {
 	b, _ := json.Marshal(katalogFile{AdminURL: u})
 	tmp := k.path + ".tmp"
@@ -63,7 +63,7 @@ func (k *katalog) SetAdminURL(u string) error {
 	return nil
 }
 
-// Directory ger en klient mot katalogen, eller useradmin.ErrNotInstalled.
+// Directory gives a client for the directory, or useradmin.ErrNotInstalled.
 func (k *katalog) Directory() (useradmin.Directory, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()

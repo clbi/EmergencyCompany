@@ -1,17 +1,17 @@
-// Webbläsardelen av e2e.py: körs i klientens namnrymd (Annas dator).
+// The browser part of e2e.py: runs in the client's namespace (Anna's computer).
 //
-//   node webblasare.js <domän> <användare> <lösenord> <katalog för skärmbilder> <fil för VPN-konfigurationen> <resultatfil>
+//   node webblasare.js <domain> <user> <password> <screenshot directory> <file for the VPN configuration> <result file>
 //
-// 1. Chatten: logga in med lösenord via inloggningstjänsten, skapa en passkey
-//    i en virtuell autentiserare, logga ut och logga in igen med bara passkeyn.
-// 2. VPN-sidan: lägg till en enhet och spara WireGuard-konfigurationen.
-// 3. Valvet: läs de delade lösenorden för Wi-Fi (RADIUS) och socd.
-// 4. socd: logga in med lösenordet ur valvet och kontrollera att loggar från
-//    dirigenten, värden och tjänsterna har kommit fram.
+// 1. The chat: sign in with a password via the sign-in service, create a passkey
+//    in a virtual authenticator, sign out and sign in again with only the passkey.
+// 2. The VPN page: add a device and save the WireGuard configuration.
+// 3. The vault: read the shared passwords for Wi-Fi (RADIUS) and socd.
+// 4. socd: sign in with the password from the vault and check that logs from
+//    the conductor, the host and the services have arrived.
 //
-// Resultatet skrivs som JSON: { checks: [{what, ok}], done }, och de delade
-// lösenorden i <resultatfil>.hemlig.
-// Webbläsaren litar på företagets CA via NSS-databasen i $HOME.
+// The result is written as JSON: { checks: [{what, ok}], done }, and the shared
+// passwords in <result file>.hemlig.
+// The browser trusts the company's CA via the NSS database in $HOME.
 const { chromium } = require('playwright');
 const fs = require('fs');
 
@@ -19,13 +19,13 @@ const [domain, user, password, shots, vpnFile, resultFile] = process.argv.slice(
 const chat = `https://chatt.${domain}`;
 const result = { checks: [], done: false };
 const secrets = {};
-// Hemligheterna sparas för sig, så att resultatfilen kan laddas upp.
+// The secrets are saved separately, so that the result file can be uploaded.
 const save = () => {
   fs.writeFileSync(resultFile, JSON.stringify(result, null, 2));
   fs.writeFileSync(`${resultFile}.hemlig`, JSON.stringify(secrets), { mode: 0o600 });
 };
 
-// e2e.py skriver ut kontrollerna från resultatfilen.
+// e2e.py prints the checks from the result file.
 function check(ok, what) {
   result.checks.push({ what, ok: !!ok });
   save();
@@ -38,7 +38,7 @@ async function shot(page, name) {
 
 async function viaIdp(page) {
   await page.goto(`${chat}/login`);
-  // Första besöket visar Mattermosts "öppna i appen"-sida.
+  // The first visit shows Mattermost's "open in the app" page (the browser is Swedish).
   const browserLink = page.getByText('Visa i webbläsare');
   const gitlab = page.locator('a[href*="/oauth/gitlab/login"]');
   await browserLink.or(gitlab).first().waitFor({ timeout: 60000 });
@@ -53,8 +53,8 @@ async function inChat(page) {
   return page.evaluate(async () => (await fetch('/api/v4/users/me', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })).json());
 }
 
-// signedIn går till en sida som kräver inloggning via identitetstjänsten
-// och väntar tills den visas. Sessionen hos identitetstjänsten finns redan.
+// signedIn goes to a page that needs sign-in via the identity service
+// and waits until it shows. The session at the identity service already exists.
 async function signedIn(page, url) {
   await page.goto(url);
   const host = new URL(url).hostname;
@@ -83,17 +83,17 @@ async function signedIn(page, url) {
     await shot(page, 'idp-skapa-passkey');
     await page.click('#passkey-register');
     let me = await inChat(page);
-    check(me.username === user, `chatten: inloggad med lösenord som ${me.username}`);
+    check(me.username === user, `chat: signed in with password as ${me.username}`);
     await shot(page, 'chatt-forsta-inloggning');
     const creds = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-    check(creds.credentials.length === 1, `passkey skapad (${creds.credentials.length} i autentiseraren)`);
+    check(creds.credentials.length === 1, `passkey created (${creds.credentials.length} in the authenticator)`);
 
     await ctx.clearCookies();
     await viaIdp(page);
     await page.waitForSelector('#passkey-login', { state: 'visible' });
     await page.click('#passkey-login');
     me = await inChat(page);
-    check(me.username === user, `chatten: inloggad igen med bara passkey som ${me.username}`);
+    check(me.username === user, `chat: signed in again with only a passkey as ${me.username}`);
     await shot(page, 'chatt-passkey-inloggning');
 
     // 2. VPN
@@ -106,7 +106,7 @@ async function signedIn(page, url) {
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')]);
     await download.saveAs(vpnFile);
     fs.chmodSync(vpnFile, 0o600);
-    check(/\[Interface\][\s\S]*\[Peer\]/.test(fs.readFileSync(vpnFile, 'utf8')), 'VPN: enhet tillagd och konfigurationen hämtad');
+    check(/\[Interface\][\s\S]*\[Peer\]/.test(fs.readFileSync(vpnFile, 'utf8')), 'VPN: device added and the configuration downloaded');
 
     // 3. Valvet
     await signedIn(page, `https://valv.${domain}/`);
@@ -116,7 +116,7 @@ async function signedIn(page, url) {
         const res = await fetch(`/api/delat/${n}`);
         return { status: res.status, body: await res.json().catch(() => ({})) };
       }, name);
-      if (check(r.status === 200 && r.body.value, `valvet: delat lösenord ${name} (HTTP ${r.status})`)) secrets[name] = r.body.value;
+      if (check(r.status === 200 && r.body.value, `vault: shared password ${name} (HTTP ${r.status})`)) secrets[name] = r.body.value;
     }
     save();
 
@@ -127,27 +127,27 @@ async function signedIn(page, url) {
       await page.click('form[action="/login"] button');
       await page.waitForURL((u) => !u.pathname.startsWith('/login'));
       await shot(page, 'socd-oversikt');
-      check(true, 'socd: inloggad med lösenordet ur valvet');
-      // Värden och dirigenten skickar loggar var tionde sekund.
+      check(true, 'socd: signed in with the password from the vault');
+      // The host and the conductor send logs every ten seconds.
       await page.waitForTimeout(15000);
       const want = ['dirigent', 'vardagent', 'ec-dns', 'ec-dhcp', 'ec-idp', 'ec-valv', 'ec-radius', 'ec-vpn', 'ec-mattermost', 'ec-mattermost-db'];
       for (const app of want) {
         await page.goto(`https://soc.${domain}/search?app=${encodeURIComponent(app)}&since=24h0m0s`);
         const h = await page.locator('.card-head h2').first().textContent().catch(() => '');
         const n = parseInt(h, 10) || 0;
-        check(n > 0, `socd: ${n} loggrader från ${app}`);
+        check(n > 0, `socd: ${n} log lines from ${app}`);
       }
-      for (const [what, q] of [['inloggning med passkey', 'q=passkey'], ['valvet visade delat lösenord', 'q=delat']]) {
+      for (const [what, q] of [['sign-in with passkey', 'q=passkey'], ['the vault showed a shared password', 'q=shared']]) {
         await page.goto(`https://soc.${domain}/search?${q}&since=24h0m0s`);
         const h = await page.locator('.card-head h2').first().textContent().catch(() => '');
-        check((parseInt(h, 10) || 0) > 0, `socd: ${what} syns i loggen (${(h || '').trim()})`);
+        check((parseInt(h, 10) || 0) > 0, `socd: ${what} shows in the log (${(h || '').trim()})`);
       }
       await shot(page, 'socd-sok');
     }
     result.done = true;
   } catch (e) {
     console.error(e);
-    check(false, `webbläsaren: ${String(e.message || e).split('\n')[0]} (på ${page.url()})`);
+    check(false, `the browser: ${String(e.message || e).split('\n')[0]} (on ${page.url()})`);
     await shot(page, 'fel');
   } finally {
     save();

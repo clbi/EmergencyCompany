@@ -15,17 +15,17 @@ import (
 	"github.com/clbi/emergencycompany/internal/m365/m365test"
 )
 
-// entraSetup ger en identitetstjänst med Microsoft 365 som SAML-app och en
-// falsk tenant där contoso.se är federerad till den, med användaren anna.
+// entraSetup gives an identity service with Microsoft 365 as a SAML app and a
+// fake tenant where contoso.se is federated to it, with the user anna.
 func entraSetup(t *testing.T) (*env, *m365test.Tenant) {
 	t.Helper()
 	f := m365test.New(t)
 	f.Domains["contoso.se"] = &m365.Domain{ID: "contoso.se", IsVerified: true}
 	sp := EntraServiceProvider("contoso.se")
-	sp.ACSURLs = []string{f.SignInURL()} // i stället för login.microsoftonline.com
+	sp.ACSURLs = []string{f.SignInURL()} // instead of login.microsoftonline.com
 	e := setup(t)
 	srv, err := NewServer(Config{Issuer: e.ts.URL, Company: "Contoso AB", SAML: []SAMLServiceProvider{sp}},
-		fakeDir{"anna": "rätt-lösenord"}, t.TempDir(), nil)
+		fakeDir{"anna": "right-password"}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func entraSetup(t *testing.T) (*env, *m365test.Tenant) {
 	if _, err := c.SyncUsers(ctx, []m365.User{{UID: "anna", GivenName: "Anna"}}, opt); err != nil {
 		t.Fatal(err)
 	}
-	// Dirigenten läser certifikatet ur metadata, som i drift.
+	// The conductor reads the certificate from the metadata, as in production.
 	var md struct {
 		Cert string `xml:"IDPSSODescriptor>KeyDescriptor>KeyInfo>X509Data>X509Certificate"`
 	}
@@ -55,8 +55,8 @@ func entraSetup(t *testing.T) (*env, *m365test.Tenant) {
 	return e, f
 }
 
-// entraLogin gör det en webbläsare gör när Microsoft skickar användaren
-// till identitetstjänsten, och returnerar formuläret till Microsoft.
+// entraLogin does what a browser does when Microsoft sends the user to the
+// identity service, and returns the form to Microsoft.
 func entraLogin(t *testing.T, e *env, f *m365test.Tenant) string {
 	t.Helper()
 	r, err := e.client.PostForm(e.ts.URL+"/saml/sso", url.Values{"SAMLRequest": {f.AuthnRequest("_req1")}, "RelayState": {"estsredirect"}})
@@ -66,10 +66,10 @@ func entraLogin(t *testing.T, e *env, f *m365test.Tenant) string {
 	page := body(r)
 	if req := reqRE(page); req != "" {
 		if !strings.Contains(page, "Microsoft 365") {
-			t.Fatal("inloggningssidan säger inte att det gäller Microsoft 365")
+			t.Fatal("the sign-in page does not say it is for Microsoft 365")
 		}
-		r, _ = e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"rätt-lösenord"}})
-		if r.StatusCode == http.StatusOK { // erbjudande om passkey
+		r, _ = e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"right-password"}})
+		if r.StatusCode == http.StatusOK { // passkey offer
 			p := body(r)
 			i := strings.Index(p, `<a href="`)
 			href := p[i+len(`<a href="`):]
@@ -80,7 +80,7 @@ func entraLogin(t *testing.T, e *env, f *m365test.Tenant) string {
 		page = body(r)
 	}
 	if !strings.Contains(page, `action="`+f.SignInURL()+`"`) || formValue(page, "RelayState") != "estsredirect" {
-		t.Fatalf("inget formulär till Microsoft: %d %s", r.StatusCode, page)
+		t.Fatalf("no form to Microsoft: %d %s", r.StatusCode, page)
 	}
 	return formValue(page, "SAMLResponse")
 }
@@ -102,30 +102,30 @@ func TestEntraFederatedSignIn(t *testing.T) {
 	resp := entraLogin(t, e, f)
 	code, out := entraPost(t, f, resp)
 	if code != 200 || out["upn"] != "anna@contoso.se" || out["mfa"] != false {
-		t.Fatalf("inloggning med lösenord: %d %v", code, out)
+		t.Fatalf("sign-in with password: %d %v", code, out)
 	}
 
-	// Ett manipulerat svar godtas inte.
+	// A tampered response is not accepted.
 	raw, _ := base64.StdEncoding.DecodeString(resp)
 	bad := strings.Replace(string(raw), ">anna@contoso.se<", ">bo@contoso.se<", 1)
 	if code, out := entraPost(t, f, base64.StdEncoding.EncodeToString([]byte(bad))); code != 400 {
 		t.Fatalf("manipulerat svar: %d %v", code, out)
 	}
 
-	// Med passkey räknas inloggningen som MFA hos Microsoft.
+	// With a passkey the sign-in counts as MFA at Microsoft.
 	sid := e.srv.store.putSession(Identity{UID: "anna", Name: "Anna"}, e.srv.now(), sessionTTL, true)
 	e.client.Jar.SetCookies(mustURL(e.ts.URL), []*http.Cookie{{Name: sessionCookie, Value: sid, Path: "/"}})
 	code, out = entraPost(t, f, entraLogin(t, e, f))
 	if code != 200 || out["mfa"] != true {
-		t.Fatalf("inloggning med passkey: %d %v", code, out)
+		t.Fatalf("sign-in with passkey: %d %v", code, out)
 	}
 
-	// Ett spärrat konto kommer inte in, även med giltigt svar.
+	// A blocked account does not get in, even with a valid response.
 	if err := f.Client().Block(context.Background(), f.Users["anna@contoso.se"]["id"].(string)); err != nil {
 		t.Fatal(err)
 	}
 	if code, _ := entraPost(t, f, entraLogin(t, e, f)); code != 400 {
-		t.Fatalf("spärrat konto: %d", code)
+		t.Fatalf("blocked account: %d", code)
 	}
 }
 

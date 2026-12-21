@@ -52,7 +52,7 @@ The scripts live in `internal/services/klient/harda`. The result (when the scrip
 Client management acts as LAPS and as storage for BitLocker keys, since Samba AD can do neither:
 
 - The agent creates the local account `ec-admin` in the Administrators group (SID S-1-5-32-544) with a random 24-character password that is unique per computer and changed every 30 days. The password is handed to client management over mutual TLS before it is set. Once the account exists, the built-in administrator (RID 500) is disabled.
-- The agent adds a recovery key on the system disk, hands it to client management and only then turns on BitLocker with TPM (XTS-AES 256, used space only). A computer without TPM is shown as "ingen TPM" (no TPM).
+- The agent adds a recovery key on the system disk, hands it to client management and only then turns on BitLocker with TPM (XTS-AES 256, used space only). A computer without TPM is shown as "no TPM".
 - Client management stores the secrets per computer, keeping the previous password in case the computer didn't get to change it. They are not visible in the list of computers, but are shown with the button *Visa* (Show) on the Computers page, and each viewing is logged to socd. They are included in client management's nightly backup ([ADR 0014](0014-backup.md)).
 
 ### Mac and Linux clients

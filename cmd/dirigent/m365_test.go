@@ -48,8 +48,8 @@ func m365TestEnv(t *testing.T, tenant *m365test.Tenant, dir *fakeDir) *Env {
 	}}
 }
 
-// pickSteps väljer ut stegen ids och tar bort beroenden på steg som inte
-// valts, till exempel routern.
+// pickSteps picks out the steps ids and removes dependencies on steps that were not
+// picked, for example the router.
 func pickSteps(steps []plan.Step, ids ...string) []plan.Step {
 	var out []plan.Step
 	for _, s := range steps {
@@ -68,7 +68,7 @@ func pickSteps(steps []plan.Step, ids ...string) []plan.Step {
 	return out
 }
 
-// answerAll svarar på planens frågor allteftersom de ställs.
+// answerAll answers the plan's questions as they are asked.
 func answerAll(t *testing.T, e *plan.Engine, answers map[string]string) {
 	events, stop := e.Subscribe()
 	t.Cleanup(stop)
@@ -77,7 +77,7 @@ func answerAll(t *testing.T, e *plan.Engine, answers map[string]string) {
 			if q := ev.Step.Question; q != nil {
 				if v, ok := answers[q.ID]; ok {
 					if err := e.Answer(q.ID, v); err != nil {
-						t.Errorf("svar på %s: %v", q.ID, err)
+						t.Errorf("answer to %s: %v", q.ID, err)
 					}
 				}
 			}
@@ -104,10 +104,10 @@ func TestM365SetupStep(t *testing.T) {
 	}
 	st := env.M365.Store.get()
 	if st.Tenant != "contoso.onmicrosoft.com" || st.ClientID == "" || st.AdminID != "admin-id" || st.Login != nil || !st.Enabled {
-		t.Fatalf("tillstånd %+v", st)
+		t.Fatalf("state %+v", st)
 	}
 	if env.Secrets.value(m365Secret) == "" {
-		t.Fatal("klienthemligheten sparades inte")
+		t.Fatal("the client secret was not saved")
 	}
 	if c, err := env.m365Client(); err != nil {
 		t.Fatal(err)
@@ -129,11 +129,11 @@ func TestM365NotChosen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if env.M365.Store.get().Enabled || env.m365Records() != nil {
-		t.Fatal("M365 är påslaget fast teknikern svarade nej")
+		t.Fatal("M365 is switched on although the technician answered no")
 	}
 }
 
-// Microsofts poster måste gå att lägga i den interna DNS:en.
+// Microsoft's records must be possible to add to the internal DNS.
 func TestM365RecordsInInternalDNS(t *testing.T) {
 	var recs []dns.Record
 	for _, r := range []m365.DNSRecord{
@@ -163,7 +163,7 @@ func TestM365SyncAndAPI(t *testing.T) {
 	env := m365TestEnv(t, tenant, dir)
 	ctx := context.Background()
 
-	// Som efter m365- och domänstegen.
+	// As after the m365 and domain steps.
 	admin := tenant.Client()
 	setup, err := m365.CreateApp(ctx, admin, m365AppName)
 	if err != nil {
@@ -192,7 +192,7 @@ func TestM365SyncAndAPI(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	for env.M365.Store.get().Syncing {
 		if time.Now().After(deadline) {
-			t.Fatal("synken blev aldrig klar")
+			t.Fatal("the sync never finished")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -217,47 +217,47 @@ func TestM365SyncAndAPI(t *testing.T) {
 	}
 	for _, u := range body.Users {
 		if u.Action != m365.Created || len(u.Password) < 12 || !strings.ContainsAny(u.Password, "0123456789") || !u.Licensed {
-			t.Fatalf("användare %+v", u)
+			t.Fatalf("users %+v", u)
 		}
 	}
 	if body.Teams[0].Name != "Contoso" || body.Teams[1].Name != "ekonomi" {
 		t.Fatalf("team %+v", body.Teams)
 	}
 	if strings.Contains(get.Body.String(), setup.App.Secret) {
-		t.Fatal("klienthemligheten syns i API:t")
+		t.Fatal("the client secret is visible in the API")
 	}
 
-	// En användare försvinner ur katalogen: kontot lämnas, men syns.
+	// A user disappears from the directory: the account is left, but visible.
 	dir.users = dir.users[:2]
 	if _, err := env.m365SyncUsers(ctx, func(float64, string) {}); err != nil {
 		t.Fatal(err)
 	}
-	// En användare försvinner ur katalogen: kontot spärras och loggas ut,
-	// men tas inte bort förrän någon trycker på knappen.
+	// A user disappears from the directory: the account is blocked and signed out,
+	// but not removed until someone presses the button.
 	us := env.M365.Store.get().Users
 	if len(us) != 3 || us[2].UID != "admin" || us[2].Action != m365.Blocked {
-		t.Fatalf("användare %+v", us)
+		t.Fatalf("users %+v", us)
 	}
 	adminID := us[2].ID
 	if tenant.Users["admin@contoso.se"]["accountEnabled"] != false || !slices.Contains(tenant.Revoked, adminID) {
-		t.Fatalf("admin är inte spärrad: %v %v", tenant.Users["admin@contoso.se"], tenant.Revoked)
+		t.Fatalf("admin is not blocked: %v %v", tenant.Users["admin@contoso.se"], tenant.Revoked)
 	}
 	del := httptest.NewRecorder()
 	h.ServeHTTP(del, httptest.NewRequest("POST", "/api/m365/anvandare/anna/ta-bort", nil))
 	if del.Code != http.StatusConflict {
-		t.Fatalf("aktiv användare togs bort: %d", del.Code)
+		t.Fatalf("active user was removed: %d", del.Code)
 	}
 	del = httptest.NewRecorder()
 	h.ServeHTTP(del, httptest.NewRequest("POST", "/api/m365/anvandare/admin/ta-bort", nil))
 	if del.Code != http.StatusOK || tenant.Users["admin@contoso.se"] != nil || env.M365.Store.get().Users[2].Action != m365.Deleted {
 		t.Fatalf("ta bort: %d %s", del.Code, del.Body)
 	}
-	// Synkas igen: den borttagna förblir borttagen och spärras inte igen.
+	// Synced again: the removed one stays removed and is not blocked again.
 	if _, err := env.m365SyncUsers(ctx, func(float64, string) {}); err != nil {
 		t.Fatal(err)
 	}
 	if us := env.M365.Store.get().Users; us[2].Action != m365.Deleted || us[2].Error != "" {
-		t.Fatalf("efter ny synk: %+v", us[2])
+		t.Fatalf("after a new sync: %+v", us[2])
 	}
 }
 
@@ -328,13 +328,13 @@ func TestM365PasskeyFederation(t *testing.T) {
 		t.Fatalf("certifikat: %v", err)
 	}
 	if st := env.M365.Store.get(); !st.Federated || st.IdP != ts.URL {
-		t.Fatalf("tillstånd %+v", st)
+		t.Fatalf("state %+v", st)
 	}
 
 	// Svarar teknikern nej tas federationen bort.
 	run(false)
 	if tenant.Federation["contoso.se"] != nil || env.M365.Store.get().Federated {
-		t.Fatal("federationen togs inte bort")
+		t.Fatal("the federation was not removed")
 	}
 }
 
@@ -351,7 +351,7 @@ func TestM365StepsWaitForRouter(t *testing.T) {
 func TestM365WaitsForInternet(t *testing.T) {
 	tenant := m365test.New(t)
 	env := m365TestEnv(t, tenant, &fakeDir{})
-	// Ingen väg ut: inloggningen hos Microsoft svarar inte.
+	// No way out: the sign-in at Microsoft does not answer.
 	env.M365.Login = "http://127.0.0.1:1"
 	old := m365Wait
 	m365Wait = 0
@@ -364,13 +364,13 @@ func TestM365WaitsForInternet(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := e.Run(ctx); err == nil {
-		t.Fatal("väntade fel utan internet")
+		t.Fatal("expected an error without internet")
 	}
 	for _, s := range e.Snapshot() {
 		switch s.ID {
 		case "m365val":
 			if s.State != plan.Done {
-				t.Errorf("valet ska vara klart: %+v", s)
+				t.Errorf("the choice should be done: %+v", s)
 			}
 		case "m365":
 			if s.State != plan.Failed || !strings.Contains(s.Error, "gateway") {
@@ -379,6 +379,6 @@ func TestM365WaitsForInternet(t *testing.T) {
 		}
 	}
 	if !env.M365.Store.get().Enabled {
-		t.Error("valet sparades inte")
+		t.Error("the choice was not saved")
 	}
 }

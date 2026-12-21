@@ -7,19 +7,19 @@ import (
 	"strings"
 )
 
-// Andring är en skillnad mellan två versioner av filen.
+// Andring is a difference between two versions of the file.
 type Andring struct {
-	// Sokvag är vad som ändrats: ett fält ("foretag.namn"), en hel del
-	// ("dns.poster") eller en sak i en lista ("anvandare.anna").
+	// Sokvag is what changed: a field ("foretag.namn"), a whole part
+	// ("dns.poster") or an item in a list ("anvandare.anna").
 	Sokvag string `json:"sokvag"`
-	// Beskrivning är ändringen i klartext, för commit-meddelanden och GUI:t.
+	// Beskrivning is the change in plain text, for commit messages and the GUI.
 	Beskrivning string `json:"beskrivning"`
-	// Fast betyder att fältet inte kan ändras utan att installera om. Att
-	// sätta ett fast fält som saknas är ingen fast ändring.
+	// Fast means that the field cannot be changed without reinstalling. Setting
+	// a fixed field that is missing is not a fixed change.
 	Fast bool `json:"fast,omitempty"`
 }
 
-// Diff ger skillnaderna från a till b. a kan vara nil, som en tom fil.
+// Diff gives the differences from a to b. a may be nil, like an empty file.
 func Diff(a, b *Foretaget) []Andring {
 	if a == nil {
 		a = Ny()
@@ -42,8 +42,8 @@ func Diff(a, b *Foretaget) []Andring {
 		default:
 			d = fmt.Sprintf("Change %s from %q to %q", fl.Sokvag, x, y)
 		}
-		// Ett fast fält som inte är satt än får sättas: det är som att svara
-		// på planens fråga.
+		// A fixed field that is not set yet may be set: it is like answering
+		// the plan's question.
 		out = append(out, Andring{Sokvag: fl.Sokvag, Beskrivning: d, Fast: fl.Fast && x != ""})
 	}
 	if a.Version != b.Version {
@@ -63,7 +63,7 @@ func Diff(a, b *Foretaget) []Andring {
 	return out
 }
 
-// diffList jämför två listor där key identifierar en sak.
+// diffList compares two lists where key identifies an item.
 func diffList[T any](path, noun string, a, b []T, key func(T) string) []Andring {
 	am, bm := map[string]T{}, map[string]T{}
 	for _, x := range a {
@@ -90,8 +90,8 @@ func diffList[T any](path, noun string, a, b []T, key func(T) string) []Andring 
 	return out
 }
 
-// diffUsers beskriver ändrade gruppmedlemskap tydligare än "Ändra
-// användaren".
+// diffUsers describes changed group memberships more clearly than "Change
+// the user".
 func diffUsers(a, b []Anvandare) []Andring {
 	am := map[string]Anvandare{}
 	for _, u := range a {
@@ -149,8 +149,8 @@ func orDefault(s, d string) string {
 	return s
 }
 
-// Meddelande gör ett commit-meddelande av ändringarna: första raden är den
-// första ändringen och resten listas under.
+// Meddelande makes a commit message from the changes: the first line is the
+// first change and the rest are listed below.
 func Meddelande(changes []Andring) string {
 	if len(changes) == 0 {
 		return "No changes"
@@ -167,7 +167,7 @@ func Meddelande(changes []Andring) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// Fasta ger de ändringar som inte kan göras i en körande miljö.
+// Fasta gives the changes that cannot be made in a running environment.
 func Fasta(changes []Andring) []Andring {
 	var out []Andring
 	for _, c := range changes {

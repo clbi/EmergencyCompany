@@ -2,9 +2,9 @@
 
 package klientagent
 
-// Tunneln på Windows (ADR 0018) är en tunneltjänst i WireGuard för Windows,
-// som klienthanteringen installerar som paket. Tjänsten startar när datorn
-// startar, före inloggningen, och finns kvar om agenten stoppas.
+// The tunnel on Windows (ADR 0018) is a tunnel service in WireGuard for Windows,
+// which client management installs as a package. The service starts when the computer
+// starts, before sign-in, and remains if the agent stops.
 
 import (
 	"bytes"
@@ -25,14 +25,14 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// wireguardExe är WireGuard för Windows.
+// wireguardExe is WireGuard for Windows.
 var wireguardExe = filepath.Join(os.Getenv("ProgramFiles"), "WireGuard", "wireguard.exe")
 
 const tunnelService = "WireGuardTunnel$" + TunnelName
 
 type windowsTunnel struct{ dir string }
 
-// NewTunnel ger datorns VPN-tunnel.
+// NewTunnel gives the computer's VPN tunnel.
 func NewTunnel(System) Tunnel {
 	return &windowsTunnel{dir: filepath.Join(DefaultDir(), "vpn")}
 }
@@ -43,14 +43,14 @@ func (t *windowsTunnel) conf() string { return filepath.Join(t.dir, TunnelName+"
 
 func (t *windowsTunnel) Up(ctx context.Context, key wgtypes.Key, v klientapi.VPN) error {
 	if _, err := os.Stat(wireguardExe); err != nil {
-		return errors.New("WireGuard för Windows är inte installerat ännu")
+		return errors.New("WireGuard for Windows is not installed yet")
 	}
 	if err := os.MkdirAll(t.dir, 0o700); err != nil {
 		return err
 	}
-	// Bara SYSTEM och administratörer får läsa nyckeln.
+	// Only SYSTEM and administrators may read the key.
 	if err := protect(t.dir); err != nil {
-		return fmt.Errorf("behörigheter på %s: %w", t.dir, err)
+		return fmt.Errorf("permissions on %s: %w", t.dir, err)
 	}
 	data := []byte(WGQuickConfig(key, v))
 	old, _ := os.ReadFile(t.conf())
@@ -134,7 +134,7 @@ func startService() error {
 	return s.Start()
 }
 
-// waitGone väntar på att tjänsten tagits bort, så att den kan skapas igen.
+// waitGone waits for the service to be removed, so that it can be created again.
 func waitGone() {
 	for range 30 {
 		if exists, _ := serviceState(); !exists {

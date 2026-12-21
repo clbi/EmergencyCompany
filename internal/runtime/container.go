@@ -22,48 +22,48 @@ const (
 	labelSpec    = "se.emergencycompany.spec"
 )
 
-// Standardsökvägar på en värd.
+// Default paths on a host.
 const (
 	DefaultServiceRootfs = "/usr/lib/emergencycompany/rootfs"
 	DefaultDataRoot      = "/var/lib/emergencycompany/vardagent/workloads"
-	// DefaultImageDir är katalogen på USB-minnet med containeravbilder som
-	// zstd-komprimerade docker-arkiv (se image/avbilder.txt).
+	// DefaultImageDir is the directory on the USB stick with container images as
+	// zstd-compressed docker archives (see image/avbilder.txt).
 	DefaultImageDir = "/usr/lib/emergencycompany/images"
 )
 
-// ArchiveName är filnamnet för avbilden ref i avbildskatalogen. Samma regel
-// används av scripts/hamta-avbilder.sh.
+// ArchiveName is the file name for the image ref in the image directory. The same rule
+// is used by scripts/hamta-avbilder.sh.
 func ArchiveName(ref string) string {
 	return strings.NewReplacer("/", "_", ":", "_", "@", "_").Replace(ref) + ".tar.zst"
 }
 
-// Containers kör containrar med podman- eller docker-kommandoraden.
+// Containers runs containers with the podman or docker command line.
 type Containers struct {
-	// Binary är "podman" (standard) eller "docker". Inbyggda tjänster
-	// (Workload.Service) kräver podman.
+	// Binary is "podman" (default) or "docker". Built-in services
+	// (Workload.Service) require podman.
 	Binary string
 	Run    Runner
-	// ServiceRootfs är rotkatalogen med ec-svc som inbyggda tjänster körs från.
+	// ServiceRootfs is the root directory with ec-svc that built-in services run from.
 	ServiceRootfs string
-	// DataRoot är katalogen där arbetslasternas filer och data sparas.
+	// DataRoot is the directory where the workloads' files and data are saved.
 	DataRoot string
-	// ImageDir är katalogen med medföljande containeravbilder. En avbild som
-	// saknas lokalt läses in därifrån innan den hämtas från internet.
+	// ImageDir is the directory with bundled container images. An image that
+	// is missing locally is loaded from there before it is fetched from the internet.
 	ImageDir string
-	// EnableForwarding slår på IPv4-forwarding för Workload.IPForward.
-	// Standard är EnableIPv4Forwarding.
+	// EnableForwarding turns on IPv4 forwarding for Workload.IPForward.
+	// Default is EnableIPv4Forwarding.
 	EnableForwarding func() error
 }
 
-// EnableIPv4Forwarding slår på IPv4-forwarding och sparar inställningen i
-// /etc/sysctl.d så att den gäller även efter omstart. Att spara kan
-// misslyckas i liveläge (skrivskyddad rot); det ignoreras.
+// EnableIPv4Forwarding turns on IPv4 forwarding and saves the setting in
+// /etc/sysctl.d so that it also applies after a restart. Saving can
+// fail in live mode (read-only root); that is ignored.
 func EnableIPv4Forwarding() error {
 	if err := os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("1\n"), 0o644); err != nil {
 		return err
 	}
 	_ = os.WriteFile("/etc/sysctl.d/90-emergencycompany-router.conf",
-		[]byte("# Skapad av värdagenten: värden är router för företagets nät.\nnet.ipv4.ip_forward = 1\n"), 0o644)
+		[]byte("# Created by the host agent: the host is the router for the company network.\nnet.ipv4.ip_forward = 1\n"), 0o644)
 	return nil
 }
 
@@ -81,8 +81,8 @@ func (c *Containers) imageDir() string {
 	return c.ImageDir
 }
 
-// ensureImage läser in avbilden från avbildskatalogen om den saknas lokalt.
-// Finns inget arkiv hämtar `run` avbilden från internet som vanligt.
+// ensureImage loads the image from the image directory if it is missing locally.
+// If there is no archive, `run` fetches the image from the internet as usual.
 func (c *Containers) ensureImage(ctx context.Context, ref string) error {
 	if _, err := c.run(ctx, "image", "exists", ref); err == nil {
 		return nil
@@ -147,7 +147,7 @@ func validate(w agentapi.Workload) error {
 	return nil
 }
 
-// prepare skriver arbetslastens filer och skapar datakatalogen.
+// prepare writes the workload's files and creates the data directory.
 func (c *Containers) prepare(w agentapi.Workload) error {
 	base := filepath.Join(c.dataRoot(), w.Name)
 	etc := filepath.Join(base, "etc")
@@ -202,7 +202,7 @@ func (c *Containers) run(ctx context.Context, args ...string) ([]byte, error) {
 	return r(ctx, c.bin(), args...)
 }
 
-// Apply skapar containern, eller skapar om den om specifikationen ändrats.
+// Apply creates the container, or recreates it if the specification has changed.
 func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.WorkloadStatus, error) {
 	if err := validate(w); err != nil {
 		return agentapi.WorkloadStatus{}, err
@@ -220,8 +220,8 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 		}
 	}
 	hash := specHash(w)
-	// Specifikationen sparas så att containern kan skapas om med en ny
-	// avbild i underhållsfönstret (ADR 0021).
+	// The specification is saved so that the container can be recreated with a new
+	// image in the maintenance window (ADR 0021).
 	if err := c.saveSpec(w); err != nil {
 		return agentapi.WorkloadStatus{}, fmt.Errorf("spara specifikationen: %w", err)
 	}
@@ -247,8 +247,8 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 	if w.Network != "" {
 		if _, err := c.run(ctx, "network", "exists", w.Network); err != nil {
 			if _, err := c.run(ctx, "network", "create", w.Network); err != nil {
-				// Två steg kan skapa samma nät samtidigt (till exempel chatten
-				// och CCCP:s databas); då räcker det att nätet finns.
+				// Two steps can create the same network at the same time (for example the chat
+				// and CCCP's database); then it is enough that the network exists.
 				if _, eerr := c.run(ctx, "network", "exists", w.Network); eerr != nil {
 					return agentapi.WorkloadStatus{}, fmt.Errorf("create the network %s: %w", w.Network, err)
 				}
@@ -335,8 +335,8 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 	}
 	switch {
 	case w.Service != "" && w.Image != "":
-		// Tjänsten körs i en avbild med de program den behöver, och ec-svc
-		// monteras in från värdens rotkatalog för tjänster.
+		// The service runs in an image with the programs it needs, and ec-svc
+		// is mounted in from the host's root directory for services.
 		args = append(args, "-v", filepath.Join(c.rootfs(), "ec-svc")+":/ec-svc:ro", "--entrypoint", "/ec-svc", w.Image, w.Service)
 		return append(args, w.Args...)
 	case w.Service != "":
@@ -347,7 +347,7 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 	return append(args, w.Args...)
 }
 
-// Get hämtar containerns tillstånd.
+// Get fetches the container's state.
 func (c *Containers) Get(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
 	out, err := c.run(ctx, "inspect", "--type", "container", "--format",
 		`{{index .Config.Labels "`+labelManaged+`"}}|{{.Config.Image}}|{{.State.Status}}|{{.RestartCount}}`, Prefix+name)
@@ -375,7 +375,7 @@ func status(name, image, state string) agentapi.WorkloadStatus {
 	return s
 }
 
-// List listar värdagentens containrar.
+// List lists the host agent's containers.
 func (c *Containers) List(ctx context.Context) ([]agentapi.WorkloadStatus, error) {
 	out, err := c.run(ctx, "ps", "-a", "--filter", "label="+labelManaged+"=true",
 		"--format", "{{.Names}}|{{.Image}}|{{.State}}")
@@ -393,7 +393,7 @@ func (c *Containers) List(ctx context.Context) ([]agentapi.WorkloadStatus, error
 	return list, nil
 }
 
-// Logs ger containerns senaste lines loggrader, både stdout och stderr.
+// Logs gives the container's latest lines log lines, both stdout and stderr.
 func (c *Containers) Logs(ctx context.Context, name string, lines int) (string, error) {
 	if _, err := c.Get(ctx, name); err != nil {
 		return "", err
@@ -404,7 +404,7 @@ func (c *Containers) Logs(ctx context.Context, name string, lines int) (string, 
 		out, err := c.Run(ctx, c.bin(), args...)
 		return string(out), err
 	}
-	// Tjänsterna loggar till stderr, så båda strömmarna behövs.
+	// The services log to stderr, so both streams are needed.
 	out, err := exec.CommandContext(ctx, c.bin(), args...).CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("%s logs: %s", c.bin(), strings.TrimSpace(string(out)))
@@ -412,7 +412,7 @@ func (c *Containers) Logs(ctx context.Context, name string, lines int) (string, 
 	return string(out), nil
 }
 
-// Remove tar bort containern.
+// Remove removes the container.
 func (c *Containers) Remove(ctx context.Context, name string) error {
 	if _, err := c.Get(ctx, name); err != nil {
 		return err
@@ -421,6 +421,6 @@ func (c *Containers) Remove(ctx context.Context, name string) error {
 		return err
 	}
 	_ = os.Remove(filepath.Join(c.dataRoot(), name, specFile))
-	// Konfigurationen tas bort, men data ligger kvar om tjänsten startas igen.
+	// The configuration is removed, but data remains if the service is started again.
 	return os.RemoveAll(filepath.Join(c.dataRoot(), name, "etc"))
 }

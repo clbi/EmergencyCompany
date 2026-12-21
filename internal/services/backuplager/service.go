@@ -1,6 +1,6 @@
-// Package backuplager tar emot företagets backuper på den backupdisk som
-// sitter i backupvärden (ADR 0014). Det är rest-server i läget append-only:
-// värdarna kan lägga till backuper men aldrig ändra eller radera gamla.
+// Package backuplager receives the company's backups on the backup disk that
+// is in the backup host (ADR 0014). It is rest-server in append-only mode:
+// the hosts can add backups but never change or delete old ones.
 package backuplager
 
 import (
@@ -24,54 +24,54 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// DiskDir är där backupdisken syns i containern. Värden monterar disken med
-// etiketten EC-BACKUP-<n> och delar monteringen in i containern.
+// DiskDir is where the backup disk is visible in the container. The host mounts the disk with
+// the label EC-BACKUP-<n> and shares the mount into the container.
 const DiskDir = "/backupdisk"
 
-// MarkerFile ligger i roten på en förberedd backupdisk.
+// MarkerFile is in the root of a prepared backup disk.
 const MarkerFile = "ec-backupdisk.json"
 
-// Marker beskriver en förberedd backupdisk.
+// Marker describes a prepared backup disk.
 type Marker struct {
-	// Label är diskens etikett, till exempel EC-BACKUP-1.
+	// Label is the disk's label, for example EC-BACKUP-1.
 	Label string `json:"label"`
-	// Prepared är när disken förbereddes.
+	// Prepared is when the disk was prepared.
 	Prepared time.Time `json:"prepared"`
 }
 
-// Config är tjänstens config.json.
+// Config is the service's config.json.
 type Config struct {
-	// Listen är adressen, standard ":443".
+	// Listen is the address, default ":443".
 	Listen string `json:"listen,omitempty"`
-	// Clients är namnen (CN) på klientcertifikaten som får skicka backuper:
-	// värdarna och dirigenten.
+	// Clients are the names (CN) of the client certificates that may send backups:
+	// the hosts and the conductor.
 	Clients []string `json:"clients"`
-	// Cloud är molnkopian (tillval). Nycklarna ligger i s3-access-key och
+	// Cloud is the cloud copy (optional). The keys are in s3-access-key and
 	// s3-secret-key.
 	Cloud *Cloud `json:"cloud,omitempty"`
-	// ProveWorkload är arbetslasten som återställningsprovet läser
-	// tillbaka varje vecka, standard ldap (katalogen).
+	// ProveWorkload is the workload that the restore test reads
+	// back every week, default ldap (the directory).
 	ProveWorkload string `json:"proveWorkload,omitempty"`
 }
 
-// Status är svaret på GET /v1/status.
+// Status is the answer to GET /v1/status.
 type Status struct {
-	// Disk är etiketten på disken som sitter i; tom om ingen gör det.
+	// Disk is the label of the disk that is inserted; empty if none is.
 	Disk string `json:"disk,omitempty"`
-	// Since är när disken upptäcktes av tjänsten.
+	// Since is when the disk was detected by the service.
 	Since time.Time `json:"since,omitzero"`
-	// Prepared är när disken förbereddes.
+	// Prepared is when the disk was prepared.
 	Prepared time.Time `json:"prepared,omitzero"`
-	// Size är förrådets storlek och Free ledigt utrymme på disken, i byte.
+	// Size is the repository's size and Free the free space on the disk, in bytes.
 	Size int64 `json:"size,omitempty"`
 	Free int64 `json:"free,omitempty"`
-	// Prune, RestoreTest och Cloud är de senaste körningarna.
+	// Prune, RestoreTest and Cloud are the latest runs.
 	Prune       *Result `json:"prune,omitempty"`
 	RestoreTest *Result `json:"restoreTest,omitempty"`
 	Cloud       *Result `json:"cloud,omitempty"`
 }
 
-// Lager är backuplagret.
+// Lager is the backup store.
 type Lager struct {
 	dir     string
 	clients []string
@@ -87,14 +87,14 @@ type Lager struct {
 	cloud       *Result
 }
 
-// New skapar backuplagret för en backupdisk monterad på dir.
+// New creates the backup store for a backup disk mounted on dir.
 func New(dir string, clients []string, log *slog.Logger) (*Lager, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	rest, err := restserver.NewHandler(&restserver.Server{
 		Path:       dir,
-		NoAuth:     true, // klientcertifikaten kontrolleras före
+		NoAuth:     true, // the client certificates are checked before
 		AppendOnly: true,
 	})
 	if err != nil {
@@ -103,7 +103,7 @@ func New(dir string, clients []string, log *slog.Logger) (*Lager, error) {
 	return &Lager{dir: dir, clients: clients, log: log, rest: rest, now: time.Now}, nil
 }
 
-// marker läser vilken backupdisk som sitter i, och loggar när den byts.
+// marker reads which backup disk is inserted, and logs when it changes.
 func (l *Lager) marker() (Marker, bool) {
 	var m Marker
 	b, err := os.ReadFile(filepath.Join(l.dir, MarkerFile))
@@ -114,19 +114,19 @@ func (l *Lager) marker() (Marker, bool) {
 	defer l.mu.Unlock()
 	if err != nil || m.Label == "" {
 		if l.disk != "" {
-			l.log.Warn("backupdisk urtagen", "disk", l.disk)
+			l.log.Warn("backup disk removed", "disk", l.disk)
 			l.disk, l.since = "", time.Time{}
 		}
 		return Marker{}, false
 	}
 	if m.Label != l.disk {
-		l.log.Info("backupdisk isatt", "disk", m.Label, "forberedd", m.Prepared.Format(time.DateOnly))
+		l.log.Info("backup disk inserted", "disk", m.Label, "prepared", m.Prepared.Format(time.DateOnly))
 		l.disk, l.since = m.Label, l.now()
 	}
 	return m, true
 }
 
-// Status ger disken som sitter i.
+// Status gives the disk that is inserted.
 func (l *Lager) Status() Status {
 	m, ok := l.marker()
 	var st Status
@@ -152,15 +152,15 @@ func (l *Lager) record(dst **Result, err error) {
 	l.mu.Unlock()
 }
 
-// Maintain rensar, kontrollerar och provåterställer förrådet på disken som
-// sitter i (ADR 0014). Bara backuplagret kan rensa.
+// Maintain prunes, checks and test-restores the repository on the disk that
+// is inserted (ADR 0014). Only the backup store can prune.
 func (l *Lager) Maintain(ctx context.Context, u *Underhall) {
 	m, ok := l.marker()
 	if !ok {
-		err := errors.New("ingen backupdisk sitter i")
-		l.log.Warn("rensning misslyckades", "fel", err)
+		err := errors.New("no backup disk is inserted")
+		l.log.Warn("pruning failed", "error", err)
 		l.record(&l.prune, err)
-		l.log.Warn("återställningsprov misslyckades", "fel", err)
+		l.log.Warn("restore test failed", "error", err)
 		l.record(&l.restoreTest, err)
 		return
 	}
@@ -169,36 +169,36 @@ func (l *Lager) Maintain(ctx context.Context, u *Underhall) {
 		err = u.Check(ctx)
 	}
 	if err != nil {
-		l.log.Warn("rensning misslyckades", "disk", m.Label, "fel", err)
+		l.log.Warn("pruning failed", "disk", m.Label, "error", err)
 	} else {
-		l.log.Info("rensning klar", "disk", m.Label, "ogonblicksbilder", u.snapshotCount(ctx, u.Repo, nil))
+		l.log.Info("pruning done", "disk", m.Label, "snapshots", u.snapshotCount(ctx, u.Repo, nil))
 	}
 	l.record(&l.prune, err)
 	n, err := u.ProveRestore(ctx)
 	if err != nil {
-		l.log.Warn("återställningsprov misslyckades", "disk", m.Label, "arbetslast", u.ProveWorkload, "fel", err)
+		l.log.Warn("restore test failed", "disk", m.Label, "workload", u.ProveWorkload, "error", err)
 	} else {
-		l.log.Info("återställningsprov klart", "disk", m.Label, "arbetslast", u.ProveWorkload, "filer", n)
+		l.log.Info("restore test done", "disk", m.Label, "workload", u.ProveWorkload, "files", n)
 	}
 	l.record(&l.restoreTest, err)
 }
 
-// CopyToCloud kopierar backuperna på disken som sitter i till molnet.
+// CopyToCloud copies the backups on the inserted disk to the cloud.
 func (l *Lager) CopyToCloud(ctx context.Context, u *Underhall) {
 	m, ok := l.marker()
-	err := errors.New("ingen backupdisk sitter i")
+	err := errors.New("no backup disk is inserted")
 	if ok {
 		err = u.CopyToCloud(ctx)
 	}
 	if err != nil {
-		l.log.Warn("molnkopia misslyckades", "hink", u.Cloud.Bucket, "fel", err)
+		l.log.Warn("cloud copy failed", "bucket", u.Cloud.Bucket, "error", err)
 	} else {
-		l.log.Info("molnkopia klar", "hink", u.Cloud.Bucket, "disk", m.Label)
+		l.log.Info("cloud copy done", "bucket", u.Cloud.Bucket, "disk", m.Label)
 	}
 	l.record(&l.cloud, err)
 }
 
-// schedule kör f vid varje tidpunkt som next ger, tills ctx avbryts.
+// schedule runs f at each time that next gives, until ctx is cancelled.
 func schedule(ctx context.Context, next func(time.Time) time.Time, f func(context.Context)) {
 	for {
 		t := time.NewTimer(time.Until(next(time.Now())))
@@ -233,8 +233,8 @@ func (w *statusWriter) WriteHeader(code int) {
 func (l *Lager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	cn := clientName(r)
 	if !slices.Contains(l.clients, cn) {
-		l.log.Warn("nekad klient", "klient", cn, "fran", r.RemoteAddr)
-		http.Error(w, "klientcertifikatet får inte skicka backuper hit", http.StatusForbidden)
+		l.log.Warn("denied client", "client", cn, "from", r.RemoteAddr)
+		http.Error(w, "the client certificate may not send backups here", http.StatusForbidden)
 		return
 	}
 	if r.URL.Path == "/v1/status" {
@@ -244,24 +244,24 @@ func (l *Lager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	m, ok := l.marker()
 	if !ok {
-		l.log.Warn("ingen backupdisk", "klient", cn)
-		http.Error(w, "ingen backupdisk sitter i backupvärden", http.StatusServiceUnavailable)
+		l.log.Warn("no backup disk", "client", cn)
+		http.Error(w, "no backup disk is inserted in the backup host", http.StatusServiceUnavailable)
 		return
 	}
 	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 	l.rest.ServeHTTP(sw, r)
 	if sw.code == http.StatusForbidden && (r.Method == http.MethodDelete || r.Method == http.MethodPost) {
-		// Bara tillägg är tillåtna. Den som försöker radera eller skriva över
-		// en backup ska synas i socd (ADR 0014).
-		l.log.Warn("nekad radering av backup", "klient", cn, "disk", m.Label, "metod", r.Method, "sokvag", r.URL.Path)
+		// Only additions are allowed. Whoever tries to delete or overwrite
+		// a backup should show up in socd (ADR 0014).
+		l.log.Warn("denied deletion of backup", "client", cn, "disk", m.Label, "method", r.Method, "path", r.URL.Path)
 	}
 }
 
-// Service är backuplagret. Det läser config.json, tls.crt och tls.key
-// (servercertifikat) och ca.crt (företagets CA, för klientcertifikaten).
+// Service is the backup store. It reads config.json, tls.crt and tls.key
+// (server certificate) and ca.crt (the company CA, for the client certificates).
 var Service = svc.Service{
 	Name:        "backuplager",
-	Description: "tar emot backuper till backupdisken, bara tillägg",
+	Description: "receives backups to the backup disk, additions only",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -271,15 +271,15 @@ var Service = svc.Service{
 			cfg.Listen = ":443"
 		}
 		if len(cfg.Clients) == 0 {
-			return errors.New("inga klienter angivna")
+			return errors.New("no clients given")
 		}
 		caPEM, err := env.File("ca.crt")
 		if err != nil {
-			return fmt.Errorf("företagets CA saknas: %w", err)
+			return fmt.Errorf("the company CA is missing: %w", err)
 		}
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(caPEM) {
-			return errors.New("ca.crt innehåller inget certifikat")
+			return errors.New("ca.crt contains no certificate")
 		}
 		cert, err := tls.LoadX509KeyPair(filepath.Join(env.ConfigDir, "tls.crt"), filepath.Join(env.ConfigDir, "tls.key"))
 		if err != nil {
@@ -290,28 +290,28 @@ var Service = svc.Service{
 			return err
 		}
 		if st := l.Status(); st.Disk == "" {
-			env.Log.Warn("ingen backupdisk sitter i; backuper misslyckas tills en förberedd disk sätts i")
+			env.Log.Warn("no backup disk is inserted; backups fail until a prepared disk is inserted")
 		}
 		pw := filepath.Join(env.ConfigDir, "restic-password")
 		if _, err := os.Stat(pw); err != nil {
-			env.Log.Warn("förrådets lösenord saknas; ingen rensning, inget återställningsprov och ingen molnkopia")
+			env.Log.Warn("the repository password is missing; no pruning, no restore test and no cloud copy")
 		} else {
 			u := &Underhall{Restic: "/restic", Repo: filepath.Join(DiskDir, RepoName), Password: pw, Tmp: "/tmp",
 				ProveWorkload: cfg.ProveWorkload, Cloud: cfg.Cloud}
 			if u.ProveWorkload == "" {
 				u.ProveWorkload = "ldap"
 			}
-			// Rensning och prov söndag 03.00, efter nattens backup.
+			// Pruning and test Sunday 03.00, after the night's backup.
 			go schedule(ctx, func(now time.Time) time.Time { return nextAt(now, 3, 0, time.Sunday, true) },
 				func(ctx context.Context) { l.Maintain(ctx, u) })
 			if cfg.Cloud != nil {
 				ak, err1 := env.File("s3-access-key")
 				sk, err2 := env.File("s3-secret-key")
 				if err := errors.Join(err1, err2); err != nil {
-					return fmt.Errorf("molnkopians nycklar saknas: %w", err)
+					return fmt.Errorf("the cloud copy's keys are missing: %w", err)
 				}
 				u.CloudEnv = []string{"AWS_ACCESS_KEY_ID=" + strings.TrimSpace(string(ak)), "AWS_SECRET_ACCESS_KEY=" + strings.TrimSpace(string(sk))}
-				// Molnkopian 05.00 varje natt, efter nattens backup.
+				// The cloud copy 05.00 every night, after the night's backup.
 				go schedule(ctx, func(now time.Time) time.Time { return nextAt(now, 5, 0, 0, false) },
 					func(ctx context.Context) { l.CopyToCloud(ctx, u) })
 			}
@@ -333,7 +333,7 @@ var Service = svc.Service{
 			defer cancel()
 			_ = srv.Shutdown(sctx)
 		}()
-		env.Log.Info("backuplagret lyssnar", "adress", cfg.Listen, "klienter", strings.Join(cfg.Clients, ","))
+		env.Log.Info("the backup store is listening", "address", cfg.Listen, "clients", strings.Join(cfg.Clients, ","))
 		if err := srv.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}

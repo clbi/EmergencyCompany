@@ -1,6 +1,6 @@
-// Package hostnet beskriver värdens nätverk: kort, adresser, standardväg och
-// DNS-servrar. Värdagenten skickar det till dirigenten, som behöver det för
-// att fråga vilket kort som är WAN och LAN.
+// Package hostnet describes the host's network: cards, addresses, default route and
+// DNS servers. The host agent sends it to the conductor, which needs it to
+// ask which card is WAN and LAN.
 package hostnet
 
 import (
@@ -15,27 +15,27 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// Paths är filerna som läses; ändras i tester.
+// Paths are the files read; changed in tests.
 type Paths struct {
 	Sys     string   // /sys
 	Route   string   // /proc/net/route
-	Resolve []string // resolv.conf-filer i prioritetsordning
+	Resolve []string // resolv.conf files in priority order
 }
 
-// Default är sökvägarna på en riktig värd. systemd-resolved:s egen fil kommer
-// först eftersom /etc/resolv.conf bara pekar på 127.0.0.53.
+// Default is the paths on a real host. systemd-resolved's own file comes
+// first because /etc/resolv.conf only points to 127.0.0.53.
 var Default = Paths{
 	Sys:     "/sys",
 	Route:   "/proc/net/route",
 	Resolve: []string{"/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"},
 }
 
-// virtualPrefixes är kort som container- och VM-verktyg skapar.
+// virtualPrefixes are cards that container and VM tools create.
 var virtualPrefixes = []string{"podman", "cni", "docker", "virbr", "vnet", "veth", "tap", "tun", "flannel"}
 
-// Interfaces listar kort som kan vara WAN eller LAN: fysiska kort och
-// bryggor, men inte loopback, kort som ingår i en brygga eller kort som
-// container- och VM-verktyg skapat.
+// Interfaces lists cards that can be WAN or LAN: physical cards and
+// bridges, but not loopback, cards that are part of a bridge or cards
+// that container and VM tools created.
 func (p Paths) Interfaces() ([]agentapi.Interface, error) {
 	ifs, err := net.Interfaces()
 	if err != nil {
@@ -79,7 +79,7 @@ func exists(p string) bool {
 	return err == nil
 }
 
-// defaultRouteIface returnerar kortet med IPv4-standardvägen.
+// defaultRouteIface returns the card with the IPv4 default route.
 func (p Paths) defaultRouteIface() string {
 	f, err := os.Open(p.Route)
 	if err != nil {
@@ -96,7 +96,7 @@ func (p Paths) defaultRouteIface() string {
 	return ""
 }
 
-// Nameservers returnerar värdens DNS-servrar utom lokala stubbar.
+// Nameservers returns the host's DNS servers except local stubs.
 func (p Paths) Nameservers() []string {
 	for _, file := range p.Resolve {
 		b, err := os.ReadFile(file)
@@ -121,4 +121,3 @@ func (p Paths) Nameservers() []string {
 	}
 	return nil
 }
-

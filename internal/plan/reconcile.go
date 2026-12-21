@@ -6,32 +6,32 @@ import (
 	"time"
 )
 
-// Change är en ändring av företagsbeskrivningen som planen ska stämma av mot
+// Change is a change of the company description that the plan should reconcile against
 // (ADR 0022).
 type Change struct {
-	// Answers är nya svar på planens frågor. Ett tomt värde tar bort svaret,
-	// så att frågan ställs igen.
+	// Answers are new answers to the plan's questions. An empty value removes the answer,
+	// so that the question is asked again.
 	Answers map[string]string
-	// Paths är de delar av filen som ändrats, till exempel "dns.poster" eller
+	// Paths are the parts of the file that changed, for example "dns.poster" or
 	// "anvandare.anna".
 	Paths []string
 }
 
-// pathsOverlap är sant när en ändring i changed berör det som read läser:
-// den ena är samma som eller ligger under den andra.
+// pathsOverlap is true when a change in changed concerns what read reads:
+// one is the same as or lies under the other.
 func pathsOverlap(read, changed string) bool {
 	return read == changed || strings.HasPrefix(changed, read+".") || strings.HasPrefix(read, changed+".")
 }
 
-// Affected ger stegen som körs om av c, i planens ordning: stegen som läser en
-// ändrad del av filen, och stegen som ställt eller läst ett ändrat svar.
+// Affected gives the steps that c reruns, in the plan's order: the steps that read a
+// changed part of the file, and the steps that asked or read a changed answer.
 func (e *Engine) Affected(c Change) []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.affectedByLocked(c)
 }
 
-// AffectedTitles är som Affected men ger stegens titlar.
+// AffectedTitles is like Affected but gives the steps' titles.
 func (e *Engine) AffectedTitles(c Change) []string {
 	ids := e.Affected(c)
 	out := make([]string, 0, len(ids))
@@ -72,10 +72,10 @@ func (e *Engine) affectedByLocked(c Change) []string {
 	return out
 }
 
-// Reconcile för in c i planen: svaren byts och de berörda stegen körs om i
-// beroendeordning. Steg som arbetar eller väntar på svar avbryts och körs om.
-// Steg som inte har körts än påverkas inte utöver att de får de nya svaren.
-// Det ger de berörda stegen.
+// Reconcile brings c into the plan: the answers are replaced and the affected steps are rerun in
+// dependency order. Steps that are working or waiting for answers are cancelled and rerun.
+// Steps that have not run yet are not affected beyond getting the new answers.
+// It gives the affected steps.
 func (e *Engine) Reconcile(c Change) ([]string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -98,7 +98,7 @@ func (e *Engine) Reconcile(c Change) ([]string, error) {
 		}
 		e.answers[q] = v
 		delete(e.previous, q)
-		// Ett steg som väntar på just den här frågan får svaret direkt.
+		// A step waiting for exactly this question gets the answer at once.
 		if ch, ok := e.waiting[q]; ok {
 			for _, st := range e.status {
 				if st.Question != nil && st.Question.ID == q {
@@ -124,7 +124,7 @@ func (e *Engine) Reconcile(c Change) ([]string, error) {
 			e.changedLocked(id)
 		}
 	}
-	e.log.Info("avstämning", "steg", ids, "sökvägar", c.Paths)
+	e.log.Info("reconciliation", "steps", ids, "paths", c.Paths)
 	e.saveLocked()
 	for _, ch := range []chan struct{}{e.retry, e.reopened} {
 		select {
@@ -135,9 +135,9 @@ func (e *Engine) Reconcile(c Change) ([]string, error) {
 	return ids, nil
 }
 
-// Preset lägger in svar som inte redan finns, till exempel från
-// företagsbeskrivningen när dirigenten installeras från en fil. Frågorna
-// ställs då inte.
+// Preset adds answers that do not already exist, for example from
+// the company description when the conductor is installed from a file. The questions
+// are then not asked.
 func (e *Engine) Preset(answers map[string]string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -153,7 +153,7 @@ func (e *Engine) Preset(answers map[string]string) {
 	}
 }
 
-// States ger tillståndet för stegen ids.
+// States gives the state of the steps ids.
 func (e *Engine) States(ids []string) map[string]Status {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -166,8 +166,8 @@ func (e *Engine) States(ids []string) map[string]Status {
 	return out
 }
 
-// Rerun kör om stegen ids, till exempel när en administratör väljer Rätta
-// för en avvikelse (ADR 0022).
+// Rerun reruns the steps ids, for example when an administrator chooses Fix
+// for a deviation (ADR 0022).
 func (e *Engine) Rerun(ids []string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()

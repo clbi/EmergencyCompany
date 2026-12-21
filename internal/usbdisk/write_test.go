@@ -39,17 +39,17 @@ func TestWrite(t *testing.T) {
 			t.Fatalf("%d: %v", size, err)
 		}
 		if last != size {
-			t.Errorf("%d: förlopp slutade på %d", size, last)
+			t.Errorf("%d: progress ended at %d", size, last)
 		}
 		if dev.writes[len(dev.writes)-1] != 0 {
-			t.Errorf("%d: början skrevs inte sist: %v", size, dev.writes)
+			t.Errorf("%d: the start was not written last: %v", size, dev.writes)
 		}
 		got, _ := os.ReadFile(f.Name())
 		if !bytes.Equal(got[:size], img) {
-			t.Errorf("%d: innehållet stämmer inte", size)
+			t.Errorf("%d: the content does not match", size)
 		}
 		if int64(len(got))%align != 0 || bytes.Count(got[size:], []byte{0}) != len(got)-int(size) {
-			t.Errorf("%d: utfyllnaden är fel (%d byte)", size, len(got))
+			t.Errorf("%d: the padding is wrong (%d bytes)", size, len(got))
 		}
 		_ = f.Close()
 	}
@@ -60,12 +60,12 @@ type errReader struct{ r io.Reader }
 func (e errReader) Read(p []byte) (int, error) {
 	n, err := e.r.Read(p)
 	if err == io.EOF {
-		return n, errors.New("kontrollsumman stämmer inte")
+		return n, errors.New("the checksum does not match")
 	}
 	return n, err
 }
 
-// Ett fel i slutet (fel kontrollsumma) gör att början aldrig skrivs.
+// An error at the end (wrong checksum) means that the start is never written.
 func TestWriteHeadNotWrittenOnError(t *testing.T) {
 	size := int64(2*chunk + 5)
 	f, _ := os.Create(filepath.Join(t.TempDir(), "disk"))
@@ -73,11 +73,11 @@ func TestWriteHeadNotWrittenOnError(t *testing.T) {
 	dev := &recDev{f: f}
 	err := Write(dev, errReader{bytes.NewReader(make([]byte, size))}, size, nil)
 	if err == nil {
-		t.Fatal("väntade fel")
+		t.Fatal("expected an error")
 	}
 	for _, w := range dev.writes {
 		if w == 0 {
-			t.Fatal("början skrevs trots fel")
+			t.Fatal("the start was written despite an error")
 		}
 	}
 }

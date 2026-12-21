@@ -17,15 +17,15 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientagent"
 )
 
-// Tjänsten på Mac (launchd) och Linux (systemd).
+// The service on Mac (launchd) and Linux (systemd).
 const (
 	launchdLabel = "se.emergencycompany.ec-klient"
 	launchdPlist = "/Library/LaunchDaemons/" + launchdLabel + ".plist"
 	systemdUnit  = "/etc/systemd/system/ec-klient.service"
 )
 
-// installService kopierar programmet till /usr/local/bin och startar det som
-// tjänst, som startas om om den kraschar (ADR 0015).
+// installService copies the program to /usr/local/bin and starts it as a
+// service, which is restarted if it crashes (ADR 0015).
 func installService() error {
 	src, err := os.Executable()
 	if err != nil {
@@ -65,7 +65,7 @@ func installService() error {
 		_ = exec.Command("launchctl", "bootout", "system/"+launchdLabel).Run()
 		return run("launchctl", "bootstrap", "system", launchdPlist)
 	}
-	unit := `# Skapad av ec-klient install (EmergencyCompany).
+	unit := `# Created by ec-klient install (EmergencyCompany).
 [Unit]
 Description=EmergencyCompany klientagent
 Wants=network-online.target

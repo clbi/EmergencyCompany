@@ -20,8 +20,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/backuplager"
 )
 
-// backupDiskHostDir är där värden monterar backupdisken (etiketten
-// EC-BACKUP-<n>), se image/mkosi.extra och ADR 0014.
+// backupDiskHostDir is where the host mounts the backup disk (the label
+// EC-BACKUP-<n>), see image/mkosi.extra and ADR 0014.
 const backupDiskHostDir = "/run/emergencycompany/backupdisk"
 
 func backupSteps(env *Env) []plan.Step {
@@ -31,8 +31,8 @@ func backupSteps(env *Env) []plan.Step {
 	}
 }
 
-// backupClients är klientcertifikaten som får skicka backuper: dirigenten
-// och varje värd, med samma namn som deras certifikat för socd.
+// backupClients are the client certificates that may send backups: the
+// conductor and every host, with the same name as their certificate for socd.
 func (env *Env) backupClients() []string {
 	c := []string{"dirigent"}
 	for _, h := range env.Hosts.List() {
@@ -41,9 +41,9 @@ func (env *Env) backupClients() []string {
 	return c
 }
 
-// backuplagerStep driftsätter backuplagret på backup.<domän> (ADR 0014).
-// Backupvärden är routervärden, där alla tjänster körs; backupdisken sätts
-// i den.
+// backuplagerStep deploys the backup store on backup.<domain> (ADR 0014).
+// The backup host is the router host, where all services run; the backup
+// disk is inserted in it.
 func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
@@ -82,8 +82,8 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	if err := env.deployOnly(ctx, sc, s, w); err != nil {
 		return err
 	}
-	// Sparas (0600, som hemligheterna) så att backuplagret kan släppa in
-	// värdar som paras senare utan att steget körs om.
+	// Saved (0600, like the secrets) so the backup store can let in hosts paired
+	// later without the step running again.
 	if err := writeSecretJSON(filepath.Join(env.StateDir, backuplagerWorkloadFile), w); err != nil {
 		return err
 	}
@@ -106,7 +106,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 		}
 		defer func() { _ = res.Body.Close() }()
 		if res.StatusCode != http.StatusOK {
-			return fmt.Errorf("svarade %s", res.Status)
+			return fmt.Errorf("answered %s", res.Status)
 		}
 		return json.NewDecoder(res.Body).Decode(&st)
 	}); err != nil {
@@ -143,7 +143,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 
 const (
 	backupCloudYes = "Yes, to an S3 bucket with Object Lock"
-	// backuplagerFile är hur dirigenten når backuplagret efter en omstart.
+	// backuplagerFile is how the conductor reaches the backup store after a restart.
 	backuplagerFile = "backuplager.json"
 )
 
@@ -152,14 +152,14 @@ type backuplagerConn struct {
 	ServerName string `json:"serverName"`
 }
 
-// backupCloud är molnkopian med nycklarna.
+// backupCloud is the cloud copy with the keys.
 type backupCloud struct {
 	backuplager.Cloud
 	AccessKey, SecretKey string
 }
 
-// askBackupCloud frågar om molnkopian (tillval). Nycklarna sparas bland
-// hemligheterna, inte bland svaren.
+// askBackupCloud asks about the cloud copy (option). The keys are saved among
+// the secrets, not among the answers.
 func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*backupCloud, error) {
 	val, err := sc.Ask(ctx, plan.Question{
 		ID:      "backup.moln",
@@ -201,8 +201,8 @@ func (env *Env) askBackupCloud(ctx context.Context, sc *plan.StepContext) (*back
 	}, nil
 }
 
-// normalizeHink ger hinkens adress utan https:// och snedstreck sist,
-// till exempel s3.eu-north-1.amazonaws.com/foretaget-backup.
+// normalizeHink gives the bucket's address without https:// and a trailing
+// slash, for example s3.eu-north-1.amazonaws.com/foretaget-backup.
 func normalizeHink(v string) (string, error) {
 	v = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(v), "https://"), "/")
 	if i := strings.Index(v, "/"); i <= 0 || i == len(v)-1 {
@@ -211,10 +211,10 @@ func normalizeHink(v string) (string, error) {
 	return v, nil
 }
 
-// cloudRepo är molnkopians restic-förråd i hinken. Byts ut i testerna.
+// cloudRepo is the cloud copy's restic repository in the bucket. Replaced in the tests.
 var cloudRepo = func(hink string) string { return "s3:https://" + hink + "/" + backuplager.RepoName }
 
-// applyLagerStatus för över backuplagrets läge till sidan Backup.
+// applyLagerStatus carries the backup store's state over to the Backup page.
 func applyLagerStatus(bs *backupstatus.Store, st backuplager.Status) {
 	if st.Disk != "" {
 		_ = bs.DiskInserted(st.Disk, st.Since)
@@ -231,8 +231,8 @@ func applyLagerStatus(bs *backupstatus.Store, st backuplager.Status) {
 	}
 }
 
-// watchBackuplager hämtar backuplagrets läge var femte minut, så att sidan
-// Backup visar disken, molnkopian och återställningsprovet.
+// watchBackuplager fetches the backup store's state every five minutes, so
+// the Backup page shows the disk, the cloud copy and the restore test.
 func (env *Env) watchBackuplager(ctx context.Context) {
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
@@ -280,7 +280,7 @@ func (env *Env) lagerStatus(conn backuplagerConn) (backuplager.Status, error) {
 	return st, err
 }
 
-// backuplagerWorkloadFile är backuplagrets senaste arbetslast.
+// backuplagerWorkloadFile is the backup store's latest workload.
 const backuplagerWorkloadFile = "backuplager-arbetslast.json"
 
 func writeSecretJSON(path string, v any) error {
@@ -291,8 +291,8 @@ func writeSecretJSON(path string, v any) error {
 	return os.WriteFile(path, b, 0o600)
 }
 
-// admitBackupHost släpper in en nyparad värd i backuplagret: klientlistan
-// byggs om och backuplagret startas om med den.
+// admitBackupHost lets a newly paired host into the backup store: the client
+// list is rebuilt and the backup store is restarted with it.
 func (env *Env) admitBackupHost(ctx context.Context, s *site) error {
 	raw, err := os.ReadFile(filepath.Join(env.StateDir, backuplagerWorkloadFile))
 	if err != nil {
@@ -319,7 +319,7 @@ func (env *Env) admitBackupHost(ctx context.Context, s *site) error {
 	return writeSecretJSON(filepath.Join(env.StateDir, backuplagerWorkloadFile), w)
 }
 
-// writeJSONFile skriver v som JSON till path.
+// writeJSONFile writes v as JSON to path.
 func writeJSONFile(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {

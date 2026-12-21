@@ -1,5 +1,5 @@
 [Unit]
-Description=EmergencyCompany: dirigentens brandvägg (ADR 0016)
+Description=EmergencyCompany: the conductor's firewall (ADR 0016)
 DefaultDependencies=no
 Before=network-pre.target
 Wants=network-pre.target

@@ -1,16 +1,16 @@
 #!/bin/sh
-# Återställer förra versionen av dirigent eller vardagent när den nya inte
-# startar efter en uppdatering (ADR 0021). Körs av ec-forra@.service när
-# ec-<program>.service har misslyckats för många gånger.
+# Restores the previous version of dirigent or vardagent when the new one does not
+# start after an update (ADR 0021). Run by ec-forra@.service when
+# ec-<program>.service has failed too many times.
 set -eu
-p=${1:?ange programmet}
-case $p in dirigent | vardagent) ;; *) echo "okänt program $p" >&2; exit 1 ;; esac
+p=${1:?give the program}
+case $p in dirigent | vardagent) ;; *) echo "unknown program $p" >&2; exit 1 ;; esac
 bin=/usr/local/bin/$p
 if [ ! -x "$bin.forra" ]; then
-	echo "$p startar inte och det finns ingen förra version att återställa" >&2
+	echo "$p does not start and there is no previous version to restore" >&2
 	exit 1
 fi
 mv -f "$bin.forra" "$bin"
-echo "uppdatering misslyckades: $p startade inte, förra versionen är återställd" >&2
+echo "update failed: $p did not start, the previous version is restored" >&2
 systemctl reset-failed "ec-$p.service"
 systemctl start "ec-$p.service"

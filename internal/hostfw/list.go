@@ -10,8 +10,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// List ger värdens tabeller i nftables, med reglerna som nft skriver ut dem
-// (utan handtag, så att utskriften är densamma tills något ändras).
+// List returns the host's tables in nftables, with the rules as nft prints them
+// (without handles, so that the output stays the same until something changes).
 func List(ctx context.Context) (agentapi.Firewall, error) {
 	out, err := exec.CommandContext(ctx, "nft", "list", "tables").Output()
 	if err != nil {

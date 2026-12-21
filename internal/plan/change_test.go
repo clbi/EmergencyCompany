@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// answerer svarar på frågor från en tabell som testet kan ändra.
+// answerer answers questions from a table that the test can change.
 type answerer struct {
 	mu   sync.Mutex
 	vals map[string]string
@@ -63,15 +63,15 @@ func TestChangeAnswerRerunsAskerAndReaders(t *testing.T) {
 		used[step] = append(used[step], v)
 		mu.Unlock()
 	}
-	// natverk frågar, vard läser inte svaret, router läser det och frågar
-	// sedan om WAN-kortet (som ingen svarar på än).
+	// natverk asks, vard does not read the answer, router reads it and then asks
+	// about the WAN card (which nobody answers yet).
 	steps := []Step{
-		{ID: "natverk", Title: "Nätverksplan", Run: func(ctx context.Context, sc *StepContext) error {
-			v, err := sc.Ask(ctx, Question{ID: "natverk.subnat", Prompt: "Vilket nät?", Default: "10.20.0.0/24"})
+		{ID: "natverk", Title: "Network plan", Run: func(ctx context.Context, sc *StepContext) error {
+			v, err := sc.Ask(ctx, Question{ID: "natverk.subnat", Prompt: "Which network?", Default: "10.20.0.0/24"})
 			record("natverk", v)
 			return err
 		}},
-		{ID: "vard", Title: "Värd", DependsOn: []string{"natverk"}, Run: func(context.Context, *StepContext) error { return nil }},
+		{ID: "vard", Title: "Host", DependsOn: []string{"natverk"}, Run: func(context.Context, *StepContext) error { return nil }},
 		{ID: "router", Title: "Router", DependsOn: []string{"vard"}, Run: func(ctx context.Context, sc *StepContext) error {
 			v, err := sc.Ask(ctx, Question{ID: "natverk.subnat", Prompt: "natverk.subnat"})
 			if err != nil {
@@ -102,12 +102,12 @@ func TestChangeAnswerRerunsAskerAndReaders(t *testing.T) {
 
 	waitState(t, e, "router", Asking)
 	got := e.AnsweredQuestions()
-	if len(got) != 1 || got[0].Step != "natverk" || got[0].Prompt != "Vilket nät?" || got[0].Blocked != "" ||
-		strings.Join(got[0].Rerun, ",") != "Nätverksplan,Router" {
+	if len(got) != 1 || got[0].Step != "natverk" || got[0].Prompt != "Which network?" || got[0].Blocked != "" ||
+		strings.Join(got[0].Rerun, ",") != "Network plan,Router" {
 		t.Fatalf("besvarade: %+v", got)
 	}
 
-	// Teknikern ser att nätet är fel medan routern väntar på WAN-kortet.
+	// The technician sees that the network is wrong while the router waits for the WAN card.
 	a.set("natverk.subnat", "10.20.0.0/24")
 	if err := e.ChangeAnswer("natverk.subnat"); err != nil {
 		t.Fatal(err)
@@ -119,57 +119,57 @@ func TestChangeAnswerRerunsAskerAndReaders(t *testing.T) {
 			t.Fatal(err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatalf("planen blev inte klar: %+v", e.Snapshot())
+		t.Fatalf("the plan did not finish: %+v", e.Snapshot())
 	}
 	mu.Lock()
 	defer mu.Unlock()
 	if strings.Join(used["natverk"], ",") != "10.30.0.0/24,10.20.0.0/24" ||
 		strings.Join(used["router"], ",") != "10.30.0.0/24,10.20.0.0/24" ||
 		strings.Join(used["dns"], ",") != "10.20.0.0/24" {
-		t.Fatalf("använda svar: %v", used)
+		t.Fatalf("used answers: %v", used)
 	}
 
-	// Nu har DNS kört klart med svaret: det kan inte ändras längre.
+	// Now DNS has finished with the answer: it can no longer be changed.
 	err = e.ChangeAnswer("natverk.subnat")
 	if err == nil || !strings.Contains(err.Error(), "DNS") || !strings.Contains(err.Error(), "Router") {
-		t.Fatalf("ändring efter användning: %v", err)
+		t.Fatalf("change after use: %v", err)
 	}
 	for _, q := range e.AnsweredQuestions() {
 		if q.ID == "natverk.subnat" && q.Blocked == "" {
-			t.Fatalf("ska vara spärrad: %+v", q)
+			t.Fatalf("should be blocked: %+v", q)
 		}
 	}
 
-	// Ursprunget sparas, så att svar kan ändras efter en omstart.
+	// The origin is saved, so that answers can be changed after a restart.
 	e2, err := New(steps, FileStore{Path: path}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range e2.AnsweredQuestions() {
 		if q.ID == "natverk.wan" && (q.Step != "router" || q.Blocked != "") {
-			t.Fatalf("efter omstart: %+v", q)
+			t.Fatalf("after restart: %+v", q)
 		}
 	}
 }
 
 func TestChangeAnswerAfterPlanIsDone(t *testing.T) {
-	steps := []Step{{ID: "foretag", Title: "Företaget", Run: func(ctx context.Context, sc *StepContext) error {
-		_, err := sc.Ask(ctx, Question{ID: "foretag.doman", Prompt: "Domän?"})
+	steps := []Step{{ID: "foretag", Title: "The company", Run: func(ctx context.Context, sc *StepContext) error {
+		_, err := sc.Ask(ctx, Question{ID: "foretag.doman", Prompt: "Domain?"})
 		return err
 	}}}
 	e, err := New(steps, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &answerer{vals: map[string]string{"foretag.doman": "fel.se"}}
+	a := &answerer{vals: map[string]string{"foretag.doman": "wrong.se"}}
 	a.run(t, e)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := e.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.ChangeAnswer("finns.inte"); err == nil {
-		t.Fatal("väntade fel för okänd fråga")
+	if err := e.ChangeAnswer("does.not.exist"); err == nil {
+		t.Fatal("expected an error for an unknown question")
 	}
 	a.set("foretag.doman", "ratt.se")
 	if err := e.ChangeAnswer("foretag.doman"); err != nil {
@@ -178,7 +178,7 @@ func TestChangeAnswerAfterPlanIsDone(t *testing.T) {
 	select {
 	case <-e.Reopened():
 	default:
-		t.Fatal("Reopened signalerade inte")
+		t.Fatal("Reopened did not signal")
 	}
 	if err := e.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func TestChangeAnswerBlockedWhileRunning(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	if err := e.ChangeAnswer("q"); err == nil || !strings.Contains(err.Error(), "working right now") {
-		t.Fatalf("väntade spärr: %v", err)
+		t.Fatalf("expected a block: %v", err)
 	}
 	close(release)
 	if err := <-done; err != nil {

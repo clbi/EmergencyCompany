@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// Report är en rapport i klartext om vad paketet innehåller och vad som måste
-// samlas in för hand. Den ligger i paketet som rapport.txt och kan skrivas ut
-// och förvaras tillsammans med USB-minnet.
+// Report is a plain-text report on what the package contains and what must
+// be collected by hand. It is in the package as rapport.txt and can be printed
+// and kept together with the USB stick.
 func Report(b *Bundle) string {
 	var r strings.Builder
 	p := func(format string, a ...any) { fmt.Fprintf(&r, format+"\n", a...) }
@@ -176,8 +176,8 @@ func Report(b *Bundle) string {
 	return r.String()
 }
 
-// ManualChecklist är det som behövs vid en återuppbyggnad men som ec-export
-// inte kan ta ut automatiskt.
+// ManualChecklist is what is needed in a rebuild but that ec-export
+// cannot take out automatically.
 var ManualChecklist = []string{
 	"Sign-in to the domain registrar and the public DNS (for MX, SPF and M365 records).",
 	"Sign-in as global administrator in M365 and a fallback sign-in whose MFA does not depend on the company's phones.",

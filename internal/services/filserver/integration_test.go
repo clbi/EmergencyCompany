@@ -1,8 +1,8 @@
 //go:build filserverintegration
 
-// Integrationstestet kör riktig smbd och smbclient som root och skriver om
-// /etc/passwd och /etc/group. Kör det bara i en container, till exempel
-// Samba-avbilden (se .github/workflows/samba-image.yml):
+// The integration test runs real smbd and smbclient as root and rewrites
+// /etc/passwd and /etc/group. Only run it in a container, for example
+// the Samba image (see .github/workflows/samba-image.yml):
 //
 //	go test -c -tags filserverintegration -o filserver.test ./internal/services/filserver
 //	docker run --rm -v $PWD/filserver.test:/t:ro ghcr.io/clbi/emergencycompany/samba /t -test.v
@@ -24,7 +24,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
-// syncBuffer är en logg som flera gorutiner kan skriva till.
+// syncBuffer is a log that several goroutines can write to.
 type syncBuffer struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -44,7 +44,7 @@ func (s *syncBuffer) String() string {
 
 func TestRealSamba(t *testing.T) {
 	if os.Geteuid() != 0 {
-		t.Skip("kräver root")
+		t.Skip("requires root")
 	}
 	for _, f := range []string{"passwd", "group"} {
 		orig, err := os.ReadFile("/etc/" + f)
@@ -91,7 +91,7 @@ func TestRealSamba(t *testing.T) {
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
-	// Vänta på att smbd svarar.
+	// Wait for smbd to answer.
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		if _, err := smb("anna", "Anna-lösen-1", "gemensam", "ls"); err == nil {
@@ -99,7 +99,7 @@ func TestRealSamba(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			out, _ := smb("anna", "Anna-lösen-1", "gemensam", "ls")
-			t.Fatalf("smbd svarar inte: %s\n%s", out, logs.String())
+			t.Fatalf("smbd does not answer: %s\n%s", out, logs.String())
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
@@ -111,57 +111,57 @@ func TestRealSamba(t *testing.T) {
 	ok := func(user, pass, share, cmds string) {
 		t.Helper()
 		if out, err := smb(user, pass, share, cmds); err != nil {
-			t.Fatalf("%s på %s: %v\n%s", user, share, err, out)
+			t.Fatalf("%s on %s: %v\n%s", user, share, err, out)
 		}
 	}
 	denied := func(user, pass, share, why string) {
 		t.Helper()
 		if out, err := smb(user, pass, share, "ls"); err == nil {
-			t.Fatalf("%s kom åt %s (%s):\n%s", user, share, why, out)
+			t.Fatalf("%s got at %s (%s):\n%s", user, share, why, out)
 		}
 	}
 
-	// Inloggning med domännamnet från Samba AD fungerar också, eftersom en
-	// fristående server bortser från domänen (ADR 0013).
+	// Sign-in with the domain name from Samba AD also works, since a
+	// standalone server ignores the domain (ADR 0013).
 	ok(`AD\anna`, "Anna-lösen-1", "ekonomi", "put "+src+" rapport.txt; rename rapport.txt rapport.gammal; del rapport.gammal; mkdir budget; put "+src+" budget/a.txt")
 	ok("anna", "Anna-lösen-1", "hem", "put "+src+" mitt.txt")
 	ok("dag", "Dag-lösen-123", "gemensam", "put "+src+" delat.txt")
 	ok("dag", "Dag-lösen-123", "hem", "ls")
-	denied("dag", "Dag-lösen-123", "ekonomi", "inte med i gruppen")
-	denied("bo", "Bo-lösen-123", "gemensam", "avstängd")
-	denied("anna", "fel-lösenord", "gemensam", "fel lösenord")
+	denied("dag", "Dag-lösen-123", "ekonomi", "not in the group")
+	denied("bo", "Bo-lösen-123", "gemensam", "disabled")
+	denied("anna", "wrong-password", "gemensam", "wrong password")
 
 	if _, err := os.Stat(filepath.Join(l.shares(), "hem", "anna", "mitt.txt")); err != nil {
-		t.Errorf("filen hamnade inte i annas hemkatalog: %v", err)
+		t.Errorf("the file did not end up in anna's home directory: %v", err)
 	}
 	gid := groupOf(t, filepath.Join(l.shares(), "ekonomi", "budget", "a.txt"))
 	if gid != 20001 {
-		t.Errorf("filer i ekonomi ska ägas av gruppen ekonomi, fick %d", gid)
+		t.Errorf("files in ekonomi should be owned by the group ekonomi, got %d", gid)
 	}
 
-	// Ny grupp och nytt lösenord från katalogen gäller utan omstart.
+	// A new group and a new password from the directory apply without a restart.
 	data.Groups = append(data.Groups, ldap.Group{CN: "salj", GIDNumber: 20002, Members: []string{"dag"}})
 	data.Users[2].NTHash = ldap.NTHash("Nytt-lösen-456")
 	if err := s.syncOnce(ctx, fetch); err != nil {
 		t.Fatal(err)
 	}
 	ok("dag", "Nytt-lösen-456", "salj", "put "+src+" offert.txt")
-	denied("dag", "Dag-lösen-123", "gemensam", "gammalt lösenord")
+	denied("dag", "Dag-lösen-123", "gemensam", "old password")
 
 	time.Sleep(500 * time.Millisecond)
 	out := logs.String()
 	for _, want := range []string{
-		`"msg":"inloggning","uid":"anna","klient":"127.0.0.1","domän":"AD"`,
-		`"msg":"misslyckad inloggning","uid":"anna"`,
-		`"msg":"misslyckad inloggning","uid":"bo"`,
-		`"msg":"fil borttagen","uid":"anna","klient":"127.0.0.1","utdelning":"ekonomi"`,
-		`"msg":"fil omdöpt","uid":"anna"`,
-		`"msg":"mapp skapad","uid":"anna"`,
-		`"msg":"utdelning skapad","utdelning":"salj"`,
-		`"msg":"nekad åtkomst till utdelning","uid":"dag","utdelning":"ekonomi"`,
+		`"msg":"sign-in","uid":"anna","client":"127.0.0.1","domain":"AD"`,
+		`"msg":"failed sign-in","uid":"anna"`,
+		`"msg":"failed sign-in","uid":"bo"`,
+		`"msg":"file deleted","uid":"anna","client":"127.0.0.1","share":"ekonomi"`,
+		`"msg":"file renamed","uid":"anna"`,
+		`"msg":"folder created","uid":"anna"`,
+		`"msg":"share created","share":"salj"`,
+		`"msg":"denied access to share","uid":"dag","share":"ekonomi"`,
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("loggen saknar %s", want)
+			t.Errorf("the log lacks %s", want)
 		}
 	}
 	if t.Failed() {

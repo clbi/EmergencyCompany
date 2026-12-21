@@ -17,8 +17,8 @@ func TestNameserversAndRoute(t *testing.T) {
 		return p
 	}
 	stub := write("stub", "nameserver 127.0.0.53\noptions edns0\n")
-	real := write("real", "# från DHCP\nnameserver 192.0.2.53\nnameserver ::1\nnameserver 198.51.100.53\n")
-	p := Paths{Resolve: []string{filepath.Join(dir, "saknas"), stub, real}}
+	real := write("real", "# from DHCP\nnameserver 192.0.2.53\nnameserver ::1\nnameserver 198.51.100.53\n")
+	p := Paths{Resolve: []string{filepath.Join(dir, "missing"), stub, real}}
 	if got := strings.Join(p.Nameservers(), ","); got != "192.0.2.53,198.51.100.53" {
 		t.Fatalf("namnservrar: %s", got)
 	}
@@ -26,7 +26,7 @@ func TestNameserversAndRoute(t *testing.T) {
 		"br0\t0014000A\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n"+
 		"enp2s0\t00000000\t0100A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n")
 	if got := p.defaultRouteIface(); got != "enp2s0" {
-		t.Fatalf("standardväg: %q", got)
+		t.Fatalf("default route: %q", got)
 	}
 }
 
@@ -38,7 +38,7 @@ func TestVirtual(t *testing.T) {
 	}
 	for _, n := range []string{"br0", "enp1s0", "eth0", "wlp2s0"} {
 		if virtual(n) {
-			t.Errorf("%s borde inte vara virtuellt", n)
+			t.Errorf("%s should not be virtual", n)
 		}
 	}
 }

@@ -39,7 +39,7 @@ func TestEnv(t *testing.T) {
 		"CCCP_OIDC_ADMIN_VALUES=admins", "CCCP_OIDC_SCOPES=openid,profile,email,groups", "SSL_CERT_DIR=/etc/ssl/certs:/etc/ec",
 		"CCCP_ENROLLMENT_TOKEN=" + token} {
 		if !strings.Contains(got, want) {
-			t.Errorf("saknar %q", want)
+			t.Errorf("missing %q", want)
 		}
 	}
 	bad := []func(*Config){
@@ -54,19 +54,19 @@ func TestEnv(t *testing.T) {
 		c := cfg
 		f(&c)
 		if _, err := Env(c, "/etc/ec", "/data"); err == nil {
-			t.Errorf("fall %d godtogs", i)
+			t.Errorf("case %d accepted", i)
 		}
 	}
 }
 
-// TestWithRealServer startar riktiga cccp-server bakom tjänsten och låter
-// CCCP-verktyget granska den här datorn och skicka rapporten dit. Kräver
-// EC_CCCP_BIN (make cccp), EC_CCCP_TOOL (bin/cccp/wincompliance-tool.zip) och
-// EC_CCCP_DATABASE (en tom PostgreSQL-databas).
+// TestWithRealServer starts a real cccp-server behind the service and lets
+// the CCCP tool audit this computer and send the report there. Needs
+// EC_CCCP_BIN (make cccp), EC_CCCP_TOOL (bin/cccp/wincompliance-tool.zip) and
+// EC_CCCP_DATABASE (an empty PostgreSQL database).
 func TestWithRealServer(t *testing.T) {
 	bin, tool, db := os.Getenv("EC_CCCP_BIN"), os.Getenv("EC_CCCP_TOOL"), os.Getenv("EC_CCCP_DATABASE")
 	if bin == "" || tool == "" || db == "" {
-		t.Skip("EC_CCCP_BIN, EC_CCCP_TOOL och EC_CCCP_DATABASE krävs")
+		t.Skip("EC_CCCP_BIN, EC_CCCP_TOOL and EC_CCCP_DATABASE are required")
 	}
 	t.Setenv("EC_CCCP_BIN", bin)
 	ca, err := pki.NewCA("Test-CA")
@@ -120,16 +120,16 @@ func TestWithRealServer(t *testing.T) {
 		}
 		select {
 		case err := <-done:
-			t.Fatalf("tjänsten avslutades: %v", err)
+			t.Fatalf("the service exited: %v", err)
 		default:
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("cccp-server svarar inte: %v", err)
+			t.Fatalf("cccp-server does not answer: %v", err)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
 
-	// Den här datorn granskar sig själv och skickar rapporten.
+	// This computer audits itself and sends the report.
 	r := &cccpscan.Runner{StateDir: t.TempDir(), Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}
 	if err := r.InstallTool(tool); err != nil {
 		t.Fatal(err)
@@ -140,15 +140,15 @@ func TestWithRealServer(t *testing.T) {
 	if st := r.Scan(ctx); !st.OK {
 		t.Fatalf("skanningen: %s", st.Error)
 	}
-	// En andra skanning använder maskinens egen nyckel.
+	// A second scan uses the machine's own key.
 	if err := r.Configure(cccpscan.Settings{Server: base, Token: strings.Repeat("x", 24), CA: string(pki.EncodeCert(ca.Cert))}); err != nil {
 		t.Fatal(err)
 	}
 	if st := r.Scan(ctx); !st.OK {
-		t.Fatalf("andra skanningen (med maskinens nyckel): %s", st.Error)
+		t.Fatalf("second scan (with the machine's key): %s", st.Error)
 	}
 
-	// Datorn syns bland tillgångarna.
+	// The computer shows among the assets.
 	resp, err := hc.PostForm(base+"/login/local", url.Values{"username": {"admin"}, "password": {"reservlosenord1"}, "next": {"/assets"}})
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestWithRealServer(t *testing.T) {
 	_ = resp.Body.Close()
 	host, _ := os.Hostname()
 	if resp.StatusCode != http.StatusOK || !strings.Contains(strings.ToLower(string(body)), strings.ToLower(strings.SplitN(host, ".", 2)[0])) {
-		t.Fatalf("datorn %s saknas bland tillgångarna (%s):\n%.2000s", host, resp.Status, body)
+		t.Fatalf("the computer %s is missing among the assets (%s):\n%.2000s", host, resp.Status, body)
 	}
 }
 

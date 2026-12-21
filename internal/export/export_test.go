@@ -29,7 +29,7 @@ func sample() *Bundle {
 }
 
 func TestRoundTripAndCSV(t *testing.T) {
-	for _, pass := range []string{"", "en lång lösenfras"} {
+	for _, pass := range []string{"", "a long passphrase"} {
 		var buf bytes.Buffer
 		in := sample()
 		in.Foretaget = "version: 1\nforetag:\n  namn: Exempel AB\n"
@@ -37,14 +37,14 @@ func TestRoundTripAndCSV(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := IsEncrypted(buf.Bytes()); got != (pass != "") {
-			t.Fatalf("krypterat=%v med lösenfras %q", got, pass)
+			t.Fatalf("encrypted=%v with passphrase %q", got, pass)
 		}
 		if pass != "" {
 			if _, err := Read(buf.Bytes(), ""); !errors.Is(err, ErrPassphrase) {
-				t.Fatalf("utan lösenfras: %v", err)
+				t.Fatalf("without passphrase: %v", err)
 			}
-			if _, err := Read(buf.Bytes(), "fel"); !errors.Is(err, ErrPassphrase) {
-				t.Fatalf("fel lösenfras: %v", err)
+			if _, err := Read(buf.Bytes(), "wrong"); !errors.Is(err, ErrPassphrase) {
+				t.Fatalf("wrong passphrase: %v", err)
 			}
 		}
 		b, err := Read(buf.Bytes(), pass)
@@ -57,7 +57,7 @@ func TestRoundTripAndCSV(t *testing.T) {
 		if b.Manifest.Suggestions.Domain != "exempel.se" || len(b.Users) != 5 || len(b.DNS) != 1 {
 			t.Fatalf("paketet: %+v", b.Manifest)
 		}
-		// Gruppmedlemskap ska gå åt båda hållen efter Normalize.
+		// Group membership should go both ways after Normalize.
 		for _, u := range b.Users {
 			if u.UID == "anna.svensson" && strings.Join(u.Groups, ",") != "domain-users,ekonomi" {
 				t.Fatalf("anna: %v", u.Groups)
@@ -74,7 +74,7 @@ func TestRoundTripAndCSV(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(rows) != 2 {
-		t.Fatalf("CSV ska ha två importerbara användare, fick %+v", rows)
+		t.Fatalf("CSV should have two importable users, got %+v", rows)
 	}
 	for _, r := range rows {
 		if !r.OK() {
@@ -85,13 +85,13 @@ func TestRoundTripAndCSV(t *testing.T) {
 		t.Fatalf("bertil: %+v", rows[1])
 	}
 	if strings.Contains(string(data), "domain-users") {
-		t.Fatal("inbyggda grupper ska inte med i CSV")
+		t.Fatal("built-in groups should not be in the CSV")
 	}
 }
 
 func TestReadRejectsOther(t *testing.T) {
 	if _, err := Read([]byte("hej"), ""); err == nil {
-		t.Fatal("godtog skräp")
+		t.Fatal("accepted junk")
 	}
 }
 
@@ -127,7 +127,7 @@ func TestMerge(t *testing.T) {
 	e.Groups = []Group{{Name: "alla", Kind: "team", Members: []string{"anna.svensson", "ny"}, Sources: []string{"entra"}}}
 	a.Merge(e)
 	if a.Manifest.Suggestions.TenantDomain == "" || a.Manifest.Suggestions.Company != "Exempel AB" {
-		t.Fatalf("förslag: %+v", a.Manifest.Suggestions)
+		t.Fatalf("suggestions: %+v", a.Manifest.Suggestions)
 	}
 	var anna *User
 	for i := range a.Users {
@@ -139,7 +139,7 @@ func TestMerge(t *testing.T) {
 		t.Fatalf("anna: %+v", anna)
 	}
 	if len(a.Users) != 6 {
-		t.Fatalf("%d användare", len(a.Users))
+		t.Fatalf("%d users", len(a.Users))
 	}
 	if r := Report(a); !strings.Contains(r, "Exempel AB") || !strings.Contains(r, "COLLECT BY HAND") {
 		t.Fatal(r)

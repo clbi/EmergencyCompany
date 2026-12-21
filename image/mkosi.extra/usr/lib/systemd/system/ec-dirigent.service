@@ -2,7 +2,7 @@
 Description=EmergencyCompany dirigent
 Wants=network-online.target
 After=network-online.target
-# Startar den inte efter en uppdatering återställs den förra versionen
+# If it does not start after an update, the previous version is restored
 # (ADR 0021).
 StartLimitIntervalSec=120
 StartLimitBurst=5

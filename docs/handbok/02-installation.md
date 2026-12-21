@@ -37,7 +37,7 @@ Don't use .4–.99 for anything other than fixed addresses you keep track of you
 
 ## The installer
 
-Boot the machine from the USB stick (often F12, F11 or Esc for the boot menu). The installer is shown directly on the screen. It is in Swedish; the questions are translated below.
+Boot the machine from the USB stick (often F12, F11 or Esc for the boot menu). The installer is shown directly on the screen.
 
 First it looks for up to 30 seconds for a newer version on the internet. If there is one, and it is signed by the project, it asks whether to install it instead of the USB stick's version; answer Enter (yes). It is downloaded during the installation (just under 2 GB). Without internet, or if the download fails, the USB stick's version is installed.
 
@@ -45,13 +45,13 @@ First it looks for up to 30 seconds for a newer version on the internet. If ther
 
 The questions:
 
-1. **Vilken roll ska maskinen ha?** (Which role should the machine have?) *Dirigent* (conductor) shows the interface and builds the environment. *Värd* (host) runs the company's services and virtual machines. *Dirigent och värd på samma maskin* (conductor and host on the same machine) does both, see [below](#one-machine-for-both).
-2. **Vilken disk ska systemet installeras på?** (Which disk should the system be installed on?) Everything on the disk is erased. The USB stick is not shown in the list.
-3. **Värdnamn** (Hostname). The suggestion is `dirigent` or `vard1` respectively. Only a–z, 0–9 and hyphens.
-4. **Hur ska maskinen få sin IP-adress?** (How should the machine get its IP address?) Choose **Statisk adress** (Static address). The network has no DHCP until the plan has started it.
-5. **Adress med prefix** (Address with prefix), **Gateway** and **DNS-server** (DNS server), see the table below. The suggestions in square brackets follow the table; press Enter to accept them. Type `-` to leave the gateway or DNS empty on the conductor.
-6. **Vilket nätverkskort går till företagets nya nät (LAN)?** (Which network card goes to the company's new network?) Only asked if the machine has several cards. The other cards get their address via DHCP, so the host's WAN card gets its address from the internet provider.
-7. **Sammanfattning** (Summary). Type `JA` (yes, in capitals) to install.
+1. **Which role should this machine have?** *Conductor* shows the interface and builds the environment. *Host* runs the company's services and virtual machines. *Conductor and host on the same machine* does both, see [below](#one-machine-for-both).
+2. **Which disk should the system be installed on?** Everything on the disk is erased. The USB stick is not shown in the list.
+3. **Hostname**. The suggestion is `dirigent` or `vard1` respectively. Only a–z, 0–9 and hyphens.
+4. **How should the machine get its IP address?** Choose **Static address**. The network has no DHCP until the plan has started it.
+5. **Address with prefix**, **Gateway** and **DNS server**, see the table below. The suggestions in square brackets follow the table; press Enter to accept them. Type `-` to leave the gateway or DNS empty on the conductor.
+6. **Which network card goes to the company's new network (LAN)?** Only asked if the machine has several cards. The other cards get their address via DHCP, so the host's WAN card gets its address from the internet provider.
+7. **Summary**. Type `YES` to install.
 
 | | Host | Conductor |
 |---|---|---|
@@ -76,7 +76,7 @@ The GUI runs over HTTP. Only use it from the new, clean network.
 
 ## One machine for both
 
-With the role **Dirigent och värd på samma maskin** (conductor and host on the same machine), a single machine becomes both the conductor and the first host, that is the router ([ADR 0023](../adr/0023-dirigent-och-vard-pa-samma-maskin.md)). It needs two network cards and a screen (see the [hardware requirements](01-forberedelser.md#conductor-and-host-on-the-same-machine)).
+With the role **Conductor and host on the same machine**, a single machine becomes both the conductor and the first host, that is the router ([ADR 0023](../adr/0023-dirigent-och-vard-pa-samma-maskin.md)). It needs two network cards and a screen (see the [hardware requirements](01-forberedelser.md#conductor-and-host-on-the-same-machine)).
 
 ```
 internet ── WAN card [ conductor + host ] LAN card ── switch ── the company's new computers, access points
@@ -85,7 +85,7 @@ internet ── WAN card [ conductor + host ] LAN card ── switch ── the 
 - Answer the questions as for a host: the address `10.20.0.2/24`, gateway and DNS empty (the suggestions), and choose the LAN card.
 - After the restart the GUI is shown full screen on the machine's screen. No pairing code is shown: the conductor pairs with the host by itself in the step that pairs a host.
 - From another computer on the switch you reach the GUI at `http://10.20.0.2:8080`, with the sign-in code from the console (**Ctrl+Alt+F1**).
-- You pair more hosts as usual on the **Datorer** (Computers) page.
+- You pair more hosts as usual on the **Computers** page.
 
 ## If you make a mistake
 

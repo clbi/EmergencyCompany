@@ -12,17 +12,17 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Team är ett team (en Microsoft 365-grupp med Teams och SharePoint).
+// Team is a team (a Microsoft 365 group with Teams and SharePoint).
 type Team struct {
 	Name         string
 	MailNickname string
 	Description  string
-	// OwnerIDs och MemberIDs är användarnas objekt-ID i tenanten.
+	// OwnerIDs and MemberIDs are the users' object IDs in the tenant.
 	OwnerIDs  []string
 	MemberIDs []string
 }
 
-// TeamResult är vad EnsureTeam gjorde.
+// TeamResult is what EnsureTeam did.
 type TeamResult struct {
 	Name    string `json:"name"`
 	GroupID string `json:"groupId"`
@@ -34,12 +34,12 @@ type TeamResult struct {
 
 var nickRE = regexp.MustCompile(`[^a-z0-9-]+`)
 
-// MailNickname gör ett e-postnamn av ett gruppnamn, till exempel
+// MailNickname makes an email name from a group name, for example
 // "Ekonomi & Lön" -> "ekonomi-lon".
 func MailNickname(name string) string {
 	var b strings.Builder
 	for _, r := range norm.NFD.String(strings.ToLower(name)) {
-		if r < 0x300 || r > 0x36f { // ta bort accenter och prickar
+		if r < 0x300 || r > 0x36f { // remove accents and dots
 			b.WriteRune(r)
 		}
 	}
@@ -56,9 +56,9 @@ type graphGroup struct {
 	Options []string `json:"resourceProvisioningOptions"`
 }
 
-// EnsureTeam skapar gruppen och teamet om de inte finns och lägger till
-// medlemmar som saknas. Medlemmar tas aldrig bort. progress får meddelanden
-// när det tar tid.
+// EnsureTeam creates the group and the team if they do not exist and adds
+// members that are missing. Members are never removed. progress gets messages
+// when it takes time.
 func (c *Client) EnsureTeam(ctx context.Context, t Team, progress func(string)) (*TeamResult, error) {
 	if progress == nil {
 		progress = func(string) {}
@@ -111,7 +111,7 @@ func (c *Client) EnsureTeam(ctx context.Context, t Team, progress func(string)) 
 			continue
 		}
 		err := c.Do(ctx, http.MethodPost, "/groups/"+g.ID+"/members/$ref", map[string]string{"@odata.id": c.ref(id)}, nil)
-		if err != nil && !statusIs(err, http.StatusBadRequest) { // 400: finns redan
+		if err != nil && !statusIs(err, http.StatusBadRequest) { // 400: already exists
 			return nil, fmt.Errorf("add member to %s: %w", t.Name, err)
 		}
 		have = append(have, member{id})
@@ -132,8 +132,8 @@ func (c *Client) EnsureTeam(ctx context.Context, t Team, progress func(string)) 
 	return res, nil
 }
 
-// createTeam gör gruppen till ett team. En ny grupp syns inte för Teams på
-// en stund, så 404 försöks igen i upp till 20 minuter.
+// createTeam makes the group a team. A new group is not visible to Teams for
+// a while, so 404 is retried for up to 20 minutes.
 func (c *Client) createTeam(ctx context.Context, groupID, name string, progress func(string)) error {
 	deadline := time.Now().Add(20 * time.Minute)
 	for attempt := 1; ; attempt++ {

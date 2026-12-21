@@ -12,7 +12,7 @@ import (
 	goldap "github.com/go-ldap/ldap/v3"
 )
 
-// Identity är en inloggad användare.
+// Identity is a signed-in user.
 type Identity struct {
 	UID       string   `json:"uid"`
 	Name      string   `json:"name"`
@@ -22,25 +22,25 @@ type Identity struct {
 	Groups    []string `json:"groups"`
 }
 
-// ErrBadCredentials betyder fel användarnamn eller lösenord.
-var ErrBadCredentials = errors.New("fel användarnamn eller lösenord")
+// ErrBadCredentials means a wrong username or password.
+var ErrBadCredentials = errors.New("wrong username or password")
 
-// ErrNoUser betyder att användaren inte finns eller är avstängd.
-var ErrNoUser = errors.New("användaren finns inte eller är avstängd")
+// ErrNoUser means the user does not exist or is disabled.
+var ErrNoUser = errors.New("the user does not exist or is disabled")
 
-// Directory slår upp och autentiserar användare.
+// Directory looks up and authenticates users.
 type Directory interface {
-	// Authenticate kontrollerar lösenordet och returnerar användaren.
+	// Authenticate checks the password and returns the user.
 	Authenticate(uid, password string) (Identity, error)
-	// Lookup hämtar en användare utan lösenord, efter inloggning med passkey.
+	// Lookup fetches a user without a password, after sign-in with a passkey.
 	Lookup(uid string) (Identity, error)
 }
 
-// LDAPDirectory autentiserar mot katalogen med en LDAP-bind som användaren
-// och läser sedan användarens egen post. Uppslag utan lösenord görs med ett
-// tjänstekonto (BindDN).
+// LDAPDirectory authenticates against the directory with an LDAP bind as the
+// user and then reads the user's own entry. Lookups without a password use a
+// service account (BindDN).
 type LDAPDirectory struct {
-	URL          string // ldap:// eller ldaps://
+	URL          string // ldap:// or ldaps://
 	BaseDN       string
 	TLS          *tls.Config
 	BindDN       string
@@ -53,20 +53,20 @@ var userAttrs = []string{"uid", "cn", "givenName", "sn", "mail", "memberOf", "ns
 func (d *LDAPDirectory) Lookup(uid string) (Identity, error) {
 	uid = strings.ToLower(strings.TrimSpace(uid))
 	if d.BindDN == "" {
-		return Identity{}, errors.New("inget tjänstekonto för katalogen är inställt")
+		return Identity{}, errors.New("no service account for the directory is set")
 	}
 	conn, err := d.dial()
 	if err != nil {
-		return Identity{}, fmt.Errorf("kan inte nå katalogen: %w", err)
+		return Identity{}, fmt.Errorf("cannot reach the directory: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
 	if err := conn.Bind(d.BindDN, d.BindPassword); err != nil {
-		return Identity{}, fmt.Errorf("katalogen: tjänstekontot: %w", err)
+		return Identity{}, fmt.Errorf("the directory: the service account: %w", err)
 	}
 	res, err := conn.Search(goldap.NewSearchRequest("ou=people,"+d.BaseDN, goldap.ScopeSingleLevel, goldap.NeverDerefAliases, 2, 10, false,
 		"(uid="+goldap.EscapeFilter(uid)+")", userAttrs, nil))
 	if err != nil {
-		return Identity{}, fmt.Errorf("katalogen: %w", err)
+		return Identity{}, fmt.Errorf("the directory: %w", err)
 	}
 	if len(res.Entries) != 1 || strings.EqualFold(res.Entries[0].GetAttributeValue("nsAccountLock"), "true") {
 		return Identity{}, ErrNoUser
@@ -117,21 +117,21 @@ func (d *LDAPDirectory) dial() (*goldap.Conn, error) {
 		}
 		return goldap.DialURL("ldap://"+host, goldap.DialWithDialer(dialer))
 	}
-	return nil, fmt.Errorf("okänt schema i %q", d.URL)
+	return nil, fmt.Errorf("unknown scheme in %q", d.URL)
 }
 
 // Authenticate implementerar Directory.
 func (d *LDAPDirectory) Authenticate(uid, password string) (Identity, error) {
 	uid = strings.ToLower(strings.TrimSpace(uid))
 	if at := strings.IndexByte(uid, '@'); at > 0 {
-		uid = uid[:at] // anna.svensson@exempel.se fungerar också
+		uid = uid[:at] // anna.svensson@exempel.se works too
 	}
 	if uid == "" || password == "" || strings.ContainsAny(uid, ",=+<>#;\\\"") {
 		return Identity{}, ErrBadCredentials
 	}
 	conn, err := d.dial()
 	if err != nil {
-		return Identity{}, fmt.Errorf("kan inte nå katalogen: %w", err)
+		return Identity{}, fmt.Errorf("cannot reach the directory: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
 	dn := "uid=" + uid + ",ou=people," + d.BaseDN
@@ -139,12 +139,12 @@ func (d *LDAPDirectory) Authenticate(uid, password string) (Identity, error) {
 		if goldap.IsErrorWithCode(err, goldap.LDAPResultInvalidCredentials) {
 			return Identity{}, ErrBadCredentials
 		}
-		return Identity{}, fmt.Errorf("katalogen: %w", err)
+		return Identity{}, fmt.Errorf("the directory: %w", err)
 	}
 	res, err := conn.Search(goldap.NewSearchRequest(dn, goldap.ScopeBaseObject, goldap.NeverDerefAliases, 1, 10, false,
 		"(objectClass=*)", userAttrs, nil))
 	if err != nil || len(res.Entries) != 1 {
-		return Identity{}, fmt.Errorf("katalogen: kan inte läsa %s: %v", dn, err)
+		return Identity{}, fmt.Errorf("the directory: cannot read %s: %v", dn, err)
 	}
 	return identityOf(res.Entries[0]), nil
 }

@@ -1,10 +1,10 @@
-// Package roll läser maskinens roll, som installationsprogrammet skriver i
+// Package roll reads the machine's role, which the installer writes to
 // /etc/emergencycompany/roll (internal/installer).
 //
-// En maskin med rollen dirigent-och-vard kör både dirigenten och
-// värdagenten (ADR 0023). Dirigenten parar då ihop sig med värdagenten på
-// samma maskin utan att teknikern behöver läsa av någon kod: värdagenten
-// skriver koden i CodePath, som bara root kan läsa.
+// A machine with the role dirigent-och-vard runs both the conductor and the
+// host agent (ADR 0023). The conductor then pairs with the host agent on the
+// same machine without the technician reading any code: the host agent
+// writes the code to CodePath, which only root can read.
 package roll
 
 import (
@@ -14,17 +14,17 @@ import (
 	"strings"
 )
 
-// Path är filen med maskinens roll.
+// Path is the file with the machine's role.
 const Path = "/etc/emergencycompany/roll"
 
-// SammaMaskin är rollen där dirigent och värd kör på samma maskin.
+// SammaMaskin is the role where the conductor and host run on the same machine.
 const SammaMaskin = "dirigent-och-vard"
 
-// CodePath är där värdagenten på en maskin med båda rollerna lägger
-// parningskoden åt dirigenten.
+// CodePath is where the host agent on a machine with both roles leaves the
+// pairing code for the conductor.
 const CodePath = "/run/emergencycompany/parningskod"
 
-// Read ger rollen i filen path, eller "" om maskinen inte är installerad.
+// Read gives the role in the file path, or "" if the machine is not installed.
 func Read(path string) string {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -33,11 +33,11 @@ func Read(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// IsSammaMaskin säger om rollfilen path anger att dirigent och värd kör på
-// samma maskin.
+// IsSammaMaskin says whether the role file path says that the conductor and
+// host run on the same machine.
 func IsSammaMaskin(path string) bool { return Read(path) == SammaMaskin }
 
-// WriteCode lägger parningskoden i path, läsbar bara för root.
+// WriteCode puts the pairing code in path, readable only by root.
 func WriteCode(path, code string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -49,7 +49,7 @@ func WriteCode(path, code string) error {
 	return os.Rename(tmp, path)
 }
 
-// ReadCode läser parningskoden i path.
+// ReadCode reads the pairing code in path.
 func ReadCode(path string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -57,7 +57,7 @@ func ReadCode(path string) (string, error) {
 	}
 	c := strings.TrimSpace(string(b))
 	if c == "" {
-		return "", errors.New("parningskoden är tom")
+		return "", errors.New("the pairing code is empty")
 	}
 	return c, nil
 }

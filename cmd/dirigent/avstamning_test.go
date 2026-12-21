@@ -13,8 +13,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
-// Med dirigentens riktiga plan kör en ändrad användare bara stegen för
-// användarna, och en ändrad DNS-post bara DNS-steget.
+// With the conductor's real plan a changed user only runs the steps for the
+// users, and a changed DNS record only the DNS step.
 func TestAvstamningBerordaStegIPlanen(t *testing.T) {
 	env := &Env{StateDir: t.TempDir()}
 	eng, err := plan.New(Steps(env), nil, nil)
@@ -41,13 +41,13 @@ func TestAvstamningBerordaStegIPlanen(t *testing.T) {
 			tc.andra(cur)
 			got := eng.Affected(change(old, cur, miljo.Diff(old, cur)))
 			if strings.Join(got, ",") != tc.want {
-				t.Fatalf("berörda steg = %v, vill ha %s", got, tc.want)
+				t.Fatalf("affected steps = %v, want %s", got, tc.want)
 			}
 		})
 	}
 }
 
-// fakeEngine är planmotorn för avstämningen: stegen blir klara direkt.
+// fakeEngine is the plan engine for the reconciliation: the steps finish right away.
 type fakeEngine struct {
 	mu      sync.Mutex
 	changes []plan.Change
@@ -65,7 +65,7 @@ func (f *fakeEngine) AffectedTitles(c plan.Change) []string {
 	var out []string
 	for _, p := range c.Paths {
 		if strings.HasPrefix(p, "anvandare") || strings.HasPrefix(p, "grupper") {
-			return []string{"Katalogens användare och grupper"}
+			return []string{"The directory's users and groups"}
 		}
 	}
 	return out
@@ -78,7 +78,7 @@ func (f *fakeEngine) States(ids []string) map[string]plan.Status {
 	for _, id := range ids {
 		st := plan.Status{ID: id, Title: id, State: plan.Done}
 		if id == f.fail {
-			st.State, st.Error = plan.Failed, "gick inte"
+			st.State, st.Error = plan.Failed, "did not work"
 		}
 		out[id] = st
 	}
@@ -95,69 +95,69 @@ func TestAvstamning(t *testing.T) {
 		t.Fatal(err)
 	}
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != c1 {
-		t.Fatal("den första commiten är inte avstämd")
+		t.Fatal("the first commit is not reconciled")
 	}
 
-	// En kollega lägger till en användare och en DNS-post i filen.
+	// A colleague adds a user and a DNS record to the file.
 	f, _ := ms.repo.Load(ctx, c1)
 	f.Foretag.Namn = "Contoso Sverige AB"
 	f.Grupper = []miljo.Grupp{{Namn: "ekonomi"}}
 	f.Anvandare = []miljo.Anvandare{{Anvandarnamn: "bo", Fornamn: "Bo", Efternamn: "Berg", Grupper: []string{"ekonomi"}}}
 	f.DNS.Poster = []miljo.DNSPost{{Namn: "intranat", Typ: "A", Varde: "10.20.0.50"}}
 	b, _ := f.Marshal()
-	c2, _ := ms.repo.Commit(ctx, miljo.Gren, c1, b, miljo.Forfattare{Namn: "eva", Epost: "eva@x"}, "Bo och intranätet", time.Time{})
+	c2, _ := ms.repo.Commit(ctx, miljo.Gren, c1, b, miljo.Forfattare{Namn: "eva", Epost: "eva@x"}, "Bo and the intranet", time.Time{})
 
-	// Innan avstämningen gör dirigenten en egen ändring: den läggs ovanpå
-	// och skriver inte över kollegans.
+	// Before the reconciliation the conductor makes its own change: it is put on
+	// top and does not overwrite the colleague's.
 	if _, err := ms.Sync(ctx, dirigentenForfattare); err != nil {
 		t.Fatal(err)
 	}
 	if h, _ := ms.repo.Head(ctx, miljo.Gren); h != c2 {
-		t.Fatal("synken gjorde en commit fast miljön inte ändrats")
+		t.Fatal("the sync made a commit although the environment did not change")
 	}
 
 	ms.reconcileOnce(ctx)
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != c2 {
-		t.Fatal("avstämningen flyttade inte markeringen")
+		t.Fatal("the reconciliation did not move the marker")
 	}
 	if len(fe.changes) != 1 {
-		t.Fatalf("ändringar = %v", fe.changes)
+		t.Fatalf("changes = %v", fe.changes)
 	}
 	ch := fe.changes[0]
 	if ch.Answers["foretag.namn"] != "Contoso Sverige AB" || len(ch.Answers) != 1 {
 		t.Errorf("svar = %v", ch.Answers)
 	}
 	if !slices.Contains(ch.Paths, "anvandare.bo") || !slices.Contains(ch.Paths, "dns.poster.intranat A 10.20.0.50") {
-		t.Errorf("sökvägar = %v", ch.Paths)
+		t.Errorf("paths = %v", ch.Paths)
 	}
 	list := ms.avst.snapshot()
 	if len(list) != 1 || list[0].Tillstand != avstKlar || list[0].Forfattare != "eva" || strings.Join(list[0].Steg, ",") != "anvandare,dns" {
-		t.Fatalf("avstämningar = %+v", list)
+		t.Fatalf("reconciliations = %+v", list)
 	}
 
-	// Domänen kan inte ändras i drift: avstämningen avvisas och markeringen
-	// står kvar.
+	// The domain cannot be changed in production: the reconciliation is rejected
+	// and the marker stays.
 	f.Foretag.Doman = "fabrikam.se"
 	b, _ = f.Marshal()
-	c3, _ := ms.repo.Commit(ctx, miljo.Gren, c2, b, miljo.Forfattare{Namn: "eva", Epost: "eva@x"}, "Ny domän", time.Time{})
+	c3, _ := ms.repo.Commit(ctx, miljo.Gren, c2, b, miljo.Forfattare{Namn: "eva", Epost: "eva@x"}, "New domain", time.Time{})
 	ms.reconcileOnce(ctx)
-	ms.reconcileOnce(ctx) // larmar inte två gånger
+	ms.reconcileOnce(ctx) // does not alert twice
 	list = ms.avst.snapshot()
 	if len(list) != 2 || list[0].Commit != c3 || list[0].Tillstand != avstAvvisad || !strings.Contains(list[0].Fel, "foretag.doman") {
-		t.Fatalf("avstämningar = %+v", list)
+		t.Fatalf("reconciliations = %+v", list)
 	}
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != c2 {
-		t.Fatal("en avvisad version blev avstämd")
+		t.Fatal("a rejected version was reconciled")
 	}
 
-	// Backa till c2 ger en ny commit som stäms av.
+	// Reverting to c2 gives a new commit that is reconciled.
 	c4, err := ms.backa(ctx, c2, ms.author("anna@contoso.se"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ms.reconcileOnce(ctx)
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != c4 {
-		t.Fatal("backningen stämdes inte av")
+		t.Fatal("the revert was not reconciled")
 	}
 	if log, _ := ms.repo.Log(ctx, miljo.Gren, 1); !strings.HasPrefix(log[0].Rubrik, "Go back to "+c2[:12]) || log[0].Forfattare != "anna" {
 		t.Errorf("commit = %+v", log[0])
@@ -179,26 +179,26 @@ func TestAvstamningMisslyckatSteg(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if l := ms.avst.snapshot(); len(l) == 1 && l[0].Tillstand == avstMisslyckad {
-			if !strings.Contains(l[0].Fel, "dns: gick inte") {
-				t.Errorf("fel = %q", l[0].Fel)
+			if !strings.Contains(l[0].Fel, "dns: did not work") {
+				t.Errorf("error = %q", l[0].Fel)
 			}
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("avstämningen misslyckades aldrig: %+v", ms.avst.snapshot())
+			t.Fatalf("the reconciliation never failed: %+v", ms.avst.snapshot())
 		}
 		time.Sleep(time.Millisecond)
 	}
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != c1 {
-		t.Fatal("senast avstämd flyttades trots fel")
+		t.Fatal("last reconciled moved despite the error")
 	}
-	// Steget körs om och lyckas: avstämningen blir klar.
+	// The step reruns and succeeds: the reconciliation is done.
 	fe.mu.Lock()
 	fe.fail = ""
 	fe.mu.Unlock()
 	<-done
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != c2 {
-		t.Fatal("avstämningen blev inte klar efter omkörningen")
+		t.Fatal("the reconciliation was not done after the rerun")
 	}
 }
 
@@ -224,13 +224,13 @@ anvandare:
 	if err != nil {
 		t.Fatal(err)
 	}
-	// bo läggs till, ekonomi skapas, gammal (användare och grupp) tas bort.
-	// anna är oförändrad och skrivs inte om.
+	// bo is added, ekonomi is created, gammal (user and group) is removed.
+	// anna is unchanged and not rewritten.
 	if n != 4 {
-		t.Errorf("%d ändringar", n)
+		t.Errorf("%d changes", n)
 	}
 	if d.users["anna"].PasswordHash != "x" || d.users["bo"].Mail != "bo@contoso.se" || d.users["gammal"].UID != "" {
-		t.Errorf("användare = %+v", d.users)
+		t.Errorf("users = %+v", d.users)
 	}
 	if g := d.groups["ekonomi"]; strings.Join(g.Members, ",") != "anna" || d.groups["gammal"].CN != "" {
 		t.Errorf("grupper = %+v", d.groups)
@@ -238,6 +238,6 @@ anvandare:
 	users, _ = d.Users(ctx)
 	groups, _ = d.Groups(ctx)
 	if n, _ := applyDirectory(ctx, d, f, users, groups); n != 0 {
-		t.Errorf("andra gången %d ändringar", n)
+		t.Errorf("the second time %d changes", n)
 	}
 }

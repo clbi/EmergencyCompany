@@ -1,13 +1,13 @@
 #!/bin/sh
-# Lägger våra program på plats: från bin/ när imagen byggs, och från en ny
-# release när den driftsatta miljön uppdateras (ADR 0021).
+# Puts our programs in place: from bin/ when the image is built, and from a new
+# release when the deployed environment is updated (ADR 0021).
 #
-#   installera-program KÄLLA [ROT]
+#   installera-program SOURCE [ROOT]
 #
-# KÄLLA är innehållet i bin/ (ec-program-linux-amd64.tar.zst uppackad). Varje
-# fil skrivs bredvid den gamla och byter sedan namn, så att program och
-# tjänster som kör behåller den gamla filen tills de startas om. Den förra
-# versionen av dirigent och vardagent sparas som .forra.
+# SOURCE is the content of bin/ (ec-program-linux-amd64.tar.zst unpacked). Each
+# file is written next to the old one and then renamed, so that programs and
+# services that run keep the old file until they are restarted. The previous
+# version of dirigent and vardagent is saved as .forra.
 set -eu
 src=${1:?ange katalogen med programmen}
 root=${2:-}
@@ -15,7 +15,7 @@ bin=$root/usr/local/bin
 lib=$root/usr/lib/emergencycompany
 r=$lib/rootfs
 
-# put KÄLLA MÅL LÄGE: kopiera och byt namn, så att en körande fil inte skrivs över.
+# put SOURCE TARGET MODE: copy and rename, so that a running file is not overwritten.
 put() {
 	[ "$(readlink -f "$1")" = "$(readlink -f "$2" 2>/dev/null || echo -)" ] && return 0
 	install -d -m 0755 "$(dirname "$2")"
@@ -24,7 +24,7 @@ put() {
 	mv -f "$2.ny" "$2"
 }
 
-# Programmen på maskinen: dirigent, vardagent, ec-svc, ec-install med flera.
+# The programs on the machine: dirigent, vardagent, ec-svc, ec-install and more.
 for f in "$src"/*; do
 	[ -f "$f" ] || continue
 	n=$(basename "$f")
@@ -36,18 +36,18 @@ for f in "$src"/*; do
 	put "$f" "$bin/$n" 0755
 done
 
-# Rotkatalogen för de inbyggda tjänsterna (ADR 0005): ec-svc, socd,
-# CCCP-servern och restic.
+# The root directory for the built-in services (ADR 0005): ec-svc, socd,
+# the CCCP server and restic.
 for n in ec-svc socd cccp-server restic; do
 	[ -f "$src/$n" ] && put "$src/$n" "$r/$n" 0755
 done
-# Granskningsverktyget för dirigent, värdar och klienter (ADR 0017).
+# The auditing tool for the conductor, hosts and clients (ADR 0017).
 if [ -f "$src/cccp/wincompliance-tool.zip" ]; then
 	put "$src/cccp/wincompliance-tool.zip" "$lib/cccp/wincompliance-tool.zip" 0644
 	put "$src/cccp/wincompliance-tool.zip" "$r/cccp/wincompliance-tool.zip" 0644
 fi
-# Det klienthanteringen delar ut till Windows (ADR 0008) och till Mac och
-# Linux (ADR 0015), och wimboot för nätverksinstallationen.
+# What client management hands out to Windows (ADR 0008) and to Mac and
+# Linux (ADR 0015), and wimboot for the network installation.
 if [ -d "$src/windows" ]; then
 	for f in "$src"/windows/*; do
 		[ -f "$f" ] || continue

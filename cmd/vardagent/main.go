@@ -1,4 +1,4 @@
-// Command vardagent kör tjänstecontainrar och VM:ar på uppdrag av dirigenten.
+// Command vardagent runs service containers and VMs on behalf of the conductor.
 package main
 
 import (
@@ -42,23 +42,23 @@ import (
 
 func main() {
 	var (
-		showVersion = flag.Bool("version", false, "skriv ut version och avsluta")
-		listen      = flag.String("listen", ":7443", "adress för API:t")
-		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/vardagent", "katalog för certifikat, tillstånd och loggbuffert")
-		ctrBinary   = flag.String("container-binary", "podman", "podman eller docker")
-		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "rotkatalog med ec-svc för inbyggda tjänster")
-		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där parningskoden visas, till exempel /dev/tty1,/dev/ttyS0")
-		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "CCCP-verktyget (zip) för värdens egen granskning")
-		rollFil     = flag.String("roll", roll.Path, "filen med maskinens roll")
-		kodFil      = flag.String("lokal-kod", roll.CodePath, "där parningskoden läggs åt dirigenten när den kör på samma maskin")
+		showVersion = flag.Bool("version", false, "print the version and exit")
+		listen      = flag.String("listen", ":7443", "address for the API")
+		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/vardagent", "directory for certificates, state and log buffer")
+		ctrBinary   = flag.String("container-binary", "podman", "podman or docker")
+		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "root directory with ec-svc for built-in services")
+		ttys        = flag.String("banner-tty", "", "comma-separated terminals where the pairing code is shown, for example /dev/tty1,/dev/ttyS0")
+		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "the CCCP tool (zip) for the host's own audit")
+		rollFil     = flag.String("roll", roll.Path, "the file with the machine's role")
+		kodFil      = flag.String("lokal-kod", roll.CodePath, "where the pairing code is left for the conductor when it runs on the same machine")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	// Kör dirigenten på samma maskin (ADR 0023) får den parningskoden i en
-	// fil i stället för från skärmen.
+	// When the conductor runs on the same machine (ADR 0023) it gets the
+	// pairing code from a file instead of from the screen.
 	if !roll.IsSammaMaskin(*rollFil) {
 		*kodFil = ""
 	}
@@ -91,7 +91,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 		}
 		rt[agentapi.Container] = ctrs
 		kinds = append(kinds, agentapi.Container)
-		// Avbilderna hämtas på nytt varje natt (ADR 0021).
+		// The images are fetched again every night (ADR 0021).
 		images = &vardagent.ImageUpdater{C: ctrs, Log: log, Hour: 4}
 		go images.Run(ctx)
 	}
@@ -103,7 +103,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 		h, _ := os.Hostname()
 		ifs, err := hostnet.Default.Interfaces()
 		if err != nil {
-			log.Warn("kan inte lista nätverkskort", "fel", err)
+			log.Warn("cannot list network cards", "error", err)
 		}
 		upd := osupdate.Read("/")
 		if images != nil {
@@ -119,7 +119,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 			return err
 		}
 	}
-	// Loggar från containrarna och systemjournalen följer med till socd.
+	// Logs from the containers and the system journal go along to socd.
 	fwd := &logfwd.Forwarder{Exporter: exp, StateDir: filepath.Join(stateDir, "logg"), Log: log}
 	if _, ok := rt[agentapi.Container]; ok {
 		fwd.Podman = ctrBinary
@@ -128,8 +128,8 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 		fwd.Journal = true
 	}
 	go fwd.Run(ctx)
-	// Värden granskar sig själv med CCCP när dirigenten talat om var
-	// CCCP-servern finns (ADR 0017).
+	// The host audits itself with CCCP once the conductor has said where
+	// the CCCP server is (ADR 0017).
 	cccp := cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)
 
 	backup := &vardbackup.Backup{
@@ -141,11 +141,11 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 		Log:       log,
 	}
 	if _, err := os.Stat(backup.Restic); err != nil {
-		backup.Restic = "" // restic i PATH
+		backup.Restic = "" // restic in PATH
 	}
 
-	// Värdens egen brandvägg (ADR 0016). Den laddas efter parningen, så att
-	// parningsporten är öppen tills dess.
+	// The host's own firewall (ADR 0016). It is loaded after pairing, so that
+	// the pairing port is open until then.
 	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json"), Dirigent: localCode != ""}
 	if _, err := exec.LookPath("nft"); err == nil {
 		if c, ok := rt[agentapi.Container]; ok {
@@ -158,23 +158,23 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 			}
 		}
 		if err := fw.Apply(ctx); err != nil {
-			log.Warn("värdens brandvägg kunde inte laddas", "fel", err)
+			log.Warn("the host firewall could not be loaded", "error", err)
 		}
-		log.Info("värdens brandvägg", "läge", fw.Status())
+		log.Info("the host firewall", "mode", fw.Status())
 		apiRT = runtime.Firewalled{Runtime: rt, FW: fw}
 	} else {
-		log.Warn("nft saknas, värden har ingen egen brandvägg")
+		log.Warn("nft is missing, the host has no firewall of its own")
 	}
 
 	tlsConf, err := serverTLS(tlsDir)
 	if err != nil {
-		return fmt.Errorf("värden är inte parad med en dirigent (%w)", err)
+		return fmt.Errorf("the host is not paired with a conductor (%w)", err)
 	}
 	srv := &http.Server{
 		Addr: listen,
 		Handler: vardagent.Handler(apiRT, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithReboot(osupdate.Reboot),
 			vardagent.WithProgram(&programuppdatering.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
-				// systemd startar värdagenten igen med de nya programmen (Restart=always).
+				// systemd starts the host agent again with the new programs (Restart=always).
 				os.Exit(0)
 			}), vardagent.WithBackup(backup), vardagent.WithFirewall(hostfw.List), vardagent.WithLogging(func(l agentapi.Logging) error {
 				err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
@@ -188,7 +188,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 		TLSConfig:         tlsConf,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	log.Info("vardagent startar", "version", version.Version, "listen", listen, "typer", kinds)
+	log.Info("vardagent starting", "version", version.Version, "listen", listen, "kinds", kinds)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServeTLS("", "") }()
 	select {
@@ -204,9 +204,10 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 	return srv.Shutdown(shutdown)
 }
 
-// pair väntar på att en dirigent parar ihop sig med värden. Koden skrivs ut
-// på konsolen så att teknikern kan läsa av den. Kör dirigenten på samma
-// maskin läggs koden i stället i filen localCode, där dirigenten hämtar den.
+// pair waits for a conductor to pair with the host. The code is printed
+// on the console so that the technician can read it. When the conductor runs
+// on the same machine, the code is instead put in the file localCode, where
+// the conductor picks it up.
 func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string, localCode string) error {
 	hostname, _ := os.Hostname()
 	actx, cancel := context.WithCancel(ctx)
@@ -215,7 +216,7 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string, loca
 		err := pairing.Announce(actx, fmt.Sprintf("255.255.255.255:%d", pairing.AnnouncePort),
 			pairing.Announcement{Hostname: hostname, Port: pairing.PairPort}, 3*time.Second)
 		if err != nil {
-			log.Warn("kunde inte annonsera värden", "fel", err)
+			log.Warn("could not announce the host", "error", err)
 		}
 	}()
 	if localCode != "" {
@@ -224,17 +225,17 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string, loca
 	h := &pairing.Host{Dir: dir, Hostname: hostname, Log: log, OnCode: func(code string) {
 		if localCode != "" {
 			if err := roll.WriteCode(localCode, code); err != nil {
-				log.Warn("kan inte lämna parningskoden till dirigenten", "fel", err)
+				log.Warn("cannot leave the pairing code for the conductor", "error", err)
 			}
 			banner.Write(os.Stderr, ttys, banner.Box(
-				fmt.Sprintf("Värd %s väntar på dirigenten på samma maskin.", hostname),
-				"Ingen kod behövs: de paras ihop av sig själva.",
+				fmt.Sprintf("Host %s is waiting for the conductor on the same machine.", hostname),
+				"No code is needed: they pair by themselves.",
 			))
 			return
 		}
 		banner.Write(os.Stderr, ttys, banner.Box(
-			fmt.Sprintf("Värd %s (%s) väntar på att paras ihop.", hostname, strings.Join(banner.Addresses(), ", ")),
-			"Ange den här koden i dirigentens webbgränssnitt:",
+			fmt.Sprintf("Host %s (%s) is waiting to be paired.", hostname, strings.Join(banner.Addresses(), ", ")),
+			"Enter this code in the conductor's web interface:",
 			"",
 			"         "+code[:3]+" "+code[3:],
 		))
@@ -242,8 +243,8 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string, loca
 	return h.Run(ctx, fmt.Sprintf(":%d", pairing.PairPort))
 }
 
-// serverTLS läser värdens certifikat och dirigentens CA. Bara klienter med
-// certifikat från den CA:n släpps in.
+// serverTLS reads the host's certificate and the conductor's CA. Only clients with
+// certificates from that CA are let in.
 func serverTLS(dir string) (*tls.Config, error) {
 	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "vard.crt"), filepath.Join(dir, "vard.key"))
 	if err != nil {

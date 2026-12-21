@@ -21,8 +21,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/pki"
 )
 
-// syslogd är en liten syslog-mottagare över TLS som kräver klientcertifikat,
-// som socd.
+// syslogd is a small syslog receiver over TLS that requires client certificates,
+// like socd.
 type syslogd struct {
 	ln    net.Listener
 	mu    sync.Mutex
@@ -31,7 +31,7 @@ type syslogd struct {
 	conns []net.Conn
 }
 
-// dropAll stänger alla anslutningar, som när socd startas om.
+// dropAll closes all connections, as when socd is restarted.
 func (s *syslogd) dropAll() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -135,23 +135,23 @@ func TestBuffersUntilConfiguredThenSendsSyslog(t *testing.T) {
 	exp.SetHostname("dirigent-1")
 	var local bytes.Buffer
 	log := New(Options{Component: "dirigent", Output: &local, Exporter: exp})
-	log.WithGroup("steg").Info("startar", "id", "dns", "försök", 1)
+	log.WithGroup("step").Info("starting", "id", "dns", "attempt", 1)
 
 	if err := exp.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if len(srv.got()) != 0 {
-		t.Fatal("skickade innan socd var inställt")
+		t.Fatal("sent before socd was set up")
 	}
-	if !strings.Contains(local.String(), `"msg":"startar"`) {
-		t.Fatalf("lokal logg saknas: %s", local.String())
+	if !strings.Contains(local.String(), `"msg":"starting"`) {
+		t.Fatalf("local log missing: %s", local.String())
 	}
 
 	if err := exp.Configure(p.settings(srv.ln.Addr().String())); err != nil {
 		t.Fatal(err)
 	}
-	log.Warn("andra raden\nmed radbrytning", "sökväg", "/a b")
-	if err := exp.Write(Record{Time: time.Now(), Level: "ERROR", Msg: "från containern", App: "ec-mattermost"}); err != nil {
+	log.Warn("second line\nwith line break", "path", "/a b")
+	if err := exp.Write(Record{Time: time.Now(), Level: "ERROR", Msg: "from the container", App: "ec-mattermost"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := exp.Flush(context.Background()); err != nil {
@@ -159,14 +159,14 @@ func TestBuffersUntilConfiguredThenSendsSyslog(t *testing.T) {
 	}
 	waitFor(t, func() bool { return len(srv.got()) == 3 })
 	msgs := srv.got()
-	if !strings.HasPrefix(msgs[0], "<134>1 ") || !strings.Contains(msgs[0], " dirigent-1 dirigent - - - startar ") ||
-		!strings.Contains(msgs[0], "steg.id=dns") || !strings.Contains(msgs[0], "steg.försök=1") || !strings.Contains(msgs[0], "component=dirigent") {
-		t.Fatalf("första: %q", msgs[0])
+	if !strings.HasPrefix(msgs[0], "<134>1 ") || !strings.Contains(msgs[0], " dirigent-1 dirigent - - - starting ") ||
+		!strings.Contains(msgs[0], "step.id=dns") || !strings.Contains(msgs[0], "step.attempt=1") || !strings.Contains(msgs[0], "component=dirigent") {
+		t.Fatalf("first: %q", msgs[0])
 	}
-	if !strings.HasPrefix(msgs[1], "<132>1 ") || !strings.Contains(msgs[1], "andra raden med radbrytning") || !strings.Contains(msgs[1], `sökväg="/a b"`) {
+	if !strings.HasPrefix(msgs[1], "<132>1 ") || !strings.Contains(msgs[1], "second line with line break") || !strings.Contains(msgs[1], `path="/a b"`) {
 		t.Fatalf("andra: %q", msgs[1])
 	}
-	if !strings.HasPrefix(msgs[2], "<131>1 ") || !strings.Contains(msgs[2], " dirigent-1 ec-mattermost - - - från containern") {
+	if !strings.HasPrefix(msgs[2], "<131>1 ") || !strings.Contains(msgs[2], " dirigent-1 ec-mattermost - - - from the container") {
 		t.Fatalf("tredje: %q", msgs[2])
 	}
 	srv.mu.Lock()
@@ -175,25 +175,25 @@ func TestBuffersUntilConfiguredThenSendsSyslog(t *testing.T) {
 	}
 	srv.mu.Unlock()
 
-	// Bufferten är tom efter lyckad export.
+	// The buffer is empty after a successful export.
 	if err := exp.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(100 * time.Millisecond)
 	if len(srv.got()) != 3 {
-		t.Fatal("skickade samma poster igen")
+		t.Fatal("sent the same entries again")
 	}
 
-	// Inställningarna finns kvar efter omstart.
+	// The settings remain after a restart.
 	exp2, _ := NewExporter(dir, "dirigent")
 	if !exp2.Configured() {
-		t.Fatal("inställningarna sparades inte")
+		t.Fatal("the settings were not saved")
 	}
 }
 
 func TestKeepsRecordsWhenSocdIsDown(t *testing.T) {
 	p := newPKI(t)
-	// En adress där ingen lyssnar.
+	// An address where nobody listens.
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	dead := l.Addr().String()
 	_ = l.Close()
@@ -203,11 +203,11 @@ func TestKeepsRecordsWhenSocdIsDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := New(Options{Component: "vardagent", Exporter: exp})
-	log.Error("ett")
+	log.Error("one")
 	if err := exp.Flush(context.Background()); err == nil {
-		t.Fatal("väntade fel")
+		t.Fatal("expected an error")
 	}
-	log.Info("två")
+	log.Info("two")
 
 	srv := startSyslogd(t, p)
 	if err := exp.Configure(p.settings(srv.ln.Addr().String())); err != nil {
@@ -217,7 +217,7 @@ func TestKeepsRecordsWhenSocdIsDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return len(srv.got()) == 2 })
-	if m := srv.got(); !strings.Contains(m[0], " ett ") || !strings.Contains(m[1], " två ") {
+	if m := srv.got(); !strings.Contains(m[0], " one ") || !strings.Contains(m[1], " two ") {
 		t.Fatalf("ordning: %q", m)
 	}
 }
@@ -228,7 +228,7 @@ func TestReconnectsWhenSocdDropsTheConnection(t *testing.T) {
 	exp, _ := NewExporter(t.TempDir(), "dirigent")
 	_ = exp.Configure(p.settings(srv.ln.Addr().String()))
 	defer exp.Close()
-	for i, msg := range []string{"första", "andra", "tredje"} {
+	for i, msg := range []string{"first", "second", "third"} {
 		_ = exp.Write(Record{Level: "INFO", Msg: msg})
 		if err := exp.Flush(context.Background()); err != nil {
 			t.Fatal(err)
@@ -242,19 +242,19 @@ func TestReconnectsWhenSocdDropsTheConnection(t *testing.T) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	if len(srv.conns) != 1 {
-		t.Fatalf("väntade att anslutningen återanvänds efter återanslutning, fick %d", len(srv.conns))
+		t.Fatalf("expected the connection to be reused after reconnecting, got %d", len(srv.conns))
 	}
 }
 
 func TestRejectsWrongServer(t *testing.T) {
 	p := newPKI(t)
 	other := newPKI(t)
-	srv := startSyslogd(t, other) // certifikat från en annan CA
+	srv := startSyslogd(t, other) // certificate from another CA
 	exp, _ := NewExporter(t.TempDir(), "dirigent")
 	_ = exp.Configure(p.settings(srv.ln.Addr().String()))
 	_ = exp.Write(Record{Level: "INFO", Msg: "hemligt"})
 	if err := exp.Flush(context.Background()); err == nil {
-		t.Fatal("skickade till en server som inte är socd")
+		t.Fatal("sent to a server that is not socd")
 	}
 	if len(srv.got()) != 0 {
 		t.Fatal("posten kom fram")
@@ -270,11 +270,11 @@ func TestFormat(t *testing.T) {
 	}
 }
 
-// TestRealSocd skickar till en riktig socd när EC_SOCD_BIN pekar på binären.
+// TestRealSocd sends to a real socd when EC_SOCD_BIN points to the binary.
 func TestRealSocd(t *testing.T) {
 	bin := os.Getenv("EC_SOCD_BIN")
 	if bin == "" {
-		t.Skip("EC_SOCD_BIN är inte satt")
+		t.Skip("EC_SOCD_BIN is not set")
 	}
 	p := newPKI(t)
 	dir := t.TempDir()
@@ -304,21 +304,21 @@ func TestRealSocd(t *testing.T) {
 	exp.SetHostname("dirigent-1")
 	_ = exp.Configure(p.settings(addr))
 	log := New(Options{Component: "dirigent", Exporter: exp})
-	log.Warn("misslyckad inloggning", "användare", "anna")
+	log.Warn("failed sign-in", "user", "anna")
 	waitFor(t, func() bool { return exp.Flush(context.Background()) == nil })
 
 	var ev map[string]any
 	waitFor(t, func() bool {
-		o, err := exec.Command(bin, "search", "-data", filepath.Join(dir, "data"), "-since", "1h", "-json", "inloggning").Output()
+		o, err := exec.Command(bin, "search", "-data", filepath.Join(dir, "data"), "-since", "1h", "-json", "failed").Output()
 		if err != nil || len(bytes.TrimSpace(o)) == 0 {
 			return false
 		}
 		return json.Unmarshal(bytes.SplitN(o, []byte("\n"), 2)[0], &ev) == nil
 	})
 	b, _ := json.Marshal(ev)
-	for _, want := range []string{"dirigent-1", "misslyckad inloggning", "anna", "cn=vard-1"} {
+	for _, want := range []string{"dirigent-1", "failed sign-in", "anna", "cn=vard-1"} {
 		if !strings.Contains(string(b), want) {
-			t.Fatalf("saknar %q i %s\nsocd: %s", want, b, out.String())
+			t.Fatalf("missing %q in %s\nsocd: %s", want, b, out.String())
 		}
 	}
 }
@@ -332,5 +332,5 @@ func waitFor(t *testing.T, f func() bool) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatal("tidsgräns")
+	t.Fatal("timeout")
 }

@@ -1,6 +1,6 @@
-// Package logging ger alla komponenter strukturerad loggning (JSON via log/slog)
-// och export till socd. Loggposter buffras på disk tills socd går att nå, så att
-// inget går förlorat under uppbyggnaden innan socd är deployad (se ADR 0004).
+// Package logging gives all components structured logging (JSON via log/slog)
+// and export to socd. Log entries are buffered on disk until socd can be reached, so that
+// nothing is lost during the build-up before socd is deployed (see ADR 0004).
 package logging
 
 import (
@@ -10,20 +10,20 @@ import (
 	"time"
 )
 
-// Options styr en loggers beteende.
+// Options controls a logger's behaviour.
 type Options struct {
-	// Component är komponentens namn, till exempel "dirigent" eller "dns".
-	// Det blir service.name i socd.
+	// Component is the component's name, for example "dirigent" or "dns".
+	// It becomes service.name in socd.
 	Component string
-	// Level är lägsta nivå som loggas. Standard är Info.
+	// Level is the lowest level that is logged. Default is Info.
 	Level slog.Leveler
-	// Output är dit JSON-loggarna skrivs lokalt. Standard är ingenstans.
+	// Output is where the JSON logs are written locally. Default is nowhere.
 	Output io.Writer
-	// Exporter skickar loggarna vidare till socd. Kan vara nil.
+	// Exporter sends the logs on to socd. Can be nil.
 	Exporter *Exporter
 }
 
-// New skapar en logger som skriver JSON till Output och lägger varje post i
+// New creates a logger that writes JSON to Output and puts each entry in
 // Exporter.
 func New(opts Options) *slog.Logger {
 	if opts.Level == nil {
@@ -44,7 +44,7 @@ type handler struct {
 	local  slog.Handler
 	level  slog.Leveler
 	exp    *Exporter
-	attrs  []slog.Attr // redan kvalificerade med grupprefix
+	attrs  []slog.Attr // already qualified with group prefix
 	prefix string
 }
 

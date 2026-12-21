@@ -31,22 +31,22 @@ Build with `make export`, which gives `bin/ec-export-windows-amd64.exe` and the 
 On a domain-joined Windows computer, signed in as an ordinary domain user (Kerberos, no password needed):
 
 ```powershell
-.\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -entra -krypterat
+.\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -entra -encrypt
 ```
 
 From another computer, with a domain account:
 
 ```sh
-ec-export -ad -ad-server dc01.corp.exempel.se -ad-anvandare anna@corp.exempel.se -krypterat
+ec-export -ad -ad-server dc01.corp.exempel.se -ad-user anna@corp.exempel.se -encrypt
 ```
 
 The flags in brief (`ec-export -h` shows them all):
 
-- `-ad`: Active Directory over LDAPS (port 636). The domain controller is looked up in DNS if `-ad-server` is not given. `-ad-tls starttls` if LDAPS is not enabled; `-ad-okontrollerat-cert` if the domain controller's certificate is not trusted on the computer.
+- `-ad`: Active Directory over LDAPS (port 636). The domain controller is looked up in DNS if `-ad-server` is not given. `-ad-tls starttls` if LDAPS is not enabled; `-ad-insecure-cert` if the domain controller's certificate is not trusted on the computer.
 - `-entra`: Entra ID and M365 via Microsoft Graph. The program shows a code that is entered at microsoft.com/devicelogin; sign in with an account that may read the directory (the Global Reader role is enough). `-entra-tenant foretaget.onmicrosoft.com` if the account exists in several tenants.
 - `-dhcp-server name`: runs `Export-DhcpServer` against the server (Windows only, requires the DHCP tools in RSAT). Otherwise you run `Export-DhcpServer -File dhcp.xml` on the DHCP server and give `-dhcp-xml dhcp.xml`.
 - `-dns-axfr zone@server`: zone transfer from a DNS server outside AD, for example BIND. Can be given several times.
-- `-krypterat` (encrypted): encrypts the package (AES-256-GCM with a key from scrypt). The passphrase is asked for, or read from `EC_EXPORT_LOSENFRAS` when run as a scheduled task. The AD password can likewise be given in `EC_AD_LOSENORD`.
+- `-encrypt`: encrypts the package (AES-256-GCM with a key from scrypt). The passphrase is asked for, or read from `EC_EXPORT_PASSPHRASE` when run as a scheduled task. The AD password can likewise be given in `EC_AD_PASSWORD`.
 
 ## The package
 
@@ -68,6 +68,6 @@ Run the export once a month and when many people have joined or left, for exampl
 On the GUI's **Exportpaket** (Export package) page the technician chooses the file and enters the passphrase if the package is encrypted. Do this before the plan's first questions are answered:
 
 - The company's name and domain are filled in as suggestions. The new network is suggested so that it does not clash with the old one.
-- On the **Användare** (Users) page there is the button *Hämta användare från exportpaketet* (Get users from the export package), which shows the same preview as a CSV file. Everyone gets new passwords.
+- On the **Users** page there is the button *Get the users from the export package*, which shows the same preview as a CSV file. Everyone gets new passwords.
 - The DNS step adds the company's external records (MX, SPF, CNAMEs to cloud services, public addresses). Internal names that pointed to the old network are shown on the Export package page and must be recreated by hand.
 - The page also shows DHCP reservations (often printers), computers per operating system, old servers and the checklist of what is gathered by hand.

@@ -1,10 +1,10 @@
-// Package csvimport läser användare från en CSV-fil, som teknikern kan ha
-// fått från företagets lönesystem eller ett kalkylark.
+// Package csvimport reads users from a CSV file, which the technician may have
+// got from the company's payroll system or a spreadsheet.
 //
-// Kolumner (rubrikraden avgör ordningen, skiftläge och åäö spelar ingen roll):
-// förnamn, efternamn, användarnamn (valfri), e-post (valfri), grupper (valfri).
-// Avgränsare kan vara semikolon (svensk Excel), komma eller tab. Grupper
-// skiljs åt med komma, lodstreck eller mellanslag.
+// Columns (the header row decides the order; case and åäö do not matter):
+// first name, last name, username (optional), email (optional), groups (optional),
+// in English or Swedish. The separator can be semicolon (Swedish Excel), comma or tab.
+// Groups are separated by comma, vertical bar or space.
 package csvimport
 
 import (
@@ -21,7 +21,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Row är en rad från filen.
+// Row is a row from the file.
 type Row struct {
 	Line        int      `json:"line"`
 	UID         string   `json:"uid"`
@@ -33,7 +33,7 @@ type Row struct {
 	GeneratedID bool     `json:"generatedUid,omitempty"`
 }
 
-// OK säger om raden kan importeras.
+// OK says whether the row can be imported.
 func (r Row) OK() bool { return len(r.Errors) == 0 }
 
 var columns = map[string][]string{
@@ -49,13 +49,13 @@ var (
 	groupRE = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 )
 
-// Parse läser filen. domain används för att föreslå e-postadresser.
+// Parse reads the file. domain is used to suggest email addresses.
 func Parse(r io.Reader, domain string) ([]Row, error) {
 	data, err := io.ReadAll(io.LimitReader(r, 10<<20))
 	if err != nil {
 		return nil, err
 	}
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")) // UTF-8 BOM från Excel
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")) // UTF-8 BOM from Excel
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, errors.New("the file is empty")
 	}
@@ -137,7 +137,7 @@ func Parse(r io.Reader, domain string) ([]Row, error) {
 		}
 		if prev, dup := seen[row.UID]; dup && row.UID != "" {
 			if row.GeneratedID {
-				// Gör föreslagna namn unika: anna.svensson2.
+				// Make suggested names unique: anna.svensson2.
 				for n := 2; ; n++ {
 					cand := fmt.Sprintf("%s%d", row.UID, n)
 					if _, taken := seen[cand]; !taken {
@@ -174,7 +174,7 @@ func detectSeparator(data []byte) rune {
 	return best
 }
 
-// SuggestUID föreslår ett användarnamn: anna.svensson för Anna Svensson.
+// SuggestUID suggests a username: anna.svensson for Anna Svensson.
 func SuggestUID(given, surname string) string {
 	clean := func(s string) string {
 		s = strings.ToLower(Transliterate(s))
@@ -188,7 +188,7 @@ func SuggestUID(given, surname string) string {
 		}
 		return strings.Trim(b.String(), "-")
 	}
-	given = strings.Fields(given + " ")[0] // bara första förnamnet
+	given = strings.Fields(given + " ")[0] // only the first given name
 	uid := clean(given) + "." + clean(surname)
 	if len(uid) > 32 {
 		uid = strings.TrimRight(uid[:32], ".-")
@@ -196,7 +196,7 @@ func SuggestUID(given, surname string) string {
 	return uid
 }
 
-// Transliterate tar bort diakritiska tecken: Åsa Öberg -> Asa Oberg.
+// Transliterate removes diacritics: Åsa Öberg -> Asa Oberg.
 func Transliterate(s string) string {
 	var b strings.Builder
 	for _, r := range norm.NFD.String(s) {

@@ -26,11 +26,11 @@ func TestForgejoAvbildenFoljerMed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(b), "\n"+gitserver.Image+"\n") {
-		t.Fatalf("%s saknas i image/avbilder.txt", gitserver.Image)
+		t.Fatalf("%s missing in image/avbilder.txt", gitserver.Image)
 	}
 }
 
-// fakeForgejoAPI är git-serverns API i minnet.
+// fakeForgejoAPI is the git server's API in memory.
 type fakeForgejoAPI struct {
 	mu    sync.Mutex
 	calls []string
@@ -78,7 +78,7 @@ func (f *fakeForgejoAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.hooks = append(f.hooks, body)
 	case r.Method == http.MethodPost && path == "/repos/foretaget/miljo/branch_protections":
 		if body["enable_status_check"] != true || body["push_whitelist_usernames"].([]any)[0] != "dirigenten" {
-			http.Error(w, "fel skydd", http.StatusBadRequest)
+			http.Error(w, "wrong protection", http.StatusBadRequest)
 			return
 		}
 		f.have["/repos/foretaget/miljo/branch_protections/main"] = true
@@ -105,11 +105,11 @@ func TestSetupForgejo(t *testing.T) {
 		"POST /repos/foretaget/miljo/hooks", "PATCH /repos/foretaget/miljo/hooks/7",
 		"POST /repos/foretaget/miljo/branch_protections", "PATCH /repos/foretaget/miljo/branch_protections/main"} {
 		if !strings.Contains(all, want) {
-			t.Errorf("saknar %q i\n%s", want, all)
+			t.Errorf("missing %q in\n%s", want, all)
 		}
 	}
 	if strings.Count(all, "POST /orgs\n") != 1 || len(fake.hooks) != 1 {
-		t.Errorf("skapade två gånger:\n%s", all)
+		t.Errorf("created twice:\n%s", all)
 	}
 }
 
@@ -138,16 +138,16 @@ func TestWebhook(t *testing.T) {
 	}
 	h := ms.webhook()
 	push := map[string]any{"ref": "refs/heads/main", "after": "0123456789abcdef", "pusher": map[string]string{"login": "eva"}}
-	if code := signed(t, h, "fel", "push", push); code != http.StatusUnauthorized {
-		t.Errorf("fel signatur gav %d", code)
+	if code := signed(t, h, "wrong", "push", push); code != http.StatusUnauthorized {
+		t.Errorf("wrong signature gave %d", code)
 	}
 	if code := signed(t, h, "hemligt", "push", push); code != http.StatusNoContent {
-		t.Errorf("rätt signatur gav %d", code)
+		t.Errorf("right signature gave %d", code)
 	}
 	select {
 	case <-ms.kickRemote:
 	default:
-		t.Error("webhooken väckte inte synken mot git-servern")
+		t.Error("the webhook did not wake the sync with the git server")
 	}
 }
 
@@ -166,15 +166,15 @@ func TestRemoteSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	if h, _ := server.Head(ctx, miljo.Gren); h != c1 {
-		t.Fatal("repot skickades inte till git-servern")
+		t.Fatal("the repo was not sent to the git server")
 	}
 
-	// En pull request mergas på git-servern.
+	// A pull request is merged on the git server.
 	f, _ := server.Load(ctx, c1)
 	f.DNS.Poster = []miljo.DNSPost{{Namn: "intranat", Typ: "A", Varde: "10.20.0.50"}}
 	b, _ := f.Marshal()
-	c2, _ := server.Commit(ctx, miljo.Gren, c1, b, miljo.Forfattare{Namn: "eva", Epost: "e@x"}, "intranät", time.Time{})
-	// Samtidigt läggs en användare till i GUI:t.
+	c2, _ := server.Commit(ctx, miljo.Gren, c1, b, miljo.Forfattare{Namn: "eva", Epost: "e@x"}, "intranet", time.Time{})
+	// At the same time a user is added in the GUI.
 	_, _ = dir.PutUser(ctx, ldap.User{UID: "bo", GivenName: "Bo", Surname: "Berg"})
 	c3, err := ms.Sync(ctx, ms.author("anna@contoso.se"))
 	if err != nil {
@@ -186,19 +186,19 @@ func TestRemoteSync(t *testing.T) {
 	}
 	got, err := server.Load(ctx, miljo.Gren)
 	if err != nil || len(got.DNS.Poster) != 1 || len(got.Anvandare) != 1 {
-		t.Fatalf("git-servern har %v %+v", err, got)
+		t.Fatalf("the git server has %v %+v", err, got)
 	}
 	head, _ := ms.repo.Head(ctx, miljo.Gren)
 	if sh, _ := server.Head(ctx, miljo.Gren); sh != head || head == c3 || !ms.repo.IsAncestor(ctx, c2, head) {
-		t.Fatal("main är inte i takt med git-servern")
+		t.Fatal("main is not in step with the git server")
 	}
 	select {
 	case <-ms.kick:
 	default:
-		t.Error("avstämningen väcktes inte")
+		t.Error("reconciliation was not woken")
 	}
 	if st := ms.remote.snapshot(); st["fel"] != "" || st["fore"] != false || len(st["krockar"].([]string)) != 0 {
-		t.Errorf("läge = %v", st)
+		t.Errorf("state = %v", st)
 	}
 	_ = env
 }

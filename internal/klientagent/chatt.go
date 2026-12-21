@@ -1,7 +1,7 @@
 package klientagent
 
-// Chattprogrammet (Mattermost Desktop) på Mac och Linux. Windows ställs in
-// med registervärden från klienthanteringen.
+// The chat program (Mattermost Desktop) on Mac and Linux. Windows is configured
+// with registry values from client management.
 
 import (
 	"context"
@@ -16,11 +16,11 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// ChatPrefsMac är chattprogrammets hanterade inställningar på Mac, som
-// programmet läser med CFPreferences (samma nycklar som Windows GPO).
+// ChatPrefsMac is the chat program's managed settings on Mac, which
+// the program reads with CFPreferences (the same keys as the Windows GPO).
 const ChatPrefsMac = "/Library/Managed Preferences/Mattermost.Desktop.plist"
 
-// packageFormat är deb eller rpm: vilka paket Linux-datorn installerar.
+// packageFormat is deb or rpm: which packages the Linux computer installs.
 func (u *Unix) packageFormat() string {
 	switch {
 	case u.has("apt-get"):
@@ -31,8 +31,8 @@ func (u *Unix) packageFormat() string {
 	return ""
 }
 
-// installDMG monterar en skivavbild och kopierar programmet i den till
-// /Applications, i stället för en tidigare version.
+// installDMG mounts a disk image and copies the program in it to
+// /Applications, replacing an earlier version.
 func (u *Unix) installDMG(ctx context.Context, file string) error {
 	mnt, err := os.MkdirTemp("", "ec-dmg-")
 	if err != nil {
@@ -45,7 +45,7 @@ func (u *Unix) installDMG(ctx context.Context, file string) error {
 	defer func() { _, _ = u.run(context.WithoutCancel(ctx), "hdiutil", "detach", mnt, "-force") }()
 	apps, _ := filepath.Glob(filepath.Join(mnt, "*.app"))
 	if len(apps) != 1 {
-		return fmt.Errorf("skivavbilden har %d program, väntade ett", len(apps))
+		return fmt.Errorf("the disk image has %d programs, expected one", len(apps))
 	}
 	dst := u.p(filepath.Join("/Applications", filepath.Base(apps[0])))
 	if err := os.RemoveAll(dst); err != nil {
@@ -55,8 +55,8 @@ func (u *Unix) installDMG(ctx context.Context, file string) error {
 	return err
 }
 
-// chatMac skriver chattprogrammets inställningar: företagets server
-// förinställd, och ingen egen uppdatering eftersom agenten uppdaterar.
+// chatMac writes the chat program's settings: the company server
+// preset, and no own updates since the agent updates.
 func (u *Unix) chatMac(c *klientapi.Chat) error {
 	if c == nil {
 		return nil
@@ -88,9 +88,9 @@ func (u *Unix) chatMac(c *klientapi.Chat) error {
 	return err
 }
 
-// chatUserConfig lägger till företagets server i chattprogrammets
-// inställningar för en användare på Linux, där programmet inte läser några
-// policyer. Användarens egna inställningar och servrar behålls.
+// chatUserConfig adds the company server to the chat program's
+// settings for a user on Linux, where the program reads no
+// policies. The user's own settings and servers are kept.
 func chatUserConfig(path string, c klientapi.Chat) error {
 	cfg := map[string]any{}
 	b, err := os.ReadFile(path)
@@ -102,10 +102,10 @@ func chatUserConfig(path string, c klientapi.Chat) error {
 		return err
 	default:
 		if err := json.Unmarshal(b, &cfg); err != nil {
-			return nil // programmet skriver om en trasig fil själv
+			return nil // the program rewrites a broken file itself
 		}
 		if v, _ := cfg["version"].(float64); v != 4 {
-			return nil // ett annat format, som programmet uppgraderar själv
+			return nil // another format, which the program upgrades itself
 		}
 	}
 	servers, _ := cfg["servers"].([]any)

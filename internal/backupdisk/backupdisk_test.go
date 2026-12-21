@@ -24,7 +24,7 @@ func (f *fake) run(_ context.Context, name string, args ...string) ([]byte, erro
 	case "lsblk":
 		return []byte(lsblkOut), nil
 	case "mount":
-		return nil, errors.New("inte i test")
+		return nil, errors.New("not in the test")
 	}
 	return nil, nil
 }
@@ -46,9 +46,9 @@ func TestList(t *testing.T) {
 func TestPrepareRefuses(t *testing.T) {
 	ctx := context.Background()
 	for dev, want := range map[string]string{
-		"/dev/nvme0n1": "ingen USB-disk",
-		"/dev/sdc":     "används",
-		"/dev/sdx":     "ingen USB-disk",
+		"/dev/nvme0n1": "not a USB disk",
+		"/dev/sdc":     "in use",
+		"/dev/sdx":     "not a USB disk",
 	} {
 		f := &fake{}
 		err := Prepare(ctx, f.run, dev, "EC-BACKUP-2")
@@ -62,20 +62,20 @@ func TestPrepareRefuses(t *testing.T) {
 		}
 	}
 	if err := Prepare(ctx, (&fake{}).run, "/dev/sda", "FOTON"); err == nil {
-		t.Fatal("fel etikett godtogs")
+		t.Fatal("wrong label accepted")
 	}
 }
 
 func TestPrepareFormats(t *testing.T) {
 	f := &fake{}
 	err := Prepare(context.Background(), f.run, "/dev/sda", "EC-BACKUP-2")
-	if err == nil || !strings.Contains(err.Error(), "inte i test") {
+	if err == nil || !strings.Contains(err.Error(), "not in the test") {
 		t.Fatalf("%v", err)
 	}
 	got := strings.Join(f.calls, "\n")
 	for _, w := range []string{"wipefs -a /dev/sda", "mkfs.ext4 -F -q -m 0 -L EC-BACKUP-2 /dev/sda"} {
 		if !strings.Contains(got, w) {
-			t.Fatalf("saknar %q:\n%s", w, got)
+			t.Fatalf("missing %q:\n%s", w, got)
 		}
 	}
 }

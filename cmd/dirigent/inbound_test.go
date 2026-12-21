@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// Varje arbetslast med HostNetwork ska säga vilka portar värdens brandvägg
-// ska släppa in (ADR 0016). Annars står brandväggen öppen på värden.
+// Every workload with HostNetwork must say which ports the host's firewall
+// should let in (ADR 0016). Otherwise the firewall stays open on the host.
 func TestHostNetworkWorkloadsDeclareInbound(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -48,12 +48,12 @@ func TestHostNetworkWorkloadsDeclareInbound(t *testing.T) {
 			}
 			found++
 			if _, ok := fields["Inbound"]; !ok {
-				t.Errorf("%s: arbetslast med HostNetwork saknar Inbound", fset.Position(lit.Pos()))
+				t.Errorf("%s: workload with HostNetwork lacks Inbound", fset.Position(lit.Pos()))
 			}
 			return true
 		})
 	}
 	if found < 10 {
-		t.Fatalf("hittade bara %d arbetslaster med HostNetwork", found)
+		t.Fatalf("found only %d workloads with HostNetwork", found)
 	}
 }

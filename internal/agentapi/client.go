@@ -15,142 +15,142 @@ import (
 	"time"
 )
 
-// Client pratar med en värdagent.
+// Client talks to a host agent.
 type Client struct {
 	base string
 	http *http.Client
 }
 
-// NewClient skapar en klient mot baseURL (till exempel https://10.20.0.5:7443).
+// NewClient creates a client against baseURL (for example https://10.20.0.5:7443).
 func NewClient(baseURL string, tlsConfig *tls.Config) *Client {
 	return &Client{
 		base: baseURL,
 		http: &http.Client{
-			Timeout:   10 * time.Minute, // en imagehämtning kan ta tid
+			Timeout:   10 * time.Minute, // an image download can take time
 			Transport: &http.Transport{TLSClientConfig: tlsConfig},
 		},
 	}
 }
 
-// Info hämtar information om värden.
+// Info fetches information about the host.
 func (c *Client) Info(ctx context.Context) (HostInfo, error) {
 	var out HostInfo
 	return out, c.do(ctx, http.MethodGet, "/v1/info", nil, &out)
 }
 
-// Apply ser till att arbetslasten kör enligt specifikationen.
+// Apply makes sure the workload runs according to the specification.
 func (c *Client) Apply(ctx context.Context, w Workload) (WorkloadStatus, error) {
 	var out WorkloadStatus
 	return out, c.do(ctx, http.MethodPut, "/v1/workloads/"+url.PathEscape(w.Name), w, &out)
 }
 
-// Get hämtar en arbetslasts tillstånd.
+// Get fetches a workload's state.
 func (c *Client) Get(ctx context.Context, name string) (WorkloadStatus, error) {
 	var out WorkloadStatus
 	return out, c.do(ctx, http.MethodGet, "/v1/workloads/"+url.PathEscape(name), nil, &out)
 }
 
-// List listar alla arbetslaster som värdagenten hanterar.
+// List lists all workloads that the host agent manages.
 func (c *Client) List(ctx context.Context) ([]WorkloadStatus, error) {
 	var out []WorkloadStatus
 	return out, c.do(ctx, http.MethodGet, "/v1/workloads", nil, &out)
 }
 
-// Reboot startar om värden (POST /v1/reboot), i underhållsfönstret (ADR 0021).
+// Reboot restarts the host (POST /v1/reboot), in the maintenance window (ADR 0021).
 func (c *Client) Reboot(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/v1/reboot", nil, nil)
 }
 
-// SetLogging talar om för värden var den ska skicka sina loggar.
+// SetLogging tells the host where to send its logs.
 func (c *Client) SetLogging(ctx context.Context, l Logging) error {
 	return c.do(ctx, http.MethodPut, "/v1/logging", l, nil)
 }
 
-// SetCCCP talar om för värden var den ska skicka sina CCCP-rapporter.
+// SetCCCP tells the host where to send its CCCP reports.
 func (c *Client) SetCCCP(ctx context.Context, cc CCCP) error {
 	return c.do(ctx, http.MethodPut, "/v1/cccp", cc, nil)
 }
 
-// PrepareMedia ber värden hämta och packa upp ett installationsmedium. Det
-// sker i bakgrunden; följ det med Media.
+// PrepareMedia asks the host to download and unpack an installation medium. It
+// happens in the background; follow it with Media.
 func (c *Client) PrepareMedia(ctx context.Context, name string, req MediaRequest) (MediaStatus, error) {
 	var s MediaStatus
 	err := c.do(ctx, http.MethodPut, "/v1/media/"+url.PathEscape(name), req, &s)
 	return s, err
 }
 
-// Media hämtar ett mediums tillstånd.
+// Media fetches a medium's state.
 func (c *Client) Media(ctx context.Context, name string) (MediaStatus, error) {
 	var s MediaStatus
 	err := c.do(ctx, http.MethodGet, "/v1/media/"+url.PathEscape(name), nil, &s)
 	return s, err
 }
 
-// StartBackup ber värden ta backup av sina arbetslaster. Den tas i
-// bakgrunden; följ den med Backup. Pågår redan en backup blir det ett fel.
+// StartBackup asks the host to back up its workloads. It is taken in
+// the background; follow it with Backup. If a backup is already running, it is an error.
 func (c *Client) StartBackup(ctx context.Context, req BackupRequest) (BackupStatus, error) {
 	var s BackupStatus
 	err := c.do(ctx, http.MethodPost, "/v1/backup", req, &s)
 	return s, err
 }
 
-// Backup hämtar tillståndet för värdens senaste backup.
+// Backup fetches the state of the host's latest backup.
 func (c *Client) Backup(ctx context.Context) (BackupStatus, error) {
 	var s BackupStatus
 	err := c.do(ctx, http.MethodGet, "/v1/backup", nil, &s)
 	return s, err
 }
 
-// Logs hämtar en arbetslasts senaste lines loggrader.
+// Logs fetches a workload's latest lines log lines.
 func (c *Client) Logs(ctx context.Context, name string, lines int) (string, error) {
 	var l Logs
 	err := c.do(ctx, http.MethodGet, "/v1/workloads/"+url.PathEscape(name)+"/logs?lines="+strconv.Itoa(lines), nil, &l)
 	return l.Text, err
 }
 
-// Restart skapar om en arbetslast med nyaste avbilden (ADR 0021).
+// Restart recreates a workload with the newest image (ADR 0021).
 func (c *Client) Restart(ctx context.Context, name string) (WorkloadStatus, error) {
 	var s WorkloadStatus
 	err := c.do(ctx, http.MethodPost, "/v1/workloads/"+url.PathEscape(name)+"/restart", nil, &s)
 	return s, err
 }
 
-// Rubriker för PUT /v1/program och /v1/karna: den signerade versionsfilen, base64-kodad.
+// Headers for PUT /v1/program and /v1/karna: the signed version file, base64-encoded.
 const (
 	HeaderManifest  = "X-EC-Manifest"
 	HeaderSignature = "X-EC-Signature"
 )
 
-// ProgramResult är svaret på PUT /v1/program.
+// ProgramResult is the answer to PUT /v1/program.
 type ProgramResult struct {
 	Version string `json:"version"`
 }
 
-// InstallProgram skickar våra program från en signerad release till
-// värden, som kontrollerar signaturen själv, installerar dem och startar om
-// värdagenten (ADR 0021).
+// InstallProgram sends our programs from a signed release to
+// the host, which checks the signature itself, installs them and restarts
+// the host agent (ADR 0021).
 func (c *Client) InstallProgram(ctx context.Context, manifest, signature []byte, programs string) (ProgramResult, error) {
 	var res ProgramResult
 	err := c.putSigned(ctx, "/v1/program", manifest, signature, programs, &res)
 	return res, err
 }
 
-// KernelResult är svaret på PUT /v1/karna.
+// KernelResult is the answer to PUT /v1/karna.
 type KernelResult struct {
-	// Kernel är den installerade kärnans version.
+	// Kernel is the installed kernel's version.
 	Kernel string `json:"kernel"`
 }
 
-// InstallKernel skickar kärnan från en signerad release till värden, som
-// kontrollerar signaturen själv och lägger den på plats. Värden väntar
-// sedan på omstart (issue #146).
+// InstallKernel sends the kernel from a signed release to the host, which
+// checks the signature itself and puts it in place. The host then waits
+// for a restart (issue #146).
 func (c *Client) InstallKernel(ctx context.Context, manifest, signature []byte, kernel string) (KernelResult, error) {
 	var res KernelResult
 	err := c.putSigned(ctx, "/v1/karna", manifest, signature, kernel, &res)
 	return res, err
 }
 
-// putSigned skickar filen file med den signerade versionsfilen i rubrikerna.
+// putSigned sends the file file with the signed version file in the headers.
 func (c *Client) putSigned(ctx context.Context, path string, manifest, signature []byte, file string, out any) error {
 	f, err := os.Open(file)
 	if err != nil {
@@ -179,7 +179,7 @@ func (c *Client) putSigned(ctx context.Context, path string, manifest, signature
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// Remove tar bort en arbetslast.
+// Remove removes a workload.
 func (c *Client) Remove(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/v1/workloads/"+url.PathEscape(name), nil, nil)
 }
@@ -218,15 +218,15 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// Restore återställer en arbetslasts data från en ögonblicksbild.
+// Restore restores a workload's data from a snapshot.
 func (c *Client) Restore(ctx context.Context, req RestoreRequest) (RestoreResult, error) {
 	var r RestoreResult
 	err := c.do(ctx, http.MethodPost, "/v1/restore", req, &r)
 	return r, err
 }
 
-// Firewall ger brandväggens verkliga läge på värden. En äldre värdagent
-// svarar 404.
+// Firewall gives the firewall's actual state on the host. An older host agent
+// answers 404.
 func (c *Client) Firewall(ctx context.Context) (Firewall, error) {
 	var f Firewall
 	err := c.do(ctx, http.MethodGet, "/v1/brandvagg", nil, &f)

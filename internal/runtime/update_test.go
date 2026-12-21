@@ -15,11 +15,11 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// updPodman simulerar podman för uppdateringarna: containrar med avbild och
-// starttid, och ett lokalt avbildslager där pull kan ge en ny avbild.
+// updPodman simulates podman for the updates: containers with image and
+// start time, and a local image store where pull can give a new image.
 type updPodman struct {
 	images  map[string]string // referens -> id
-	remote  map[string]string // referens -> id efter pull
+	remote  map[string]string // reference -> id after pull
 	ctrs    map[string]*updCtr
 	offline bool
 	ran     []string
@@ -110,44 +110,44 @@ func TestPullPendingRestart(t *testing.T) {
 		}
 	}
 	if st, _ := os.Stat(filepath.Join(dir, "data", "chatt-db", specFile)); st == nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("specifikationen sparades inte skyddad: %v", st)
+		t.Fatalf("the specification was not saved protected: %v", st)
 	}
 	if p, _ := c.Pending(ctx); len(p) != 0 {
-		t.Fatalf("inget ska vänta direkt efter start: %v", p)
+		t.Fatalf("nothing should wait directly after start: %v", p)
 	}
 
-	// Utan internet ändras inget.
+	// Without internet nothing changes.
 	f.offline = true
 	if _, err := c.Pull(ctx); err == nil || !strings.Contains(err.Error(), "postgres") {
-		t.Fatalf("fel utan internet: %v", err)
+		t.Fatalf("error without internet: %v", err)
 	}
 	f.offline = false
 	changed, err := c.Pull(ctx)
 	if err != nil || !reflect.DeepEqual(changed, []string{"docker.io/library/postgres:16-alpine"}) {
 		t.Fatalf("pull: %v %v", changed, err)
 	}
-	// Ny ec-svc (från en release) gör att tjänsterna med den väntar också.
+	// A new ec-svc (from a release) makes the services with it wait too.
 	later := time.Now().Add(time.Hour)
 	_ = os.Chtimes(svc, later, later)
 	p, err := c.Pending(ctx)
 	if err != nil || !reflect.DeepEqual(slices.Sorted(slices.Values(p)), []string{"chatt-db", "dns"}) {
-		t.Fatalf("väntar: %v %v", p, err)
+		t.Fatalf("waiting: %v %v", p, err)
 	}
 
 	if _, err := c.Restart(ctx, "chatt-db"); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.ctrs["ec-chatt-db"]; got == nil || got.image != "sha-16.6" {
-		t.Fatalf("containern fick inte den nya avbilden: %+v", got)
+		t.Fatalf("the container did not get the new image: %+v", got)
 	}
 	f.ctrs["ec-dns"].started = later.Add(time.Minute)
 	if p, _ := c.Pending(ctx); len(p) != 0 {
-		t.Fatalf("väntar fortfarande: %v", p)
+		t.Fatalf("still waiting: %v", p)
 	}
 	if err := c.Remove(ctx, "chatt-db"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "data", "chatt-db", specFile)); !os.IsNotExist(err) {
-		t.Fatal("specifikationen med lösenord låg kvar efter borttagning")
+		t.Fatal("the specification with passwords remained after removal")
 	}
 }

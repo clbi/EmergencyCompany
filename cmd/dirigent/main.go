@@ -1,4 +1,4 @@
-// Command dirigent kör webb-GUI:t och planmotorn som bygger upp företagets miljö.
+// Command dirigent runs the web GUI and the plan engine that builds the company's environment.
 package main
 
 import (
@@ -62,14 +62,14 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	}
 	go exp.Run(ctx, 10*time.Second)
 	log := logging.New(logging.Options{Component: "dirigent", Output: os.Stderr, Exporter: exp})
-	// Dirigent och värd på samma maskin (ADR 0023).
+	// Conductor and host on the same machine (ADR 0023).
 	sm := newSammaMaskin(rollFil)
-	// Dirigentmaskinens systemlogg (inloggningar, kärnan) följer med till
-	// socd. Kör värdagenten på samma maskin skickar den systemloggen.
+	// The conductor machine's system log (sign-ins, the kernel) goes to socd
+	// too. When the host agent runs on the same machine, it sends the log.
 	if _, err := os.Stat("/run/systemd/journal/socket"); err == nil && sm == nil {
 		go (&logfwd.Forwarder{Exporter: exp, Journal: true, StateDir: filepath.Join(stateDir, "logg"), Log: log}).Run(ctx)
 	}
-	log.Info("dirigent startar", "version", version.Version, "listen", listen)
+	log.Info("conductor starting", "version", version.Version, "listen", listen)
 
 	reg, err := hosts.Open(stateDir)
 	if err != nil {
@@ -78,7 +78,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	disc := &pairing.Discovery{}
 	go func() {
 		if err := disc.Listen(ctx, fmt.Sprintf(":%d", pairing.AnnouncePort)); err != nil {
-			log.Warn("kan inte lyssna efter värdar", "fel", err)
+			log.Warn("cannot listen for hosts", "error", err)
 		}
 	}()
 	kat, err := openKatalog(stateDir, reg)
@@ -105,25 +105,25 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
 		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
 	if sm != nil {
-		log.Info("dirigenten kör på samma maskin som värden")
+		log.Info("the conductor runs on the same machine as the host")
 		env.SammaMaskin = sm
 		env.LocalAddrs = sm.Addrs
 	} else {
-		// Värdagenten granskar maskinen när den också är värd.
+		// The host agent audits the machine when it is also a host.
 		env.CCCP = cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)
 	}
 
 	env.LocalUpdates = func() agentapi.UpdateStatus { return osupdate.Read("/") }
 	env.Restart = func() {
-		// systemd startar dirigenten igen (Restart=always).
-		log.Info("dirigenten startar om efter återställning från backup")
+		// systemd starts the conductor again (Restart=always).
+		log.Info("the conductor restarts after restore from backup")
 		os.Exit(0)
 	}
 	go env.watchBackuplager(ctx)
 	backups := newBackupRunner(env, log)
 	go backups.Run(ctx)
-	// Nya program från releasen och omstarter efter säkerhetsuppdateringar
-	// söndagar 05.00 (ADR 0021).
+	// New programs from the release and restarts after security updates on
+	// Sundays at 05.00 (ADR 0021).
 	env.Programs = newProgramUpdates(stateDir, log)
 	go env.Programs.Run(ctx)
 	go newMaintenance(env, log).Run(ctx)
@@ -144,17 +144,17 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		return false
 	}
 
-	// Företagsbeskrivningen foretaget.yaml i miljörepot (ADR 0022).
-	// Utan git (till exempel i en utvecklingsmiljö) går dirigenten ändå.
+	// The company description foretaget.yaml in the environment repo (ADR 0022).
+	// Without git (for example in a development environment) the conductor still works.
 	mstore, err := openMiljo(env, log)
 	if err != nil {
-		log.Error("miljörepot kan inte öppnas; ändringar sparas inte som commits", "fel", err)
+		log.Error("the environment repo cannot be opened; changes are not saved as commits", "error", err)
 	} else {
 		env.Miljo = mstore
 		mstore.eng = eng
-		// En foretaget.yaml på USB-minnet läses in vid första starten.
+		// A foretaget.yaml on the USB stick is read in at the first start.
 		mstore.importStartfil(ctx)
-		// Planens frågor besvaras från filen när svaret finns där.
+		// The plan's questions are answered from the file when the answer is there.
 		if f, head, err := mstore.current(ctx); err == nil && head != "" {
 			eng.Preset(f.SvarIFilen())
 		}
@@ -172,7 +172,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	go showAddress(ctx, listen, ttys, auth.Code())
 
 	mux := http.NewServeMux()
-	// Företagets rot-CA är publik och behövs innan man kan logga in.
+	// The company's root CA is public and needed before you can sign in.
 	mux.HandleFunc("GET /foretags-ca.crt", func(w http.ResponseWriter, r *http.Request) {
 		b, err := os.ReadFile(filepath.Join(stateDir, companyCAFile))
 		if err != nil {
@@ -196,7 +196,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	mux.Handle("POST /api/backup/aterstall", restoreAPI)
 	mux.Handle("/api/export/", exportAPI)
 	miljoAPI := auth.Wrap(mstore.api(auth.User))
-	// Git-serverns webhooks är signerade och kräver ingen inloggning.
+	// The git server's webhooks are signed and require no sign-in.
 	if mstore != nil {
 		mux.Handle("POST /api/miljo/webhook", mstore.webhook())
 	}
@@ -209,7 +209,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		Directory: kat.Directory,
 		Domain:    func() string { return eng.Answers()["foretag.doman"] },
 	}))))
-	// Varje lyckad ändring i GUI:t blir en commit i miljörepot.
+	// Every successful change in the GUI becomes a commit in the environment repo.
 	handler := mstore.middleware(auth.User, mux)
 	srv := &http.Server{Addr: listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 2)
@@ -217,11 +217,11 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	go func() {
 		for {
 			if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				log.Error("planen stannade", "fel", err)
+				log.Error("the plan stopped", "error", err)
 			} else if err == nil {
-				log.Info("planen är klar")
+				log.Info("the plan is done")
 			}
-			// Ett ändrat svar kan göra om klara steg till väntande.
+			// A changed answer can turn finished steps into waiting ones.
 			select {
 			case <-ctx.Done():
 				return
@@ -238,12 +238,12 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = exp.Flush(shutdown)
-	log.Info("dirigent stängs")
+	log.Info("conductor shutting down")
 	return srv.Shutdown(shutdown)
 }
 
-// guiURLs ger GUI:ts adresser: den angivna lyssnaradressen om den är
-// specifik, annars maskinens adresser.
+// guiURLs gives the GUI's addresses: the given listen address if it is
+// specific, otherwise the machine's addresses.
 func guiURLs(listen string) []string {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
@@ -260,8 +260,8 @@ func guiURLs(listen string) []string {
 	return out
 }
 
-// showAddress visar GUI:ts adress på skärmen, och igen om adresserna ändras
-// (till exempel när DHCP blir klart).
+// showAddress shows the GUI's address on the screen, and again if the
+// addresses change (for example when DHCP is ready).
 func showAddress(ctx context.Context, listen string, ttys []string, code string) {
 	_, port, _ := net.SplitHostPort(listen)
 	last := ""

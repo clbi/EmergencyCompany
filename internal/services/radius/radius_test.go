@@ -18,7 +18,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/pki"
 )
 
-const secret = "en-lång-delad-hemlighet"
+const secret = "a-long-shared-secret-1"
 
 type fakeDir map[string]string
 
@@ -47,15 +47,15 @@ func TestPacketRoundTripAndAuthenticators(t *testing.T) {
 		t.Fatalf("EAP-Message: %d byte", got)
 	}
 	if messageAuthenticatorOK(raw, []byte(secret)) {
-		t.Fatal("nollad Message-Authenticator godtogs")
+		t.Fatal("zeroed Message-Authenticator was accepted")
 	}
 	resp := response(p, codeAccessAccept, nil, []byte(secret))
-	// Response Authenticator = MD5(kod+id+längd+begärans auth+attribut+hemlighet).
+	// Response Authenticator = MD5(code+id+length+request auth+attributes+secret).
 	chk := append([]byte(nil), resp...)
 	copy(chk[4:20], req.auth[:])
 	h := md5.Sum(append(chk, secret...)) //nolint:gosec
 	if !bytes.Equal(h[:], resp[4:20]) {
-		t.Fatal("fel Response Authenticator")
+		t.Fatal("wrong Response Authenticator")
 	}
 }
 
@@ -66,7 +66,7 @@ func TestMPPEKeyDecrypts(t *testing.T) {
 	a := mppeKey(msMPPERecvKey, key, []byte(secret), auth)
 	v := a.value
 	if binary.BigEndian.Uint32(v[:4]) != vendorMicrosoft || v[4] != msMPPERecvKey || int(v[5]) != len(v)-4 {
-		t.Fatal("fel attributhuvud")
+		t.Fatal("wrong attribute header")
 	}
 	salt, c := v[6:8], v[8:]
 	var plain []byte
@@ -79,7 +79,7 @@ func TestMPPEKeyDecrypts(t *testing.T) {
 		prev = c[i : i+16]
 	}
 	if plain[0] != 32 || !bytes.Equal(plain[1:33], key) {
-		t.Fatal("nyckeln dekrypterades fel")
+		t.Fatal("the key was decrypted wrongly")
 	}
 }
 
@@ -100,12 +100,12 @@ func TestParseAVPs(t *testing.T) {
 		t.Fatalf("%q %q %v %v", u, p, ok, err)
 	}
 	if _, _, ok, _ := parseAVPs(b[:10]); ok {
-		t.Fatal("ofullständig data godtogs")
+		t.Fatal("incomplete data was accepted")
 	}
 }
 
-// startServer startar en server med certifikat från företagets PKI och
-// returnerar adressen och CA-filen.
+// startServer starts a server with a certificate from the company PKI and
+// returns the address and the CA file.
 func startServer(t *testing.T, groups []string, clients ...Client) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -137,7 +137,7 @@ func eapolTest(t *testing.T, addr, caFile, user, password, extra string) (string
 	t.Helper()
 	bin, err := exec.LookPath("eapol_test")
 	if err != nil {
-		t.Skip("eapol_test saknas (apt install eapoltest)")
+		t.Skip("eapol_test missing (apt install eapoltest)")
 	}
 	conf := filepath.Join(t.TempDir(), "eap.conf")
 	c := fmt.Sprintf(`network={
@@ -164,17 +164,17 @@ func TestEAPTTLSWithEapolTest(t *testing.T) {
 	addr, caFile := startServer(t, []string{"personal"})
 	out, err := eapolTest(t, addr, caFile, "anna", "rätt lösen", "")
 	if err != nil || !strings.Contains(out, "MPPE keys OK: 1") {
-		t.Fatalf("rätt lösenord: %v\n%s", err, tail(out))
+		t.Fatalf("right password: %v\n%s", err, tail(out))
 	}
-	// Stora fragment: tvinga små EAP-paket från klienten.
+	// Large fragments: force small EAP packets from the client.
 	out, err = eapolTest(t, addr, caFile, "anna", "rätt lösen", "fragment_size=200")
 	if err != nil || !strings.Contains(out, "MPPE keys OK: 1") {
-		t.Fatalf("med fragment: %v\n%s", err, tail(out))
+		t.Fatalf("with fragments: %v\n%s", err, tail(out))
 	}
 	for _, tc := range []struct{ user, pass string }{{"anna", "fel"}, {"okänd", "x"}, {"gäst", "gäst-lösen"}} {
 		out, err := eapolTest(t, addr, caFile, tc.user, tc.pass, "")
 		if err == nil || !strings.Contains(out, "Access-Reject") {
-			t.Fatalf("%s/%s godkändes:\n%s", tc.user, tc.pass, tail(out))
+			t.Fatalf("%s/%s was approved:\n%s", tc.user, tc.pass, tail(out))
 		}
 	}
 }
@@ -183,18 +183,18 @@ func TestUnknownClientIgnored(t *testing.T) {
 	addr, caFile := startServer(t, nil, Client{Name: "annan", Address: "10.0.0.1", Secret: secret})
 	out, err := eapolTest(t, addr, caFile, "anna", "rätt lösen", "")
 	if err == nil || strings.Contains(out, "Access-Accept") {
-		t.Fatalf("okänd klient fick svar:\n%s", tail(out))
+		t.Fatalf("unknown client got an answer:\n%s", tail(out))
 	}
 }
 
 func TestShortSecretRejected(t *testing.T) {
 	_, err := NewServer([]Client{{Name: "ap", Address: "10.0.0.1", Secret: "kort"}}, tls.Certificate{}, fakeDir{}, nil, nil)
 	if err == nil {
-		t.Fatal("kort hemlighet godtogs")
+		t.Fatal("short secret was accepted")
 	}
-	_, err = NewServer([]Client{{Name: "ap", Address: "inte-en-adress", Secret: secret}}, tls.Certificate{}, fakeDir{}, nil, nil)
+	_, err = NewServer([]Client{{Name: "ap", Address: "not-an-address", Secret: secret}}, tls.Certificate{}, fakeDir{}, nil, nil)
 	if err == nil {
-		t.Fatal("ogiltig adress godtogs")
+		t.Fatal("invalid address was accepted")
 	}
 }
 
@@ -208,7 +208,7 @@ func TestRequiresMessageAuthenticator(t *testing.T) {
 	req.add(attrEAPMessage, (&eapPacket{code: eapResponse, id: 1, typ: eapTypeIdentity, data: []byte("anna")}).marshal())
 	from := net.UDPAddrFromAddrPort(netip.MustParseAddrPort("127.0.0.1:5000"))
 	if resp := srv.Handle(req.marshal(), from); resp != nil {
-		t.Fatal("paket utan Message-Authenticator besvarades")
+		t.Fatal("packet without Message-Authenticator was answered")
 	}
 }
 

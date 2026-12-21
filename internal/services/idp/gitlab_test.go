@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// Mattermost Team Edition loggar in som mot GitLab: utan openid-scope,
-// klienthemligheten i formuläret och användaren från /api/v4/user.
+// Mattermost Team Edition signs in as against GitLab: without the openid
+// scope, the client secret in the form and the user from /api/v4/user.
 func TestGitLabCompatibleLogin(t *testing.T) {
 	const cb = "https://chatt.exempel.se/signup/gitlab/complete"
 	e := setup(t,
@@ -17,9 +17,9 @@ func TestGitLabCompatibleLogin(t *testing.T) {
 		Client{ID: "app", Name: "Appen", SecretSHA256: HashSecret("hemligt"), RedirectURIs: []string{appRedirect}},
 	)
 	q := url.Values{"response_type": {"code"}, "client_id": {"mattermost"}, "redirect_uri": {cb}, "state": {"mm-state"}}
-	_, loc := e.login(q, "anna", "rätt-lösenord")
+	_, loc := e.login(q, "anna", "right-password")
 	if loc == nil || loc.Query().Get("code") == "" || loc.Query().Get("state") != "mm-state" {
-		t.Fatalf("ingen kod: %v", loc)
+		t.Fatalf("no code: %v", loc)
 	}
 	code, tok := e.token(url.Values{"grant_type": {"authorization_code"}, "code": {loc.Query().Get("code")}, "redirect_uri": {cb},
 		"client_id": {"mattermost"}, "client_secret": {"mm-hemlis"}}, "", "")
@@ -40,27 +40,27 @@ func TestGitLabCompatibleLogin(t *testing.T) {
 	}
 	status, u := user(tok["access_token"].(string))
 	if status != 200 || u["username"] != "anna" || u["email"] != "anna@exempel.se" || u["name"] != "Anna Svensson" {
-		t.Fatalf("användare: %d %v", status, u)
+		t.Fatalf("user: %d %v", status, u)
 	}
 	id1, _ := u["id"].(float64)
 	if id1 <= 0 || id1 > 1<<53 {
-		t.Fatalf("id måste vara ett positivt heltal: %v", u["id"])
+		t.Fatalf("id must be a positive integer: %v", u["id"])
 	}
-	// Samma användare får samma id nästa gång.
-	_, loc = e.login(q, "anna", "rätt-lösenord")
+	// The same user gets the same id next time.
+	_, loc = e.login(q, "anna", "right-password")
 	_, tok2 := e.token(url.Values{"grant_type": {"authorization_code"}, "code": {loc.Query().Get("code")}, "redirect_uri": {cb},
 		"client_id": {"mattermost"}, "client_secret": {"mm-hemlis"}}, "", "")
 	if _, u2 := user(tok2["access_token"].(string)); u2["id"] != u["id"] {
-		t.Fatal("id ändrades mellan inloggningar")
+		t.Fatal("id changed between sign-ins")
 	}
-	// En vanlig OIDC-app kan inte använda GitLab-gränssnittet.
-	_, loc = e.login(authQuery("app", ""), "anna", "rätt-lösenord")
+	// An ordinary OIDC app cannot use the GitLab interface.
+	_, loc = e.login(authQuery("app", ""), "anna", "right-password")
 	_, tok3 := e.token(url.Values{"grant_type": {"authorization_code"}, "code": {loc.Query().Get("code")}, "redirect_uri": {appRedirect}}, "app", "hemligt")
 	if status, _ := user(tok3["access_token"].(string)); status != http.StatusForbidden {
-		t.Fatalf("OIDC-appens token godtogs: %d", status)
+		t.Fatalf("the OIDC app's token was accepted: %d", status)
 	}
-	if status, _ := user("skräp"); status != http.StatusUnauthorized {
-		t.Fatalf("ogiltig token: %d", status)
+	if status, _ := user("junk"); status != http.StatusUnauthorized {
+		t.Fatalf("invalid token: %d", status)
 	}
 }
 

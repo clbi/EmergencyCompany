@@ -1,5 +1,5 @@
-// Package vardagent är värdagentens API-server. Den tar emot uppdrag från
-// dirigenten över ömsesidig TLS och kör dem med en runtime.
+// Package vardagent is the host agent's API server. It takes jobs from
+// the conductor over mutual TLS and runs them with a runtime.
 package vardagent
 
 import (
@@ -24,10 +24,10 @@ import (
 	"github.com/clbi/emergencycompany/internal/vardbackup"
 )
 
-// Option ändrar API:t.
+// Option changes the API.
 type Option func(*http.ServeMux, *slog.Logger)
 
-// WithLogging tar emot PUT /v1/logging, var värden ska skicka sina loggar.
+// WithLogging accepts PUT /v1/logging, where the host should send its logs.
 func WithLogging(set func(agentapi.Logging) error) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		mux.HandleFunc("PUT /v1/logging", func(w http.ResponseWriter, r *http.Request) {
@@ -40,18 +40,18 @@ func WithLogging(set func(agentapi.Logging) error) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("skickar loggar till socd", "adress", l.Address, "namn", l.ServerName)
+			log.Info("sending logs to socd", "address", l.Address, "name", l.ServerName)
 			w.WriteHeader(http.StatusNoContent)
 		})
 	}
 }
 
-// WithReboot tar emot POST /v1/reboot, som dirigenten använder i
-// underhållsfönstret när en uppdatering kräver omstart (ADR 0021).
+// WithReboot accepts POST /v1/reboot, which the conductor uses in the
+// maintenance window when an update needs a restart (ADR 0021).
 func WithReboot(reboot func(context.Context) error) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		mux.HandleFunc("POST /v1/reboot", func(w http.ResponseWriter, r *http.Request) {
-			log.Warn("startar om på begäran av dirigenten")
+			log.Warn("restarting at the conductor's request")
 			if err := reboot(r.Context()); err != nil {
 				writeJSON(w, http.StatusInternalServerError, agentapi.Error{Message: "cannot restart: " + err.Error()})
 				return
@@ -61,19 +61,19 @@ func WithReboot(reboot func(context.Context) error) Option {
 	}
 }
 
-// WithProgram tar emot PUT /v1/program: våra program från en signerad
-// release (ADR 0021). Värden kontrollerar signaturen och versionen själv,
-// installerar programmen och anropar restart, så att värdagenten startar om
-// med den nya versionen.
+// WithProgram accepts PUT /v1/program: our programs from a signed
+// release (ADR 0021). The host checks the signature and the version itself,
+// installs the programs and calls restart, so that the host agent restarts
+// with the new version.
 //
-// Den tar också emot PUT /v1/karna: kärnan från samma release (issue #146).
-// Värden kontrollerar signaturen själv och lägger kärnan på plats med boot
-// counting; den startas med kärnan när dirigenten startar om den i
-// underhållsfönstret.
+// It also accepts PUT /v1/karna: the kernel from the same release (issue #146).
+// The host checks the signature itself and puts the kernel in place with boot
+// counting; it boots the kernel when the conductor restarts it in the
+// maintenance window.
 func WithProgram(inst *programuppdatering.Installer, dir string, restart func()) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		var mu sync.Mutex
-		// receive tar emot den signerade filen till dir/name.
+		// receive receives the signed file into dir/name.
 		receive := func(w http.ResponseWriter, r *http.Request, name string) (man, sig []byte, p string, ok bool) {
 			man, err1 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderManifest))
 			sig, err2 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderSignature))
@@ -119,11 +119,11 @@ func WithProgram(inst *programuppdatering.Installer, dir string, restart func())
 				return
 			}
 			if err != nil {
-				log.Error("uppdatering misslyckades", "arbetslast", "vardagent", "fel", err)
+				log.Error("update failed", "workload", "vardagent", "error", err)
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Warn("nya program installerade, värdagenten startar om", "version", m.Version)
+			log.Warn("new programs installed, the host agent restarts", "version", m.Version)
 			writeJSON(w, http.StatusOK, agentapi.ProgramResult{Version: m.Version})
 			if fl, ok := w.(http.Flusher); ok {
 				fl.Flush()
@@ -150,17 +150,17 @@ func WithProgram(inst *programuppdatering.Installer, dir string, restart func())
 				return
 			}
 			if err != nil {
-				log.Error("uppdatering misslyckades", "arbetslast", "kärna", "fel", err)
+				log.Error("update failed", "workload", "kernel", "error", err)
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Warn("ny kärna installerad, startas i underhållsfönstret", "kärna", kver)
+			log.Warn("new kernel installed, started in the maintenance window", "kernel", kver)
 			writeJSON(w, http.StatusOK, agentapi.KernelResult{Kernel: kver})
 		})
 	}
 }
 
-// WithCCCP tar emot PUT /v1/cccp, var värden ska skicka sina CCCP-rapporter.
+// WithCCCP accepts PUT /v1/cccp, where the host should send its CCCP reports.
 func WithCCCP(set func(agentapi.CCCP) error) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		mux.HandleFunc("PUT /v1/cccp", func(w http.ResponseWriter, r *http.Request) {
@@ -173,14 +173,14 @@ func WithCCCP(set func(agentapi.CCCP) error) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("skickar CCCP-rapporter", "server", c.Server)
+			log.Info("sending CCCP reports", "server", c.Server)
 			w.WriteHeader(http.StatusNoContent)
 		})
 	}
 }
 
-// WithMedia tar emot PUT och GET /v1/media/{namn}: installationsmedier som
-// hämtas och packas upp på värden.
+// WithMedia accepts PUT and GET /v1/media/{name}: installation media that
+// are downloaded and unpacked on the host.
 func WithMedia(m *media.Store) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		mux.HandleFunc("PUT /v1/media/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +194,7 @@ func WithMedia(m *media.Store) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("förbereder medium", "namn", st.Name, "källa", st.Source)
+			log.Info("preparing media", "name", st.Name, "source", st.Source)
 			writeJSON(w, http.StatusAccepted, st)
 		})
 		mux.HandleFunc("GET /v1/media/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -208,8 +208,8 @@ func WithMedia(m *media.Store) Option {
 	}
 }
 
-// WithDisks tar emot GET /v1/disks och POST /v1/disks/prepare: värdens
-// USB-diskar och förberedelse av backupdiskar (ADR 0014).
+// WithDisks accepts GET /v1/disks and POST /v1/disks/prepare: the host's
+// USB disks and preparation of backup disks (ADR 0014).
 func WithDisks(run backupdisk.Runner) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		mux.HandleFunc("GET /v1/disks", func(w http.ResponseWriter, r *http.Request) {
@@ -230,27 +230,27 @@ func WithDisks(run backupdisk.Runner) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: " + err.Error()})
 				return
 			}
-			log.Warn("förbereder backupdisk, disken raderas", "enhet", p.Device, "etikett", p.Label)
+			log.Warn("preparing backup disk, the disk is erased", "device", p.Device, "label", p.Label)
 			if err := backupdisk.Prepare(r.Context(), run, p.Device, p.Label); err != nil {
-				log.Warn("backupdisken kunde inte förberedas", "enhet", p.Device, "fel", err)
+				log.Warn("the backup disk could not be prepared", "device", p.Device, "error", err)
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("backupdisk förberedd", "enhet", p.Device, "disk", p.Label)
+			log.Info("backup disk prepared", "device", p.Device, "disk", p.Label)
 			w.WriteHeader(http.StatusNoContent)
 		})
 	}
 }
 
-// Backuper tar backup av värdens arbetslaster (se vardbackup).
+// Backuper backs up the host's workloads (see vardbackup).
 type Backuper interface {
 	Start(ctx context.Context, req agentapi.BackupRequest) (agentapi.BackupStatus, error)
 	Status() agentapi.BackupStatus
 }
 
-// WithBackup tar emot POST /v1/backup, som startar en backup av värdens
-// arbetslaster till backuplagret, och GET /v1/backup med den senaste
-// backupens tillstånd (se ADR 0014).
+// WithBackup accepts POST /v1/backup, which starts a backup of the host's
+// workloads to the backup store, and GET /v1/backup with the latest
+// backup's state (see ADR 0014).
 func WithBackup(b Backuper) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		mux.HandleFunc("POST /v1/backup", func(w http.ResponseWriter, r *http.Request) {
@@ -268,7 +268,7 @@ func WithBackup(b Backuper) Option {
 				writeJSON(w, code, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("backup startar", "förråd", req.Repository, "planversion", req.PlanVersion, "arbetslaster", len(req.Workloads))
+			log.Info("backup starting", "repository", req.Repository, "plan_version", req.PlanVersion, "workloads", len(req.Workloads))
 			writeJSON(w, http.StatusAccepted, st)
 		})
 		mux.HandleFunc("GET /v1/backup", func(w http.ResponseWriter, _ *http.Request) {
@@ -284,7 +284,7 @@ func WithBackup(b Backuper) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: " + err.Error()})
 				return
 			}
-			log.Info("återställning startar", "arbetslast", req.Workload, "ogonblicksbild", req.Snapshot, "mapp", req.Path)
+			log.Info("restore starting", "workload", req.Workload, "snapshot", req.Snapshot, "folder", req.Path)
 			res, err := rs.Restore(r.Context(), req)
 			if err != nil {
 				code := http.StatusBadRequest
@@ -299,12 +299,12 @@ func WithBackup(b Backuper) Option {
 	}
 }
 
-// Restorer återställer en arbetslasts data från backup (se vardbackup).
+// Restorer restores a workload's data from backup (see vardbackup).
 type Restorer interface {
 	Restore(ctx context.Context, req agentapi.RestoreRequest) (agentapi.RestoreResult, error)
 }
 
-// Handler returnerar API:t. info anropas för varje /v1/info.
+// Handler returns the API. info is called for every /v1/info.
 func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger, opts ...Option) http.Handler {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -340,11 +340,11 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 		}
 		st, err := rs.Restart(r.Context(), r.PathValue("name"))
 		if err != nil {
-			log.Error("uppdatering misslyckades", "arbetslast", r.PathValue("name"), "fel", err)
+			log.Error("update failed", "workload", r.PathValue("name"), "error", err)
 			writeErr(w, err)
 			return
 		}
-		log.Info("arbetslasten omstartad med ny version", "arbetslast", r.PathValue("name"), "avbild", st.Image)
+		log.Info("the workload restarted with a new version", "workload", r.PathValue("name"), "image", st.Image)
 		writeJSON(w, http.StatusOK, st)
 	})
 	mux.HandleFunc("GET /v1/workloads/{name}/logs", func(w http.ResponseWriter, r *http.Request) {
@@ -386,21 +386,21 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 			return
 		}
-		// Slutför även om dirigenten tappar anslutningen, så att värden inte
-		// lämnas halvvägs.
+		// Finish even if the conductor drops the connection, so that the host is not
+		// left halfway.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
 		defer cancel()
-		log.Info("tillämpar arbetslast", "namn", wl.Name, "typ", wl.Kind, "image", wl.Image)
+		log.Info("applying workload", "name", wl.Name, "kind", wl.Kind, "image", wl.Image)
 		s, err := rt.Apply(ctx, wl)
 		if err != nil {
-			log.Error("arbetslast misslyckades", "namn", wl.Name, "fel", err)
+			log.Error("workload failed", "name", wl.Name, "error", err)
 			writeErr(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, s)
 	})
 	mux.HandleFunc("DELETE /v1/workloads/{name}", func(w http.ResponseWriter, r *http.Request) {
-		log.Info("tar bort arbetslast", "namn", r.PathValue("name"))
+		log.Info("removing workload", "name", r.PathValue("name"))
 		if err := rt.Remove(r.Context(), r.PathValue("name")); err != nil {
 			writeErr(w, err)
 			return
@@ -427,8 +427,8 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// WithFirewall tar emot GET /v1/brandvagg: värdens tabeller i nftables, så
-// att dirigenten kan se om någon ändrat brandväggen förbi den (ADR 0022).
+// WithFirewall accepts GET /v1/brandvagg: the host's tables in nftables, so
+// that the conductor can see whether someone changed the firewall behind its back (ADR 0022).
 func WithFirewall(list func(ctx context.Context) (agentapi.Firewall, error)) Option {
 	return func(mux *http.ServeMux, _ *slog.Logger) {
 		mux.HandleFunc("GET /v1/brandvagg", func(w http.ResponseWriter, r *http.Request) {

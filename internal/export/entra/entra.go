@@ -1,6 +1,6 @@
-// Package entra tar ut användare, grupper, enheter, domäner och licenser ur
-// Entra ID (Microsoft 365) via Microsoft Graph. Inloggningen behöver bara
-// läsbehörighet (Directory.Read.All); inget ändras i tenanten.
+// Package entra takes users, groups, devices, domains and licences out of
+// Entra ID (Microsoft 365) via Microsoft Graph. The sign-in only needs
+// read permission (Directory.Read.All); nothing is changed in the tenant.
 package entra
 
 import (
@@ -14,7 +14,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/m365"
 )
 
-// Scopes är de delegerade behörigheter som inloggningen ber om.
+// Scopes are the delegated permissions the sign-in asks for.
 var Scopes = []string{
 	"https://graph.microsoft.com/Directory.Read.All",
 	"https://graph.microsoft.com/User.Read",
@@ -74,26 +74,26 @@ type graphDomain struct {
 	AuthenticationType string   `json:"authenticationType"`
 }
 
-// Export tar ut allt ur tenanten som c är inloggad mot.
+// Export takes everything out of the tenant that c is signed in to.
 func Export(ctx context.Context, c *m365.Client, progress func(string)) (*export.Bundle, error) {
 	if progress == nil {
 		progress = func(string) {}
 	}
 	b := export.New("")
 
-	progress("organisation och domäner")
+	progress("organisation and domains")
 	orgs, err := m365.List[struct {
 		DisplayName string `json:"displayName"`
 	}](ctx, c, "/organization?$select=displayName")
 	if err != nil {
-		return nil, fmt.Errorf("läs organisationen: %w", err)
+		return nil, fmt.Errorf("read the organisation: %w", err)
 	}
 	if len(orgs) > 0 {
 		b.Manifest.Suggestions.Company = orgs[0].DisplayName
 	}
 	domains, err := m365.List[graphDomain](ctx, c, "/domains")
 	if err != nil {
-		return nil, fmt.Errorf("läs domäner: %w", err)
+		return nil, fmt.Errorf("read domains: %w", err)
 	}
 	tenant := ""
 	for _, d := range domains {
@@ -105,7 +105,7 @@ func Export(ctx context.Context, c *m365.Client, progress func(string)) (*export
 			b.Manifest.Suggestions.Domain = strings.ToLower(d.ID)
 		}
 		if d.AuthenticationType == "Federated" {
-			b.Warn(fmt.Sprintf("domänen %s är federerad; inloggningen beror på en lokal federationstjänst (AD FS) som också kan vara drabbad", d.ID))
+			b.Warn(fmt.Sprintf("the domain %s is federated; sign-in depends on a local federation service (AD FS) that may also be affected", d.ID))
 		}
 	}
 	b.Manifest.Suggestions.TenantDomain = tenant
@@ -113,19 +113,19 @@ func Export(ctx context.Context, c *m365.Client, progress func(string)) (*export
 
 	progress("licenser")
 	if skus, err := c.SKUs(ctx); err != nil {
-		b.Warn(fmt.Sprintf("licenserna kunde inte läsas: %v", err))
+		b.Warn(fmt.Sprintf("the licences could not be read: %v", err))
 	} else {
 		for _, s := range skus {
 			b.Licenses = append(b.Licenses, export.License{SKU: s.PartNumber, Enabled: s.Enabled, Consumed: s.Consumed})
 		}
 	}
 
-	progress("användare")
+	progress("users")
 	gus, err := m365.List[graphUser](ctx, c, "/users?$select=id,userPrincipalName,givenName,surname,displayName,mail,proxyAddresses,"+
 		"jobTitle,department,companyName,officeLocation,businessPhones,mobilePhone,employeeId,accountEnabled,userType,"+
 		"onPremisesSamAccountName,onPremisesSyncEnabled&$expand=manager($select=id)&$top=999")
 	if err != nil {
-		return nil, fmt.Errorf("läs användare: %w", err)
+		return nil, fmt.Errorf("read users: %w", err)
 	}
 	uidByID := map[string]string{}
 	taken := map[string]bool{}
@@ -159,7 +159,7 @@ func Export(ctx context.Context, c *m365.Client, progress func(string)) (*export
 		}
 		u.UID = export.UID(account, u.GivenName, u.Surname)
 		if u.UID == "" || taken[u.UID] {
-			b.Warn(fmt.Sprintf("Entra-kontot %s fick inget unikt användarnamn och togs inte med", g.UPN))
+			b.Warn(fmt.Sprintf("the Entra account %s got no unique user name and was not included", g.UPN))
 			continue
 		}
 		taken[u.UID] = true
@@ -193,13 +193,13 @@ func Export(ctx context.Context, c *m365.Client, progress func(string)) (*export
 	ggs, err := m365.List[graphGroup](ctx, c, "/groups?$select=id,displayName,description,mail,mailNickname,groupTypes,"+
 		"securityEnabled,mailEnabled,resourceProvisioningOptions&$top=999")
 	if err != nil {
-		return nil, fmt.Errorf("läs grupper: %w", err)
+		return nil, fmt.Errorf("read groups: %w", err)
 	}
 	gtaken := map[string]bool{}
 	for i, g := range ggs {
-		progress(fmt.Sprintf("grupper (%d av %d)", i+1, len(ggs)))
-		// Säkerhetsgrupper har ofta ett påhittat mailNickname; använd då
-		// visningsnamnet.
+		progress(fmt.Sprintf("groups (%d of %d)", i+1, len(ggs)))
+		// Security groups often have a made-up mailNickname; then use
+		// the display name.
 		first, second := g.DisplayName, g.MailNickname
 		if g.MailEnabled {
 			first, second = second, first
@@ -209,7 +209,7 @@ func Export(ctx context.Context, c *m365.Client, progress func(string)) (*export
 			name = export.GroupName(second)
 		}
 		if name == "" || gtaken[name] {
-			b.Warn(fmt.Sprintf("Entra-gruppen %q fick inget unikt gruppnamn och togs inte med", g.DisplayName))
+			b.Warn(fmt.Sprintf("the Entra group %q got no unique group name and was not included", g.DisplayName))
 			continue
 		}
 		gtaken[name] = true
@@ -228,7 +228,7 @@ func Export(ctx context.Context, c *m365.Client, progress func(string)) (*export
 			ID string `json:"id"`
 		}](ctx, c, "/groups/"+g.ID+"/transitiveMembers/microsoft.graph.user?$select=id&$top=999")
 		if err != nil {
-			b.Warn(fmt.Sprintf("medlemmarna i Entra-gruppen %q kunde inte läsas: %v", g.DisplayName, err))
+			b.Warn(fmt.Sprintf("the members of the Entra group %q could not be read: %v", g.DisplayName, err))
 		}
 		for _, m := range members {
 			if uid := uidByID[m.ID]; uid != "" {
@@ -242,12 +242,12 @@ func Export(ctx context.Context, c *m365.Client, progress func(string)) (*export
 	devs, err := m365.List[graphDevice](ctx, c, "/devices?$select=displayName,operatingSystem,operatingSystemVersion,"+
 		"trustType,accountEnabled,approximateLastSignInDateTime&$top=999")
 	if err != nil {
-		b.Warn(fmt.Sprintf("enheterna kunde inte läsas: %v", err))
+		b.Warn(fmt.Sprintf("the devices could not be read: %v", err))
 	}
 	for _, d := range devs {
 		join := map[string]string{"AzureAd": "entra", "ServerAd": "hybrid"}[d.TrustType]
 		if join == "" {
-			continue // privata och registrerade enheter
+			continue // private and registered devices
 		}
 		b.Computers = append(b.Computers, export.Computer{
 			Name: d.DisplayName, OS: d.OS, OSVersion: d.OSVersion, Join: join,

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Demo av fas 2 i nätverksnamnrymder, utan virtuella maskiner.
+"""Demo of phase 2 in network namespaces, without virtual machines.
 
-Bygger ett litet nät:
+Builds a small network:
 
-    ec-inet (198.51.100.1, "internet" med DNS och webbserver)
+    ec-inet (198.51.100.1, "the internet" with DNS and a web server)
        |  wan0
-    ec-rtr  värden: värdagent med Podman, br0 = 10.20.0.2/24
+    ec-rtr  the host: host agent with Podman, br0 = 10.20.0.2/24
        |  br0 (switch)
-    ec-dir  dirigent 10.20.0.3/24       ec-cli  klient utan adress
+    ec-dir  conductor 10.20.0.3/24      ec-cli  client without an address
 
-och kör sedan hela planen via dirigentens API: företag, nät, parning,
-brandvägg, DNS, NTP, LDAP och DHCP. Till sist får klienten adress via DHCP,
-slår upp namn, når internet genom brandväggen och loggar in mot LDAP.
+and then runs the whole plan via the conductor's API: company, network, pairing,
+firewall, DNS, NTP, LDAP and DHCP. Finally the client gets an address via DHCP,
+looks up names, reaches the internet through the firewall and signs in to LDAP.
 
-Kräver root, iproute2, podman, busybox och ldap-utils. Kör från repots rot:
+Needs root, iproute2, podman, busybox and ldap-utils. Run from the repo root:
 
     sudo python3 scripts/demo-fas2.py
 """
@@ -93,9 +93,9 @@ def wait_question(qid, timeout=180):
             if q and q["id"] == qid:
                 return q
             if s["state"] == "failed":
-                sys.exit(f"steget {s['id']} misslyckades: {s.get('error')}")
+                sys.exit(f"the step {s['id']} failed: {s.get('error')}")
         time.sleep(1)
-    sys.exit(f"frågan {qid} kom aldrig")
+    sys.exit(f"the question {qid} never came")
 
 
 def answer(qid, value):
@@ -104,16 +104,16 @@ def answer(qid, value):
                         "-H", "Content-Type: application/json", "-d", json.dumps({"questionId": qid, "value": value}),
                         "http://10.20.0.3:8080/api/answers"], text=True, capture_output=True)
     if not r.stdout.endswith("204"):
-        sys.exit(f"svaret på {qid} godtogs inte: {r.stdout}")
+        sys.exit(f"the answer to {qid} was not accepted: {r.stdout}")
     print(f"   {qid} = {value}")
 
 
 def setup():
-    """Bygger, startar nätet, värden och dirigenten och loggar in. Ger värdens parningskod."""
+    """Builds and starts the network, the host and the conductor and signs in. Returns the host's pairing code."""
     if os.geteuid() != 0:
-        sys.exit("kör som root")
-    # Demonätet är slutet: en proxy från omgivningen skulle bara skicka
-    # curl och Podman fel väg.
+        sys.exit("run as root")
+    # The demo network is closed: a proxy from the surroundings would only send
+    # curl and Podman the wrong way.
     for v in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]:
         os.environ.pop(v, None)
     cleanup()
@@ -137,7 +137,7 @@ def setup():
     open(f"{rootfs}/etc/passwd", "w").write("root:x:0:0::/:/ec-svc\n")
     open(f"{rootfs}/etc/group", "w").write("root:x:0:\n")
 
-    step("bygger nätet")
+    step("building the network")
     for n in NS:
         sh(f"ip netns add {n}")
         sh(f"ip -n {n} link set lo up")
@@ -153,22 +153,22 @@ def setup():
     sh("ip -n ec-rtr addr add 10.20.0.2/24 dev br0 && ip -n ec-rtr link set br0 up")
     sh("ip -n ec-dir addr add 10.20.0.3/24 dev eth0 && ip -n ec-dir link set eth0 up")
     sh("ip -n ec-cli link set eth0 up")
-    # Internetleverantörens DNS som värden fått, som systemd-resolved skulle ha det.
+    # The internet provider's DNS that the host got, as systemd-resolved would have it.
     os.makedirs("/etc/netns/ec-rtr", exist_ok=True)
     open("/etc/netns/ec-rtr/resolv.conf", "w").write("nameserver 198.51.100.1\n")
 
-    step("startar 'internet': DNS för internet.test och en webbserver")
+    step("starting 'the internet': DNS for internet.test and a web server")
     os.makedirs(f"{W}/inet/cfg", exist_ok=True)
     json.dump({"listen": "198.51.100.1:53", "zones": [{"name": "internet.test", "records": [
         {"name": "www", "type": "A", "value": "198.51.100.1"}]}]}, open(f"{W}/inet/cfg/config.json", "w"))
     bg("ec-inet", f"env EC_CONFIG_DIR={W}/inet/cfg EC_DATA_DIR={W}/inet {W}/bin/ec-svc dns", "inet-dns.log")
     os.makedirs(f"{W}/inet/www", exist_ok=True)
-    open(f"{W}/inet/www/index.html", "w").write("Hej från internet\n")
+    open(f"{W}/inet/www/index.html", "w").write("Hello from the internet\n")
     bg("ec-inet", f"busybox httpd -f -p 198.51.100.1:80 -h {W}/inet/www", "inet-www.log")
 
-    step("startar värdagent och dirigent")
-    # `ip netns exec` monterar om /sys, så cgroup-hierarkierna som Podman
-    # behöver monteras igen inne i namnrymden.
+    step("starting the host agent and the conductor")
+    # `ip netns exec` remounts /sys, so the cgroup hierarchies Podman
+    # needs are mounted again inside the namespace.
     bg("ec-rtr", f"sh -c '{cgroup_mounts()} exec env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy {W}/bin/vardagent -state-dir {W}/vard -service-rootfs {rootfs}'", "vardagent.log")
     bg("ec-dir", f"{W}/bin/dirigent -listen 10.20.0.3:8080 -state-dir {W}/dir", "dirigent.log")
     code = None
@@ -179,10 +179,10 @@ def setup():
             code = m.group(1) + m.group(2)
             break
     if not code:
-        sys.exit("värden visade ingen parningskod")
-    print(f"   värdens parningskod: {code}")
+        sys.exit("the host showed no pairing code")
+    print(f"   the host's pairing code: {code}")
 
-    step("loggar in i dirigentens GUI med koden från skärmen")
+    step("signing in to the conductor's GUI with the code from the screen")
     gui_code = None
     for _ in range(30):
         m = re.search(r"Code to sign in:\s+(\d{4}) (\d{4})", open(f"{W}/dirigent.log").read())
@@ -191,23 +191,23 @@ def setup():
             break
         time.sleep(1)
     if not gui_code:
-        sys.exit("dirigenten visade ingen inloggningskod")
+        sys.exit("the conductor showed no sign-in code")
     ns("ec-dir", f"curl -s -c {W}/cookies.txt -d code={gui_code} http://10.20.0.3:8080/login")
     print(f"   kod {gui_code[:4]} {gui_code[4:]}, inloggad")
     return code
 
 
 def answer_network(code):
-    step("kör planen via dirigentens API")
-    answer("start.val", "Börja från blankt papper")
+    step("running the plan via the conductor's API")
+    answer("start.val", "Start from a blank slate")
     answer("foretag.namn", "Exempel AB")
     answer("foretag.doman", "exempel.se")
     answer("vard.kod", code)
     q = wait_question("natverk.subnat")
-    print(f"   förslag för nätet från installationens adresser: {q.get('default')}")
+    print(f"   suggestion for the network from the installation's addresses: {q.get('default')}")
     answer("natverk.subnat", q["default"])
     q = wait_question("natverk.lan")
-    print(f"   val för LAN: {q['choices']}, förslag {q.get('default')}")
+    print(f"   choices for LAN: {q['choices']}, suggestion {q.get('default')}")
     answer("natverk.lan", q["default"])
     q = wait_question("natverk.wan")
     answer("natverk.wan", q["default"])
@@ -219,25 +219,25 @@ def wait_plan(timeout=300):
         steps = api("GET", "/api/steps")
         failed = [s for s in steps if s["state"] == "failed"]
         if failed:
-            sys.exit(f"steget {failed[0]['id']} misslyckades: {failed[0].get('error')}")
+            sys.exit(f"the step {failed[0]['id']} failed: {failed[0].get('error')}")
         if all(s["state"] == "done" for s in steps):
             break
         time.sleep(2)
     else:
-        sys.exit("planen blev inte klar")
+        sys.exit("the plan did not finish")
     for s in steps:
         print(f"   {s['state']:6}  {s['title']}: {s.get('message', '')}")
 
 
 def add_user():
-    step("lägger till en användare via GUI:ts API")
+    step("adding a user via the GUI's API")
     u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "newPassword": True})
-    print(f"   anna.svensson fick lösenordet {u['password']}")
+    print(f"   anna.svensson got the password {u['password']}")
     return u
 
 
 def client_dhcp():
-    step("klienten: DHCP")
+    step("the client: DHCP")
     script = f"{W}/udhcpc.sh"
     open(script, "w").write("""#!/bin/sh
 case "$1" in bound|renew)
@@ -245,14 +245,14 @@ case "$1" in bound|renew)
   ip addr add "$ip/$mask" dev "$interface"
   ip route add default via "$router"
   { echo "search $domain"; for d in $dns; do echo "nameserver $d"; done; } > /etc/resolv.conf
-  echo "fick $ip/$mask, gateway $router, DNS $dns, NTP $ntpsrv, domän $domain";;
+  echo "got $ip/$mask, gateway $router, DNS $dns, NTP $ntpsrv, domain $domain";;
 esac
 """)
     os.chmod(script, 0o755)
     os.makedirs("/etc/netns/ec-cli", exist_ok=True)
     open("/etc/netns/ec-cli/resolv.conf", "w").write("")
     out = ns("ec-cli", f"busybox udhcpc -i eth0 -n -q -t 5 -O ntpsrv -s {script}")
-    print("   " + [line for line in out.splitlines() if line.startswith("fick")][0])
+    print("   " + [line for line in out.splitlines() if line.startswith("got")][0])
 
 
 def main():
@@ -262,37 +262,37 @@ def main():
     u = add_user()
     client_dhcp()
 
-    step("klienten: DNS")
+    step("the client: DNS")
     for name in ["ldap.exempel.se", "www.internet.test"]:
         out = ns("ec-cli", f"busybox nslookup {name}")
         print(f"   {name} -> {re.findall(r'Address: ([0-9.]+)', out)[-1]}")
 
-    step("klienten: internet genom brandväggen")
+    step("the client: internet through the firewall")
     print("   " + ns("ec-cli", "busybox wget -qO- http://www.internet.test/"))
 
-    step("klienten: inloggning mot LDAP")
+    step("the client: sign-in to LDAP")
     dn = "uid=anna.svensson,ou=people,dc=exempel,dc=se"
     ns("ec-cli", f"ldapwhoami -x -H ldap://ldap.exempel.se -D {dn} -w '{u['password']}'")
     out = ns("ec-cli", f"ldapsearch -LLL -x -H ldap://ldap.exempel.se -D {dn} -w '{u['password']}' -b {dn} cn mail")
-    print("   inloggad som anna.svensson, katalogen svarar: " + " | ".join(out.splitlines()[1:]))
-    r = ns("ec-cli", "ldapwhoami -x -H ldap://ldap.exempel.se -D uid=anna.svensson,ou=people,dc=exempel,dc=se -w fel-losenord 2>&1", check=False)
-    print("   fel lösenord: " + r.splitlines()[0])
+    print("   signed in as anna.svensson, the directory answers: " + " | ".join(out.splitlines()[1:]))
+    r = ns("ec-cli", "ldapwhoami -x -H ldap://ldap.exempel.se -D uid=anna.svensson,ou=people,dc=exempel,dc=se -w wrong-password 2>&1", check=False)
+    print("   wrong password: " + r.splitlines()[0])
 
-    step("internet: försöker nå företagets nät och värdens tjänster")
+    step("the internet: trying to reach the company network and the host's services")
     sh("ip -n ec-inet route add 10.20.0.0/24 via 198.51.100.2")
     for what, cmd in [("dirigentens GUI 10.20.0.3:8080", "busybox wget -T 3 -qO- http://10.20.0.3:8080/"),
-                      ("LDAP på värden 198.51.100.2:389", "ldapwhoami -x -H ldap://198.51.100.2 -o nettimeout=3"),
-                      ("värdagentens API 198.51.100.2:7443", "curl -sk -m 3 https://198.51.100.2:7443/")]:
+                      ("LDAP on the host 198.51.100.2:389", "ldapwhoami -x -H ldap://198.51.100.2 -o nettimeout=3"),
+                      ("the host agent's API 198.51.100.2:7443", "curl -sk -m 3 https://198.51.100.2:7443/")]:
         r = subprocess.run(f"ip netns exec ec-inet {cmd}", shell=True, capture_output=True, text=True)
-        print(f"   {what}: {'STOPPAD' if r.returncode != 0 else 'NÅDDES (fel!)'}")
+        print(f"   {what}: {'BLOCKED' if r.returncode != 0 else 'REACHED (wrong!)'}")
         if r.returncode == 0:
-            sys.exit("brandväggen släppte igenom trafik från internet")
-    print("\nDemo klar. Loggar i " + W)
+            sys.exit("the firewall let traffic from the internet through")
+    print("\nDemo done. Logs in " + W)
 
 
 if __name__ == "__main__":
     try:
         main()
     finally:
-        if "--behall" not in sys.argv:
+        if "--keep" not in sys.argv and "--behall" not in sys.argv:
             cleanup()

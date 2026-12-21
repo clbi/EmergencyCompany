@@ -10,7 +10,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// Registernycklar för Windows Update-policyer.
+// Registry keys for Windows Update policies.
 const (
 	wuKey = `SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate`
 	auKey = wuKey + `\AU`
@@ -23,10 +23,10 @@ var (
 	validHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-// Validate kontrollerar en policy innan den sparas.
+// Validate checks a policy before it is saved.
 func Validate(p klientapi.Policy) error {
 	if p.Updates.Hour < 0 || p.Updates.Hour > 23 {
-		return fmt.Errorf("klockslaget för uppdateringar ska vara 0–23")
+		return fmt.Errorf("the hour for updates must be 0–23")
 	}
 	if p.Updates.DeferFeatureDays < 0 || p.Updates.DeferFeatureDays > 365 || p.Updates.DeferQualityDays < 0 || p.Updates.DeferQualityDays > 30 {
 		return fmt.Errorf("uppskjutning: funktionsuppdateringar 0–365 dagar, kvalitetsuppdateringar 0–30")
@@ -38,29 +38,29 @@ func Validate(p klientapi.Policy) error {
 	}
 	for _, pk := range p.Packages {
 		if !validPkg.MatchString(pk.Name) {
-			return fmt.Errorf("ogiltigt paketnamn %q", pk.Name)
+			return fmt.Errorf("invalid package name %q", pk.Name)
 		}
 		switch pk.Platform {
 		case "", klientapi.Windows:
 		case klientapi.Darwin:
 			if !strings.HasSuffix(pk.Name, ".pkg") {
-				return fmt.Errorf("paketet %s: Mac-paket ska vara .pkg", pk.Name)
+				return fmt.Errorf("the package %s: Mac packages must be .pkg", pk.Name)
 			}
 		case klientapi.Linux:
 			if !strings.HasSuffix(pk.Name, ".deb") && !strings.HasSuffix(pk.Name, ".rpm") {
-				return fmt.Errorf("paketet %s: Linux-paket ska vara .deb eller .rpm", pk.Name)
+				return fmt.Errorf("the package %s: Linux packages must be .deb or .rpm", pk.Name)
 			}
 		default:
-			return fmt.Errorf("paketet %s: okänd plattform %q (windows, darwin eller linux)", pk.Name, pk.Platform)
+			return fmt.Errorf("the package %s: unknown platform %q (windows, darwin or linux)", pk.Name, pk.Platform)
 		}
 		if pk.Platform != "" && pk.Platform != klientapi.Windows && (pk.DetectKey != "" || !strings.HasPrefix(pk.DetectFile, "/")) {
-			return fmt.Errorf("paketet %s behöver detectFile med en absolut sökväg, till exempel /usr/bin/firefox", pk.Name)
+			return fmt.Errorf("the package %s needs detectFile with an absolute path, for example /usr/bin/firefox", pk.Name)
 		}
 		if pk.DetectKey == "" && pk.DetectFile == "" {
-			return fmt.Errorf("paketet %s behöver detectKey eller detectFile, annars installeras det vid varje incheckning", pk.Name)
+			return fmt.Errorf("the package %s needs detectKey or detectFile, otherwise it is installed at every check-in", pk.Name)
 		}
 		if pk.DetectKey != "" && !validKey.MatchString(pk.DetectKey) {
-			return fmt.Errorf("paketet %s: ogiltig detectKey", pk.Name)
+			return fmt.Errorf("the package %s: invalid detectKey", pk.Name)
 		}
 	}
 	return nil
@@ -68,16 +68,16 @@ func Validate(p klientapi.Policy) error {
 
 func validateValue(r klientapi.RegistryValue) error {
 	if !validKey.MatchString(r.Key) || !validName.MatchString(r.Name) {
-		return fmt.Errorf("ogiltigt registervärde %s\\%s (bara under HKLM\\SOFTWARE och HKLM\\SYSTEM)", r.Key, r.Name)
+		return fmt.Errorf("invalid registry value %s\\%s (only under HKLM\\SOFTWARE and HKLM\\SYSTEM)", r.Key, r.Name)
 	}
 	switch r.Type {
 	case klientapi.DWord:
 		if _, err := strconv.ParseUint(r.Value, 10, 32); err != nil {
-			return fmt.Errorf("%s\\%s: dword måste vara ett tal", r.Key, r.Name)
+			return fmt.Errorf("%s\\%s: dword must be a number", r.Key, r.Name)
 		}
 	case klientapi.String:
 	default:
-		return fmt.Errorf("%s\\%s: okänd typ %q", r.Key, r.Name, r.Type)
+		return fmt.Errorf("%s\\%s: unknown type %q", r.Key, r.Name, r.Type)
 	}
 	return nil
 }
@@ -86,21 +86,21 @@ func dword(key, name string, v int) klientapi.RegistryValue {
 	return klientapi.RegistryValue{Key: key, Name: name, Type: klientapi.DWord, Value: strconv.Itoa(v)}
 }
 
-// UpdateValues gör om inställningarna för Windows Update till de
-// registervärden som grupprincipen skulle ha satt.
+// UpdateValues turns the settings for Windows Update into the
+// registry values that group policy would have set.
 func UpdateValues(u klientapi.UpdatePolicy) []klientapi.RegistryValue {
 	if !u.Automatic {
-		// Användaren får välja själv; Windows standard gäller.
+		// The user may choose; Windows' default applies.
 		return []klientapi.RegistryValue{dword(auKey, "NoAutoUpdate", 0), dword(auKey, "AUOptions", 3)}
 	}
 	vals := []klientapi.RegistryValue{
 		dword(auKey, "NoAutoUpdate", 0),
-		dword(auKey, "AUOptions", 4), // hämta och installera enligt schema
+		dword(auKey, "AUOptions", 4), // download and install on a schedule
 		dword(auKey, "ScheduledInstallDay", 0),
 		dword(auKey, "ScheduledInstallTime", u.Hour),
 		dword(auKey, "NoAutoRebootWithLoggedOnUsers", 1),
-		// Microsofts andra program (Office, .NET med flera) via Windows
-		// Update, och appar från Microsoft Store (ADR 0021).
+		// Microsoft's other programs (Office, .NET and others) via Windows
+		// Update, and apps from the Microsoft Store (ADR 0021).
 		dword(auKey, "AllowMUUpdateService", 1),
 		dword(`SOFTWARE\Policies\Microsoft\WindowsStore`, "AutoDownload", 4),
 	}
@@ -113,8 +113,8 @@ func UpdateValues(u klientapi.UpdatePolicy) []klientapi.RegistryValue {
 	return vals
 }
 
-// Instructions gör om policyn till svaret på en incheckning. baseURL är
-// klienthanteringens adress och files paketen som laddats upp (namn ->
+// Instructions turns the policy into the answer to a check-in. baseURL is
+// client management's address and files the packages that have been uploaded (name ->
 // SHA-256).
 func Instructions(p klientapi.Policy, baseURL string, files map[string]string, socd *klientapi.Socd) klientapi.Instructions {
 	in := klientapi.Instructions{CheckinSeconds: 300, Socd: socd}
@@ -126,9 +126,9 @@ func Instructions(p klientapi.Policy, baseURL string, files map[string]string, s
 	return in
 }
 
-// UnixInstructions är svaret till en Mac eller Linux-dator (ADR 0015):
-// företagets CA, uppdateringar, Wi-Fi, utdelningar, bokmärken och paketen
-// för plattformen.
+// UnixInstructions is the answer to a Mac or Linux computer (ADR 0015):
+// the company CA, updates, Wi-Fi, shares, bookmarks and the packages
+// for the platform.
 func UnixInstructions(p klientapi.Policy, env klientapi.Environment, platform, ca, baseURL string, files map[string]string, socd *klientapi.Socd) klientapi.Instructions {
 	in := klientapi.Instructions{CheckinSeconds: 300, Socd: socd, CA: ca, Wifi: env.Wifi, Shares: env.Shares, Links: env.Links}
 	if p.CheckinMinutes > 0 {
@@ -140,8 +140,8 @@ func UnixInstructions(p klientapi.Policy, env klientapi.Environment, platform, c
 	return in
 }
 
-// packagesFor ger paketen för en plattform som laddats upp eller har en
-// egen adress.
+// packagesFor gives the packages for a platform that have been uploaded or have
+// their own address.
 func packagesFor(p klientapi.Policy, platform, baseURL string, files map[string]string) []klientapi.Package {
 	var out []klientapi.Package
 	for _, pk := range p.Packages {
@@ -157,7 +157,7 @@ func packagesFor(p klientapi.Policy, platform, baseURL string, files map[string]
 			pk.SHA256 = sum
 		}
 		if pk.URL == "" || !validHash.MatchString(pk.SHA256) {
-			continue // paketet är inte uppladdat än
+			continue // the package is not uploaded yet
 		}
 		out = append(out, pk)
 	}
@@ -170,26 +170,26 @@ var (
 	validLink  = regexp.MustCompile(`^https://[a-z0-9.-]+(:[0-9]+)?(/[^\s"'<>]*)?$`)
 )
 
-// ValidateEnvironment kontrollerar det dirigenten berättar om nätet. Det
-// hamnar i konfigurationsfiler och profiler på datorerna, så bara enkla
-// värden godtas.
+// ValidateEnvironment checks what the conductor says about the network. It
+// ends up in configuration files and profiles on the computers, so only simple
+// values are accepted.
 func ValidateEnvironment(e klientapi.Environment) error {
 	if w := e.Wifi; w != nil {
 		if len(w.SSID) == 0 || len(w.SSID) > 32 || strings.ContainsAny(w.SSID, "\x00\n\r\"'\\<>&") {
-			return fmt.Errorf("ogiltigt namn på Wi-Fi-nätet (1–32 tecken, utan citattecken)")
+			return fmt.Errorf("invalid name for the Wi-Fi network (1–32 characters, without quotes)")
 		}
 		if !validHost.MatchString(w.ServerName) {
-			return fmt.Errorf("ogiltigt namn på RADIUS-servern %q", w.ServerName)
+			return fmt.Errorf("invalid name for the RADIUS server %q", w.ServerName)
 		}
 	}
 	for _, s := range e.Shares {
 		if !validShare.MatchString(s.URL) || s.Name == "" || len(s.Name) > 80 || strings.ContainsAny(s.Name, "\x00\n\r\"'\\<>&") {
-			return fmt.Errorf("ogiltig utdelning %q %q", s.Name, s.URL)
+			return fmt.Errorf("invalid share %q %q", s.Name, s.URL)
 		}
 	}
 	for _, l := range e.Links {
 		if !validLink.MatchString(l.URL) || l.Name == "" || len(l.Name) > 80 || strings.ContainsAny(l.Name, "\x00\n\r\"'\\<>&") {
-			return fmt.Errorf("ogiltig länk %q %q", l.Name, l.URL)
+			return fmt.Errorf("invalid link %q %q", l.Name, l.URL)
 		}
 	}
 	return nil

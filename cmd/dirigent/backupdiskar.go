@@ -16,21 +16,21 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// backupDisksFile minns den senaste backupdiskens nummer, så att en ny disk
-// aldrig får samma etikett som en som ligger utanför huset.
+// backupDisksFile remembers the latest backup disk's number, so a new disk
+// never gets the same label as one kept outside the building.
 const backupDisksFile = "backupdiskar.json"
 
 type backupDisksState struct {
 	Last int `json:"last"`
 }
 
-// backupDisks förbereder nya backupdiskar i backupvärden (ADR 0014).
+// backupDisks prepares new backup disks in the backup host (ADR 0014).
 type backupDisks struct {
 	env *Env
-	mu  sync.Mutex // en förberedelse i taget
-	// resticInit skapar förrådet på den nya disken; byts ut i testerna.
+	mu  sync.Mutex // one preparation at a time
+	// resticInit creates the repository on the new disk; replaced in the tests.
 	resticInit func(ctx context.Context) error
-	// wait är hur länge dirigenten väntar på att backuplagret ser disken.
+	// wait is how long the conductor waits for the backup store to see the disk.
 	wait time.Duration
 }
 
@@ -43,7 +43,7 @@ func (env *Env) backupDisksAPI() http.Handler {
 	return mux
 }
 
-// backupHost är backupvärden: routervärden, där backuplagret körs.
+// backupHost is the backup host: the router host, where the backup store runs.
 func (env *Env) backupHost() (string, *agentapi.Client, error) {
 	hs := env.Hosts.List()
 	if len(hs) == 0 {
@@ -85,8 +85,8 @@ func (b *backupDisks) list(w http.ResponseWriter, r *http.Request) {
 
 type prepareRequest struct {
 	Device string `json:"device"`
-	// Confirm måste vara samma som Device: teknikern har bekräftat att allt
-	// på disken raderas.
+	// Confirm must be the same as Device: the technician has confirmed that
+	// everything on the disk is erased.
 	Confirm string `json:"confirm"`
 }
 
@@ -113,8 +113,8 @@ func (b *backupDisks) prepare(w http.ResponseWriter, r *http.Request) {
 	writeJSONResponse(w, http.StatusOK, map[string]string{"label": label})
 }
 
-// run formaterar disken på backupvärden, väntar tills backuplagret ser den
-// och skapar förrådet med återställningsnyckeln.
+// run formats the disk on the backup host, waits until the backup store sees
+// it and creates the repository with the recovery key.
 func (b *backupDisks) run(ctx context.Context, device string) (string, error) {
 	if _, err := os.Stat(filepath.Join(b.env.StateDir, backuplagerFile)); err != nil {
 		return "", errors.New("the backup store is not deployed yet; finish the plan first")
@@ -162,8 +162,8 @@ func (b *backupDisks) run(ctx context.Context, device string) (string, error) {
 	return label, nil
 }
 
-// initRepo skapar förrådet på backupdisken genom backuplagret, med
-// dirigentens klientcertifikat och återställningsnyckeln.
+// initRepo creates the repository on the backup disk through the backup
+// store, with the conductor's client certificate and the recovery key.
 func (b *backupDisks) initRepo(ctx context.Context) error {
 	return b.env.withRestic(ctx, func(repo string, environ, flags []string) error {
 		cmd := exec.CommandContext(ctx, "restic", append(append([]string{"-r", repo}, flags...), "init")...)

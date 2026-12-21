@@ -25,18 +25,18 @@ func TestInstalledPrefixes(t *testing.T) {
 	sm := &sammaMaskin{NetworkFile: p, Bridge: "finnsinte0"}
 	got := sm.Addrs()
 	if len(got) != 1 || got[0].String() != "10.20.0.2/24" {
-		t.Fatalf("adresser %v", got)
+		t.Fatalf("addresses %v", got)
 	}
-	// Routerns och tjänsternas adresser, som värden lägger på bryggan,
-	// ska inte räknas som dirigentens.
+	// The router's and the services' addresses, which the host adds to the
+	// bridge, must not count as the conductor's.
 	if err := checkSubnet("10.20.0.0/24", []machineAddr{{Who: "dirigenten", Addr: got[0].Addr(), Prefix: got[0]}},
-		[]machineAddr{{Who: "värden server", Addr: got[0].Addr()}}); err != nil {
-		t.Fatalf("samma adress för dirigent och värd ska godtas: %v", err)
+		[]machineAddr{{Who: "the host server", Addr: got[0].Addr()}}); err != nil {
+		t.Fatalf("the same address for conductor and host must be accepted: %v", err)
 	}
 }
 
-// Dirigenten parar ihop sig med värdagenten på samma maskin utan att
-// teknikern läser av någon kod (ADR 0023).
+// The conductor pairs with the host agent on the same machine without the
+// technician reading any code (ADR 0023).
 func TestPairLocal(t *testing.T) {
 	dir := t.TempDir()
 	codePath := filepath.Join(dir, "run", "parningskod")
@@ -66,7 +66,7 @@ func TestPairLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := &Env{Hosts: reg, SammaMaskin: &sammaMaskin{CodePath: codePath, NetworkFile: netFile, PairAddr: pairAddr, Bridge: "br0"}}
-	e, err := plan.New([]plan.Step{{ID: "vard", Title: "Värd", Run: env.pairHost}}, nil, nil)
+	e, err := plan.New([]plan.Step{{ID: "vard", Title: "Host", Run: env.pairHost}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestPairLocal(t *testing.T) {
 	go func() {
 		for ev := range events {
 			if ev.Step.Question != nil {
-				t.Errorf("teknikern ska inte behöva svara på %q", ev.Step.Question.ID)
+				t.Errorf("the technician should not have to answer %q", ev.Step.Question.ID)
 			}
 		}
 	}()
@@ -86,43 +86,43 @@ func TestPairLocal(t *testing.T) {
 	select {
 	case err := <-hostDone:
 		if err != nil {
-			t.Fatalf("värden: %v", err)
+			t.Fatalf("the host: %v", err)
 		}
 	case <-ctx.Done():
-		t.Fatal("värden blev aldrig parad")
+		t.Fatal("the host was never paired")
 	}
 	if !pairing.Paired(hostDir) {
-		t.Fatal("värden fick inga certifikat")
+		t.Fatal("the host got no certificates")
 	}
-	// Dirigenten når värdagentens API på LAN-adressen, så certifikatet
-	// måste gälla den och inte bara 127.0.0.1.
+	// The conductor reaches the host agent's API on the LAN address, so the
+	// certificate must be valid for it and not just 127.0.0.1.
 	b, _ := os.ReadFile(filepath.Join(hostDir, "vard.crt"))
 	cert, err := pki.DecodeCert(b)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := cert.VerifyHostname("10.20.0.2"); err != nil {
-		t.Fatalf("värdens certifikat gäller inte LAN-adressen: %v", err)
+		t.Fatalf("the host's certificate is not valid for the LAN address: %v", err)
 	}
-	// Värden registreras med maskinens adress i företagets nät, inte
-	// 127.0.0.1, så att planen kan föreslå LAN-kortet.
+	// The host is registered with the machine's address in the company
+	// network, not 127.0.0.1, so that the plan can suggest the LAN card.
 	for {
 		if hs := reg.List(); len(hs) == 1 {
 			if hs[0].Name != "server" || hs[0].APIAddr != "10.20.0.2:7443" {
-				t.Fatalf("registrerad som %s på %s", hs[0].Name, hs[0].APIAddr)
+				t.Fatalf("registered as %s at %s", hs[0].Name, hs[0].APIAddr)
 			}
 			break
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatal("värden registrerades inte")
+			t.Fatal("the host was not registered")
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
 }
 
-// Värden på samma maskin startas inte om för sig: dirigenten startar om
-// hela maskinen sist (ADR 0023).
+// The host on the same machine is not restarted on its own: the conductor restarts
+// the whole machine last (ADR 0023).
 func TestMaintenanceSammaMaskin(t *testing.T) {
 	var order []string
 	server := &rebootHostFake{name: "server", required: true, order: &order}
@@ -133,21 +133,21 @@ func TestMaintenanceSammaMaskin(t *testing.T) {
 		t.Fatalf("%v\n%s", err, buf)
 	}
 	if got := strings.Join(order, ","); got != "vard2,dirigent" {
-		t.Fatalf("ordning %s, vill ha vard2,dirigent", got)
+		t.Fatalf("order %s, want vard2,dirigent", got)
 	}
 
-	// En pågående backup på värden håller tillbaka omstarten av maskinen.
+	// An ongoing backup on the host holds back the restart of the machine.
 	order = nil
 	server = &rebootHostFake{name: "server", required: true, backup: []string{agentapi.BackupRunning}, order: &order}
 	m, _ = testMaintenance([]namedHost{{"server", true, server}}, agentapi.UpdateStatus{Apt: true, RebootRequired: true}, &order)
 	m.localHost = "server"
 	m.backupWait = 20 * time.Millisecond
 	if err := m.RunOnce(context.Background()); err == nil || len(order) != 0 {
-		t.Fatalf("startade om under backup: %v %v", order, err)
+		t.Fatalf("restarted during backup: %v %v", order, err)
 	}
 
-	// Programmen installeras en gång, av värdagenten; dirigenten startar
-	// bara om med dem.
+	// The programs are installed once, by the host agent; the conductor only
+	// restarts with them.
 	local := &staleHost{version: "v2026.12.14", s: agentapi.UpdateStatus{Apt: true}}
 	m, buf = testMaintenance([]namedHost{{"server", true, local}}, agentapi.UpdateStatus{Apt: true}, &order)
 	m.localHost = "server"
@@ -162,6 +162,6 @@ func TestMaintenanceSammaMaskin(t *testing.T) {
 		t.Fatalf("%v\n%s", err, buf)
 	}
 	if len(local.installed) != 1 || strings.Join(self, ",") != "omstartad" {
-		t.Fatalf("värden %v, dirigenten %v: programmen ska installeras en gång", local.installed, self)
+		t.Fatalf("host %v, conductor %v: the programs must be installed once", local.installed, self)
 	}
 }

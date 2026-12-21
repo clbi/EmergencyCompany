@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Startar USB-imagen i QEMU, installerar den som värd på en tom disk och
-kontrollerar att den installerade maskinen startar värdagenten och visar en
-parningskod. Körs med `make image-test` efter `make image`.
+"""Boots the USB image in QEMU, installs it as a host on an empty disk and
+checks that the installed machine starts the host agent and shows a
+pairing code. Run with `make image-test` after `make image`.
 
-Med EC_TEST_ROLL=dirigent installeras en dirigent i stället. Testet väntar
-då på GUI:ts adress och sparar en skärmbild av kiosken (#17) som
+With EC_TEST_ROLL=dirigent a conductor is installed instead. The test then
+waits for the GUI's address and saves a screenshot of the kiosk (#17) as
 out/kiosk.ppm.
 
-Fungerar utan KVM men tar då lång tid.
+Works without KVM but then takes a long time.
 """
 import os
 import re
@@ -41,7 +41,7 @@ class Console:
                 self.buf = self.buf[m.end():]
                 return m
             if self.p.poll() is not None:
-                raise SystemExit(f"QEMU avslutades medan vi väntade på {pattern!r}")
+                raise SystemExit(f"QEMU exited while we waited for {pattern!r}")
             chunk = self.p.stdout.read(65536)
             if chunk:
                 text = chunk.decode("utf-8", "replace")
@@ -50,7 +50,7 @@ class Console:
                 self.buf += text
             else:
                 time.sleep(0.2)
-        raise SystemExit(f"tidsgräns: väntade på {pattern!r}")
+        raise SystemExit(f"timeout: waited for {pattern!r}")
 
     def send(self, line):
         time.sleep(0.5)
@@ -76,7 +76,7 @@ def qemu(vars_file, drives, monitor="none"):
 
 def main():
     if not os.path.exists(IMAGE):
-        sys.exit(f"{IMAGE} saknas, kör `make image` först")
+        sys.exit(f"{IMAGE} is missing, run `make image` first")
     tmp = tempfile.mkdtemp(prefix="ec-image-test-")
     vars_file = os.path.join(tmp, "vars.fd")
     shutil.copy(OVMF_VARS, vars_file)
@@ -93,34 +93,34 @@ def main():
     ]
     disk = ["-drive", f"if=virtio,format=raw,file={target}"]
 
-    print("1. Startar från USB-minnet", flush=True)
+    print("1. Booting from the USB stick", flush=True)
     c = Console(qemu(vars_file, usb + disk), log)
     try:
-        c.expect(r"Vilken roll ska maskinen ha\?.*?Välj: ", )
+        c.expect(r"Which role should this machine have\?.*?Choose: ", )
         c.send("1" if ROLE == "dirigent" else "2")
-        c.expect(r"Vilken disk.*?1\) /dev/vda.*?Välj: ")
+        c.expect(r"Which disk.*?1\) /dev/vda.*?Choose: ")
         c.send("1")
-        c.expect(r"Värdnamn \[[a-z0-9-]+\]: ")
+        c.expect(r"Hostname \[[a-z0-9-]+\]: ")
         c.send("")
-        c.expect(r"IP-adress\?.*?Välj: ")
+        c.expect(r"IP address\?.*?Choose: ")
         c.send("2")  # DHCP
-        c.expect(r"Skriv JA för att installera: ")
-        c.send("JA")
+        c.expect(r"Type YES to install: ")
+        c.send("YES")
         print("2. Installerar", flush=True)
-        c.expect(r"Installationen är klar")
+        c.expect(r"The installation is complete")
     finally:
         c.stop()
 
-    print("3. Startar den installerade maskinen", flush=True)
-    # En ny maskin har inga startposter i NVRAM; firmware ska hitta disken själv.
+    print("3. Booting the installed machine", flush=True)
+    # A new machine has no boot entries in NVRAM; the firmware must find the disk itself.
     shutil.copy(OVMF_VARS, vars_file)
     if ROLE == "dirigent":
         mon = os.path.join(tmp, "monitor.sock")
         c = Console(qemu(vars_file, disk, f"unix:{mon},server=on,wait=off"), log)
         try:
             c.expect(r"Code to sign in:\s+\d{4} \d{4}")
-            print("OK: dirigenten startade och visar adress och kod", flush=True)
-            # Kiosken behöver en stund utan KVM.
+            print("OK: the conductor started and shows address and code", flush=True)
+            # The kiosk needs a while without KVM.
             time.sleep(int(os.environ.get("EC_TEST_KIOSK_WAIT", "240")))
             shot = os.path.join(ROOT, "out", "kiosk.ppm")
             import socket
@@ -129,15 +129,15 @@ def main():
             s.sendall(f"screendump {shot}\n".encode())
             time.sleep(3)
             s.close()
-            print(f"Skärmbild: {shot}", flush=True)
+            print(f"Screenshot: {shot}", flush=True)
         finally:
             c.stop()
         shutil.rmtree(tmp, ignore_errors=True)
         return
     c = Console(qemu(vars_file, disk), log)
     try:
-        m = c.expect(r"Ange den här koden i dirigentens webbgränssnitt:\s+(\d{3} \d{3})")
-        print(f"OK: värden startade och visar parningskoden {m.group(1)}", flush=True)
+        m = c.expect(r"Enter this code in the conductor's web interface:\s+(\d{3} \d{3})")
+        print(f"OK: the host started and shows the pairing code {m.group(1)}", flush=True)
     finally:
         c.stop()
     shutil.rmtree(tmp, ignore_errors=True)

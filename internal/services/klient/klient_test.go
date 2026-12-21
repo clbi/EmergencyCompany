@@ -32,7 +32,7 @@ func TestAgentAgainstServer(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(builtin, AgentFile), []byte("agent"), 0o644)
 	_ = os.WriteFile(filepath.Join(builtin, SocdAgentFile), []byte("socd-agent"), 0o644)
 
-	company, _ := pki.NewCA("Företagets CA")
+	company, _ := pki.NewCA("Company CA")
 	agentCA, _ := pki.NewCA("Klientagenter")
 	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	store, err := OpenStore(filepath.Join(dir, "klienter.json"), klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3, DeferQualityDays: 2}})
@@ -60,7 +60,7 @@ func TestAgentAgainstServer(t *testing.T) {
 	defer ts.Close()
 	s.BaseURL = ts.URL
 
-	// setup.ps1 har CA:n, token och agentens kontrollsumma.
+	// setup.ps1 has the CA, the token and the agent's checksum.
 	script, err := s.SetupScript()
 	if err != nil {
 		t.Fatal(err)
@@ -68,11 +68,11 @@ func TestAgentAgainstServer(t *testing.T) {
 	sum := sha256.Sum256([]byte("agent"))
 	for _, want := range []string{"BEGIN CERTIFICATE", "hemlig-token", strings.ToUpper(hex.EncodeToString(sum[:])), ts.URL + "/agent/ec-klient.exe", "\r\n"} {
 		if !strings.Contains(string(script), want) {
-			t.Errorf("setup.ps1 saknar %q", want)
+			t.Errorf("setup.ps1 lacks %q", want)
 		}
 	}
 
-	// Ett paket laddas upp och läggs i policyn.
+	// A package is uploaded and put in the policy.
 	admin := httptest.NewServer(s.AdminHandler())
 	defer admin.Close()
 	req, _ := http.NewRequest(http.MethodPut, admin.URL+"/v1/paket/firefox.msi", strings.NewReader("msi-data"))
@@ -87,21 +87,21 @@ func TestAgentAgainstServer(t *testing.T) {
 		t.Fatalf("policy: %v %v", err, resp)
 	}
 
-	// Agenten installeras med fel token först.
+	// The agent is installed with the wrong token first.
 	adir := filepath.Join(dir, "agent")
 	agent := func() *klientagent.Agent {
 		return &klientagent.Agent{Dir: adir, Sys: &klientagent.Simulated{Dir: adir}, RootCAs: company.Pool(), Version: "test"}
 	}
-	_ = klientagent.SaveConfig(adir, klientagent.Config{Server: ts.URL, Token: "fel"})
+	_ = klientagent.SaveConfig(adir, klientagent.Config{Server: ts.URL, Token: "wrong"})
 	if _, err := agent().Checkin(context.Background()); err == nil || !strings.Contains(err.Error(), "403") {
-		t.Fatalf("fel token godtogs: %v", err)
+		t.Fatalf("wrong token was accepted: %v", err)
 	}
 	_ = klientagent.SaveConfig(adir, klientagent.Config{Server: ts.URL, Token: "hemlig-token"})
 	a := agent()
 	if _, err := a.Checkin(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	// Andra incheckningen rapporterar paketet som installerat.
+	// The second check-in reports the package as installed.
 	next, err := a.Checkin(context.Background())
 	if err != nil || next != 5*time.Minute {
 		t.Fatalf("%v %v", next, err)
@@ -120,10 +120,10 @@ func TestAgentAgainstServer(t *testing.T) {
 		t.Errorf("Windows Update-policy: %v", sim.Registry)
 	}
 	if sim.Hardened != "windows.ps1" {
-		t.Errorf("härdningsskriptet kördes inte: %q", sim.Hardened)
+		t.Errorf("the hardening script did not run: %q", sim.Hardened)
 	}
 	if len(sim.Installed) != 1 {
-		t.Errorf("paketet installerades %d gånger", len(sim.Installed))
+		t.Errorf("the package was installed %d times", len(sim.Installed))
 	}
 	if sim.Socd == nil || sim.Socd.Server != "soc.exempel.se:6514" {
 		t.Errorf("socd-agent: %+v", sim.Socd)
@@ -136,32 +136,32 @@ func TestAgentAgainstServer(t *testing.T) {
 	if len(clients) != 1 || clients[0].Report == nil || !clients[0].Report.Socd || len(clients[0].Report.Packages) != 1 || !clients[0].Report.Packages[0].Installed {
 		t.Fatalf("klienter: %+v", clients)
 	}
-	// Administratörslösenordet och BitLocker-nyckeln finns hos
-	// klienthanteringen innan de används (ADR 0016).
+	// The administrator password and the BitLocker key are with
+	// client management before they are used (ADR 0016).
 	if !sim.Builtin || !strings.HasPrefix(sim.Admin, LocalAdminName+":") {
-		t.Errorf("administratörskontot: %q, inbyggda avstängd %v", sim.Admin, sim.Builtin)
+		t.Errorf("the administrator account: %q, built-in disabled %v", sim.Admin, sim.Builtin)
 	}
 	sec, _ := store.Secrets(clients[0].ID)
 	if len(sec) != 2 || sec[0].Kind != klientapi.EscrowBitLocker || sec[1].Kind != klientapi.EscrowAdmin || LocalAdminName+":"+sec[1].Secret != sim.Admin {
 		t.Errorf("hemligheter: %+v", sec)
 	}
-	if clients[0].Report.LocalAdmin != LocalAdminName || clients[0].Report.BitLocker != "krypterad" {
+	if clients[0].Report.LocalAdmin != LocalAdminName || clients[0].Report.BitLocker != "encrypted" {
 		t.Errorf("rapporten: %q %q", clients[0].Report.LocalAdmin, clients[0].Report.BitLocker)
 	}
 	if b, _ := json.Marshal(clients); strings.Contains(string(b), sec[1].Secret) {
-		t.Error("listan över datorer visar lösenordet")
+		t.Error("the list of computers shows the password")
 	}
 	if h := clients[0].Report.Hardening; h == nil || h.SHA256 != harda.For(klientapi.Windows).SHA256 || h.Error != "" {
-		t.Errorf("härdningen rapporterades inte: %+v", h)
+		t.Errorf("the hardening was not reported: %+v", h)
 	}
 	if _, err := os.Stat(filepath.Join(adir, "paket", "firefox.msi")); !os.IsNotExist(err) {
-		t.Error("installationsfilen låg kvar")
+		t.Error("the installation file remained")
 	}
 	if sim.Registry[auKey+`\AllowMUUpdateService`] != "1" {
-		t.Errorf("Microsofts andra program uppdateras inte: %v", sim.Registry)
+		t.Errorf("Microsoft's other programs are not updated: %v", sim.Registry)
 	}
 
-	// En ny version av socd-agent installeras om (ADR 0021).
+	// A new version of socd-agent is reinstalled (ADR 0021).
 	_ = os.WriteFile(filepath.Join(builtin, SocdAgentFile), []byte("socd-agent 2"), 0o644)
 	if _, err := a.Checkin(context.Background()); err != nil {
 		t.Fatal(err)
@@ -170,33 +170,33 @@ func TestAgentAgainstServer(t *testing.T) {
 	ib, _ := os.ReadFile(filepath.Join(adir, "installerat.json"))
 	_ = json.Unmarshal(ib, &inst)
 	if s2 := sha256.Sum256([]byte("socd-agent 2")); inst.Socd != hex.EncodeToString(s2[:]) {
-		t.Errorf("den nya socd-agent installerades inte: %q", inst.Socd)
+		t.Errorf("the new socd-agent was not installed: %q", inst.Socd)
 	}
 
-	// Klientagenten byter ut sig själv när klienthanteringen har en annan
+	// The client agent replaces itself when client management has another
 	// version.
 	defer func(v string) { version.Version = v }(version.Version)
 	version.Version = "v2026.12.20"
 	a.Exe = filepath.Join(dir, "ec-klient.exe")
 	_ = os.WriteFile(a.Exe, []byte("gammal agent"), 0o755)
 	if _, err := a.Checkin(context.Background()); !errors.Is(err, klientagent.ErrUpdated) {
-		t.Fatalf("agenten uppdaterade sig inte: %v", err)
+		t.Fatalf("the agent did not update itself: %v", err)
 	}
 	if b, _ := os.ReadFile(a.Exe); string(b) != "agent" {
-		t.Errorf("programmet är %q efter uppdateringen", b)
+		t.Errorf("the program is %q after the update", b)
 	}
 	if b, _ := os.ReadFile(a.Exe + ".forra"); string(b) != "gammal agent" {
-		t.Errorf("den förra versionen sparades inte: %q", b)
+		t.Errorf("the previous version was not saved: %q", b)
 	}
 	a.Version = "v2026.12.20"
 	if _, err := a.Checkin(context.Background()); err != nil {
-		t.Fatalf("agent med rätt version: %v", err)
+		t.Fatalf("agent with the right version: %v", err)
 	}
 
-	// Spärrad dator får inte checka in.
+	// A blocked computer may not check in.
 	_ = store.Revoke(clients[0].ID)
 	if _, err := a.Checkin(context.Background()); err == nil {
-		t.Fatal("spärrad dator checkade in")
+		t.Fatal("a blocked computer checked in")
 	}
 }
 
@@ -206,20 +206,20 @@ func TestValidatePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, p := range map[string]klientapi.Policy{
-		"HKCU":            {Registry: []klientapi.RegistryValue{{Key: `Control Panel\X`, Name: "Y", Type: "dword", Value: "1"}}},
-		"dword text":      {Registry: []klientapi.RegistryValue{{Key: `SOFTWARE\X`, Name: "Y", Type: "dword", Value: "x"}}},
-		"timme":           {Updates: klientapi.UpdatePolicy{Hour: 24}},
-		"paket utan test": {Packages: []klientapi.Package{{Name: "a.msi"}}},
+		"HKCU":                 {Registry: []klientapi.RegistryValue{{Key: `Control Panel\X`, Name: "Y", Type: "dword", Value: "1"}}},
+		"dword text":           {Registry: []klientapi.RegistryValue{{Key: `SOFTWARE\X`, Name: "Y", Type: "dword", Value: "x"}}},
+		"timme":                {Updates: klientapi.UpdatePolicy{Hour: 24}},
+		"package without test": {Packages: []klientapi.Package{{Name: "a.msi"}}},
 	} {
 		if Validate(p) == nil {
-			t.Errorf("%s godtogs", name)
+			t.Errorf("%s was accepted", name)
 		}
 	}
 }
 
 func TestCCCPAgainstServer(t *testing.T) {
 	dir := t.TempDir()
-	// Granskningsverktyget som zip, som i GitHubs arkiv.
+	// The audit tool as a zip, as in GitHub's archive.
 	tool := filepath.Join(dir, CCCPToolFile)
 	f, _ := os.Create(tool)
 	zw := zip.NewWriter(f)
@@ -228,7 +228,7 @@ func TestCCCPAgainstServer(t *testing.T) {
 	_ = zw.Close()
 	_ = f.Close()
 
-	company, _ := pki.NewCA("Företagets CA")
+	company, _ := pki.NewCA("Company CA")
 	agentCA, _ := pki.NewCA("Klientagenter")
 	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	store, err := OpenStore(filepath.Join(dir, "klienter.json"), klientapi.Policy{})
@@ -244,12 +244,12 @@ func TestCCCPAgainstServer(t *testing.T) {
 	defer ts.Close()
 	s.BaseURL = ts.URL
 
-	// Verktyget kan inte skrivas över med ett uppladdat paket.
+	// The tool cannot be overwritten with an uploaded package.
 	admin := httptest.NewServer(s.AdminHandler())
 	defer admin.Close()
 	req, _ := http.NewRequest(http.MethodPut, admin.URL+"/v1/paket/"+CCCPToolFile, strings.NewReader("ont"))
 	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("uppladdning av verktyget: %v %v", err, resp)
+		t.Fatalf("upload of the tool: %v %v", err, resp)
 	}
 
 	adir := filepath.Join(dir, "agent")
@@ -259,22 +259,22 @@ func TestCCCPAgainstServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(adir, "cccp", "tool", "unix", "wincompliance.sh")); err != nil {
-		t.Fatalf("verktyget packades inte upp: %v", err)
+		t.Fatalf("the tool was not unpacked: %v", err)
 	}
 	b, err := os.ReadFile(filepath.Join(adir, "cccp", "settings.json"))
 	if err != nil || !strings.Contains(string(b), "https://cccp.exempel.se") || !strings.Contains(string(b), "0123456789abcdefghijklmnopqrstuv") {
-		t.Fatalf("inställningar: %s %v", b, err)
+		t.Fatalf("settings: %s %v", b, err)
 	}
-	// Nästa incheckning berättar att datorn granskar sig själv.
+	// The next check-in says that the computer audits itself.
 	if _, err := a.Checkin(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if c := store.Clients(); len(c) != 1 || c[0].Report == nil || c[0].Report.CCCP == nil || len(c[0].Report.Errors) != 0 {
 		t.Fatalf("klienter: %+v", c)
 	}
-	// Utan verktyg får datorerna ingen CCCP.
-	s.CCCPTool = filepath.Join(dir, "saknas.zip")
+	// Without the tool the computers get no CCCP.
+	s.CCCPTool = filepath.Join(dir, "missing.zip")
 	if s.cccp() != nil {
-		t.Error("CCCP utan verktyg")
+		t.Error("CCCP without tool")
 	}
 }
