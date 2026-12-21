@@ -577,6 +577,14 @@ func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
 	}
 }
 
+// Done says whether the step id is done.
+func (e *Engine) Done(id string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st, ok := e.status[id]
+	return ok && st.State == Done
+}
+
 // Answers returns all saved answers, sorted by question ID.
 func (e *Engine) Answers() map[string]string {
 	e.mu.Lock()

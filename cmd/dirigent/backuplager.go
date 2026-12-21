@@ -50,21 +50,17 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 	if err != nil {
 		return err
 	}
-	caPEM, pool, err := env.companyCA()
+	_, pool, err := env.companyCA()
 	if err != nil {
 		return err
 	}
 	ip := s.Svc(conductor.SvcBackup)
-	crt, key, err := env.companyCert(ctx, s, "backuplager", s.Name(conductor.SvcBackup), ip)
-	if err != nil {
-		return err
-	}
 	pw, err := env.backupPassword()
 	if err != nil {
 		return err
 	}
 	cfg := backuplager.Config{Listen: net.JoinHostPort(ip, "443"), Clients: env.backupClients()}
-	files := conductor.WithTLS(map[string]string{"restic-password": pw + "\n"}, crt, key, string(caPEM))
+	files := map[string]string{"restic-password": pw + "\n"}
 	cloud, err := env.askBackupCloud(ctx, sc)
 	if err != nil {
 		return err
@@ -80,7 +76,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 		Files:   files,
 		Volumes: []agentapi.Volume{{Host: backupDiskHostDir, Container: backuplager.DiskDir, Propagation: "rslave"}},
 	}
-	if err := env.deployOnly(ctx, sc, s, w); err != nil {
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{Name: conductor.SvcBackup, What: "the backup store", CertName: "backuplager", CA: conductor.CompanyCA, Workload: w}); err != nil {
 		return err
 	}
 	// Saved (0600, like the secrets) so the backup store can let in hosts paired

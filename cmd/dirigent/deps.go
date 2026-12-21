@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
@@ -31,10 +30,6 @@ func (d capabilityDeps) CompanyCA() ([]byte, error) {
 	return b, err
 }
 
-func (d capabilityDeps) CompanyCert(ctx context.Context, s *conductor.Site, name string, names ...string) (string, string, error) {
-	return d.env.companyCert(ctx, s, name, names...)
-}
-
 func (d capabilityDeps) Secret(name string) (string, error) {
 	return d.env.Secrets.get(name, conductor.RandomSecret)
 }
@@ -45,8 +40,8 @@ func (d capabilityDeps) Deploy(ctx context.Context, sc *plan.StepContext, s *con
 	return d.env.deployOnly(ctx, sc, s, w)
 }
 
-func (d capabilityDeps) WaitHealthy(ctx context.Context, s *conductor.Site, workload, what, url string, limit time.Duration) error {
-	_, err := d.env.waitHealthy(ctx, s, workload, what, url, limit)
+func (d capabilityDeps) DeployService(ctx context.Context, sc *plan.StepContext, s *conductor.Site, sv conductor.Service) error {
+	_, err := d.env.deployService(ctx, sc, s, sv)
 	return err
 }
 
@@ -89,8 +84,8 @@ func (d capabilityDeps) Company() (phoneprofile.Company, error) {
 	if !d.env.stepDone("vpn") {
 		return phoneprofile.Company{}, errors.New("phone profiles can be made when the step VPN (WireGuard) is done")
 	}
-	a := d.env.Answers()
-	c := phoneprofile.Company{Name: strings.TrimSpace(a["foretag.namn"]), Domain: strings.ToLower(strings.TrimSpace(a["foretag.doman"]))}
+	a := d.env.answers()
+	c := phoneprofile.Company{Name: strings.TrimSpace(a[conductor.QCompanyName]), Domain: strings.ToLower(strings.TrimSpace(a[conductor.QDomain]))}
 	if ssid := strings.TrimSpace(a["wifi.ssid"]); ssid != noWifi && d.env.stepDone("radius") {
 		c.SSID = ssid
 	}

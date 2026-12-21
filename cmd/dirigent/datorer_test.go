@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"net"
@@ -16,11 +15,10 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/hosts"
+	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
 	"github.com/clbi/emergencycompany/internal/pairing"
-	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/runtime"
-	"github.com/clbi/emergencycompany/internal/vardagent"
 )
 
 // logRuntime is a runtime with fixed workloads and logs.
@@ -66,24 +64,12 @@ func (f *logRuntime) Logs(ctx context.Context, n string, lines int) (string, err
 	return "line 1 from " + n + "\nerror: config.json lacks a domain (" + strconv.Itoa(lines) + " lines)\n", nil
 }
 
-// fakeHost starts a host agent with the conductor's CA and pairs it in reg.
+// fakeHost pairs a host agent with rt in reg, in memory.
 func fakeHost(t *testing.T, reg *hosts.Registry, name string, rt runtime.Runtime) {
 	t.Helper()
-	cert, err := reg.CA().IssueKeyPair(name, pki.Server, []string{"127.0.0.1"}, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewUnstartedServer(vardagent.Handler(rt, func() agentapi.HostInfo {
+	hoststest.Pair(t, reg, name, rt, func() agentapi.HostInfo {
 		return agentapi.HostInfo{Hostname: name, CPUs: 4, MemoryMB: 8192, Usage: &agentapi.Usage{CPUPercent: 12.5, MemoryUsedMB: 2048}, Kinds: []agentapi.Kind{agentapi.Container}}
-	}, nil))
-	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
-	srv.StartTLS()
-	t.Cleanup(srv.Close)
-	host, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	p, _ := strconv.Atoi(port)
-	if err := reg.Add(name, host, p, "fp-"+name); err != nil {
-		t.Fatal(err)
-	}
+	})
 }
 
 func TestComputersPage(t *testing.T) {
@@ -100,7 +86,7 @@ func TestComputersPage(t *testing.T) {
 	if err := reg.Add("vard2", "127.0.0.1", 1, "fp"); err != nil {
 		t.Fatal(err)
 	}
-	env := &Env{Hosts: reg, Discovery: &pairing.Discovery{}, StepDone: func(string) bool { return false }}
+	env := &Env{Hosts: reg, Discovery: &pairing.Discovery{}, Plan: &fakePlan{done: map[string]bool{}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	h := env.computersAPI(ctx)
@@ -182,7 +168,7 @@ func TestPairSecondHostFromPage(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	env := &Env{Hosts: reg, StepDone: func(string) bool { return false }}
+	env := &Env{Hosts: reg, Plan: &fakePlan{done: map[string]bool{}}}
 	h := env.computersAPI(ctx)
 	post := func(body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()

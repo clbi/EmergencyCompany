@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/vpn"
@@ -91,9 +92,7 @@ func (m *miljoStore) current(ctx context.Context) (*miljo.Foretaget, string, err
 // past the conductor becomes a deviation instead of being taken in silently.
 func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog bool) *miljo.Foretaget {
 	f := base.Kopia()
-	if m.env.Answers != nil {
-		f.SattSvar(m.env.Answers())
-	}
+	f.SattSvar(m.env.answers())
 	if m.env.Backup != nil {
 		f.Backup.Klockslag = m.env.Backup.Get().Schedule
 	}
@@ -260,10 +259,7 @@ func (m *miljoStore) author(user string) miljo.Forfattare {
 	if user == "" {
 		return dirigentenForfattare
 	}
-	domain := ""
-	if m.env.Answers != nil {
-		domain = m.env.Answers()["foretag.doman"]
-	}
+	domain := m.env.savedAnswer(conductor.QDomain)
 	if domain == "" {
 		domain = "emergencycompany.invalid"
 	}

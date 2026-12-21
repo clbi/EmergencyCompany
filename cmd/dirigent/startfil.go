@@ -47,10 +47,7 @@ func (m *miljoStore) lasIn(ctx context.Context, data []byte, kalla string, who m
 	if err != nil {
 		return "", err
 	}
-	var answers map[string]string
-	if m.env.Answers != nil {
-		answers = m.env.Answers()
-	}
+	answers := m.env.answers()
 	for _, fl := range miljo.Svar {
 		v := fl.Get(f)
 		if fl.Fast && v != "" && answers[fl.Fraga] != "" && answers[fl.Fraga] != v {
