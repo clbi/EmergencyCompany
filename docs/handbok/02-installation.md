@@ -50,7 +50,7 @@ The questions:
 3. **Hostname**. The suggestion is `dirigent` or `vard1` respectively. Only a–z, 0–9 and hyphens.
 4. **How should the machine get its IP address?** Choose **Static address**. The network has no DHCP until the plan has started it.
 5. **Address with prefix**, **Gateway** and **DNS server**, see the table below. The suggestions in square brackets follow the table; press Enter to accept them. Type `-` to leave the gateway or DNS empty on the conductor.
-6. **Which network card goes to the company's new network (LAN)?** Only asked if the machine has several cards. The other cards get their address via DHCP, so the host's WAN card gets its address from the internet provider.
+6. **Which network card goes to the company's new network (LAN)?** Only asked if the machine has several cards. On a host the other cards get their address via DHCP, so the host's WAN card gets its address from the internet provider. On a conductor the other cards are turned off: the conductor only belongs to the company's new network and reaches the internet via the router.
 7. **Summary**. Type `YES` to install.
 
 | | Host | Conductor |
