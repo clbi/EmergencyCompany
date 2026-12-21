@@ -1,6 +1,6 @@
 # 8. Troubleshooting
 
-The conductor's error messages are in English. The installer's messages are in Swedish and are given as they appear, followed by their English meaning.
+The error messages of the conductor and the installer are in English.
 
 ## General
 
@@ -16,9 +16,9 @@ The conductor's error messages are in English. The installer's messages are in S
 | Symptom | Cause and remedy |
 |---|---|
 | The machine doesn't boot from the USB stick | UEFI is required and Secure Boot must be turned off. |
-| "hittade ingen disk att installera på" (found no disk to install on) | No internal disk is visible. Check the disk controller (RAID mode → AHCI/HBA). |
+| "found no disk to install on" | No internal disk is visible. Check the disk controller (RAID mode → AHCI/HBA). |
 | Boots from the USB stick but not from the disk after installation | The disk controller is missing in the initrd (for example hardware RAID). Use another machine. |
-| "en installation pågår redan på en annan skärm" (an installation is already running on another screen) | The installer runs both on the screen and on the serial port. Use the one that is already running. |
+| "an installation is already running on another screen" | The installer runs both on the screen and on the serial port. Use the one that is already running. |
 
 ## Pairing the host
 

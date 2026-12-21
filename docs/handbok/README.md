@@ -4,7 +4,7 @@ This handbook is for you who arrive at a company that has been hit by ransomware
 
 The concepts (conductor, host, plan, step, question, directory …) are explained in [CONTEXT.md](../../CONTEXT.md). The decisions behind them are in [docs/adr/](../adr/).
 
-The conductor's GUI is in English. The installer on the USB stick, the alerts in socd and the pages of the vault and the sign-in service are still in Swedish; where the handbook names one of their labels it gives the Swedish label followed by the English meaning, for example **Värd** (Host).
+Everything the technician and the staff see is in English: the conductor's GUI, the installer on the USB stick, the alerts in socd and the pages of the vault, the sign-in service and the VPN.
 
 ## Overview
 
