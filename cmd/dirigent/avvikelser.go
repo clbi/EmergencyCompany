@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -284,10 +286,11 @@ func fingerprint(fw agentapi.Firewall) (string, []string) {
 	return hex.EncodeToString(h.Sum(nil)), names
 }
 
-// checkBrandvagg compares the firewall's tables on the router host with how
-// they were when the firewall was last set up by the plan. The first time,
-// the state is saved as the correct one.
-func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]*avvikelse, error) {
+// checkBrandvagg compares the firewall on the router host with the file and
+// with how its tables were when the firewall was last set up by the plan.
+// Every opening in brandvagg.oppna must be in the firewall; other changes are
+// found with a fingerprint that is saved as the correct one the first time.
+func (m *miljoStore) checkBrandvagg(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
 	if m.env.StepDone != nil && !m.env.StepDone("router") {
 		return nil, nil
 	}
@@ -299,6 +302,7 @@ func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]
 	if err != nil {
 		return nil, fmt.Errorf("the host %s: %w", host, err)
 	}
+	out := m.missingOpenings(host, fw, f)
 	fp, names := fingerprint(fw)
 	m.drift.mu.Lock()
 	base, ok := m.drift.baseFW[host]
@@ -308,13 +312,13 @@ func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]
 	}
 	m.drift.mu.Unlock()
 	if !ok || base == fp {
-		return nil, nil
+		return out, nil
 	}
 	detail := "The rules in the firewall's tables (" + strings.Join(firewallTables, ", ") + ") have changed since the plan set them up."
 	if len(names) < len(firewallTables) {
 		detail = "One of the firewall's tables (" + strings.Join(firewallTables, ", ") + ") is missing."
 	}
-	return []*avvikelse{{ID: "brandvaggen/" + host, Kontroll: "firewall",
+	return append(out, &avvikelse{ID: "brandvaggen/" + host, Kontroll: "firewall",
 		Titel:  "The firewall on " + host + " has been changed behind the conductor's back",
 		Detalj: detail + " Fix restarts the firewall so that it gets the rules from foretaget.yaml again.",
 		ratta: func(ctx context.Context) error {
@@ -343,7 +347,37 @@ func (m *miljoStore) checkBrandvagg(ctx context.Context, _ *miljo.Foretaget) ([]
 				case <-time.After(m.poll):
 				}
 			}
-		}}}, nil
+		}}), nil
+}
+
+// missingOpenings are the openings in the file's brandvagg.oppna that the
+// firewall's rules on the router host do not accept. Fix runs the router step
+// again, which gives the firewall the openings from the file.
+func (m *miljoStore) missingOpenings(host string, fw agentapi.Firewall, f *miljo.Foretaget) []*avvikelse {
+	if f == nil {
+		return nil
+	}
+	var rules string
+	for _, t := range fw.Tables {
+		if t.Family+" "+t.Name == firewallTables[0] {
+			rules = t.Rules
+		}
+	}
+	var out []*avvikelse
+	for _, p := range f.Brandvagg.Oppna {
+		// nft lists the rule as "... tcp dport 443 accept" (or "th dport").
+		re := regexp.MustCompile(`\b(?:` + regexp.QuoteMeta(p.Proto) + `|th) dport ` + strconv.Itoa(p.Port) + `\b[^\n]*\baccept\b`)
+		if re.MatchString(rules) {
+			continue
+		}
+		out = append(out, &avvikelse{ID: fmt.Sprintf("brandvaggen/%s/%s-%d", host, p.Proto, p.Port), Kontroll: "firewall",
+			Titel:  fmt.Sprintf("foretaget.yaml opens %s port %d, but the firewall on %s does not", p.Proto, p.Port, host),
+			Detalj: "Fix runs the router step again, so that the firewall gets the openings from foretaget.yaml.",
+			ratta: func(context.Context) error {
+				return m.env.rerunSteps([]string{"router"})
+			}})
+	}
+	return out
 }
 
 // checkTjanster looks for services that are not running on the hosts.

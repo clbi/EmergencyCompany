@@ -4,7 +4,7 @@ A bootable USB stick that rebuilds the critical IT of a company hit by ransomwar
 
 ## Glossary
 
-Code identifiers, file names and question IDs use the Swedish terms, so each entry gives the Swedish term in brackets. Everything shown to people (the GUI, the installer, logs, alerts and documentation) uses the English terms.
+Everything is in English from now on (Claes, 2026-12-21). Everything shown to people (the GUI, the installer, logs, alerts and documentation) uses the English terms, and new code identifiers, packages and file names use them too. Older code uses the Swedish terms, so each entry gives the Swedish term in brackets. Identifiers that are stored or exchanged (question IDs, step IDs, JSON and YAML fields, vault paths, existing file names) keep their Swedish names so that saved answers and environment repos keep working; don't rename them.
 
 **Conductor** (_dirigent_)
 The machine that has been booted from the USB stick and installed in the conductor role. Runs the web GUI and orchestrates the whole build. Runs no company services itself, but can share its machine with a host (see Role).
@@ -39,7 +39,7 @@ The person on site at the affected company who boots the USB stick and answers q
 The LDAP service with the company's users and groups. Users are added in the GUI, manually or by CSV import.
 
 **Identity service** (_identitetstjänst_)
-Our own Keycloak-like service that gives all applications a shared sign-in with passkeys, via OIDC and SAML where needed. The users come from the directory.
+Our own Keycloak-like service that gives all applications a shared sign-in with passkeys, via OIDC and SAML where needed. The users come from the directory. In text for technicians and staff it is called **the sign-in service**, since that is what they use it for.
 
 **Windows join** (_Windows-anslutning_)
 The choice of how Windows machines are joined to a domain: Entra ID (via M365) or Samba AD.

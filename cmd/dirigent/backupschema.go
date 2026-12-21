@@ -22,9 +22,11 @@ import (
 )
 
 // backupWorkloads are the workloads with data that cannot be rebuilt
-// (ADR 0014). DHCP leases and Windows media are not included.
+// (ADR 0014). DHCP leases and Windows media are not included. The Git
+// server holds the environment repo (ADR 0022) and the CCCP server the
+// audit history (ADR 0017).
 var backupWorkloads = []string{"ldap", "pki", "idp", "valv", "vpn", "mattermost", "mattermost-db",
-	"filserver", "sambaad", "klient", "socd"}
+	"filserver", "sambaad", "klient", "socd", "git", "cccp", cccpDB}
 
 // dirigentWorkload is the conductor's own state in the backup.
 const dirigentWorkload = "dirigent"
