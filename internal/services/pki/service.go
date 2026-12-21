@@ -24,47 +24,47 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens config.json.
+// Config is the service's config.json.
 type Config struct {
-	// Name är CA:ns namn, t.ex. "Exempel AB CA".
+	// Name is the CA's name, e.g. "Exempel AB CA".
 	Name string `json:"name"`
-	// Domain är företagets domän.
+	// Domain is the company's domain.
 	Domain string `json:"domain"`
-	// Networks är företagets nät i CIDR-form.
+	// Networks are the company networks in CIDR form.
 	Networks []string `json:"networks,omitempty"`
-	// BaseURL är tjänstens publika adress, t.ex. https://pki.exempel.lan.
+	// BaseURL is the service's public address, e.g. https://pki.exempel.lan.
 	BaseURL string `json:"baseURL"`
-	// Listen är adressen att lyssna på (standard :443).
+	// Listen is the address to listen on (default :443).
 	Listen string `json:"listen,omitempty"`
-	// ServerNames är namnen i tjänstens eget certifikat; standard är
-	// värdnamnet i BaseURL.
+	// ServerNames are the names in the service's own certificate; default is
+	// the host name in BaseURL.
 	ServerNames []string `json:"serverNames,omitempty"`
 }
 
-// Policy tolkar domänen och näten.
+// Policy interprets the domain and the networks.
 func (c Config) Policy() (Policy, error) {
 	p := Policy{Domain: c.Domain}
 	if c.Domain == "" {
-		return p, errors.New("domain saknas")
+		return p, errors.New("domain is missing")
 	}
 	for _, n := range c.Networks {
 		pr, err := netip.ParsePrefix(n)
 		if err != nil {
-			return p, fmt.Errorf("ogiltigt nät %q: %w", n, err)
+			return p, fmt.Errorf("invalid network %q: %w", n, err)
 		}
 		p.Networks = append(p.Networks, pr.Masked())
 	}
 	return p, nil
 }
 
-// Server är PKI-tjänstens HTTP-del.
+// Server is the PKI service's HTTP part.
 type Server struct {
 	CA   *CA
 	ACME *ACME
 	log  *slog.Logger
 }
 
-// NewServer öppnar (eller skapar) CA:n i dataDir.
+// NewServer opens (or creates) the CA in dataDir.
 func NewServer(cfg Config, dataDir string, log *slog.Logger) (*Server, error) {
 	pol, err := cfg.Policy()
 	if err != nil {
@@ -88,24 +88,24 @@ func NewServer(cfg Config, dataDir string, log *slog.Logger) (*Server, error) {
 	return &Server{CA: ca, ACME: acme, log: log}, nil
 }
 
-// SignRequest är kroppen till POST /v1/sign.
+// SignRequest is the body of POST /v1/sign.
 type SignRequest struct {
 	CSR          string `json:"csr"`
 	ValidityDays int    `json:"validityDays,omitempty"`
-	// Client ger ett klientcertifikat med ClientName som namn i stället
-	// för ett servercertifikat med CSR:ens namn.
+	// Client gives a client certificate with ClientName as name instead
+	// of a server certificate with the CSR's names.
 	Client     bool   `json:"client,omitempty"`
 	ClientName string `json:"clientName,omitempty"`
 }
 
-// SignResponse är svaret från POST /v1/sign.
+// SignResponse is the answer from POST /v1/sign.
 type SignResponse struct {
 	Certificate string `json:"certificate"`
 	CA          string `json:"ca"`
 }
 
-// Handler är alla endpoints. /v1/ kräver ett klientcertifikat som
-// verifierats mot admin-CA:n (dirigentens CA).
+// Handler is all endpoints. /v1/ requires a client certificate
+// verified against the admin CA (the conductor's CA).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.ACME.Register(mux)
@@ -120,22 +120,22 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) sign(w http.ResponseWriter, r *http.Request) {
 	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
-		http.Error(w, "klientcertifikat krävs", http.StatusUnauthorized)
+		http.Error(w, "client certificate required", http.StatusUnauthorized)
 		return
 	}
 	var req SignRequest
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
-		http.Error(w, "ogiltig JSON", http.StatusBadRequest)
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
 	block, _ := pem.Decode([]byte(req.CSR))
 	if block == nil || block.Type != "CERTIFICATE REQUEST" {
-		http.Error(w, "csr måste vara en PEM-kodad CERTIFICATE REQUEST", http.StatusBadRequest)
+		http.Error(w, "csr must be a PEM-encoded CERTIFICATE REQUEST", http.StatusBadRequest)
 		return
 	}
 	csr, err := x509.ParseCertificateRequest(block.Bytes)
 	if err != nil {
-		http.Error(w, "ogiltig CSR: "+err.Error(), http.StatusBadRequest)
+		http.Error(w, "invalid CSR: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	validity := time.Duration(req.ValidityDays) * 24 * time.Hour
@@ -165,7 +165,7 @@ func ipStrings(ips []net.IP) []string {
 	return out
 }
 
-// ServerCertificate utfärdar tjänstens eget TLS-certifikat från CA:n.
+// ServerCertificate issues the service's own TLS certificate from the CA.
 func (s *Server) ServerCertificate(names []string) (tls.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -194,8 +194,8 @@ func (s *Server) ServerCertificate(names []string) (tls.Certificate, error) {
 	return tls.Certificate{Certificate: [][]byte{cert.Raw, s.CA.Cert.Raw}, PrivateKey: key, Leaf: cert}, nil
 }
 
-// TLSConfig ger serverns TLS-inställningar: eget certifikat som förnyas
-// automatiskt och valfri verifiering av klientcertifikat mot adminCAs.
+// TLSConfig gives the server's TLS settings: its own certificate that is renewed
+// automatically and optional verification of client certificates against adminCAs.
 func (s *Server) TLSConfig(names []string, adminCAs *x509.CertPool) (*tls.Config, error) {
 	cur, err := s.ServerCertificate(names)
 	if err != nil {
@@ -209,7 +209,7 @@ func (s *Server) TLSConfig(names []string, adminCAs *x509.CertPool) (*tls.Config
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			// Förnya när mindre än en tredjedel av giltighetstiden återstår.
+			// Renew when less than a third of the validity remains.
 			if time.Until(cur.Leaf.NotAfter) < 30*24*time.Hour {
 				if c, err := s.ServerCertificate(names); err == nil {
 					cur = c
@@ -221,12 +221,12 @@ func (s *Server) TLSConfig(names []string, adminCAs *x509.CertPool) (*tls.Config
 	}, nil
 }
 
-// Service är PKI-tjänsten. Den läser config.json och admin-ca.crt
-// (dirigentens CA, för admin-API:t) från konfigurationskatalogen och
-// sparar CA-nyckeln och ACME-konton i datakatalogen.
+// Service is the PKI service. It reads config.json and admin-ca.crt
+// (the conductor's CA, for the admin API) from the configuration directory and
+// saves the CA key and ACME accounts in the data directory.
 var Service = svc.Service{
 	Name:        "pki",
-	Description: "företagets certifikatutfärdare med ACME",
+	Description: "the company's certificate authority with ACME",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -250,7 +250,7 @@ var Service = svc.Service{
 		pool := x509.NewCertPool()
 		if b, err := env.File("admin-ca.crt"); err == nil {
 			if !pool.AppendCertsFromPEM(b) {
-				return errors.New("admin-ca.crt innehåller inget certifikat")
+				return errors.New("admin-ca.crt contains no certificate")
 			}
 		} else {
 			env.Log.Warn("admin-ca.crt missing; the admin API is off")
@@ -277,7 +277,7 @@ var Service = svc.Service{
 func hostOf(base string) (string, error) {
 	u, err := url.Parse(base)
 	if err != nil || u.Hostname() == "" {
-		return "", fmt.Errorf("ogiltig baseURL %q", base)
+		return "", fmt.Errorf("invalid baseURL %q", base)
 	}
 	return u.Hostname(), nil
 }

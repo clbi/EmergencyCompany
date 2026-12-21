@@ -1,13 +1,13 @@
-// Package pki är företagets certifikatutfärdare. Den är skild från
-// dirigentens interna CA (som bara används mellan dirigent och värdar) och
-// utfärdar certifikat för företagets tjänster och datorer:
+// Package pki is the company's certificate authority. It is separate from
+// the conductor's internal CA (which is only used between conductor and hosts) and
+// issues certificates for the company's services and computers:
 //
-//   - Dirigenten begär certifikat via ett admin-API över ömsesidig TLS.
-//   - Appar och servrar kan hämta och förnya certifikat själva med ACME
-//     (RFC 8555, utmaningen http-01), som med Let's Encrypt.
-//   - Datorerna hämtar CA-certifikatet från /ca.crt och litar på det.
+//   - The conductor requests certificates via an admin API over mutual TLS.
+//   - Apps and servers can fetch and renew certificates themselves with ACME
+//     (RFC 8555, the http-01 challenge), as with Let's Encrypt.
+//   - The computers fetch the CA certificate from /ca.crt and trust it.
 //
-// Bara namn i företagets domän och adresser i företagets nät godtas.
+// Only names in the company's domain and addresses in the company network are accepted.
 package pki
 
 import (
@@ -30,15 +30,15 @@ import (
 	"time"
 )
 
-// Policy avgör vilka namn som får finnas i certifikat.
+// Policy decides which names may be in certificates.
 type Policy struct {
-	// Domain är företagets domän; namnet självt och alla underdomäner godtas.
+	// Domain is the company's domain; the name itself and all subdomains are accepted.
 	Domain string
-	// Networks är nät vars adresser godtas som IP-namn.
+	// Networks are networks whose addresses are accepted as IP names.
 	Networks []netip.Prefix
 }
 
-// Check kontrollerar ett DNS-namn eller en IP-adress.
+// Check checks a DNS name or an IP address.
 func (p Policy) Check(name string) error {
 	if a, err := netip.ParseAddr(name); err == nil {
 		for _, n := range p.Networks {
@@ -46,14 +46,14 @@ func (p Policy) Check(name string) error {
 				return nil
 			}
 		}
-		return fmt.Errorf("adressen %s ligger inte i företagets nät", name)
+		return fmt.Errorf("the address %s is not in the company network", name)
 	}
 	n := strings.ToLower(strings.TrimSuffix(name, "."))
 	d := strings.ToLower(p.Domain)
 	if d != "" && (n == d || strings.HasSuffix(n, "."+d)) && validDNS(n) {
 		return nil
 	}
-	return fmt.Errorf("namnet %q ligger inte under %s", name, p.Domain)
+	return fmt.Errorf("the name %q is not under %s", name, p.Domain)
 }
 
 func validDNS(n string) bool {
@@ -76,14 +76,14 @@ func validDNS(n string) bool {
 	return true
 }
 
-// CA är certifikatutfärdaren.
+// CA is the certificate authority.
 type CA struct {
 	Cert   *x509.Certificate
 	key    crypto.Signer
 	Policy Policy
 }
 
-// LoadOrCreate läser CA:n från dir, eller skapar en ny med namnet name.
+// LoadOrCreate reads the CA from dir, or creates a new one with the name name.
 func LoadOrCreate(dir, name string, policy Policy) (*CA, error) {
 	crtPath, keyPath := filepath.Join(dir, "ca.crt"), filepath.Join(dir, "ca.key")
 	crtPEM, err := os.ReadFile(crtPath)
@@ -100,7 +100,7 @@ func LoadOrCreate(dir, name string, policy Policy) (*CA, error) {
 	cb, _ := pem.Decode(crtPEM)
 	kb, _ := pem.Decode(keyPEM)
 	if cb == nil || kb == nil {
-		return nil, errors.New("CA-filerna är skadade")
+		return nil, errors.New("the CA files are damaged")
 	}
 	cert, err := x509.ParseCertificate(cb.Bytes)
 	if err != nil {
@@ -129,8 +129,8 @@ func create(crtPath, keyPath, name string, policy Policy) (*CA, error) {
 		IsCA:                  true,
 		MaxPathLenZero:        true,
 	}
-	// Namnbegränsningar gör att CA:n inte kan användas för andras domäner,
-	// även om nyckeln skulle läcka.
+	// Name constraints mean that the CA cannot be used for others' domains,
+	// even if the key were to leak.
 	if policy.Domain != "" {
 		tmpl.PermittedDNSDomainsCritical = true
 		tmpl.PermittedDNSDomains = []string{policy.Domain}
@@ -166,20 +166,20 @@ func serial() *big.Int {
 	return n
 }
 
-// PEM är CA-certifikatet i PEM-format.
+// PEM is the CA certificate in PEM format.
 func (ca *CA) PEM() []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Cert.Raw})
 }
 
-// MaxValidity är längsta giltighetstid för utfärdade certifikat.
+// MaxValidity is the longest validity for issued certificates.
 const MaxValidity = 398 * 24 * time.Hour
 
-// Sign utfärdar ett servercertifikat för en CSR. Namnen tas från CSR:ens
-// SAN (och CN om SAN saknas) och måste följa policyn. names, om angivet,
-// måste motsvara exakt de namn som får utfärdas (ACME-ordern).
+// Sign issues a server certificate for a CSR. The names are taken from the CSR's
+// SAN (and CN if SAN is missing) and must follow the policy. names, if given,
+// must correspond exactly to the names that may be issued (the ACME order).
 func (ca *CA) Sign(csr *x509.CertificateRequest, validity time.Duration, names []string) (*x509.Certificate, error) {
 	if err := csr.CheckSignature(); err != nil {
-		return nil, fmt.Errorf("CSR:ens signatur stämmer inte: %w", err)
+		return nil, fmt.Errorf("the CSR's signature does not match: %w", err)
 	}
 	dns := csr.DNSNames
 	ips := csr.IPAddresses
@@ -194,7 +194,7 @@ func (ca *CA) Sign(csr *x509.CertificateRequest, validity time.Duration, names [
 		all = append(all, ip.String())
 	}
 	if len(all) == 0 {
-		return nil, errors.New("CSR:en saknar namn")
+		return nil, errors.New("the CSR has no name")
 	}
 	for _, n := range all {
 		if err := ca.Policy.Check(n); err != nil {
@@ -202,7 +202,7 @@ func (ca *CA) Sign(csr *x509.CertificateRequest, validity time.Duration, names [
 		}
 	}
 	if names != nil && !sameSet(all, names) {
-		return nil, errors.New("CSR:ens namn stämmer inte med ordern")
+		return nil, errors.New("the CSR's names do not match the order")
 	}
 	if validity <= 0 || validity > MaxValidity {
 		validity = 90 * 24 * time.Hour
@@ -227,7 +227,7 @@ func (ca *CA) Sign(csr *x509.CertificateRequest, validity time.Duration, names [
 		IPAddresses:  ips,
 	}
 	if _, ok := csr.PublicKey.(*ecdsa.PublicKey); !ok {
-		tmpl.KeyUsage |= x509.KeyUsageKeyEncipherment // RSA-nycklar i TLS 1.2
+		tmpl.KeyUsage |= x509.KeyUsageKeyEncipherment // RSA keys in TLS 1.2
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.Cert, csr.PublicKey, ca.key)
 	if err != nil {
@@ -236,14 +236,14 @@ func (ca *CA) Sign(csr *x509.CertificateRequest, validity time.Duration, names [
 	return x509.ParseCertificate(der)
 }
 
-// SignClient utfärdar ett klientcertifikat (för EAP-TLS eller VPN) med
-// commonName som enda namn. CSR:ens egna namn används inte.
+// SignClient issues a client certificate (for EAP-TLS or VPN) with
+// commonName as the only name. The CSR's own names are not used.
 func (ca *CA) SignClient(csr *x509.CertificateRequest, commonName string, validity time.Duration) (*x509.Certificate, error) {
 	if err := csr.CheckSignature(); err != nil {
-		return nil, fmt.Errorf("CSR:ens signatur stämmer inte: %w", err)
+		return nil, fmt.Errorf("the CSR's signature does not match: %w", err)
 	}
 	if commonName == "" || len(commonName) > 64 || strings.ContainsAny(commonName, ",=+<>#;\\\"") {
-		return nil, fmt.Errorf("ogiltigt namn %q", commonName)
+		return nil, fmt.Errorf("invalid name %q", commonName)
 	}
 	if validity <= 0 || validity > MaxValidity {
 		validity = 365 * 24 * time.Hour

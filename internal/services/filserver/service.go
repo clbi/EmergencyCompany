@@ -1,8 +1,8 @@
-// Package filserver är företagets filserver: Samba som fristående SMB-server
-// med en utdelning per grupp i katalogen, en gemensam utdelning och
-// hemkataloger. Användare, grupper och NT-hashar synkas från katalogen, så
-// samma inloggning fungerar oavsett Windows-anslutning (se ADR 0013).
-// Tjänsten körs med ec-svc inmonterad i Samba-avbilden.
+// Package filserver is the company's file server: Samba as a standalone SMB server
+// with a share per group in the directory, a shared share and
+// home directories. Users, groups and NT hashes are synced from the directory, so
+// the same sign-in works regardless of Windows join (see ADR 0013).
+// The service runs with ec-svc mounted in the Samba image.
 package filserver
 
 import (
@@ -28,28 +28,28 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens konfiguration. I /etc/ec finns också tls.crt och
-// tls.key (klientcertifikat med namnet filserver) och ca.crt (dirigentens
-// CA) för katalogen.
+// Config is the service's configuration. In /etc/ec there are also tls.crt and
+// tls.key (client certificate with the name filserver) and ca.crt (the conductor's
+// CA) for the directory.
 type Config struct {
-	// IP är adressen som filservern lyssnar på.
+	// IP is the address the file server listens on.
 	IP string `json:"ip"`
-	// Katalog är katalogens admin-API, till exempel https://10.20.0.1:7389.
+	// Katalog is the directory's admin API, for example https://10.20.0.1:7389.
 	Katalog string `json:"katalog"`
-	// Workgroup är arbetsgruppen som visas för klienterna, standard FORETAG.
+	// Workgroup is the workgroup shown to the clients, default FORETAG.
 	Workgroup string `json:"workgroup,omitempty"`
-	// NetBIOSName är serverns korta namn, standard FILER.
+	// NetBIOSName is the server's short name, default FILER.
 	NetBIOSName string `json:"netbiosName,omitempty"`
-	// SyncInterval är tid mellan synkar i sekunder, standard 60.
+	// SyncInterval is the time between syncs in seconds, default 60.
 	SyncInterval int `json:"syncInterval,omitempty"`
 }
 
 func (c *Config) validate() error {
 	if _, err := netip.ParseAddr(c.IP); err != nil {
-		return errors.New("ip saknas eller är ogiltig")
+		return errors.New("ip is missing or invalid")
 	}
 	if c.Katalog == "" {
-		return errors.New("katalog saknas")
+		return errors.New("katalog is missing")
 	}
 	if c.Workgroup == "" {
 		c.Workgroup = "FORETAG"
@@ -58,7 +58,7 @@ func (c *Config) validate() error {
 		c.NetBIOSName = "FILER"
 	}
 	if len(c.Workgroup) > 15 || len(c.NetBIOSName) > 15 {
-		return errors.New("workgroup och netbiosName får vara högst 15 tecken")
+		return errors.New("workgroup and netbiosName may be at most 15 characters")
 	}
 	if c.SyncInterval <= 0 {
 		c.SyncInterval = 60
@@ -66,10 +66,10 @@ func (c *Config) validate() error {
 	return nil
 }
 
-// Service är filservern.
+// Service is the file server.
 var Service = svc.Service{
 	Name:        "filserver",
-	Description: "filserver (SMB) med en utdelning per grupp i katalogen",
+	Description: "file server (SMB) with a share per group in the directory",
 	Run:         run,
 }
 
@@ -91,8 +91,8 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 	fetch := func(ctx context.Context) (ldap.SyncData, error) { return fetchSync(ctx, client, cfg.Katalog) }
 
-	// Första synken görs innan smbd startar, så att användarna finns. Svarar
-	// inte katalogen startar filservern ändå, med det som synkats tidigare.
+	// The first sync is done before smbd starts, so that the users exist. If
+	// the directory does not answer, the file server starts anyway, with what was synced earlier.
 	if err := fs.syncOnce(ctx, fetch); err != nil {
 		env.Log.Warn("the sync from the directory failed", "error", err)
 	}
@@ -122,7 +122,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 }
 
-// server håller filserverns filer i takt med katalogen.
+// server keeps the file server's files in step with the directory.
 type server struct {
 	cfg    Config
 	layout Layout
@@ -133,7 +133,7 @@ type server struct {
 	sysPasswd, sysGroup []string
 	sysNames            map[string]bool
 
-	// Det som loggats senast, så att samma sak inte loggas varje minut.
+	// What was last logged, so that the same thing is not logged every minute.
 	shares  map[string]bool
 	started bool
 	synced  bool
@@ -160,7 +160,7 @@ func newServer(cfg Config, l Layout, log *slog.Logger) (*server, error) {
 	for n := range names {
 		s.sysNames[n] = true
 	}
-	// personal skrivs av filservern själv.
+	// personal is written by the file server itself.
 	var kept []string
 	for _, line := range s.sysGroup {
 		if !strings.HasPrefix(line, staffGroup+":") {
@@ -179,7 +179,7 @@ func newServer(cfg Config, l Layout, log *slog.Logger) (*server, error) {
 			return nil, err
 		}
 	}
-	// Användarna måste kunna gå igenom /data till utdelningarna.
+	// The users must be able to traverse /data to the shares.
 	for _, d := range []string{l.Data, l.shares(), filepath.Join(l.shares(), "hem")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return nil, err
@@ -191,8 +191,8 @@ func newServer(cfg Config, l Layout, log *slog.Logger) (*server, error) {
 	return s, nil
 }
 
-// syncOnce hämtar katalogen och skriver konton, lösenord, kataloger och
-// Sambas konfiguration.
+// syncOnce fetches the directory and writes accounts, passwords, directories and
+// Samba's configuration.
 func (s *server) syncOnce(ctx context.Context, fetch func(context.Context) (ldap.SyncData, error)) error {
 	cache := filepath.Join(s.layout.samba(), "katalog.json")
 	data, fetchErr := fetch(ctx)
@@ -205,8 +205,8 @@ func (s *server) syncOnce(ctx context.Context, fetch func(context.Context) (ldap
 			return err
 		}
 	} else {
-		// Containern kan ha startats om utan konton i /etc/passwd. Då
-		// används den senaste synken tills katalogen svarar.
+		// The container may have been restarted without accounts in /etc/passwd. Then
+		// the latest sync is used until the directory answers.
 		if s.synced {
 			return fetchErr
 		}
@@ -225,7 +225,7 @@ func (s *server) syncOnce(ctx context.Context, fetch func(context.Context) (ldap
 	return fetchErr
 }
 
-// apply skriver konton, lösenord, kataloger och Sambas konfiguration.
+// apply writes accounts, passwords, directories and Samba's configuration.
 func (s *server) apply(data ldap.SyncData) error {
 	w := plan(data, s.sysNames)
 	s.logSkipped(w.Skipped)
@@ -256,7 +256,7 @@ func (s *server) apply(data ldap.SyncData) error {
 	return errors.Join(errs...)
 }
 
-// writeConf skriver smb.conf och ber smbd läsa om den om den ändrats.
+// writeConf writes smb.conf and asks smbd to reload it if it has changed.
 func (s *server) writeConf(shares []Share) error {
 	conf := smbConf(s.cfg, s.layout, shares)
 	old, _ := os.ReadFile(s.layout.conf())
@@ -281,7 +281,7 @@ func (s *server) writeConf(shares []Share) error {
 	}
 	s.shares = now
 	if !s.started {
-		return nil // smbd läser konfigurationen när den startar
+		return nil // smbd reads the configuration when it starts
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -291,8 +291,8 @@ func (s *server) writeConf(shares []Share) error {
 	return nil
 }
 
-// ensureDir skapar katalogen och sätter ägare och rättigheter. Data tas
-// aldrig bort, inte heller när en grupp eller användare försvinner.
+// ensureDir creates the directory and sets owner and permissions. Data is
+// never removed, not even when a group or user disappears.
 func (s *server) ensureDir(path string, uid, gid int, mode os.FileMode) error {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return err
@@ -323,7 +323,7 @@ func (s *server) logMissing(missing []string) {
 	s.missing = now
 }
 
-// writeFile skriver atomärt.
+// writeFile writes atomically.
 func writeFile(path string, b []byte, mode os.FileMode) error {
 	tmp := path + ".ny"
 	if err := os.WriteFile(tmp, b, mode); err != nil {
@@ -337,7 +337,7 @@ func writeFile(path string, b []byte, mode os.FileMode) error {
 
 func fetchSync(ctx context.Context, client *http.Client, base string) (ldap.SyncData, error) {
 	var data ldap.SyncData
-	// Utan klartextlösenord: de väntande lösenorden är Samba AD:s.
+	// Without plain-text passwords: the pending passwords are Samba AD's.
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/v1/sync?losenord=nej", nil)
 	if err != nil {
 		return data, err
@@ -349,7 +349,7 @@ func fetchSync(ctx context.Context, client *http.Client, base string) (ldap.Sync
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return data, fmt.Errorf("katalogen svarade %s: %s", resp.Status, strings.TrimSpace(string(b)))
+		return data, fmt.Errorf("the directory answered %s: %s", resp.Status, strings.TrimSpace(string(b)))
 	}
 	err = json.NewDecoder(resp.Body).Decode(&data)
 	return data, err
@@ -360,7 +360,7 @@ func katalogClient(env *svc.Env) (*http.Client, error) {
 	key, err2 := env.File("tls.key")
 	ca, err3 := env.File("ca.crt")
 	if err := errors.Join(err1, err2, err3); err != nil {
-		return nil, fmt.Errorf("certifikat för katalogen saknas: %w", err)
+		return nil, fmt.Errorf("certificate for the directory is missing: %w", err)
 	}
 	cert, err := tls.X509KeyPair(crt, key)
 	if err != nil {
@@ -368,14 +368,14 @@ func katalogClient(env *svc.Env) (*http.Client, error) {
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(ca) {
-		return nil, errors.New("ca.crt är ogiltig")
+		return nil, errors.New("ca.crt is invalid")
 	}
 	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
 		Certificates: []tls.Certificate{cert}, RootCAs: pool, MinVersion: tls.VersionTLS13}}}, nil
 }
 
-// runSmbd kör smbd i förgrunden och gör om dess utskrifter till
-// logghändelser.
+// runSmbd runs smbd in the foreground and turns its output into
+// log events.
 func runSmbd(ctx context.Context, conf string, log *slog.Logger) error {
 	cmd := exec.CommandContext(ctx, "smbd", "--foreground", "--no-process-group", "--debug-stdout", "--configfile="+conf)
 	out, err := cmd.StdoutPipe()
@@ -397,7 +397,7 @@ func runSmbd(ctx context.Context, conf string, log *slog.Logger) error {
 	return cmd.Wait()
 }
 
-// ExecRunner kör ett kommando och tar med dess felutskrift i felet.
+// ExecRunner runs a command and includes its error output in the error.
 func ExecRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	var stdout, stderr bytes.Buffer
