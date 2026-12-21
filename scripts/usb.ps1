@@ -18,8 +18,8 @@
         'ARM64' { 'arm64' }
         default { throw "The processor $($env:PROCESSOR_ARCHITECTURE) is not supported." }
     }
+    $exe = Join-Path $env:TEMP 'ec-usb.exe'
     Write-Host "Downloading ec-usb (windows/$arch) ..."
-    Write-Host "Laddar ned ec-usb (windows/$arch) ..."
     Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/releases/latest/download/ec-usb-windows-$arch.exe" -OutFile $exe
 
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
