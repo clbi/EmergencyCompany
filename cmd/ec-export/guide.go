@@ -587,10 +587,12 @@ func (g *guide) saveTo(file, company, pass string, overwrite bool) (int, error) 
 			return http.StatusConflict, errors.New("wait until all sources are read, or stop them")
 		}
 	}
-	g.company = company
 	b := g.bundle()
 	if len(b.Users) == 0 && len(b.Documents) == 0 && len(b.DNS) == 0 && len(b.DHCP) == 0 {
 		return http.StatusBadRequest, errors.New("nothing has been collected yet")
+	}
+	if company != "" {
+		g.company, b.Manifest.Suggestions.Company = company, company
 	}
 	err := save(file, b, pass, overwrite)
 	if errors.Is(err, os.ErrExist) {

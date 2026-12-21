@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/clbi/emergencycompany/internal/miljo"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
@@ -31,27 +31,27 @@ type Writer interface {
 
 // FromDirectory describes users and groups from the directory as in the file.
 // Each user's groups are sorted.
-func FromDirectory(users []ldap.User, groups []ldap.Group) ([]miljo.Grupp, []miljo.Anvandare) {
-	var fg []miljo.Grupp
+func FromDirectory(users []ldap.User, groups []ldap.Group) ([]company.Group, []company.User) {
+	var fg []company.Group
 	member := map[string][]string{}
 	for _, g := range groups {
-		fg = append(fg, miljo.Grupp{Namn: g.CN, Beskrivning: g.Description})
+		fg = append(fg, company.Group{Name: g.CN, Description: g.Description})
 		for _, uid := range g.Members {
 			member[uid] = append(member[uid], g.CN)
 		}
 	}
-	var fu []miljo.Anvandare
+	var fu []company.User
 	for _, u := range users {
 		gs := member[u.UID]
 		slices.Sort(gs)
-		fu = append(fu, miljo.Anvandare{Anvandarnamn: u.UID, Fornamn: u.GivenName, Efternamn: u.Surname,
-			Visningsnamn: u.DisplayName, Epost: u.Mail, Avstangd: u.Disabled, Grupper: gs})
+		fu = append(fu, company.User{Username: u.UID, GivenName: u.GivenName, Surname: u.Surname,
+			DisplayName: u.DisplayName, Email: u.Mail, Disabled: u.Disabled, Groups: gs})
 	}
 	return fg, fu
 }
 
 // Read reads the directory and describes it as in the file.
-func Read(ctx context.Context, d Reader) ([]miljo.Grupp, []miljo.Anvandare, error) {
+func Read(ctx context.Context, d Reader) ([]company.Group, []company.User, error) {
 	users, err := d.Users(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -66,32 +66,32 @@ func Read(ctx context.Context, d Reader) ([]miljo.Grupp, []miljo.Anvandare, erro
 
 // DisplayName is the user's display name: the one in the file, or the first
 // name and the surname.
-func DisplayName(a miljo.Anvandare) string {
-	if a.Visningsnamn != "" {
-		return a.Visningsnamn
+func DisplayName(a company.User) string {
+	if a.DisplayName != "" {
+		return a.DisplayName
 	}
-	return a.Fornamn + " " + a.Efternamn
+	return a.GivenName + " " + a.Surname
 }
 
 // Wanted are the file's users as the directory should have them, with the
 // display name filled in.
-func Wanted(f *miljo.Foretaget) []miljo.Anvandare {
-	out := slices.Clone(f.Anvandare)
+func Wanted(f *company.Description) []company.User {
+	out := slices.Clone(f.Users)
 	for i := range out {
-		out[i].Visningsnamn = DisplayName(out[i])
+		out[i].DisplayName = DisplayName(out[i])
 	}
 	return out
 }
 
 // ToDirectory is the file's user as a directory user.
-func ToDirectory(a miljo.Anvandare) ldap.User {
-	return ldap.User{UID: a.Anvandarnamn, GivenName: a.Fornamn, Surname: a.Efternamn, DisplayName: DisplayName(a),
-		Mail: a.Epost, Disabled: a.Avstangd}
+func ToDirectory(a company.User) ldap.User {
+	return ldap.User{UID: a.Username, GivenName: a.GivenName, Surname: a.Surname, DisplayName: DisplayName(a),
+		Mail: a.Email, Disabled: a.Disabled}
 }
 
 // Apply makes the directory like f, given what it has now, and gives the
 // number of changes. Passwords are left alone.
-func Apply(ctx context.Context, d Writer, f *miljo.Foretaget, users []ldap.User, groups []ldap.Group) (int, error) {
+func Apply(ctx context.Context, d Writer, f *company.Description, users []ldap.User, groups []ldap.Group) (int, error) {
 	n := 0
 	have := map[string]ldap.User{}
 	for _, u := range users {
@@ -99,10 +99,10 @@ func Apply(ctx context.Context, d Writer, f *miljo.Foretaget, users []ldap.User,
 	}
 	members := map[string][]string{}
 	want := map[string]bool{}
-	for _, a := range f.Anvandare {
-		want[a.Anvandarnamn] = true
-		for _, g := range a.Grupper {
-			members[g] = append(members[g], a.Anvandarnamn)
+	for _, a := range f.Users {
+		want[a.Username] = true
+		for _, g := range a.Groups {
+			members[g] = append(members[g], a.Username)
 		}
 		u := ToDirectory(a)
 		if old, ok := have[u.UID]; ok {
@@ -122,22 +122,22 @@ func Apply(ctx context.Context, d Writer, f *miljo.Foretaget, users []ldap.User,
 		haveGroup[g.CN] = g
 	}
 	wantGroup := map[string]bool{}
-	for _, g := range f.Grupper {
-		wantGroup[g.Namn] = true
-		m := members[g.Namn]
+	for _, g := range f.Groups {
+		wantGroup[g.Name] = true
+		m := members[g.Name]
 		slices.Sort(m)
-		if old, ok := haveGroup[g.Namn]; ok {
+		if old, ok := haveGroup[g.Name]; ok {
 			om := slices.Clone(old.Members)
 			slices.Sort(om)
-			if old.Description == g.Beskrivning && slices.Equal(om, m) {
+			if old.Description == g.Description && slices.Equal(om, m) {
 				continue
 			}
 		}
 		if m == nil {
 			m = []string{}
 		}
-		if _, err := d.PutGroup(ctx, ldap.Group{CN: g.Namn, Description: g.Beskrivning, Members: m}); err != nil {
-			return n, fmt.Errorf("the group %s: %w", g.Namn, err)
+		if _, err := d.PutGroup(ctx, ldap.Group{CN: g.Name, Description: g.Description, Members: m}); err != nil {
+			return n, fmt.Errorf("the group %s: %w", g.Name, err)
 		}
 		n++
 	}

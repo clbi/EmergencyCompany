@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/clbi/emergencycompany/internal/miljo"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/services/gitserver"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
@@ -154,26 +154,26 @@ func TestWebhook(t *testing.T) {
 func TestRemoteSync(t *testing.T) {
 	ctx := context.Background()
 	env, ms, dir, _ := miljoEnv(t)
-	server, err := miljo.OpenRepo(filepath.Join(t.TempDir(), "server.git"))
+	server, err := company.OpenRepo(filepath.Join(t.TempDir(), "server.git"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ms.saveFjarr(fjarrFil{URL: server.Dir, Web: "https://git.contoso.se"}); err != nil {
+	if err := ms.saveRemote(remoteFile{URL: server.Dir, Web: "https://git.contoso.se"}); err != nil {
 		t.Fatal(err)
 	}
-	c1, _ := ms.Sync(ctx, dirigentenForfattare)
+	c1, _ := ms.Sync(ctx, conductorAuthor)
 	if err := ms.remoteSync(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if h, _ := server.Head(ctx, miljo.Gren); h != c1 {
+	if h, _ := server.Head(ctx, company.Branch); h != c1 {
 		t.Fatal("the repo was not sent to the git server")
 	}
 
 	// A pull request is merged on the git server.
 	f, _ := server.Load(ctx, c1)
-	f.DNS.Poster = []miljo.DNSPost{{Namn: "intranat", Typ: "A", Varde: "10.20.0.50"}}
+	f.DNS.Records = []company.DNSPost{{Name: "intranat", Type: "A", Value: "10.20.0.50"}}
 	b, _ := f.Marshal()
-	c2, _ := server.Commit(ctx, miljo.Gren, c1, b, miljo.Forfattare{Namn: "eva", Epost: "e@x"}, "intranet", time.Time{})
+	c2, _ := server.Commit(ctx, company.Branch, c1, b, company.Author{Name: "eva", Email: "e@x"}, "intranet", time.Time{})
 	// At the same time a user is added in the GUI.
 	_, _ = dir.PutUser(ctx, ldap.User{UID: "bo", GivenName: "Bo", Surname: "Berg"})
 	c3, err := ms.Sync(ctx, ms.author("anna@contoso.se"))
@@ -184,12 +184,12 @@ func TestRemoteSync(t *testing.T) {
 	if err := ms.remoteSync(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := server.Load(ctx, miljo.Gren)
-	if err != nil || len(got.DNS.Poster) != 1 || len(got.Anvandare) != 1 {
+	got, err := server.Load(ctx, company.Branch)
+	if err != nil || len(got.DNS.Records) != 1 || len(got.Users) != 1 {
 		t.Fatalf("the git server has %v %+v", err, got)
 	}
-	head, _ := ms.repo.Head(ctx, miljo.Gren)
-	if sh, _ := server.Head(ctx, miljo.Gren); sh != head || head == c3 || !ms.repo.IsAncestor(ctx, c2, head) {
+	head, _ := ms.repo.Head(ctx, company.Branch)
+	if sh, _ := server.Head(ctx, company.Branch); sh != head || head == c3 || !ms.repo.IsAncestor(ctx, c2, head) {
 		t.Fatal("main is not in step with the git server")
 	}
 	select {

@@ -319,7 +319,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 
 // ensureAdminGroup creates the group that may use the conductor.
 func (env *Env) ensureAdminGroup(ctx context.Context) error {
-	u := env.Katalog.adminURL()
+	u := env.Directory.adminURL()
 	if u == "" {
 		return errors.New("the directory is not installed")
 	}

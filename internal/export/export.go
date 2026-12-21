@@ -34,9 +34,9 @@ type Bundle struct {
 	Domains []Domain `json:"domains"`
 	// Licenses are the licences in the M365 tenant.
 	Licenses []License `json:"licenses"`
-	// Foretaget is a foretaget.yaml (ADR 0022) that the conductor reads in as
+	// Company is a foretaget.yaml (ADR 0022) that the conductor reads in as
 	// the desired environment, for example from an earlier environment's environment repo.
-	Foretaget string `json:"foretaget,omitempty"`
+	Company string `json:"foretaget,omitempty"`
 	// Documents are the crisis documents from the guide.
 	Documents []Document `json:"documents,omitempty"`
 }
@@ -423,6 +423,6 @@ func (b *Bundle) Update(prev *Bundle) {
 	fill(&s.Subnet, ps.Subnet)
 	fill(&s.ADDomain, ps.ADDomain)
 	fill(&s.TenantDomain, ps.TenantDomain)
-	fill(&b.Foretaget, prev.Foretaget)
+	fill(&b.Company, prev.Company)
 	b.Documents = append(b.Documents, prev.Documents...)
 }
