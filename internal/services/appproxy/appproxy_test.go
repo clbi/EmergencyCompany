@@ -32,7 +32,7 @@ func TestHandler(t *testing.T) {
 
 	var failed []string
 	h, err := Handler(Config{Apps: []App{
-		{Name: "minapp", Host: "minapp.contoso.se", Upstream: strings.TrimPrefix(app.URL, "http://")},
+		{Name: "myapp", Host: "myapp.contoso.se", Upstream: strings.TrimPrefix(app.URL, "http://")},
 		{Name: "dead", Host: "dead.contoso.se", Upstream: dead}}}, func(host string, _ error) { failed = append(failed, host) })
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestHandler(t *testing.T) {
 		return resp, string(b)
 	}
 	// The name is not case sensitive and the client's own claim is dropped.
-	if resp, body := get("MinApp.contoso.se:443"); resp.StatusCode != 200 || body != "MinApp.contoso.se:443|/path|127.0.0.1|MinApp.contoso.se:443" {
+	if resp, body := get("MyApp.contoso.se:443"); resp.StatusCode != 200 || body != "MyApp.contoso.se:443|/path|127.0.0.1|MyApp.contoso.se:443" {
 		t.Fatalf("%d %q", resp.StatusCode, body)
 	}
 	if resp, _ := get("dead.contoso.se"); resp.StatusCode != http.StatusBadGateway || resp.Header.Get(StateHeader) != "down" || len(failed) != 1 {
@@ -68,7 +68,7 @@ func TestHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
-	_, _ = io.WriteString(c, "GET / HTTP/1.1\r\nHost: minapp.contoso.se\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
+	_, _ = io.WriteString(c, "GET / HTTP/1.1\r\nHost: myapp.contoso.se\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
 	br := bufio.NewReader(c)
 	resp, err := http.ReadResponse(br, nil)
 	if err != nil || resp.StatusCode != http.StatusSwitchingProtocols {

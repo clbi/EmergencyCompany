@@ -47,7 +47,7 @@ Backup that an attacker cannot delete ([ADR 0014](adr/0014-backup.md)): USB disk
 
 ## Phase 6: The environment as code
 
-The whole desired environment is described in `foretaget.yaml` in the environment repo, which lives on its own Git server (Forgejo at `git.<domain>`) ([ADR 0022](adr/0022-miljon-som-kod.md)). Changes in the GUI become commits, and others can make changes via pull requests that the conductor tries out. When `main` changes, the conductor reconciles and reruns the steps affected. Deviations raise alerts in socd, and an administrator fixes them with one click.
+The whole desired environment is described in `foretaget.yaml` in the environment repo, which lives on its own Git server (Forgejo at `git.<domain>`) ([ADR 0022](adr/0022-miljon-som-kod.md)). Changes in the GUI become commits, and others can make changes via pull requests that the conductor tries out. When `main` changes, the conductor reconciles and reruns the steps affected. Deviations raise alerts in socd, and an administrator fixes them with one click. The company's own containers are listed in the same file ([ADR 0026](adr/0026-own-apps.md)).
 
 1. (#149) The company description: schema, `foretaget.yaml` is written from the conductor's state and every change in the GUI becomes a commit in a local repo.
 2. (#150) Reconciliation: the conductor reads the file, the steps declare what they read and changes in the file rerun the steps affected.

@@ -36,11 +36,11 @@ type Config struct {
 
 // App is an app behind the proxy.
 type App struct {
-	// Name is the app's name, for example minapp.
+	// Name is the app's name, for example myapp.
 	Name string `json:"name"`
-	// Host is the name the users browse to, for example minapp.example.com.
+	// Host is the name the users browse to, for example myapp.example.com.
 	Host string `json:"host"`
-	// Upstream is the app's address on the podman network, for example minapp:8080.
+	// Upstream is the app's address on the podman network, for example myapp:8080.
 	Upstream string `json:"upstream"`
 }
 
