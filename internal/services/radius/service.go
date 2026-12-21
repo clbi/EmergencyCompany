@@ -12,25 +12,25 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens config.json.
+// Config is the service's config.json.
 type Config struct {
-	// Listen är adressen, standard ":1812".
+	// Listen is the address, default ":1812".
 	Listen string `json:"listen,omitempty"`
-	// LDAP är katalogens adress, t.ex. ldaps://10.20.0.1:636.
+	// LDAP is the directory's address, e.g. ldaps://10.20.0.1:636.
 	LDAP   string `json:"ldap"`
 	BaseDN string `json:"baseDN"`
-	// Groups begränsar, om angivet, inloggningen till dessa grupper.
+	// Groups restricts, if given, sign-in to these groups.
 	Groups []string `json:"groups,omitempty"`
-	// Clients är accesspunkterna.
+	// Clients are the access points.
 	Clients []Client `json:"clients"`
 }
 
-// Service är RADIUS-tjänsten. Den läser config.json, tls.crt och tls.key
-// (servercertifikat från företagets PKI) och ca.crt (för LDAPS) från
-// konfigurationskatalogen.
+// Service is the RADIUS service. It reads config.json, tls.crt and tls.key
+// (server certificate from the company PKI) and ca.crt (for LDAPS) from
+// the configuration directory.
 var Service = svc.Service{
 	Name:        "radius",
-	Description: "RADIUS-server för Wi-Fi-inloggning (WPA2/WPA3-Enterprise, EAP-TTLS/PAP)",
+	Description: "RADIUS server for Wi-Fi sign-in (WPA2/WPA3-Enterprise, EAP-TTLS/PAP)",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -43,7 +43,7 @@ var Service = svc.Service{
 		if caPEM, err := env.File("ca.crt"); err == nil {
 			pool := x509.NewCertPool()
 			if !pool.AppendCertsFromPEM(caPEM) {
-				return errors.New("ca.crt innehåller inget certifikat")
+				return errors.New("ca.crt contains no certificate")
 			}
 			dir.TLS = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 		}

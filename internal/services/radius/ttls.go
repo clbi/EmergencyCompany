@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// EAP-koder och typer.
+// EAP codes and types.
 const (
 	eapRequest  = 1
 	eapResponse = 2
@@ -30,10 +30,10 @@ const (
 	ttlsStart  = 0x20
 )
 
-// fragmentSize är största mängd TLS-data per EAP-begäran.
+// fragmentSize is the largest amount of TLS data per EAP request.
 const fragmentSize = 1000
 
-// maxTLSMessage begränsar hur mycket data en klient får skicka i fragment.
+// maxTLSMessage limits how much data a client may send in fragments.
 const maxTLSMessage = 64 << 10
 
 type eapPacket struct {
@@ -43,11 +43,11 @@ type eapPacket struct {
 
 func parseEAP(b []byte) (*eapPacket, error) {
 	if len(b) < 4 {
-		return nil, errors.New("för kort EAP-paket")
+		return nil, errors.New("EAP packet too short")
 	}
 	n := int(binary.BigEndian.Uint16(b[2:4]))
 	if n < 4 || n > len(b) {
-		return nil, errors.New("ogiltig EAP-längd")
+		return nil, errors.New("invalid EAP length")
 	}
 	p := &eapPacket{code: b[0], id: b[1]}
 	if n > 4 {
@@ -72,16 +72,16 @@ func (p *eapPacket) marshal() []byte {
 	return b
 }
 
-// result är resultatet av inloggningen i tunneln.
+// result is the result of the sign-in in the tunnel.
 type result struct {
 	user string
 	msk  []byte
 	err  error
 }
 
-// tlsEngine kör en TLS-server över EAP. TLS-motorn körs i en egen goroutine;
-// step skickar in klientens data och returnerar det servern vill skicka.
-// I vila väntar goroutinen alltid på data i in.
+// tlsEngine runs a TLS server over EAP. The TLS engine runs in its own goroutine;
+// step sends in the client's data and returns what the server wants to send.
+// When idle the goroutine always waits for data in in.
 type tlsEngine struct {
 	in   chan []byte
 	need chan struct{}
@@ -106,7 +106,7 @@ func newTLSEngine(cfg *tls.Config, inner func(*tls.Conn) result) *tlsEngine {
 		}
 		e.done <- inner(c)
 	}()
-	// Handskakningen börjar med att vänta på klientens ClientHello.
+	// The handshake starts by waiting for the client's ClientHello.
 	select {
 	case <-e.need:
 	case r := <-e.done:
@@ -115,7 +115,7 @@ func newTLSEngine(cfg *tls.Config, inner func(*tls.Conn) result) *tlsEngine {
 	return e
 }
 
-// step ger TLS-motorn data och väntar tills den vill ha mer eller är klar.
+// step gives the TLS engine data and waits until it wants more or is done.
 func (e *tlsEngine) step(data []byte, timeout time.Duration) ([]byte, *result) {
 	if e.finished != nil {
 		return nil, e.finished
@@ -125,7 +125,7 @@ func (e *tlsEngine) step(data []byte, timeout time.Duration) ([]byte, *result) {
 	select {
 	case e.in <- data:
 	case <-t.C:
-		e.finished = &result{err: errors.New("TLS-motorn svarar inte")}
+		e.finished = &result{err: errors.New("the TLS engine does not answer")}
 		return nil, e.finished
 	}
 	select {
@@ -133,7 +133,7 @@ func (e *tlsEngine) step(data []byte, timeout time.Duration) ([]byte, *result) {
 	case r := <-e.done:
 		e.finished = &r
 	case <-t.C:
-		e.finished = &result{err: errors.New("tidsgräns i tunneln")}
+		e.finished = &result{err: errors.New("timeout in the tunnel")}
 	}
 	return e.takeOut(), e.finished
 }
@@ -151,7 +151,7 @@ func (e *tlsEngine) close() {
 	e.closeOnce.Do(func() { close(e.quit) })
 }
 
-// Read implementerar net.Conn för TLS-motorn.
+// Read implements net.Conn for the TLS engine.
 func (e *tlsEngine) Read(p []byte) (int, error) {
 	if len(e.rbuf) == 0 {
 		select {
@@ -173,7 +173,7 @@ func (e *tlsEngine) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// Write implementerar net.Conn för TLS-motorn.
+// Write implements net.Conn for the TLS engine.
 func (e *tlsEngine) Write(p []byte) (int, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -187,15 +187,15 @@ func (e *tlsEngine) SetDeadline(time.Time) error      { return nil }
 func (e *tlsEngine) SetReadDeadline(time.Time) error  { return nil }
 func (e *tlsEngine) SetWriteDeadline(time.Time) error { return nil }
 
-// Diameter-AVP:er i TTLS-tunneln (RFC 5281 avsnitt 10).
+// Diameter AVPs in the TTLS tunnel (RFC 5281 section 10).
 const (
 	avpUserName     = 1
 	avpUserPassword = 2
 	avpFlagVendor   = 0x80
 )
 
-// parseAVPs läser User-Name och User-Password. ok är falskt om data är
-// ofullständig.
+// parseAVPs reads User-Name and User-Password. ok is false if the data is
+// incomplete.
 func parseAVPs(b []byte) (user, password string, ok bool, err error) {
 	for len(b) > 0 {
 		if len(b) < 8 {
@@ -209,7 +209,7 @@ func parseAVPs(b []byte) (user, password string, ok bool, err error) {
 			hdr = 12
 		}
 		if n < hdr {
-			return "", "", false, errors.New("ogiltig AVP")
+			return "", "", false, errors.New("invalid AVP")
 		}
 		padded := (n + 3) &^ 3
 		if len(b) < n {
