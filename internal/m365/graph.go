@@ -116,7 +116,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		}
 		resp, err := hc.Do(req)
 		if err != nil {
-			return fmt.Errorf("kan inte nå Microsoft Graph: %w", err)
+			return fmt.Errorf("cannot reach Microsoft Graph: %w", err)
 		}
 		b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		_ = resp.Body.Close()

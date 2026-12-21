@@ -63,8 +63,8 @@ func TestBackupDisksAPI(t *testing.T) {
 	}
 
 	for body, want := range map[string]string{
-		`{"device":"/dev/sda"}`:                      "bekräfta",
-		`{"device":"/dev/sda","confirm":"/dev/sda"}`: "inte driftsatt",
+		`{"device":"/dev/sda"}`:                      "confirm",
+		`{"device":"/dev/sda","confirm":"/dev/sda"}`: "not deployed",
 	} {
 		rec = httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/backup/diskar", strings.NewReader(body)))

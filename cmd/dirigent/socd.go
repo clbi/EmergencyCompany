@@ -52,7 +52,7 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		Web:    net.JoinHostPort(ip, "443"),
 		Origin: "https://" + s.name("soc"),
 	}
-	sc.Progress(0.2, "startar socd på "+ip)
+	sc.Progress(0.2, "starting socd on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "socd", Service: "socd", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(6514, 443), agentapi.UDP(514))},
@@ -68,18 +68,18 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if err := waitFor(ctx, 2*time.Minute, func() error { return dialSocd(ctx, own) }); err != nil {
-		return withLog(ctx, s.Client, "socd", fmt.Errorf("socd svarar inte på %s: %w", cfg.Syslog, err))
+		return withLog(ctx, s.Client, "socd", fmt.Errorf("socd is not responding on %s: %w", cfg.Syslog, err))
 	}
 	if env.Logs != nil {
 		if err := env.Logs.Configure(own); err != nil {
 			return err
 		}
 		if err := env.Logs.Flush(ctx); err != nil {
-			return fmt.Errorf("dirigentens loggar kom inte fram till socd: %w", err)
+			return fmt.Errorf("the conductor's logs did not reach socd: %w", err)
 		}
 	}
 
-	sc.Progress(0.7, "kopplar in värdarna")
+	sc.Progress(0.7, "connecting the hosts")
 	for _, h := range env.Hosts.List() {
 		if err := env.hostLogging(ctx, s, h.Name); err != nil {
 			return err
@@ -91,7 +91,7 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		Updated: time.Now().UTC(), UpdatedBy: "dirigenten"}); err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("Loggar och larm finns på https://%s; lösenordet ligger i valvet under \"socd (loggar och larm)\". Dirigenten och %d värd(ar) skickar sina loggar dit, med loggarna från alla containrar. Enheter som bara klarar okrypterad syslog (accesspunkter, switchar) skickar till %s port 514 (UDP).",
+	sc.Progress(1, fmt.Sprintf("Logs and alerts are at https://%s; the password is in the vault under \"socd (loggar och larm)\". The conductor and %d host(s) send their logs there, with the logs from all containers. Devices that can only do unencrypted syslog (access points, switches) send to %s port 514 (UDP).",
 		s.name("soc"), len(env.Hosts.List()), ip))
 	return nil
 }
@@ -118,7 +118,7 @@ func (env *Env) hostLogging(ctx context.Context, s *site, host string) error {
 		return err
 	}
 	if err := c.SetLogging(ctx, agentapi.Logging{Address: hs.Address, ServerName: hs.ServerName, CA: hs.CA, Cert: hs.Cert, Key: hs.Key}); err != nil {
-		return fmt.Errorf("värden %s: %w", host, err)
+		return fmt.Errorf("the host %s: %w", host, err)
 	}
 	return nil
 }

@@ -1,15 +1,15 @@
 # 8. Troubleshooting
 
-The error messages are in Swedish. Each is given as it appears, followed by its English meaning.
+The conductor's error messages are in English. The installer's messages are in Swedish and are given as they appear, followed by their English meaning.
 
 ## General
 
-- A failed step shows the error in the GUI. Fix the cause and press **Försök igen** (Try again). Steps that depend on it start when it is done.
+- A failed step shows the error in the GUI. Fix the cause and press **Try again**. Steps that depend on it start when it is done.
 - The conductor saves answers and state. Restarting the conductor or the host does no harm; the plan continues.
-- A wrong answer is changed under **Besvarade frågor** (Answered questions) on the Plan page, as long as no other step has finished with it (see [chapter 3](03-planen.md)). If the answer has already been used the list says by which steps, and then the conductor and host must be reinstalled.
+- A wrong answer is changed under **Answered questions** on the Plan page, as long as no other step has finished with it (see [chapter 3](03-planen.md)). If the answer has already been used the list says by which steps, and then the conductor and host must be reinstalled.
 - Once socd is running all logs are there, searchable, including those from the build (they are buffered until socd answers).
 - The conductor and hosts are hardened ([ADR 0016](../adr/0016-hardning.md)). The conductor's GUI is reached only on port 8080 and everything else into the conductor is closed. The hosts only let in the host agent (7443) and the ports the services on them need. If a service doesn't answer from the network but is running: look for lines with `ec-brandvagg nekad` (denied) in the host's log in socd, where the blocked port shows. A local account is locked for 15 minutes after five wrong passwords, and an idle shell is logged out after 15 minutes.
-- When a service doesn't start, the step's error shows the last lines of the service's log. The whole log for each service is on the **Datorer** (Computers) page (*Visa logg*, Show log), even before socd is running. You never need a shell on the host.
+- When a service doesn't start, the step's error shows the last lines of the service's log. The whole log for each service is on the **Computers** page (*Show log*), even before socd is running. You never need a shell on the host.
 
 ## The installation
 
@@ -24,30 +24,30 @@ The error messages are in Swedish. Each is given as it appears, followed by its 
 
 | Symptom | Cause and remedy |
 |---|---|
-| The step stays on "letar efter värdar…" (looking for hosts…) for a long time | The host hasn't started yet, isn't on the same switch as the conductor, or the conductor and host are in different networks. Check the cables and the addresses from the installation. |
-| "fel kod" (wrong code) | Read the code from the host's screen again. After five errors the host shows a new code. |
-| An extra host doesn't show under *Lägg till värd* (Add host) | The same causes as above. The host announces itself every five seconds; the page refreshes every ten. |
-| The host shows as "svarar inte" (not answering) on the Computers page | It is turned off or has lost the network. The services on the router host are not affected by an extra host. |
+| The step stays on "looking for hosts on the network…" for a long time | The host hasn't started yet, isn't on the same switch as the conductor, or the conductor and host are in different networks. Check the cables and the addresses from the installation. |
+| "wrong code, try again" | Read the code from the host's screen again. After five errors the host shows a new code. |
+| An extra host doesn't show under *Add host* | The same causes as above. The host announces itself every five seconds; the page refreshes every ten. |
+| The host shows as "not responding" on the Computers page | It is turned off or has lost the network. The services on the router host are not affected by an extra host. |
 
 ## The network
 
 | Symptom | Cause and remedy |
 |---|---|
-| "routern behöver två" (the router needs two) | The host has only one card. Plug in a USB network adapter, restart the host, **Försök igen** (Try again). |
-| LAN and WAN swapped | The computers get no address and internet doesn't get out. The answers can be changed under **Besvarade frågor** (Answered questions) as long as the router step is waiting or has failed. Once the router has finished, DNS, NTP and LDAP start right away with the same answers, and then the conductor and the host must be reinstalled. The plan refuses WAN on the card the conductor reaches the host on, which catches the most common mix-up. |
-| "dirigenten installerades med adressen …, som inte ligger i …" (the conductor was installed with the address …, which is not in …) | The answer to the network question doesn't contain the machines. Take the suggestion, which is the network from the installation. |
-| "… har adressen …, som routern ska ha" (… has the address …, which the router should have), or a service or DHCP | The conductor or host was installed with .1, .10–.21 or an address in the DHCP range. Reinstall that machine with .2 or .3 respectively. |
+| "the router needs two" | The host has only one card. Plug in a USB network adapter, restart the host, **Try again**. |
+| LAN and WAN swapped | The computers get no address and internet doesn't get out. The answers can be changed under **Answered questions** as long as the router step is waiting or has failed. Once the router has finished, DNS, NTP and LDAP start right away with the same answers, and then the conductor and the host must be reinstalled. The plan refuses WAN on the card the conductor reaches the host on, which catches the most common mix-up. |
+| "the conductor was installed with the address …, which is not in …" | The answer to the network question doesn't contain the machines. Take the suggestion, which is the network from the installation. |
+| "… has the address …, which the router is to have", or a service or DHCP | The conductor or host was installed with .1, .10–.21 or an address in the DHCP range. Reinstall that machine with .2 or .3 respectively. |
 | Computers get no address | Are they on the new switch? Is there another DHCP server (a 4G router, the old network) on the same switch? |
-| "{tjänst} startar inte. Sista raderna i loggen …" ({service} doesn't start. Last lines of the log …) | Read the log lines in the error, or the whole log on the Computers page. The most common cause is that an address in .10–.21 is already used by something else on the switch. |
+| "{service} does not start. Last lines of the log for {service}: …" | Read the log lines in the error, or the whole log on the Computers page. The most common cause is that an address in .10–.21 is already used by something else on the switch. |
 | Internet doesn't work for the computers | The WAN card has no address from the internet provider. Test the cable in an ordinary computer. A static WAN address is not supported yet. |
 
 ## Microsoft 365
 
 | Symptom | Cause and remedy |
 |---|---|
-| "dirigenten når inte Microsoft" (the conductor can't reach Microsoft) | The conductor lacks the router's address (.1) as gateway and DNS, or the router has no internet via the WAN card. Fix it and press **Försök igen** (Try again). |
-| "inloggningen är inte bekräftad av Microsoft än" (the sign-in is not confirmed by Microsoft yet) | The code hasn't been entered or the permissions haven't been approved for the whole organisation. |
-| "posten syns inte hos Microsoft än" (the record isn't visible at Microsoft yet) | The DNS change hasn't propagated. Wait a few minutes and answer again. |
+| "the conductor cannot reach Microsoft" | The conductor lacks the router's address (.1) as gateway and DNS, or the router has no internet via the WAN card. Fix it and press **Try again**. |
+| "the sign-in is not confirmed by Microsoft yet" | The code hasn't been entered or the permissions haven't been approved for the whole organisation. |
+| "Microsoft does not see the record yet" | The DNS change hasn't propagated. Wait a few minutes and answer again. |
 | The users can't get into M365 with passkey from home | The sign-in service is only reachable internally; they must have the VPN up. The global administrator on onmicrosoft.com can turn off federation. |
 
 ## Windows
@@ -56,8 +56,8 @@ The error messages are in Swedish. Each is given as it appears, followed by its 
 |---|---|
 | The computer doesn't boot from the network | Secure Boot is on, or PXE is turned off in the firmware. |
 | The download of the ISO fails | The link from Microsoft is valid for a day. Get a new one and answer again. |
-| "domänkontrollanten svarar inte" (the domain controller doesn't answer) | Samba AD's first start takes a minute or so. **Försök igen** (Try again). |
+| "the domain controller is not responding" | Samba AD's first start takes a minute or so. **Try again**. |
 | The user can't sign in to a Samba AD computer | The password is changed in the directory and synced every minute. Wait a minute after a new password. |
 | No Windows VMs are installed | The host lacks virtualisation (VT-x/AMD-V in the firmware). |
-| A computer has *fel* (error) in the VPN column | The error is in the column Fel (Error). *WireGuard för Windows är inte installerat ännu* (WireGuard for Windows is not installed yet) goes away after the next check-in at the office. If the tunnel doesn't come up from home: check that UDP 51820 reaches the router and that the address in the VPN step is the public one. |
+| A computer has *error* in the VPN column | The error is in the column Errors. *WireGuard för Windows är inte installerat ännu* (WireGuard for Windows is not installed yet) goes away after the next check-in at the office. If the tunnel doesn't come up from home: check that UDP 51820 reaches the router and that the address in the VPN step is the public one. |
 | A computer says *uppe* (up) although it is at the office | The computer can't find client management at its LAN address. Check that client management is running; the agent asks again within ten minutes. The tunnel works at the office too, but the traffic takes a detour through the router. |

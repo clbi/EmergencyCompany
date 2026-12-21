@@ -92,7 +92,7 @@ def wait_question(qid, timeout=180):
             q = s.get("question")
             if q and q["id"] == qid:
                 return q
-            if s["state"] == "misslyckat":
+            if s["state"] == "failed":
                 sys.exit(f"steget {s['id']} misslyckades: {s.get('error')}")
         time.sleep(1)
     sys.exit(f"frågan {qid} kom aldrig")
@@ -185,7 +185,7 @@ def setup():
     step("loggar in i dirigentens GUI med koden från skärmen")
     gui_code = None
     for _ in range(30):
-        m = re.search(r"Kod för att logga in:\s+(\d{4}) (\d{4})", open(f"{W}/dirigent.log").read())
+        m = re.search(r"Code to sign in:\s+(\d{4}) (\d{4})", open(f"{W}/dirigent.log").read())
         if m:
             gui_code = m.group(1) + m.group(2)
             break
@@ -217,10 +217,10 @@ def wait_plan(timeout=300):
     end = time.time() + timeout
     while time.time() < end:
         steps = api("GET", "/api/steps")
-        failed = [s for s in steps if s["state"] == "misslyckat"]
+        failed = [s for s in steps if s["state"] == "failed"]
         if failed:
             sys.exit(f"steget {failed[0]['id']} misslyckades: {failed[0].get('error')}")
-        if all(s["state"] == "klart" for s in steps):
+        if all(s["state"] == "done" for s in steps):
             break
         time.sleep(2)
     else:

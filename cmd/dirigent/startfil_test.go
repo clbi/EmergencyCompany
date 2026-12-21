@@ -58,7 +58,7 @@ func TestStartfilFranUSB(t *testing.T) {
 	if f.Foretag.Doman != "fabrikam.se" || len(f.Anvandare) != 1 || len(f.DNS.Poster) != 1 {
 		t.Fatalf("filen = %+v", f)
 	}
-	if log, _ := ms.repo.Log(ctx, head, 1); len(log) != 1 || log[0].Rubrik != "Läs in foretaget.yaml från USB-minnet" {
+	if log, _ := ms.repo.Log(ctx, head, 1); len(log) != 1 || log[0].Rubrik != "Load foretaget.yaml from the USB stick" {
 		t.Errorf("logg = %+v", log)
 	}
 	if eng.preset["foretag.doman"] != "fabrikam.se" || eng.preset["natverk.subnat"] != "10.30.0.0/24" {
@@ -122,7 +122,7 @@ func TestStartfilEfterPlanensStart(t *testing.T) {
 	rec = httptest.NewRecorder()
 	ms.api(func(*http.Request) string { return "tekniker" }).ServeHTTP(rec,
 		httptest.NewRequest(http.MethodPost, "/api/miljo/fil", strings.NewReader(startYAML)))
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "ny installation") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "new installation") {
 		t.Errorf("krock: %d %s", rec.Code, rec.Body)
 	}
 	// En ogiltig fil avvisas.

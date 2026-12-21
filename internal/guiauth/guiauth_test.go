@@ -54,7 +54,7 @@ func TestCodeLogin(t *testing.T) {
 		t.Fatalf("API utan inloggning: %d", r.StatusCode)
 	}
 	r, _ = c.Get(srv.URL + "/login")
-	if page := read(r); !strings.Contains(page, "koden som visas") || strings.Contains(page, "företagskonto") {
+	if page := read(r); !strings.Contains(page, "code shown") || strings.Contains(page, "company account") {
 		t.Fatalf("inloggningssidan: %s", page)
 	}
 	r, _ = c.PostForm(srv.URL+"/login", url.Values{"code": {"00000000"}, "next": {"/users.html"}})
@@ -132,7 +132,7 @@ func TestOIDCLogin(t *testing.T) {
 		c := newClient()
 		c.Transport = idpTS.Client().Transport // litar på identitetstjänstens certifikat
 		r, _ := c.Get(gui.URL + "/login")
-		if !strings.Contains(read(r), "företagskonto") {
+		if !strings.Contains(read(r), "company account") {
 			t.Fatal("knappen för företagskonto saknas")
 		}
 		r, _ = c.Get(gui.URL + "/oidc/start?next=/users.html")
@@ -218,7 +218,7 @@ func TestKioskLogin(t *testing.T) {
 		t.Fatalf("kioskens session ska vara lång: %+v", ck)
 	}
 	r, _ = c.Get(srv.URL + "/api/me")
-	if page := read(r); !strings.Contains(page, "dirigentens skärm") {
+	if page := read(r); !strings.Contains(page, "conductor screen") {
 		t.Fatalf("/api/me: %s", page)
 	}
 }

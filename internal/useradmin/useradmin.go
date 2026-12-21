@@ -19,7 +19,7 @@ import (
 )
 
 // ErrNotInstalled betyder att katalogen inte är driftsatt än.
-var ErrNotInstalled = errors.New("katalogen är inte installerad än, vänta tills planens katalogsteg är klart")
+var ErrNotInstalled = errors.New("the directory is not installed yet, wait until the plan's directory step is done")
 
 // Directory är det API:t behöver av katalogen; *dirclient.Client uppfyller det.
 type Directory interface {
@@ -154,7 +154,7 @@ func markExisting(rows []csvimport.Row, existing []ldap.User) {
 	}
 	for i := range rows {
 		if rows[i].UID != "" && have[rows[i].UID] {
-			rows[i].Errors = append(rows[i].Errors, "användaren finns redan i katalogen")
+			rows[i].Errors = append(rows[i].Errors, "the user already exists in the directory")
 		}
 	}
 }
@@ -222,7 +222,7 @@ func Import(ctx context.Context, d Directory, rows []csvimport.Row) ([]ImportRes
 		if _, err := d.PutGroup(ctx, g); err != nil {
 			for i := range out {
 				if contains(members[name], out[i].UID) && out[i].Error == "" {
-					out[i].Error = "kunde inte läggas i gruppen " + name + ": " + err.Error()
+					out[i].Error = "could not be added to the group " + name + ": " + err.Error()
 				}
 			}
 		}
@@ -290,7 +290,7 @@ func statusOf(err error) int {
 
 func decode(r *http.Request, v any) error {
 	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(v); err != nil {
-		return badRequest("ogiltig begäran")
+		return badRequest("invalid request")
 	}
 	return nil
 }

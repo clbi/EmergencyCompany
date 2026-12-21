@@ -33,7 +33,7 @@ func WithLogging(set func(agentapi.Logging) error) Option {
 		mux.HandleFunc("PUT /v1/logging", func(w http.ResponseWriter, r *http.Request) {
 			var l agentapi.Logging
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&l); err != nil {
-				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig loggkonfiguration: " + err.Error()})
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid log configuration: " + err.Error()})
 				return
 			}
 			if err := set(l); err != nil {
@@ -53,7 +53,7 @@ func WithReboot(reboot func(context.Context) error) Option {
 		mux.HandleFunc("POST /v1/reboot", func(w http.ResponseWriter, r *http.Request) {
 			log.Warn("startar om på begäran av dirigenten")
 			if err := reboot(r.Context()); err != nil {
-				writeJSON(w, http.StatusInternalServerError, agentapi.Error{Message: "kan inte starta om: " + err.Error()})
+				writeJSON(w, http.StatusInternalServerError, agentapi.Error{Message: "cannot restart: " + err.Error()})
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -78,7 +78,7 @@ func WithProgram(inst *programuppdatering.Installer, dir string, restart func())
 			man, err1 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderManifest))
 			sig, err2 := base64.StdEncoding.DecodeString(r.Header.Get(agentapi.HeaderSignature))
 			if err1 != nil || err2 != nil || len(man) == 0 || len(sig) == 0 {
-				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "versionsfilen eller signaturen saknas"})
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "the version file or the signature is missing"})
 				return nil, nil, "", false
 			}
 			if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -104,7 +104,7 @@ func WithProgram(inst *programuppdatering.Installer, dir string, restart func())
 		}
 		mux.HandleFunc("PUT /v1/program", func(w http.ResponseWriter, r *http.Request) {
 			if !mu.TryLock() {
-				writeJSON(w, http.StatusConflict, agentapi.Error{Message: "en uppdatering pågår redan"})
+				writeJSON(w, http.StatusConflict, agentapi.Error{Message: "an update is already running"})
 				return
 			}
 			defer mu.Unlock()
@@ -135,7 +135,7 @@ func WithProgram(inst *programuppdatering.Installer, dir string, restart func())
 		})
 		mux.HandleFunc("PUT /v1/karna", func(w http.ResponseWriter, r *http.Request) {
 			if !mu.TryLock() {
-				writeJSON(w, http.StatusConflict, agentapi.Error{Message: "en uppdatering pågår redan"})
+				writeJSON(w, http.StatusConflict, agentapi.Error{Message: "an update is already running"})
 				return
 			}
 			defer mu.Unlock()
@@ -166,7 +166,7 @@ func WithCCCP(set func(agentapi.CCCP) error) Option {
 		mux.HandleFunc("PUT /v1/cccp", func(w http.ResponseWriter, r *http.Request) {
 			var c agentapi.CCCP
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&c); err != nil {
-				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig CCCP-konfiguration: " + err.Error()})
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid CCCP configuration: " + err.Error()})
 				return
 			}
 			if err := set(c); err != nil {
@@ -186,7 +186,7 @@ func WithMedia(m *media.Store) Option {
 		mux.HandleFunc("PUT /v1/media/{name}", func(w http.ResponseWriter, r *http.Request) {
 			var req agentapi.MediaRequest
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
-				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig begäran: " + err.Error()})
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: " + err.Error()})
 				return
 			}
 			st, err := m.Prepare(r.Context(), r.PathValue("name"), req)
@@ -200,7 +200,7 @@ func WithMedia(m *media.Store) Option {
 		mux.HandleFunc("GET /v1/media/{name}", func(w http.ResponseWriter, r *http.Request) {
 			st, ok := m.Get(r.PathValue("name"))
 			if !ok {
-				writeJSON(w, http.StatusNotFound, agentapi.Error{Message: "mediet finns inte"})
+				writeJSON(w, http.StatusNotFound, agentapi.Error{Message: "the media does not exist"})
 				return
 			}
 			writeJSON(w, http.StatusOK, st)
@@ -227,7 +227,7 @@ func WithDisks(run backupdisk.Runner) Option {
 		mux.HandleFunc("POST /v1/disks/prepare", func(w http.ResponseWriter, r *http.Request) {
 			var p agentapi.PrepareDisk
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&p); err != nil {
-				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig begäran: " + err.Error()})
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: " + err.Error()})
 				return
 			}
 			log.Warn("förbereder backupdisk, disken raderas", "enhet", p.Device, "etikett", p.Label)
@@ -256,7 +256,7 @@ func WithBackup(b Backuper) Option {
 		mux.HandleFunc("POST /v1/backup", func(w http.ResponseWriter, r *http.Request) {
 			var req agentapi.BackupRequest
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig begäran: " + err.Error()})
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: " + err.Error()})
 				return
 			}
 			st, err := b.Start(r.Context(), req)
@@ -281,7 +281,7 @@ func WithBackup(b Backuper) Option {
 		mux.HandleFunc("POST /v1/restore", func(w http.ResponseWriter, r *http.Request) {
 			var req agentapi.RestoreRequest
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig begäran: " + err.Error()})
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: " + err.Error()})
 				return
 			}
 			log.Info("återställning startar", "arbetslast", req.Workload, "ogonblicksbild", req.Snapshot, "mapp", req.Path)
@@ -335,7 +335,7 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 	mux.HandleFunc("POST /v1/workloads/{name}/restart", func(w http.ResponseWriter, r *http.Request) {
 		rs, ok := rt.(runtime.Restarter)
 		if !ok {
-			writeJSON(w, http.StatusNotImplemented, agentapi.Error{Message: "värden kan inte skapa om arbetslaster"})
+			writeJSON(w, http.StatusNotImplemented, agentapi.Error{Message: "the host cannot recreate workloads"})
 			return
 		}
 		st, err := rs.Restart(r.Context(), r.PathValue("name"))
@@ -371,11 +371,11 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 	mux.HandleFunc("PUT /v1/workloads/{name}", func(w http.ResponseWriter, r *http.Request) {
 		var wl agentapi.Workload
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&wl); err != nil {
-			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "ogiltig arbetslast: " + err.Error()})
+			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid workload: " + err.Error()})
 			return
 		}
 		if wl.Name != r.PathValue("name") {
-			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "namnet i sökvägen och i arbetslasten skiljer sig"})
+			writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "the name in the path and in the workload differ"})
 			return
 		}
 		if err := runtime.ValidateName(wl.Name); err != nil {

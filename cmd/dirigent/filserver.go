@@ -15,7 +15,7 @@ import (
 
 func filserverSteps(env *Env) []plan.Step {
 	return []plan.Step{
-		{ID: "filserver", Title: "Filserver", DependsOn: []string{"ldap", "dns"}, Run: env.filserverStep},
+		{ID: "filserver", Title: "File server", DependsOn: []string{"ldap", "dns"}, Run: env.filserverStep},
 	}
 }
 
@@ -38,7 +38,7 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 		Workgroup:   workgroup(s.Domain),
 		NetBIOSName: "FILER",
 	}
-	sc.Progress(0.2, "startar filservern på "+ip)
+	sc.Progress(0.2, "starting the file server on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "filserver", Image: env.sambaImage(), Service: "filserver", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(445)},
@@ -47,7 +47,7 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 	}); err != nil {
 		return err
 	}
-	sc.Progress(0.7, "väntar på att filservern svarar på "+ip+":445")
+	sc.Progress(0.7, "waiting for the file server to respond on "+ip+":445")
 	if err := waitFor(ctx, 2*time.Minute, func() error {
 		c, err := net.DialTimeout("tcp", net.JoinHostPort(ip, "445"), 5*time.Second)
 		if err == nil {
@@ -55,7 +55,7 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 		return err
 	}); err != nil {
-		return withLog(ctx, s.Client, "filserver", fmt.Errorf("filservern svarar inte på %s:445: %w", ip, err))
+		return withLog(ctx, s.Client, "filserver", fmt.Errorf("the file server is not responding on %s:445: %w", ip, err))
 	}
 	host := s.name("filer")
 	sc.Progress(1, fmt.Sprintf(`Filservern är igång på \\%s. Varje grupp i katalogen har en utdelning med samma namn (till exempel \\%s\ekonomi), och alla har \\%s\gemensam och sin egen \\%s\hem. Logga in med användarnamn och lösenord från katalogen. Lägg till personer i en grupp under Användare för att ge dem åtkomst.`,

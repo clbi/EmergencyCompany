@@ -12,22 +12,22 @@ function el(tag, props = {}, ...children) {
 }
 
 function when(t) {
-  if (!t || t.startsWith("0001")) return "aldrig";
+  if (!t || t.startsWith("0001")) return "never";
   const d = new Date(t);
   const min = Math.round((Date.now() - d) / 60000);
-  if (min < 1) return "nyss";
-  if (min < 60) return min + " min sedan";
-  return d.toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
+  if (min < 1) return "just now";
+  if (min < 60) return min + " min ago";
+  return d.toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" });
 }
 
-// Öppna loggar och påbörjade koder ska inte försvinna när sidan uppdateras.
+// Open logs and half-typed codes must not disappear when the page refreshes.
 const openLogs = new Set();
 let candidateKey = "";
 let timer = null;
-// Visade hemligheter (administratörslösenord, BitLocker-nycklar) per dator.
+// Shown secrets (administrator passwords, BitLocker keys) per computer.
 const shownSecrets = new Map();
 
-// secretsButton visar eller döljer datorns hemligheter på en egen rad.
+// secretsButton shows or hides the computer's secrets on a row of its own.
 function secretsButton(c) {
   if (!c.report || (!c.report.localAdmin && !c.report.bitlocker)) return "–";
   const shown = shownSecrets.has(c.id);
@@ -39,32 +39,32 @@ function secretsButton(c) {
       if (!r.ok) throw new Error(j.error || r.statusText);
       shownSecrets.set(c.id, j);
     } catch (e) {
-      shownSecrets.set(c.id, [{ kind: "", name: "Kunde inte hämta", secret: e.message }]);
+      shownSecrets.set(c.id, [{ kind: "", name: "Could not get them", secret: e.message }]);
     }
     load();
-  } }, shown ? "Dölj" : "Visa");
+  } }, shown ? "Hide" : "Show");
 }
 
 function secretsRow(c, cols) {
   const list = shownSecrets.get(c.id);
   if (!list) return null;
-  const label = (x) => x.kind === "bitlocker" ? `BitLocker-nyckel (${x.name})` : x.kind === "admin" ? `Lösenord för ${x.name}` : x.name;
+  const label = (x) => x.kind === "bitlocker" ? `BitLocker key (${x.name})` : x.kind === "admin" ? `Password for ${x.name}` : x.name;
   return el("tr", {}, el("td", { colspan: cols },
-    ...(list.length ? list : [{ name: "Inga sparade hemligheter än", secret: "" }]).map((x) =>
+    ...(list.length ? list : [{ name: "No saved secrets yet", secret: "" }]).map((x) =>
       el("div", {}, label(x) + (x.secret ? ": " : ""), el("span", { class: "mono" }, x.secret),
         x.updated ? el("span", { class: "help" }, " (" + when(x.updated) + ")") : null))));
 }
 
 async function showLog(host, name, box) {
-  box.textContent = "hämtar loggen…";
+  box.textContent = "getting the log…";
   try {
     const r = await fetch(`api/datorer/vardar/${encodeURIComponent(host)}/tjanster/${encodeURIComponent(name)}/logg?rader=200`);
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.statusText);
-    box.textContent = j.text.trim() || "(loggen är tom)";
+    box.textContent = j.text.trim() || "(the log is empty)";
     box.scrollTop = box.scrollHeight;
   } catch (e) {
-    box.textContent = "Kunde inte hämta loggen: " + e.message;
+    box.textContent = "Could not get the log: " + e.message;
   }
 }
 
@@ -74,99 +74,99 @@ function workloadRow(h, w) {
   const logRow = el("tr", {}, el("td", { colspan: 4 }, box));
   logRow.hidden = !openLogs.has(key);
   const btn = el("button", { type: "button", onclick: () => {
-    if (openLogs.has(key)) { openLogs.delete(key); logRow.hidden = true; btn.textContent = "Visa logg"; return; }
-    openLogs.add(key); logRow.hidden = false; btn.textContent = "Dölj logg"; showLog(h.name, w.name, box);
-  } }, openLogs.has(key) ? "Dölj logg" : "Visa logg");
+    if (openLogs.has(key)) { openLogs.delete(key); logRow.hidden = true; btn.textContent = "Show log"; return; }
+    openLogs.add(key); logRow.hidden = false; btn.textContent = "Hide log"; showLog(h.name, w.name, box);
+  } }, openLogs.has(key) ? "Hide log" : "Show log");
   if (openLogs.has(key)) showLog(h.name, w.name, box);
-  const state = w.state === "running" ? "kör" : (w.detail || w.state);
+  const state = w.state === "running" ? "running" : (w.detail || w.state);
   const bad = w.state !== "running" || w.restarts > 0;
   const row = el("tr", { class: bad ? "bad" : "" },
     el("td", {}, w.name), el("td", {}, w.kind === "vm" ? "VM" : "container"),
-    el("td", {}, state + (w.restarts ? `, omstartad ${w.restarts} gång(er)` : "")),
+    el("td", {}, state + (w.restarts ? `, restarted ${w.restarts} time(s)` : "")),
     el("td", { class: "actions" }, w.kind === "vm" ? null : btn));
   return [row, logRow];
 }
 
-// Säkerhetsuppdateringarna på dirigent och värdar (ADR 0021).
+// Security updates on the conductor and hosts (ADR 0021).
 function updatesFacts(u, maintenance) {
   if (!u) return [];
-  if (!u.apt) return [el("dt", {}, "Uppdateringar"), el("dd", { class: "err" }, "installerad från ett äldre USB-minne utan apt; installera om för att få säkerhetsuppdateringar")];
+  if (!u.apt) return [el("dt", {}, "Updates"), el("dd", { class: "err" }, "installed from an older USB stick without apt; reinstall to get security updates")];
   const old = !u.lastUpgrade || Date.now() - new Date(u.lastUpgrade) > 72 * 3600000;
-  const out = [el("dt", {}, "Uppdateringar"), el("dd", { class: old ? "err" : "" }, "säkerhetsuppdateringar " + (u.lastUpgrade ? when(u.lastUpgrade) : "aldrig installerade") + (old ? " (för gammalt, kontrollera internetanslutningen)" : ""))];
+  const out = [el("dt", {}, "Updates"), el("dd", { class: old ? "err" : "" }, "security updates " + (u.lastUpgrade ? when(u.lastUpgrade) : "never installed") + (old ? " (too old, check the internet connection)" : ""))];
   if (u.pendingWorkloads && u.pendingWorkloads.length) {
-    const at = maintenance ? new Date(maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
-    out.push(el("dt", {}, "Ny version"), el("dd", {}, `${u.pendingWorkloads.join(", ")} startas om ${at}`));
+    const at = maintenance ? new Date(maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
+    out.push(el("dt", {}, "New version"), el("dd", {}, `${u.pendingWorkloads.join(", ")} restart ${at}`));
   }
   if (u.kernel) {
-    // Kärnan från releasen (issue #146). Startade den inte gick systemd-boot
-    // tillbaka till den förra.
+    // The kernel from the release (issue #146). If it did not boot, systemd-boot
+    // went back to the previous one.
     const failed = u.kernelInstalled && u.kernelInstalled !== u.kernel && !u.rebootRequired;
-    out.push(el("dt", {}, "Kärna"), el("dd", { class: failed ? "err" : "" },
-      u.kernel + (failed ? ` (${u.kernelInstalled} startade inte, maskinen gick tillbaka till den förra kärnan)` : "") +
-      (u.rebootRequired && u.kernelInstalled && u.kernelInstalled !== u.kernel ? `, ${u.kernelInstalled} startas vid omstarten` : "")));
+    out.push(el("dt", {}, "Kernel"), el("dd", { class: failed ? "err" : "" },
+      u.kernel + (failed ? ` (${u.kernelInstalled} did not boot, the machine went back to the previous kernel)` : "") +
+      (u.rebootRequired && u.kernelInstalled && u.kernelInstalled !== u.kernel ? `, ${u.kernelInstalled} boots at the restart` : "")));
   }
   if (u.rebootRequired) {
-    const at = maintenance ? new Date(maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
-    out.push(el("dt", {}, "Omstart"), el("dd", {}, `väntar, görs ${at}` + (u.rebootPackages && u.rebootPackages.length ? ` (${u.rebootPackages.join(", ")})` : "")));
+    const at = maintenance ? new Date(maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
+    out.push(el("dt", {}, "Restart"), el("dd", {}, `pending, done ${at}` + (u.rebootPackages && u.rebootPackages.length ? ` (${u.rebootPackages.join(", ")})` : "")));
   }
   return out;
 }
 
 function renderConductor(c) {
-  const at = c.maintenance ? new Date(c.maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
-  let release = c.releaseError ? `kan inte hämta: ${c.releaseError}` : (c.checked ? `senast kontrollerad ${when(c.checked)}` : "inte kontrollerad än");
-  if (c.available) release = `${c.available} är hämtad och installeras ${at}` + (c.availableKernel ? `, med kärnan ${c.availableKernel}` : "");
+  const at = c.maintenance ? new Date(c.maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
+  let release = c.releaseError ? `cannot download: ${c.releaseError}` : (c.checked ? `last checked ${when(c.checked)}` : "not checked yet");
+  if (c.available) release = `${c.available} is downloaded and is installed ${at}` + (c.availableKernel ? `, with the kernel ${c.availableKernel}` : "");
   $("conductor").replaceChildren(el("dl", { class: "facts" },
     el("dt", {}, "Version"), el("dd", {}, c.version || "–"),
-    el("dt", {}, "Ny version"), el("dd", { class: c.releaseError && !c.available ? "err" : "" }, release),
+    el("dt", {}, "New version"), el("dd", { class: c.releaseError && !c.available ? "err" : "" }, release),
     ...updatesFacts(c.updates, c.maintenance)));
 }
 
 let maintenanceAt = null;
-// agentVersion är dirigentens version; klientagenterna uppdateras till den.
+// agentVersion is the conductor's version; the client agents are updated to it.
 let agentVersion = "";
 
 function renderHosts(hosts) {
   const root = $("hosts");
   root.replaceChildren();
   if (!hosts.length) {
-    root.append(el("p", {}, "Ingen värd är parad än. Den första paras i planens steg Para ihop värd."));
+    root.append(el("p", {}, "No host is paired yet. The first one is paired in the plan step Pair host."));
     return;
   }
   for (const h of hosts) {
     const facts = el("dl", { class: "facts" },
-      el("dt", {}, "Adress"), el("dd", { class: "mono" }, h.addr),
-      el("dt", {}, "Roll"), el("dd", {}, h.router ? "router, kör planens tjänster" : "extra värd"),
-      el("dt", {}, "Status"), el("dd", { class: h.online ? "" : "err" }, h.online ? "svarar" : (h.error || "svarar inte")));
+      el("dt", {}, "Address"), el("dd", { class: "mono" }, h.addr),
+      el("dt", {}, "Role"), el("dd", {}, h.router ? "router, runs the plan's services" : "extra host"),
+      el("dt", {}, "Status"), el("dd", { class: h.online ? "" : "err" }, h.online ? "responding" : (h.error || "not responding")));
     if (h.info) {
-      facts.append(el("dt", {}, "Maskin"), el("dd", {}, `${h.info.cpus} CPU, ${Math.round(h.info.memoryMB / 1024)} GB minne, kan köra ${(h.info.kinds || []).map((k) => k === "vm" ? "VM:ar" : "containrar").join(" och ")}`));
+      facts.append(el("dt", {}, "Machine"), el("dd", {}, `${h.info.cpus} CPU, ${Math.round(h.info.memoryMB / 1024)} GB memory, can run ${(h.info.kinds || []).map((k) => k === "vm" ? "VMs" : "containers").join(" and ")}`));
       facts.append(el("dt", {}, "Version"), el("dd", {}, h.info.version || "–"));
       facts.append(...updatesFacts(h.info.updates, maintenanceAt));
     }
-    if (h.online && h.error) facts.append(el("dt", {}, "Fel"), el("dd", { class: "err" }, h.error));
-    if (h.note) facts.append(el("dt", {}, "Senaste"), el("dd", {}, h.note));
-    facts.append(el("dt", {}, "Parad"), el("dd", {}, when(h.paired)));
-    const table = el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Tjänst"), el("th", {}, "Typ"), el("th", {}, "Läge"), el("th", {}))));
+    if (h.online && h.error) facts.append(el("dt", {}, "Error"), el("dd", { class: "err" }, h.error));
+    if (h.note) facts.append(el("dt", {}, "Latest"), el("dd", {}, h.note));
+    facts.append(el("dt", {}, "Paired"), el("dd", {}, when(h.paired)));
+    const table = el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Service"), el("th", {}, "Type"), el("th", {}, "State"), el("th", {}))));
     const body = el("tbody");
     for (const w of h.workloads) body.append(...workloadRow(h, w));
     table.append(body);
-    root.append(el("h3", {}, h.name), facts, h.workloads.length ? table : el("p", { class: "help" }, h.online ? "Inga tjänster på värden än." : null));
+    root.append(el("h3", {}, h.name), facts, h.workloads.length ? table : el("p", { class: "help" }, h.online ? "No services on the host yet." : null));
   }
 }
 
 function renderCandidates(cands) {
   const key = cands.map((c) => c.addr).join(",");
-  // Rita inte om medan teknikern skriver in en kod.
+  // Do not redraw while the technician types a code.
   if (key === candidateKey) return;
   candidateKey = key;
   const root = $("candidates");
   root.replaceChildren();
   if (!cands.length) {
-    root.append(el("p", {}, "Inga nya värdar på nätet just nu."));
+    root.append(el("p", {}, "No new hosts on the network right now."));
     return;
   }
   for (const c of cands) {
-    const input = el("input", { inputmode: "numeric", autocomplete: "off", placeholder: "kod med sex siffror", "aria-label": "Kod för " + c.hostname, required: true });
+    const input = el("input", { inputmode: "numeric", autocomplete: "off", placeholder: "six-digit code", "aria-label": "Code for " + c.hostname, required: true });
     const err = el("div", { class: "err", role: "alert" });
     const form = el("form", { class: "inline", onsubmit: async (ev) => {
       ev.preventDefault();
@@ -184,21 +184,21 @@ function renderCandidates(cands) {
       } finally {
         btn.disabled = false;
       }
-    } }, el("strong", {}, `${c.hostname} (${c.addr.split(":")[0]})`), input, el("button", { class: "primary", type: "submit" }, "Para ihop"), err);
+    } }, el("strong", {}, `${c.hostname} (${c.addr.split(":")[0]})`), input, el("button", { class: "primary", type: "submit" }, "Pair"), err);
     root.append(form);
   }
 }
 
-// vpnText är datorns VPN-tunnel (ADR 0018): uppe utanför kontoret, nere på kontoret.
+// vpnText is the computer tunnel (ADR 0018): up outside the office, down at the office.
 function vpnText(v) {
   if (!v || v.state === "av") return "–";
-  if (v.state === "kontoret") return "på kontoret";
-  if (v.state === "fel") return "fel";
-  return `uppe (${v.address})`;
+  if (v.state === "kontoret") return "at the office";
+  if (v.state === "fel") return "error";
+  return `up (${v.address})`;
 }
 
 function renderClients(clients, note) {
-  $("clients-note").textContent = note || (clients.length ? "" : "Inga datorer har checkat in än. De syns här några minuter efter att installationen är klar.");
+  $("clients-note").textContent = note || (clients.length ? "" : "No computers have checked in yet. They show up here a few minutes after the installation is finished.");
   $("clients").hidden = !clients.length;
   const body = $("clients").tBodies[0];
   body.replaceChildren();
@@ -208,23 +208,23 @@ function renderClients(clients, note) {
     const h = r.hardening;
     const v = r.vpn;
     const errors = [...(r.errors || []), ...pk.filter((p) => p.error).map((p) => `${p.name}: ${p.error}`),
-      ...(h && h.error ? [`härdning: ${h.error}`] : []), ...(v && v.error ? [`VPN: ${v.error}`] : [])];
+      ...(h && h.error ? [`hardening: ${h.error}`] : []), ...(v && v.error ? [`VPN: ${v.error}`] : [])];
     const stale = c.lastSeen && Date.now() - new Date(c.lastSeen) > 30 * 60000;
     body.append(el("tr", { class: c.revoked ? "disabled" : (errors.length ? "bad" : "") },
-      el("td", { class: "nowrap" }, c.hostname + (c.revoked ? " (spärrad)" : "")),
-      el("td", {}, ([r.os, r.osVersion].filter(Boolean).join(" ") || "–") + (r.rebootRequired ? " (väntar på omstart)" : "")),
+      el("td", { class: "nowrap" }, c.hostname + (c.revoked ? " (revoked)" : "")),
+      el("td", {}, ([r.os, r.osVersion].filter(Boolean).join(" ") || "–") + (r.rebootRequired ? " (waiting for restart)" : "")),
       el("td", { class: "nowrap" + (r.agentVersion && agentVersion && r.agentVersion !== agentVersion ? " err" : ""),
-        title: r.agentVersion && agentVersion && r.agentVersion !== agentVersion ? `gammal; uppdateras till ${agentVersion} vid nästa incheckning` : "" }, r.agentVersion || "–"),
+        title: r.agentVersion && agentVersion && r.agentVersion !== agentVersion ? `old; updated to ${agentVersion} at the next check-in` : "" }, r.agentVersion || "–"),
       el("td", { class: stale ? "err" : "" }, when(c.lastSeen)),
       el("td", { class: "mono nowrap" }, (r.addresses || []).join(", ") || "–"),
-      el("td", {}, r.socd ? "ja" : "nej"),
+      el("td", {}, r.socd ? "yes" : "no"),
       el("td", { class: v && v.state === "fel" ? "err nowrap" : "nowrap" }, vpnText(v)),
-      el("td", { class: h && h.error ? "err" : "" }, h ? (h.error ? "misslyckades " : "") + when(h.applied) : "–"),
+      el("td", { class: h && h.error ? "err" : "" }, h ? (h.error ? "failed " : "") + when(h.applied) : "–"),
       el("td", { class: r.cccp && !r.cccp.ok ? "err" : "", title: (r.cccp && r.cccp.error) || "" },
-        !r.cccp ? "–" : (r.cccp.ok ? "rapport " : "misslyckades ") + when(r.cccp.lastScan)),
+        !r.cccp ? "–" : (r.cccp.ok ? "report " : "failed ") + when(r.cccp.lastScan)),
       el("td", {}, r.bitlocker || "–"),
       el("td", {}, secretsButton(c)),
-      el("td", {}, pk.length ? `${pk.filter((p) => p.installed).length} av ${pk.length} installerade` : "–"),
+      el("td", {}, pk.length ? `${pk.filter((p) => p.installed).length} of ${pk.length} installed` : "–"),
       el("td", {}, errors.join("; ") || "–")));
     const extra = secretsRow(c, 13);
     if (extra) body.append(extra);
@@ -244,10 +244,10 @@ async function load() {
     renderCandidates(v.candidates);
     renderClients(v.clients, v.clientsNote);
     $("status").className = "conn";
-    $("status").textContent = "Uppdaterad " + new Date().toLocaleTimeString("sv-SE");
+    $("status").textContent = "Updated " + new Date().toLocaleTimeString("en-GB");
   } catch (e) {
     $("status").className = "conn down";
-    $("status").textContent = "Kunde inte hämta läget: " + e.message;
+    $("status").textContent = "Could not get the status: " + e.message;
   }
   timer = setTimeout(load, 10000);
 }

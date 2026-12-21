@@ -2,13 +2,13 @@
 
 ## Adding the users
 
-The **Användare** (Users) page works as soon as the step **Användarkatalog (LDAP)** (user directory) is done. There are three ways:
+The **Users** page works as soon as the step **User directory (LDAP)** is done. There are three ways:
 
-- **From the export package**: the button *Hämta användarna från exportpaketet* (Get the users from the export package) shows a preview. Inactive accounts and built-in accounts are not included.
+- **From the export package**: the button *Get the users from the export package* shows a preview. Inactive accounts and built-in accounts are not included.
 - **From CSV**: a file with a header row, first name and last name, optional username, email and groups. Semicolon, comma or tab as separator. If the username is missing, `firstname.lastname` is suggested.
-- **One at a time**: first name, last name, username and email, *Skapa och generera lösenord* (Create and generate password).
+- **One at a time**: first name, last name, username and email, *Create and generate password*.
 
-Each new user gets an **initial password**. The passwords are shown only once. Print them or download the list before you close the box, and hand them over in person. No passwords come along from the old environment. *Nytt lösenord* (New password) on a user gives a new one.
+Each new user gets an **initial password**. The passwords are shown only once. Print them or download the list before you close the box, and hand them over in person. No passwords come along from the old environment. *New password* on a user gives a new one.
 
 Groups are created further down the page. The groups' names are used everywhere: the file server's shares, Teams in M365 and permissions.
 

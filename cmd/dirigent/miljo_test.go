@@ -141,18 +141,18 @@ func TestMiljoSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	answers["foretag.namn"] = "Contoso Sverige AB"
-	if _, err := ms.Sync(ctx, ms.author("tekniker vid dirigenten")); err != nil {
+	if _, err := ms.Sync(ctx, ms.author("technician at the conductor")); err != nil {
 		t.Fatal(err)
 	}
 	log, _ := ms.repo.Log(ctx, miljo.Gren, 10)
 	if len(log) != 3 {
 		t.Fatalf("log = %+v", log)
 	}
-	if log[1].Forfattare != "eva" || log[1].Epost != "eva@contoso.se" || log[1].Rubrik != "Lägg till användaren bo i ekonomi" {
+	if log[1].Forfattare != "eva" || log[1].Epost != "eva@contoso.se" || log[1].Rubrik != "Add the user bo to ekonomi" {
 		t.Errorf("commit = %+v", log[1])
 	}
-	if log[0].Forfattare != "tekniker vid dirigenten" || log[0].Epost != "tekniker.vid.dirigenten@contoso.se" ||
-		log[0].Rubrik != `Ändra foretag.namn från "Contoso AB" till "Contoso Sverige AB"` {
+	if log[0].Forfattare != "technician at the conductor" || log[0].Epost != "technician.at.the.conductor@contoso.se" ||
+		log[0].Rubrik != `Change foretag.namn from "Contoso AB" to "Contoso Sverige AB"` {
 		t.Errorf("commit = %+v", log[0])
 	}
 	if log[2].Forfattare != "Dirigenten" {
@@ -202,7 +202,7 @@ func TestMiljoMiddleware(t *testing.T) {
 		t.Fatalf("log = %+v", log)
 	}
 	// Det misslyckade anropet gjorde ingen commit; nästa tog med båda.
-	if log[0].Forfattare != "anna" || !strings.Contains(log[0].Meddelande, "Lägg till användaren bo") {
+	if log[0].Forfattare != "anna" || !strings.Contains(log[0].Meddelande, "Add the user bo") {
 		t.Errorf("commit = %+v", log[0])
 	}
 

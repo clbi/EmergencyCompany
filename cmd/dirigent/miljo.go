@@ -182,7 +182,7 @@ func (m *miljoStore) sync(ctx context.Context, who miljo.Forfattare, katalog boo
 	changes := miljo.Diff(baseDoc, next)
 	msg := miljo.Meddelande(changes)
 	if base == "" {
-		msg = "Miljörepot skapas från dirigentens tillstånd"
+		msg = "The environment repo is created from the conductor's state"
 	}
 	b, err := next.Marshal()
 	if err != nil {
@@ -309,7 +309,7 @@ func (m *miljoStore) api(user func(*http.Request) string) http.Handler {
 	mux := http.NewServeMux()
 	if m == nil {
 		mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
-			writeJSONResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "miljörepot är inte tillgängligt (git saknas?)"})
+			writeJSONResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "the environment repo is not available (is git missing?)"})
 		})
 		return mux
 	}
@@ -341,12 +341,12 @@ func (m *miljoStore) api(user func(*http.Request) string) http.Handler {
 	mux.HandleFunc("GET /api/miljo/historik/{hash}", func(w http.ResponseWriter, r *http.Request) {
 		h := r.PathValue("hash")
 		if !commitRE.MatchString(h) {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ogiltig commit"})
+			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid commit"})
 			return
 		}
 		d, err := m.repo.Show(r.Context(), h)
 		if err != nil {
-			writeJSONResponse(w, http.StatusNotFound, map[string]string{"error": "commiten finns inte"})
+			writeJSONResponse(w, http.StatusNotFound, map[string]string{"error": "the commit does not exist"})
 			return
 		}
 		writeJSONResponse(w, http.StatusOK, map[string]string{"hash": h, "diff": d})

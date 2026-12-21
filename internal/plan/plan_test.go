@@ -247,3 +247,23 @@ func TestStepCanWithdrawQuestion(t *testing.T) {
 		t.Fatal("en indragen fråga gick att besvara")
 	}
 }
+
+// En dirigent med svenskt GUI sparade tillstånden på svenska.
+func TestLegacyStates(t *testing.T) {
+	store := FileStore{Path: filepath.Join(t.TempDir(), "plan.json")}
+	if err := store.Save(Saved{Steps: map[string]Status{"a": {ID: "a", State: "klart"}, "b": {ID: "b", State: "misslyckat"}}}); err != nil {
+		t.Fatal(err)
+	}
+	r := &recorder{}
+	e, err := New([]Step{r.step("a"), r.step("b", "a")}, store, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := map[string]State{}
+	for _, s := range e.Snapshot() {
+		st[s.ID] = s.State
+	}
+	if st["a"] != Done || st["b"] != Failed {
+		t.Errorf("tillstånd = %v", st)
+	}
+}

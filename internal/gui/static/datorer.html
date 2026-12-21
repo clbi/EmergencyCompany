@@ -1,40 +1,40 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Datorer – EmergencyCompany</title>
+<title>Computers – EmergencyCompany</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html" aria-current="page">Datorer</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Miljön</a> <a href="avvikelser.html">Avvikelser</a> <span id="me"></span></nav>
-  <h1>Datorer</h1>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html" aria-current="page">Computers</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
+  <h1>Computers</h1>
   <div id="status" class="conn" aria-live="polite"></div>
 </header>
 <main>
   <section class="card">
-    <h2>Dirigenten</h2>
-    <p class="help">Dirigent och värdar installerar säkerhetsuppdateringar varje natt 04.00, och dirigenten hämtar nya versioner av programmen. Söndagar 05.00 installeras de nya programmen, tjänsterna startas om med nya versioner och maskiner som behöver det startas om, en i taget och dirigenten sist.</p>
+    <h2>Conductor</h2>
+    <p class="help">The conductor and hosts install security updates every night at 04:00, and the conductor downloads new versions of the programs. On Sundays at 05:00 the new programs are installed, the services restart with their new versions and machines that need it are restarted, one at a time and the conductor last.</p>
     <div id="conductor"></div>
   </section>
 
   <section class="card">
-    <h2>Värdar</h2>
-    <p class="help">Maskinerna som kör tjänsterna. Den först parade värden är router och kör planens tjänster. Klicka på en tjänst för att läsa dess logg.</p>
+    <h2>Hosts</h2>
+    <p class="help">The machines that run the services. The first paired host is the router and runs the plan's services. Click a service to read its log.</p>
     <div id="hosts"></div>
   </section>
 
   <section class="card">
-    <h2>Lägg till värd</h2>
-    <p class="help">Starta en maskin från USB-minnet och välj rollen värd. Den syns här inom en halv minut. Ange koden som visas på maskinens skärm.</p>
+    <h2>Add host</h2>
+    <p class="help">Boot a machine from the USB stick and choose the host role. It shows up here within half a minute. Enter the code shown on the machine's screen.</p>
     <div id="candidates"></div>
   </section>
 
   <section class="card">
-    <h2>Datorer i klienthanteringen</h2>
+    <h2>Computers in client management</h2>
     <p class="help" id="clients-note"></p>
-    <table id="clients" hidden><thead><tr><th>Namn</th><th>Operativsystem</th><th>Agent</th><th>Senast incheckad</th><th>Adress</th><th>socd-agent</th><th>VPN</th><th>Härdad</th><th>CCCP</th><th>BitLocker</th><th>Lösenord</th><th>Program</th><th>Fel</th></tr></thead><tbody></tbody></table>
+    <table id="clients" hidden><thead><tr><th>Name</th><th>Operating system</th><th>Agent</th><th>Last check-in</th><th>Address</th><th>socd agent</th><th>VPN</th><th>Hardened</th><th>CCCP</th><th>BitLocker</th><th>Passwords</th><th>Programs</th><th>Errors</th></tr></thead><tbody></tbody></table>
   </section>
 </main>
 <script src="datorer.js"></script>

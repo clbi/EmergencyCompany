@@ -1,11 +1,11 @@
 "use strict";
-// Visar vem som är inloggad, med länk för att logga ut.
+// Shows who is signed in, with a link to sign out.
 fetch("api/me").then((r) => (r.ok ? r.json() : null)).then((me) => {
   if (!me) return;
   const el = document.getElementById("me");
-  el.textContent = "Inloggad som " + me.user;
+  el.textContent = "Signed in as " + me.user;
   const a = document.createElement("a");
   a.href = "logout";
-  a.textContent = "Logga ut";
+  a.textContent = "Sign out";
   el.append(a);
 });

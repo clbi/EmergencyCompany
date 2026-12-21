@@ -69,20 +69,20 @@ func Steps(env *Env) []plan.Step {
 	steps := append([]plan.Step{
 		{
 			ID:    "start",
-			Title: "Nystart eller återställning",
+			Title: "New start or restore",
 			Run:   env.startStep,
 		},
 		{
 			ID:        "foretag",
-			Title:     "Företagets uppgifter",
+			Title:     "Company details",
 			DependsOn: []string{"start"},
 			Run: func(ctx context.Context, sc *plan.StepContext) error {
 				if _, err := sc.Ask(ctx, plan.Question{
 					ID:     "foretag.namn",
-					Prompt: "Vad heter företaget?",
+					Prompt: "What is the company called?",
 					Validate: func(s string) error {
 						if strings.TrimSpace(s) == "" {
-							return fmt.Errorf("namnet får inte vara tomt")
+							return fmt.Errorf("the name must not be empty")
 						}
 						return nil
 					},
@@ -91,8 +91,8 @@ func Steps(env *Env) []plan.Step {
 				}
 				_, err := sc.Ask(ctx, plan.Question{
 					ID:       "foretag.doman",
-					Prompt:   "Vilket domännamn ska den nya miljön använda?",
-					Help:     "Till exempel foretaget.se. Används för e-post, inloggning och interna namn.",
+					Prompt:   "Which domain name should the new environment use?",
+					Help:     "For example example.com. Used for email, sign-in and internal names.",
 					Validate: validDomain,
 				})
 				return err
@@ -100,7 +100,7 @@ func Steps(env *Env) []plan.Step {
 		},
 		{
 			ID:        "vard",
-			Title:     "Para ihop värd",
+			Title:     "Pair host",
 			DependsOn: []string{"foretag"},
 			Run:       env.pairHost,
 		},
@@ -108,13 +108,13 @@ func Steps(env *Env) []plan.Step {
 			// Nätet frågas efter parningen så att förslaget och kontrollen kan
 			// utgå från adresserna dirigent och värd fick vid installationen.
 			ID:        "natverk",
-			Title:     "Nätverksplan",
+			Title:     "Network plan",
 			DependsOn: []string{"vard"},
 			Run:       env.network,
 		},
 		{
 			ID:        "router",
-			Title:     "Brandvägg och router",
+			Title:     "Firewall and router",
 			DependsOn: []string{"natverk"},
 			Reads:     []string{"brandvagg"},
 			Run:       env.router,
@@ -128,20 +128,20 @@ func Steps(env *Env) []plan.Step {
 		},
 		{
 			ID:        "ntp",
-			Title:     "Tidsserver (NTP)",
+			Title:     "Time server (NTP)",
 			DependsOn: []string{"router"},
 			Run:       env.ntp,
 		},
 		{
 			ID:        "ldap",
-			Title:     "Användarkatalog (LDAP)",
+			Title:     "User directory (LDAP)",
 			DependsOn: []string{"router"},
 			Run:       env.ldap,
 		},
 		{
 			// Katalogens användare och grupper följer foretaget.yaml (ADR 0022).
 			ID:        "anvandare",
-			Title:     "Katalogens användare och grupper",
+			Title:     "Directory users and groups",
 			DependsOn: []string{"ldap"},
 			Reads:     []string{"anvandare", "grupper"},
 			Run:       env.applyUsers,
@@ -154,7 +154,7 @@ func Steps(env *Env) []plan.Step {
 		},
 		{
 			ID:        "klart",
-			Title:     "Nätet är klart",
+			Title:     "The network is ready",
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
@@ -168,9 +168,9 @@ func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 	dirigent, hostsAt := env.installedAddrs()
 	_, err := sc.Ask(ctx, plan.Question{
 		ID:     "natverk.subnat",
-		Prompt: "Vilket IP-nät ska den nya miljön använda?",
-		Help: "Förslaget är nätet som dirigenten och värden fick sina adresser i vid installationen; nätet måste innehålla dem. " +
-			"Routern får första adressen (.1), tjänsterna .10–.19 och DHCP delar ut .100–.249.",
+		Prompt: "Which IP network should the new environment use?",
+		Help: "The suggestion is the network in which the conductor and the host got their addresses during installation; the network must contain them. " +
+			"The router gets the first address (.1), the services .10–.19 and DHCP hands out .100–.249.",
 		Default: suggestSubnet(dirigent, hostsAt),
 		Validate: func(v string) error {
 			// Läs om adresserna: en värd kan ha parats sedan frågan ställdes.
@@ -181,7 +181,7 @@ func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sc.Progress(1, "nätverksplanen är sparad")
+	sc.Progress(1, "the network plan is saved")
 	return nil
 }
 
@@ -200,15 +200,15 @@ func validDomain(s string) error {
 	s = strings.TrimSpace(strings.ToLower(s))
 	parts := strings.Split(s, ".")
 	if len(parts) < 2 {
-		return fmt.Errorf("ange ett fullständigt domännamn, till exempel foretaget.se")
+		return fmt.Errorf("enter a fully qualified domain name, for example example.com")
 	}
 	for _, p := range parts {
 		if p == "" || len(p) > 63 || strings.HasPrefix(p, "-") || strings.HasSuffix(p, "-") {
-			return fmt.Errorf("ogiltigt domännamn")
+			return fmt.Errorf("invalid domain name")
 		}
 		for _, r := range p {
 			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
-				return fmt.Errorf("domännamnet får bara innehålla a–z, 0–9 och bindestreck")
+				return fmt.Errorf("the domain name may only contain a–z, 0–9 and hyphens")
 			}
 		}
 	}

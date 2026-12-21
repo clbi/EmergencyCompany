@@ -51,7 +51,7 @@ func localAddrs() []netip.Prefix {
 func (env *Env) installedAddrs() (dirigent []machineAddr, hostsAt []machineAddr) {
 	if env.LocalAddrs != nil {
 		for _, p := range env.LocalAddrs() {
-			dirigent = append(dirigent, machineAddr{Who: "dirigenten", Addr: p.Addr(), Prefix: p})
+			dirigent = append(dirigent, machineAddr{Who: "the conductor", Addr: p.Addr(), Prefix: p})
 		}
 	}
 	if env.Hosts != nil {
@@ -61,7 +61,7 @@ func (env *Env) installedAddrs() (dirigent []machineAddr, hostsAt []machineAddr)
 				continue
 			}
 			if a, err := netip.ParseAddr(host); err == nil && a.Is4() {
-				hostsAt = append(hostsAt, machineAddr{Who: "värden " + h.Name, Addr: a.Unmap()})
+				hostsAt = append(hostsAt, machineAddr{Who: "the host " + h.Name, Addr: a.Unmap()})
 			}
 		}
 	}
@@ -101,27 +101,27 @@ func checkSubnet(v string, dirigent, hostsAt []machineAddr) error {
 			}
 		}
 		if len(inside) == 0 {
-			return fmt.Errorf("dirigenten installerades med adressen %s, som inte ligger i %s. Välj nätet dirigenten och värden installerades i (%s)",
+			return fmt.Errorf("the conductor was installed with the address %s, which is not in %s. Choose the network the conductor and the host were installed in (%s)",
 				strings.Join(outside, ", "), ap.Subnet, suggestSubnet(dirigent, hostsAt))
 		}
 	}
 	for _, h := range hostsAt {
 		if !ap.Subnet.Contains(h.Addr) {
-			return fmt.Errorf("%s installerades med adressen %s, som inte ligger i %s. Dirigent och värd måste ligga i planens nät; välj deras nät eller installera om dem", h.Who, h.Addr, ap.Subnet)
+			return fmt.Errorf("%s was installed with the address %s, which is not in %s. The conductor and the host must be in the plan's network; choose their network or reinstall them", h.Who, h.Addr, ap.Subnet)
 		}
 		inside = append(inside, h)
 	}
 	for _, m := range inside {
 		if m.Addr == ap.Router {
-			return fmt.Errorf("%s har adressen %s, som routern ska ha. Installera om %s med en annan adress, till exempel .2 eller .3", m.Who, m.Addr, m.Who)
+			return fmt.Errorf("%s has the address %s, which the router is to have. Reinstall %s with another address, for example .2 or .3", m.Who, m.Addr, m.Who)
 		}
 		for name, a := range ap.Services {
 			if m.Addr == a {
-				return fmt.Errorf("%s har adressen %s, som tjänsten %s ska ha (.10–.19 är reserverade). Installera om %s med en annan adress, till exempel .2 eller .3", m.Who, m.Addr, name, m.Who)
+				return fmt.Errorf("%s has the address %s, which the service %s is to have (.10–.19 are reserved). Reinstall %s with another address, for example .2 or .3", m.Who, m.Addr, name, m.Who)
 			}
 		}
 		if m.Addr.Compare(ap.RangeStart) >= 0 && m.Addr.Compare(ap.RangeEnd) <= 0 {
-			return fmt.Errorf("%s har adressen %s, som ligger i DHCP-intervallet %s–%s. Installera om %s med en adress under .10", m.Who, m.Addr, ap.RangeStart, ap.RangeEnd, m.Who)
+			return fmt.Errorf("%s has the address %s, which is in the DHCP range %s–%s. Reinstall %s with an address below .10", m.Who, m.Addr, ap.RangeStart, ap.RangeEnd, m.Who)
 		}
 	}
 	return nil
@@ -134,9 +134,9 @@ func oldNetWarnings(old []netip.Prefix, machines []machineAddr, suggestion strin
 	for _, m := range machines {
 		for _, o := range old {
 			if o.Contains(m.Addr) {
-				w := fmt.Sprintf("%s är installerad med adressen %s, som ligger i det gamla nätet %s. Det nya nätet bör inte krocka med det gamla.", strings.ToUpper(m.Who[:1])+m.Who[1:], m.Addr, o)
+				w := fmt.Sprintf("%s is installed with the address %s, which is in the old network %s. The new network should not clash with the old one.", strings.ToUpper(m.Who[:1])+m.Who[1:], m.Addr, o)
 				if suggestion != "" {
-					w += " Installera om dirigent och värd i till exempel " + suggestion + " om det gamla nätet fortfarande finns kvar på samma kabel."
+					w += " Reinstall the conductor and the host in for example " + suggestion + " if the old network is still on the same cable."
 				}
 				out = append(out, w)
 				break

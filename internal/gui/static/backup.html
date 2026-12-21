@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 </head>
 <body>
 <header>
-  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html">Datorer</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html" aria-current="page">Backup</a> <a href="miljo.html">Miljön</a> <a href="avvikelser.html">Avvikelser</a> <span id="me"></span></nav>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html" aria-current="page">Backup</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
   <h1>Backup</h1>
   <div id="status" class="conn" aria-live="polite"></div>
 </header>
@@ -16,53 +16,53 @@
   <section id="notice" class="question" hidden aria-live="polite"></section>
 
   <section class="card">
-    <h2>Backupdisk</h2>
-    <p class="help">Backupen tas en gång per dygn till den backupdisk som sitter i backupvärden. Byt disk en gång i veckan och förvara den andra utanför huset; en disk som inte sitter i någon maskin kan ingen angripare nå.</p>
+    <h2>Backup disk</h2>
+    <p class="help">The backup is taken once a day to the backup disk plugged into the backup host. Swap disks once a week and keep the other one off site; no attacker can reach a disk that is not plugged into any machine.</p>
     <dl id="disk" class="facts"></dl>
   </section>
 
   <section class="card">
-    <h2>Klockslag</h2>
-    <p class="help">När den dagliga backupen startar. Välj en tid när få arbetar; tjänsterna pausas några sekunder var. Mellan 02.00 och 03.59 rensar och provar backupvärden förrådet, så de tiderna går inte att välja.</p>
-    <p><label>Backup varje dag kl. <input type="time" id="sched" required></label> <button type="button" id="sched-save">Spara</button> <span id="sched-msg" class="help" aria-live="polite"></span></p>
+    <h2>Time of day</h2>
+    <p class="help">When the daily backup starts. Choose a time when few people are working; each service pauses for a few seconds. Between 02:00 and 03:59 the backup host prunes and checks the repository, so those times cannot be chosen.</p>
+    <p><label>Backup every day at <input type="time" id="sched" required></label> <button type="button" id="sched-save">Save</button> <span id="sched-msg" class="help" aria-live="polite"></span></p>
   </section>
 
   <section class="card">
-    <h2>Förbered en ny backupdisk</h2>
-    <p class="help">Sätt i en USB-disk i backupvärden. Allt på disken raderas, och den får nästa etikett (EC-BACKUP-1, EC-BACKUP-2 …) och ett krypterat förråd med återställningsnyckeln. Förbered minst två diskar.</p>
+    <h2>Prepare a new backup disk</h2>
+    <p class="help">Plug a USB disk into the backup host. Everything on the disk is erased, and it gets the next label (EC-BACKUP-1, EC-BACKUP-2 …) and a repository encrypted with the recovery key. Prepare at least two disks.</p>
     <div id="newdisk"></div>
     <p id="newdisk-msg" class="help" aria-live="polite"></p>
   </section>
 
   <section class="card">
-    <h2>Senaste backup per arbetslast</h2>
-    <p class="help">Larm skickas till socd om en arbetslast saknar lyckad backup i mer än 26 timmar, och om en backup har ovanligt många ändrade filer jämfört med den senaste veckan.</p>
-    <p><button type="button" id="now">Ta backup nu</button> <span id="now-msg" class="help" aria-live="polite"></span></p>
-    <table id="workloads"><thead><tr><th>Värd</th><th>Arbetslast</th><th>Senaste lyckade</th><th>Ändrade filer</th><th>Tillagt</th><th>Läge</th></tr></thead><tbody></tbody></table>
+    <h2>Latest backup per workload</h2>
+    <p class="help">An alert goes to socd if a workload has had no successful backup for more than 26 hours, and if a backup has unusually many changed files compared with the last week.</p>
+    <p><button type="button" id="now">Back up now</button> <span id="now-msg" class="help" aria-live="polite"></span></p>
+    <table id="workloads"><thead><tr><th>Host</th><th>Workload</th><th>Latest successful</th><th>Changed files</th><th>Added</th><th>State</th></tr></thead><tbody></tbody></table>
   </section>
 
   <section class="card">
-    <h2>Återställ</h2>
-    <p class="help">Välj en tjänst och en tidpunkt. En mapp på filservern läses tillbaka till en ny mapp (återställt-&lt;datum&gt;) i samma utdelning, så att inget skrivs över. Utan mapp återställs tjänstens hela data: tjänsten stoppas en stund, den nuvarande datan sparas undan på värden och tjänsten startas igen.</p>
-    <p><button type="button" id="snap-load">Visa backuper på disken</button></p>
+    <h2>Restore</h2>
+    <p class="help">Choose a service and a point in time. A folder on the file server is read back to a new folder (återställt-&lt;date&gt;) in the same share, so that nothing is overwritten. Without a folder the service's whole data is restored: the service stops for a while, the current data is set aside on the host and the service starts again.</p>
+    <p><button type="button" id="snap-load">Show backups on the disk</button></p>
     <div id="restore-form" hidden>
-      <p><label>Tjänst <select id="r-workload"></select></label></p>
-      <p><label>Tidpunkt <select id="r-snapshot"></select></label></p>
-      <p id="r-path-row"><label>Mapp på filservern (till exempel ekonomi/Avtal; tomt = hela filservern) <input id="r-path" size="40"></label></p>
-      <p><label><input type="checkbox" id="r-ok"> Jag har valt rätt tjänst och tidpunkt</label></p>
-      <p><button type="button" id="r-go" disabled>Återställ</button></p>
+      <p><label>Service <select id="r-workload"></select></label></p>
+      <p><label>Point in time <select id="r-snapshot"></select></label></p>
+      <p id="r-path-row"><label>Folder on the file server (for example ekonomi/Avtal; empty = the whole file server) <input id="r-path" size="40"></label></p>
+      <p><label><input type="checkbox" id="r-ok"> I have chosen the right service and point in time</label></p>
+      <p><button type="button" id="r-go" disabled>Restore</button></p>
     </div>
     <p id="restore-msg" class="help" aria-live="polite"></p>
   </section>
 
   <section class="card">
-    <h2>Molnkopia</h2>
+    <h2>Cloud copy</h2>
     <dl id="cloud" class="facts"></dl>
   </section>
 
   <section class="card">
-    <h2>Återställningsprov</h2>
-    <p class="help">Varje vecka kontrolleras en del av backupen på disken och katalogens senaste backup återställs på prov.</p>
+    <h2>Restore test</h2>
+    <p class="help">Every week part of the backup on the disk is checked and the directory's latest backup is test-restored.</p>
     <dl id="restore" class="facts"></dl>
   </section>
 </main>

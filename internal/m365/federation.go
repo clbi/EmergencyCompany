@@ -41,11 +41,11 @@ type federationConfig struct {
 func (f Federation) config() (federationConfig, error) {
 	for name, v := range map[string]string{"issuerUri": f.IssuerURI, "passiveSignInUri": f.SignInURI, "signOutUri": f.SignOutURI} {
 		if u, err := url.Parse(v); err != nil || u.Scheme == "" || u.Host == "" {
-			return federationConfig{}, fmt.Errorf("federation: ogiltig %s %q", name, v)
+			return federationConfig{}, fmt.Errorf("federation: invalid %s %q", name, v)
 		}
 	}
 	if len(f.SigningCert) == 0 {
-		return federationConfig{}, errors.New("federation: signeringscertifikat saknas")
+		return federationConfig{}, errors.New("federation: signing certificate is missing")
 	}
 	return federationConfig{
 		DisplayName:        f.DisplayName,
@@ -77,17 +77,17 @@ func (c *Client) Federate(ctx context.Context, domain string, f Federation) erro
 	}
 	have, err := c.federationConfigs(ctx, domain)
 	if err != nil {
-		return fmt.Errorf("läs domänens federation: %w", err)
+		return fmt.Errorf("read the domain's federation: %w", err)
 	}
 	if len(have) > 0 {
 		if err := c.Do(ctx, http.MethodPatch, "/domains/"+url.PathEscape(domain)+"/federationConfiguration/"+url.PathEscape(have[0].ID), want, nil); err != nil {
-			return fmt.Errorf("uppdatera domänens federation: %w", err)
+			return fmt.Errorf("update the domain's federation: %w", err)
 		}
 		return nil
 	}
 	want.ODataType = "#microsoft.graph.internalDomainFederation"
 	if err := c.Do(ctx, http.MethodPost, "/domains/"+url.PathEscape(domain)+"/federationConfiguration", want, nil); err != nil {
-		return fmt.Errorf("federera domänen %s: %w", domain, err)
+		return fmt.Errorf("federate the domain %s: %w", domain, err)
 	}
 	return nil
 }
@@ -108,7 +108,7 @@ func (c *Client) Unfederate(ctx context.Context, domain string) error {
 	}
 	for _, h := range have {
 		if err := c.Do(ctx, http.MethodDelete, "/domains/"+url.PathEscape(domain)+"/federationConfiguration/"+url.PathEscape(h.ID), nil, nil); err != nil {
-			return fmt.Errorf("ta bort domänens federation: %w", err)
+			return fmt.Errorf("remove the domain's federation: %w", err)
 		}
 	}
 	return nil

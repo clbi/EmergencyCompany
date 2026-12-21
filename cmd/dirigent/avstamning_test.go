@@ -159,7 +159,7 @@ func TestAvstamning(t *testing.T) {
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != c4 {
 		t.Fatal("backningen stämdes inte av")
 	}
-	if log, _ := ms.repo.Log(ctx, miljo.Gren, 1); !strings.HasPrefix(log[0].Rubrik, "Backa till "+c2[:12]) || log[0].Forfattare != "anna" {
+	if log, _ := ms.repo.Log(ctx, miljo.Gren, 1); !strings.HasPrefix(log[0].Rubrik, "Go back to "+c2[:12]) || log[0].Forfattare != "anna" {
 		t.Errorf("commit = %+v", log[0])
 	}
 }

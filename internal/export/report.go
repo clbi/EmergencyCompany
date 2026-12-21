@@ -13,31 +13,31 @@ func Report(b *Bundle) string {
 	var r strings.Builder
 	p := func(format string, a ...any) { fmt.Fprintf(&r, format+"\n", a...) }
 	m := b.Manifest
-	p("EmergencyCompany – exportpaket")
-	p("Skapat: %s", m.Created.Format("2006-01-02 15:04 MST"))
+	p("EmergencyCompany – export package")
+	p("Created: %s", m.Created.Format("2006-01-02 15:04 MST"))
 	if m.Tool != "" {
-		p("Verktyg: ec-export %s", m.Tool)
+		p("Tool: ec-export %s", m.Tool)
 	}
-	p("Källor: %s", strings.Join(m.Sources, ", "))
+	p("Sources: %s", strings.Join(m.Sources, ", "))
 	p("")
-	p("Paketet innehåller personuppgifter. Förvara det krypterat och offline,")
-	p("till exempel på ett USB-minne i ett kassaskåp, och gör en ny export")
-	p("varje månad eller när många har börjat eller slutat.")
+	p("The package contains personal data. Keep it encrypted and offline,")
+	p("for example on a USB stick in a safe, and make a new export")
+	p("every month or when many people have joined or left.")
 	p("")
 
-	p("FÖRSLAG TILL DIRIGENTENS FRÅGOR")
+	p("SUGGESTED ANSWERS TO THE CONDUCTOR'S QUESTIONS")
 	s := m.Suggestions
 	row := func(label, v string) {
 		if v == "" {
-			v = "(okänt)"
+			v = "(unknown)"
 		}
 		p("  %-22s %s", label, v)
 	}
-	row("Företagets namn:", s.Company)
-	row("Företagets domän:", s.Domain)
-	row("Nät för klienter:", s.Subnet)
-	row("Gammal AD-domän:", s.ADDomain)
-	row("M365-tenant:", s.TenantDomain)
+	row("Company name:", s.Company)
+	row("Company domain:", s.Domain)
+	row("Client network:", s.Subnet)
+	row("Old AD domain:", s.ADDomain)
+	row("M365 tenant:", s.TenantDomain)
 	p("")
 
 	imp := ImportableUsers(b)
@@ -52,11 +52,11 @@ func Report(b *Bundle) string {
 			noName++
 		}
 	}
-	p("ANVÄNDARE")
-	p("  %d användare totalt, %d importeras (anvandare.csv).", len(b.Users), len(imp))
-	p("  %d inaktiverade, %d inbyggda konton eller tjänstekonton, %d saknar förnamn eller efternamn.", disabled, system, noName)
+	p("USERS")
+	p("  %d users in total, %d are imported (anvandare.csv).", len(b.Users), len(imp))
+	p("  %d disabled, %d built-in or service accounts, %d without first name or last name.", disabled, system, noName)
 	if noName > 0 {
-		p("  Utan namn (lägg till för hand om de är personer):")
+		p("  Without a name (add by hand if they are people):")
 		for _, u := range b.Users {
 			if !u.System && !u.Disabled && (u.GivenName == "" || u.Surname == "") {
 				p("    %s %s", u.UID, u.DisplayName)
@@ -72,8 +72,8 @@ func Report(b *Bundle) string {
 			names = append(names, fmt.Sprintf("%s (%d)", g.Name, len(g.Members)))
 		}
 	}
-	p("GRUPPER")
-	p("  %d grupper, %d tas med till den nya katalogen:", len(b.Groups), len(names))
+	p("GROUPS")
+	p("  %d groups, %d are carried over to the new directory:", len(b.Groups), len(names))
 	for _, line := range wrap(names, 70) {
 		p("    %s", line)
 	}
@@ -91,8 +91,8 @@ func Report(b *Bundle) string {
 			}
 			os[c.OS]++
 		}
-		p("DATORER")
-		p("  %d datorer och servrar.", len(b.Computers))
+		p("COMPUTERS")
+		p("  %d computers and servers.", len(b.Computers))
 		var keys []string
 		for k := range os {
 			keys = append(keys, k)
@@ -101,12 +101,12 @@ func Report(b *Bundle) string {
 		for _, k := range keys {
 			name := k
 			if name == "" {
-				name = "(okänt operativsystem)"
+				name = "(unknown operating system)"
 			}
 			p("    %4d  %s", os[k], name)
 		}
 		if len(servers) > 0 {
-			p("  Servrar (kontrollera vilka roller de hade):")
+			p("  Servers (check which roles they had):")
 			for _, line := range wrap(servers, 70) {
 				p("    %s", line)
 			}
@@ -127,9 +127,9 @@ func Report(b *Bundle) string {
 			}
 			kind := ""
 			if z.Reverse {
-				kind = ", omvänd zon"
+				kind = ", reverse zone"
 			}
-			p("  %-40s %4d poster (+%d från AD själv)%s", z.Name, n, ad, kind)
+			p("  %-40s %4d records (+%d from AD itself)%s", z.Name, n, ad, kind)
 		}
 		p("")
 	}
@@ -137,11 +137,11 @@ func Report(b *Bundle) string {
 	if len(b.DHCP) > 0 {
 		p("DHCP")
 		for _, sc := range b.DHCP {
-			state := "aktivt"
+			state := "active"
 			if !sc.Active {
-				state = "inaktivt"
+				state = "inactive"
 			}
-			p("  %-18s %s–%s, %s, %d fasta adresser (%s)", sc.Subnet, sc.Start, sc.End, state, len(sc.Reservations), sc.Name)
+			p("  %-18s %s–%s, %s, %d reserved addresses (%s)", sc.Subnet, sc.Start, sc.End, state, len(sc.Reservations), sc.Name)
 		}
 		p("")
 	}
@@ -149,27 +149,27 @@ func Report(b *Bundle) string {
 	if len(b.Domains) > 0 || len(b.Licenses) > 0 {
 		p("MICROSOFT 365")
 		for _, d := range b.Domains {
-			v := "ej verifierad"
+			v := "not verified"
 			if d.Verified {
-				v = "verifierad"
+				v = "verified"
 			}
-			p("  domän %s (%s)", d.Name, v)
+			p("  domain %s (%s)", d.Name, v)
 		}
 		for _, l := range b.Licenses {
-			p("  licens %s: %d av %d används", l.SKU, l.Consumed, l.Enabled)
+			p("  licence %s: %d of %d in use", l.SKU, l.Consumed, l.Enabled)
 		}
 		p("")
 	}
 
 	if len(m.Warnings) > 0 {
-		p("VARNINGAR")
+		p("WARNINGS")
 		for _, w := range m.Warnings {
 			p("  - %s", w)
 		}
 		p("")
 	}
 
-	p("SAMLA IN FÖR HAND (exporteras inte)")
+	p("COLLECT BY HAND (not exported)")
 	for _, line := range ManualChecklist {
 		p("  [ ] %s", line)
 	}
@@ -179,16 +179,16 @@ func Report(b *Bundle) string {
 // ManualChecklist är det som behövs vid en återuppbyggnad men som ec-export
 // inte kan ta ut automatiskt.
 var ManualChecklist = []string{
-	"Inloggning till domänregistratorn och den publika DNS:en (för MX, SPF och M365-poster).",
-	"Inloggning som global administratör i M365 och en reservinloggning utan MFA-beroende av företagets telefoner.",
-	"Internetleverantörens uppgifter: fasta IP-adresser, gateway och kontakt till support.",
-	"Brandväggens regler och portöppningar (vilka tjänster ska nås utifrån).",
-	"Wi-Fi: nätverksnamn (SSID) och vilka nät som finns (gäst, kontor).",
-	"VPN-anslutningar till leverantörer och andra kontor.",
-	"Verksamhetskritiska program (affärssystem, lön, CAD ...) med licensnycklar och leverantörens kontaktuppgifter.",
-	"Skrivare: modell och placering (IP-adresser finns i DHCP-reservationerna).",
-	"Var säkerhetskopiorna finns och hur man läser tillbaka dem (filserver, affärssystem).",
-	"Kontaktlista: ledning, IT-ansvarig, försäkringsbolag, CERT-SE och polis.",
+	"Sign-in to the domain registrar and the public DNS (for MX, SPF and M365 records).",
+	"Sign-in as global administrator in M365 and a fallback sign-in whose MFA does not depend on the company's phones.",
+	"The internet provider's details: static IP addresses, gateway and support contact.",
+	"The firewall's rules and port openings (which services must be reachable from outside).",
+	"Wi-Fi: network names (SSID) and which networks exist (guest, office).",
+	"VPN connections to suppliers and other offices.",
+	"Business-critical programs (ERP, payroll, CAD ...) with licence keys and the supplier's contact details.",
+	"Printers: model and location (the IP addresses are in the DHCP reservations).",
+	"Where the backups are and how to read them back (file server, ERP).",
+	"Contact list: management, IT manager, insurance company, CERT-SE and police.",
 }
 
 func wrap(items []string, width int) []string {

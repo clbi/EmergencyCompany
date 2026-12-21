@@ -43,7 +43,7 @@ func (c *Client) EnsureDomain(ctx context.Context, name string) (*Domain, error)
 		err = c.Do(ctx, http.MethodPost, "/domains", map[string]string{"id": name}, &d)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("domänen %s: %w", name, err)
+		return nil, fmt.Errorf("the domain %s: %w", name, err)
 	}
 	return &d, nil
 }
@@ -116,7 +116,7 @@ func (c *Client) VerificationRecord(ctx context.Context, name string) (DNSRecord
 			return r, nil
 		}
 	}
-	return DNSRecord{}, fmt.Errorf("ingen TXT-post från Microsoft för att verifiera %s", name)
+	return DNSRecord{}, fmt.Errorf("no TXT record from Microsoft to verify %s", name)
 }
 
 // VerifyDomain ber Microsoft kontrollera verifieringsposten. Den ger false

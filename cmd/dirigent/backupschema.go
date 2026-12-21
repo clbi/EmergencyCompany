@@ -107,12 +107,12 @@ func (r *backupRunner) Run(ctx context.Context) {
 // RunOnce tar backup av alla värdar och dirigenten nu.
 func (r *backupRunner) RunOnce(ctx context.Context) error {
 	if !r.mu.TryLock() {
-		return errors.New("en backup pågår redan")
+		return errors.New("a backup is already running")
 	}
 	defer r.mu.Unlock()
 	env := r.env
 	if !r.enabled() {
-		return errors.New("backuplagret är inte driftsatt än")
+		return errors.New("the backup store is not deployed yet")
 	}
 	// Företaget kör igen; kopian av molnkopian behövs inte längre.
 	if err := env.finishRestore(r.log); err != nil {
@@ -240,7 +240,7 @@ func (r *backupRunner) runHost(ctx context.Context, host string, c *agentapi.Cli
 	deadline := time.Now().Add(12 * time.Hour)
 	for st.State == agentapi.BackupRunning {
 		if time.Now().After(deadline) {
-			r.failHost(host, names, errors.New("backupen blev inte klar på tolv timmar"))
+			r.failHost(host, names, errors.New("the backup did not finish in twelve hours"))
 			return
 		}
 		select {
@@ -260,7 +260,7 @@ func (r *backupRunner) runHost(ctx context.Context, host string, c *agentapi.Cli
 	}
 	for _, n := range names {
 		if !seen[n] {
-			r.record(backupstatus.Backup{Host: host, Workload: n, Time: time.Now().UTC(), Error: "värden rapporterade ingen backup"})
+			r.record(backupstatus.Backup{Host: host, Workload: n, Time: time.Now().UTC(), Error: "the host reported no backup"})
 		}
 	}
 }
@@ -358,7 +358,7 @@ func (env *Env) withRestic(ctx context.Context, f func(repo string, environ, fla
 func (env *Env) companyClientCertFor(_ context.Context, host string) (string, string, error) {
 	c, k := env.Secrets.value("socd.klient."+host+".crt"), env.Secrets.value("socd.klient."+host+".key")
 	if c == "" || k == "" {
-		return "", "", fmt.Errorf("värden %s har inget klientcertifikat från företagets PKI än", host)
+		return "", "", fmt.Errorf("the host %s has no client certificate from the company PKI yet", host)
 	}
 	return c, k, nil
 }
@@ -367,11 +367,11 @@ func (env *Env) companyClientCertFor(_ context.Context, host string) (string, st
 func (r *backupRunner) backupNowAPI() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if !r.enabled() {
-			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "backuplagret är inte driftsatt än"})
+			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "the backup store is not deployed yet"})
 			return
 		}
 		if !r.mu.TryLock() {
-			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "en backup pågår redan"})
+			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "a backup is already running"})
 			return
 		}
 		r.mu.Unlock()
@@ -391,7 +391,7 @@ func (r *backupRunner) scheduleAPI() http.Handler {
 			Time string `json:"time"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<10)).Decode(&body); err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ogiltig begäran"})
+			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 			return
 		}
 		if err := r.env.Backup.SetSchedule(body.Time); err != nil {

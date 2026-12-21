@@ -19,7 +19,7 @@ function fact(name, value) {
   return [el("dt", {}, name), el("dd", {}, value || "–")];
 }
 
-const purposes = { Email: "E-post", OfficeCommunicationsOnline: "Teams", Intune: "Windows (Entra ID och Intune)", Verifiering: "Verifiering" };
+const purposes = { Email: "Email", OfficeCommunicationsOnline: "Teams", Intune: "Windows (Entra ID and Intune)", Verifiering: "Verification" };
 
 let timer = null;
 
@@ -32,7 +32,7 @@ async function load() {
     s = await r.json();
   } catch (e) {
     $("main").hidden = true;
-    $("status").textContent = "Kunde inte hämta läget: " + e.message;
+    $("status").textContent = "Could not get the status: " + e.message;
     $("status").className = "conn down";
     timer = setTimeout(load, 5000);
     return;
@@ -40,29 +40,29 @@ async function load() {
   $("status").className = "conn";
   $("main").hidden = false;
   if (!s.enabled) {
-    $("status").textContent = "Microsoft 365 är inte valt. Det väljs i planen under ”Microsoft 365 (tillval)”.";
+    $("status").textContent = "Microsoft 365 is not chosen. It is chosen in the plan step “Microsoft 365: choice”.";
   } else if (!s.clientId) {
-    $("status").textContent = "Dirigenten är inte ansluten till någon tenant än.";
+    $("status").textContent = "The conductor is not connected to a tenant yet.";
   } else {
-    $("status").textContent = s.lastSync ? "Senast synkad " + new Date(s.lastSync).toLocaleString("sv-SE") : "Ansluten";
+    $("status").textContent = s.lastSync ? "Last synced " + new Date(s.lastSync).toLocaleString("en-GB") : "Connected";
   }
 
   const login = $("login");
   login.hidden = !s.login;
   if (s.login) {
     login.replaceChildren(
-      el("label", {}, "Logga in som global administratör"),
-      el("p", {}, "Öppna ", link(s.login.url), " och skriv koden ", el("strong", { class: "pw" }, s.login.code), "."),
-      el("p", { class: "help" }, "Koden gäller till " + new Date(s.login.expires).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }) + ". Sidan uppdateras när inloggningen är klar."));
+      el("label", {}, "Sign in as global administrator"),
+      el("p", {}, "Open ", link(s.login.url), " and enter the code ", el("strong", { class: "pw" }, s.login.code), "."),
+      el("p", { class: "help" }, "The code is valid until " + new Date(s.login.expires).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ". The page refreshes when the sign-in is done."));
   }
 
   $("tenant").replaceChildren(
     ...fact("Tenant", s.tenant),
-    ...fact("Administratör", s.adminUpn),
-    ...fact("Domän", s.domain ? s.domain + (s.verified ? " (verifierad)" : " (inte verifierad än)") : ""),
-    ...fact("Licens", s.skuName || (s.usageLocation ? "Ingen licens" : "")),
-    ...fact("Inloggning", !s.usageLocation ? "" : s.federated ? "Passkey via " + s.idp : s.passkey ? "Passkey (domänen federeras i planen)" : "Lösenord hos Microsoft"),
-    ...fact("Dirigentens app", s.clientId));
+    ...fact("Administrator", s.adminUpn),
+    ...fact("Domain", s.domain ? s.domain + (s.verified ? " (verified)" : " (not verified yet)") : ""),
+    ...fact("Licence", s.skuName || (s.usageLocation ? "No licence" : "")),
+    ...fact("Sign-in", !s.usageLocation ? "" : s.federated ? "Passkey via " + s.idp : s.passkey ? "Passkey (the domain is federated in the plan)" : "Password at Microsoft"),
+    ...fact("Conductor app", s.clientId));
 
   const recs = [...(s.verifyRecord && !s.verified ? [s.verifyRecord] : []), ...(s.records || [])];
   $("dns-card").hidden = recs.length === 0;
@@ -71,28 +71,28 @@ async function load() {
 
   const users = s.users || [];
   $("users-card").hidden = !s.verified;
-  const gone = (u) => u.action.includes("katalogen") || u.action === "borttagen";
+  const gone = (u) => u.action.includes("directory") || u.action === "deleted";
   $("users-help-pw").hidden = !!s.passkey;
   $("users-help-pk").hidden = !s.passkey;
   $("print").hidden = !!s.passkey;
-  $("pw-head").textContent = s.passkey ? "" : "Startlösenord";
+  $("pw-head").textContent = s.passkey ? "" : "Initial password";
   $("users").tBodies[0].replaceChildren(...users.map((u) =>
     el("tr", { class: u.error ? "bad" : (gone(u) ? "disabled" : "") },
       el("td", {}, u.upn),
       el("td", {}, u.error ? u.action + ": " + u.error : u.action),
-      el("td", {}, u.licensed ? "ja" : "nej"),
+      el("td", {}, u.licensed ? "yes" : "no"),
       el("td", { class: "mono" }, u.password || ""),
-      el("td", {}, u.action === "spärrad, borttagen ur katalogen"
-        ? el("button", { onclick: () => removeUser(u) }, "Ta bort i Microsoft 365") : ""))));
+      el("td", {}, u.action === "blocked, removed from the directory"
+        ? el("button", { onclick: () => removeUser(u) }, "Delete in Microsoft 365") : ""))));
   const busy = !!s.syncing;
   $("sync").disabled = busy;
-  $("sync-status").textContent = busy ? "Synkar: " + (s.syncMessage || "") : (s.syncError ? "Synken misslyckades: " + s.syncError : "");
+  $("sync-status").textContent = busy ? "Syncing: " + (s.syncMessage || "") : (s.syncError ? "The sync failed: " + s.syncError : "");
   $("sync-status").className = s.syncError && !busy ? "err" : "help";
 
   const teams = s.teams || [];
   $("teams-card").hidden = teams.length === 0;
   $("teams").tBodies[0].replaceChildren(...teams.map((t) =>
-    el("tr", {}, el("td", {}, t.name), el("td", {}, t.mail || ""), el("td", {}, link(t.siteUrl, t.siteUrl ? "Öppna" : "skapas…")))));
+    el("tr", {}, el("td", {}, t.name), el("td", {}, t.mail || ""), el("td", {}, link(t.siteUrl, t.siteUrl ? "Open" : "being created…")))));
 
   timer = setTimeout(load, busy || s.login ? 2000 : 15000);
 }
@@ -100,14 +100,14 @@ async function load() {
 $("sync").addEventListener("click", async () => {
   $("sync").disabled = true;
   const r = await fetch("api/m365/synk", { method: "POST" });
-  if (!r.ok) $("sync-status").textContent = (await r.json().catch(() => ({}))).error || "Kunde inte starta synken";
+  if (!r.ok) $("sync-status").textContent = (await r.json().catch(() => ({}))).error || "Could not start the sync";
   load();
 });
 async function removeUser(u) {
-  if (!window.confirm("Ta bort " + u.upn + " i Microsoft 365? E-post och filer försvinner. Microsoft kan återställa kontot i 30 dagar.")) return;
+  if (!window.confirm("Delete " + u.upn + " in Microsoft 365? Email and files disappear. Microsoft can restore the account for 30 days.")) return;
   const r = await fetch("api/m365/anvandare/" + encodeURIComponent(u.uid) + "/ta-bort", { method: "POST" });
   if (!r.ok) {
-    $("sync-status").textContent = "Kunde inte ta bort " + u.upn + ": " + ((await r.json().catch(() => ({}))).error || r.statusText);
+    $("sync-status").textContent = "Could not delete " + u.upn + ": " + ((await r.json().catch(() => ({}))).error || r.statusText);
     $("sync-status").className = "err";
     return;
   }

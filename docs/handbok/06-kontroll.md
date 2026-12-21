@@ -5,7 +5,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 ## The plan
 
 - [ ] All steps on the **Plan** page are done or deliberately skipped. No step is in the failed state.
-- [ ] The summary in **Inloggning och tjänster är klara** (Sign-in and services are ready) has been photographed or printed.
+- [ ] The summary in **Sign-in and services are ready** has been photographed or printed.
 
 ## The network
 
@@ -20,7 +20,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 - [ ] `https://chatt.<domain>`: sign-in with passkey works. You are administrator there (first to sign in).
 - [ ] A computer with the client agent has got the Mattermost program within a few minutes. It opens `https://chatt.<domain>` directly, without anyone typing the address.
 - [ ] `https://valv.<domain>`: the entries for RADIUS and socd exist, and a member of `admins` sees *Tjänsternas lösenord* (The services' passwords).
-- [ ] The **Datorer** (Computers) page in the conductor: all hosts answer and no services are red.
+- [ ] The **Computers** page in the conductor: all hosts answer and no services are red.
 - [ ] Wi-Fi: a phone connects with username and password (EAP-TTLS, PAP).
 - [ ] `https://vpn.<domain>`: a phone adds a device, scans the QR code and reaches `https://chatt.<domain>` over 4G.
 - [ ] `\\filer.<domain>\gemensam` and `\\filer.<domain>\hem` open with username and password from the directory.
@@ -30,9 +30,9 @@ Go through the list from an ordinary computer connected to the new switch, not f
 
 - [ ] An installed computer has the name `PC-000n` and can be signed in to with an account from the directory (Samba AD) or the work account (Entra ID).
 - [ ] The computer is shown with logs in socd.
-- [ ] The computer has a time in the column *Härdad* (Hardened) on the Computers page and no hardening error. Hardening runs once a day and after every new version ([ADR 0016](../adr/0016-hardning.md)). Mac and Linux computers are checked the same way.
-- [ ] The Windows computer shows *krypterad* (encrypted) or *krypteras* (encrypting) under BitLocker. The password for the local administrator account `ec-admin` and the BitLocker key are shown with *Visa* (Show) on the same row; the built-in administrator is disabled.
-- [ ] On the Computers page the column *VPN* says *på kontoret* (at the office) for a computer on the office network. If it is taken home (or connected to a mobile hotspot) it says *uppe* (up) with an address within a minute or so, and `https://chatt.<domain>` can be opened.
+- [ ] The computer has a time in the column *Hardened* on the Computers page and no hardening error. Hardening runs once a day and after every new version ([ADR 0016](../adr/0016-hardning.md)). Mac and Linux computers are checked the same way.
+- [ ] The Windows computer shows *krypterad* (encrypted) or *krypteras* (encrypting) under BitLocker. The password for the local administrator account `ec-admin` and the BitLocker key are shown with *Show* on the same row; the built-in administrator is disabled.
+- [ ] On the Computers page the column *VPN* says *at the office* for a computer on the office network. If it is taken home (or connected to a mobile hotspot) it says *up* with an address within a minute or so, and `https://chatt.<domain>` can be opened.
 
 ## Microsoft 365 (if chosen)
 

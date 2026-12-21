@@ -23,7 +23,7 @@ import (
 )
 
 // noWifi är svaret när företaget inte har något Wi-Fi.
-const noWifi = "inget"
+const noWifi = "none"
 
 func unixSteps(env *Env, fileServer bool) []plan.Step {
 	deps := []string{"klienthantering", "radius", "fas3klar"}
@@ -31,7 +31,7 @@ func unixSteps(env *Env, fileServer bool) []plan.Step {
 		deps = append(deps, "filserver")
 	}
 	return []plan.Step{
-		{ID: "macochlinux", Title: "Mac och Linux: anslutning", DependsOn: deps, Run: func(ctx context.Context, sc *plan.StepContext) error {
+		{ID: "macochlinux", Title: "Mac and Linux: connection", DependsOn: deps, Run: func(ctx context.Context, sc *plan.StepContext) error {
 			return env.unixStep(ctx, sc, fileServer)
 		}},
 	}
@@ -68,9 +68,9 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	if err != nil {
 		return err
 	}
-	ssid, err := sc.Ask(ctx, plan.Question{ID: "wifi.ssid", Prompt: "Vad heter företagets Wi-Fi-nät (SSID)?",
-		Help: "Namnet som accesspunkterna sänder, med WPA2/WPA3-Enterprise mot RADIUS. Mac- och Linux-datorerna får nätet inställt och " +
-			"användarna loggar in med namn och lösenord ur katalogen. Skriv \"" + noWifi + "\" om företaget inte har Wi-Fi.",
+	ssid, err := sc.Ask(ctx, plan.Question{ID: "wifi.ssid", Prompt: "What is the company's Wi-Fi network called (SSID)?",
+		Help: "The name the access points broadcast, with WPA2/WPA3-Enterprise against RADIUS. The Mac and Linux computers get the network set up and " +
+			"users sign in with their name and password from the directory. Enter \"" + noWifi + "\" if the company has no Wi-Fi.",
 		Validate: func(v string) error {
 			v = strings.TrimSpace(v)
 			if v == noWifi {
@@ -90,7 +90,7 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	if err != nil {
 		return err
 	}
-	sc.Progress(0.3, "ger klienthanteringen Wi-Fi, utdelningar och tjänster")
+	sc.Progress(0.3, "giving client management the Wi-Fi, shares and services")
 	b, _ := json.Marshal(e)
 	admin := "https://" + net.JoinHostPort(s.name("klient"), klientAdminPort) + "/v1/miljo"
 	if err := waitFor(ctx, time.Minute, func() error {
@@ -112,7 +112,7 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	}); err != nil {
 		return err
 	}
-	sc.Progress(0.7, "hämtar installationsskriptet för Mac och Linux")
+	sc.Progress(0.7, "getting the install script for Mac and Linux")
 	var sum string
 	if err := waitFor(ctx, time.Minute, func() error {
 		resp, err := hc.Get("https://" + s.name("klient") + "/install.sh")
@@ -128,21 +128,21 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 		sum = hex.EncodeToString(h[:])
 		return nil
 	}); err != nil {
-		return fmt.Errorf("klienthanteringen ger inget installationsskript: %w", err)
+		return fmt.Errorf("client management gives no install script: %w", err)
 	}
 	if _, err := env.Secrets.set("klient.install.sha256", sum); err != nil {
 		return err
 	}
-	msg := fmt.Sprintf("Anslut en Mac eller Linux-dator i företagets nät genom att köra i Terminal: %s . "+
-		"Datorn litar då på företagets CA, installerar uppdateringar automatiskt, skickar sina loggar till socd och syns i klienthanteringen.",
+	msg := fmt.Sprintf("Connect a Mac or Linux computer in the company network by running this in Terminal: %s . "+
+		"The computer then trusts the company CA, installs updates automatically, sends its logs to socd and shows up in client management.",
 		installCommand(s.name("klient"), sum))
 	if ssid != "" {
-		msg += fmt.Sprintf(" Wi-Fi-nätet %s ställs in (på Mac via profilen som öppnas, som användaren godkänner i Systeminställningar).", ssid)
+		msg += fmt.Sprintf(" The Wi-Fi network %s is set up (on a Mac through the profile that opens, which the user approves in System Settings).", ssid)
 	}
 	if fileServer {
-		msg += fmt.Sprintf(" Utdelningarna på %s blir bokmärken i Filer på Linux och genvägar i mappen Filservern på Mac.", s.name("filer"))
+		msg += fmt.Sprintf(" The shares on %s become bookmarks in Files on Linux and shortcuts in the Filservern folder on a Mac.", s.name("filer"))
 	}
-	msg += " Datorn får en VPN-tunnel som är uppe automatiskt utanför kontoret."
+	msg += " The computer gets a VPN tunnel that is up automatically outside the office."
 	sc.Progress(1, msg)
 	return nil
 }

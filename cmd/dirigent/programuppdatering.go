@@ -79,7 +79,7 @@ func (p *programUpdates) Check(ctx context.Context) {
 	p.checked = time.Now()
 	switch {
 	case errors.Is(err, release.ErrNoKey):
-		p.err = "bygget har ingen releasenyckel och uppdaterar inte sig självt"
+		p.err = "this build has no release key and does not update itself"
 	case err != nil:
 		p.err = err.Error()
 		p.log.Warn("kan inte hämta ny version av programmen", "fel", err)

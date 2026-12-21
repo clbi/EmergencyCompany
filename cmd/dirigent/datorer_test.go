@@ -120,7 +120,7 @@ func TestComputersPage(t *testing.T) {
 	if v.Hosts[1].Router || v.Hosts[1].Online || v.Hosts[1].Error == "" {
 		t.Fatalf("avstängd värd: %+v", v.Hosts[1])
 	}
-	if !strings.Contains(v.ClientsNote, "klienthantering") || len(v.Clients) != 0 {
+	if !strings.Contains(v.ClientsNote, "client management") || len(v.Clients) != 0 {
 		t.Fatalf("datorer före klienthanteringen: %+v", v)
 	}
 
@@ -146,11 +146,11 @@ func TestDeployFailureShowsLog(t *testing.T) {
 	fakeHost(t, reg, "vard1", rt)
 	c, _ := reg.Client("vard1")
 	err = withLog(context.Background(), c, "valv", errors.New("valv startar inte"))
-	if err == nil || !strings.Contains(err.Error(), "valv startar inte. Sista raderna i loggen för valv:\nrad 1 från valv\nfel: config.json saknar domän (25 rader)") {
+	if err == nil || !strings.Contains(err.Error(), "valv startar inte. Last lines of the log for valv:\nrad 1 från valv\nfel: config.json saknar domän (25 rader)") {
 		t.Fatalf("%v", err)
 	}
 	err = withLog(context.Background(), c, "saknas", errors.New("saknas startar inte"))
-	if err == nil || !strings.Contains(err.Error(), "finns på sidan Datorer") {
+	if err == nil || !strings.Contains(err.Error(), "is on the Computers page") {
 		t.Fatalf("utan logg: %v", err)
 	}
 }
@@ -190,7 +190,7 @@ func TestPairSecondHostFromPage(t *testing.T) {
 	if code == wrong {
 		wrong = "111111"
 	}
-	if rec := post(`{"addr":"` + addr + `","code":"` + wrong + `"}`); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "fel kod") {
+	if rec := post(`{"addr":"` + addr + `","code":"` + wrong + `"}`); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "wrong code") {
 		t.Fatalf("fel kod: %d %s", rec.Code, rec.Body)
 	}
 	if rec := post(`{"addr":"` + addr + `","code":"` + code[:3] + " " + code[3:] + `"}`); rec.Code != http.StatusCreated {

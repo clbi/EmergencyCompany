@@ -273,7 +273,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			ni, err := h.C.Info(ictx)
 			cancel()
 			if err == nil && ni.Updates != nil && ni.Updates.Kernel != kver {
-				err := fmt.Errorf("kärnan %s startade inte, värden kör %s", kver, ni.Updates.Kernel)
+				err := fmt.Errorf("the kernel %s did not boot, the host is running %s", kver, ni.Updates.Kernel)
 				m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", "kärna", "version", rel.Version, "fel", err)
 				return fmt.Errorf("%s: %w", h.Name, err)
 			}
@@ -328,7 +328,7 @@ func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programu
 		return err
 	}
 	if res.Kernel != kver {
-		return fmt.Errorf("värden installerade kärnan %q, väntade %s", res.Kernel, kver)
+		return fmt.Errorf("the host installed the kernel %q, expected %s", res.Kernel, kver)
 	}
 	return nil
 }
@@ -347,7 +347,7 @@ func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name str
 		st, err = h.C.Get(ctx, name)
 	}
 	if err == nil && st.State != agentapi.Running {
-		err = fmt.Errorf("tjänsten kör inte: %s", st.Detail)
+		err = fmt.Errorf("the service is not running: %s", st.Detail)
 	}
 	if err != nil {
 		m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", name, "fel", err)
@@ -374,7 +374,7 @@ func (m *maintenance) installProgram(ctx context.Context, h namedHost, b program
 			return nil
 		}
 	}
-	return fmt.Errorf("värdagenten svarade inte med version %s", want)
+	return fmt.Errorf("the host agent did not answer with version %s", want)
 }
 
 // rebootHost väntar ut en pågående backup, startar om värden och väntar
@@ -389,7 +389,7 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 			break
 		}
 		if m.now().After(deadline) {
-			return errors.New("backupen blev inte klar; värden startas om nästa söndag")
+			return errors.New("the backup did not finish; the host is restarted next Sunday")
 		}
 		if err := sleep(ctx, m.poll); err != nil {
 			return err
@@ -416,7 +416,7 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 		}
 	}
 	if !wentDown {
-		return errors.New("värden startade inte om")
+		return errors.New("the host did not restart")
 	}
 	end = m.now().Add(m.up)
 	for m.now().Before(end) {
@@ -431,7 +431,7 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 			return err
 		}
 	}
-	return fmt.Errorf("värden svarade inte inom %s efter omstarten", m.up)
+	return fmt.Errorf("the host did not answer within %s after the restart", m.up)
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

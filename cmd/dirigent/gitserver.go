@@ -142,7 +142,7 @@ func (m *miljoStore) remoteSyncLocked(ctx context.Context, fj *miljo.Fjarr) erro
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.repo.Fetch(ctx, *fj); err != nil {
-		return fmt.Errorf("git-servern svarar inte: %w", err)
+		return fmt.Errorf("the Git server is not responding: %w", err)
 	}
 	local, err := m.repo.Head(ctx, miljo.Gren)
 	if err != nil {
@@ -194,7 +194,7 @@ func (m *miljoStore) webhook() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
 		if err != nil {
-			http.Error(w, "för stor", http.StatusRequestEntityTooLarge)
+			http.Error(w, "too large", http.StatusRequestEntityTooLarge)
 			return
 		}
 		secret := ""
@@ -209,7 +209,7 @@ func (m *miljoStore) webhook() http.Handler {
 		mac.Write(body)
 		if secret == "" || !hmac.Equal([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(strings.ToLower(sig))) {
 			m.log.Warn("webhook med fel signatur", "från", r.RemoteAddr)
-			http.Error(w, "fel signatur", http.StatusUnauthorized)
+			http.Error(w, "wrong signature", http.StatusUnauthorized)
 			return
 		}
 		event := r.Header.Get("X-Forgejo-Event")
@@ -229,7 +229,7 @@ func (m *miljoStore) webhook() http.Handler {
 				} `json:"head_commit"`
 			}
 			if err := json.Unmarshal(body, &p); err != nil {
-				http.Error(w, "ogiltig", http.StatusBadRequest)
+				http.Error(w, "invalid", http.StatusBadRequest)
 				return
 			}
 			if p.Ref == "refs/heads/"+miljo.Gren && p.Pusher.Login != gitserver.DirigentUser && len(p.After) >= 12 {
@@ -323,7 +323,7 @@ func setupForgejo(ctx context.Context, api *forgejoAPI, company, adminTeam, hook
 	}
 	if !found {
 		if err := api.do(ctx, http.MethodPost, "/orgs/"+gitOrg+"/teams", map[string]any{"name": adminTeam,
-			"description": "Får ändra miljön via pull requests (gruppen " + adminTeam + " i katalogen)", "permission": "write",
+			"description": "May change the environment through pull requests (the group " + adminTeam + " in the directory)", "permission": "write",
 			"includes_all_repositories": true, "can_create_org_repo": false,
 			"units": []string{"repo.code", "repo.pulls", "repo.issues"}}, nil); err != nil {
 			return err
@@ -332,7 +332,7 @@ func setupForgejo(ctx context.Context, api *forgejoAPI, company, adminTeam, hook
 	repo := "/repos/" + gitOrg + "/" + gitRepo
 	if err := api.do(ctx, http.MethodGet, repo, nil, nil); errors.Is(err, errNotFound) {
 		if err := api.do(ctx, http.MethodPost, "/orgs/"+gitOrg+"/repos", map[string]any{"name": gitRepo,
-			"description": "Företagets önskade miljö (foretaget.yaml). Ändra med en pull request.",
+			"description": "The company's desired environment (foretaget.yaml). Change it with a pull request.",
 			"private":     false, "default_branch": miljo.Gren, "auto_init": false}, nil); err != nil {
 			return err
 		}
@@ -396,7 +396,7 @@ func (env *Env) webhookURL(s *site) (string, string, error) {
 			return u + "/api/miljo/webhook", pu.Hostname(), nil
 		}
 	}
-	return "", "", errors.New("dirigenten har ingen adress i företagets nät som git-servern kan nå")
+	return "", "", errors.New("the conductor has no address in the company network that the Git server can reach")
 }
 
 // gitStep driftsätter git-servern på git.<domän> och flyttar miljörepot dit
@@ -407,7 +407,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if env.Miljo == nil {
-		return errors.New("miljörepot finns inte på dirigenten (git saknas)")
+		return errors.New("the environment repo does not exist on the conductor (git is missing)")
 	}
 	caPEM, _, err := env.companyCA()
 	if err != nil {
@@ -441,7 +441,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if img == "" {
 		img = gitserver.Image
 	}
-	sc.Progress(0.2, "startar git-servern på "+ip)
+	sc.Progress(0.2, "starting the Git server on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "git", Kind: agentapi.Container, Image: img, Service: "git", Network: "ec", Data: true, Hosts: s.hosts("id"),
 		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: gitserver.Port}},
@@ -455,7 +455,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	web := "https://" + s.name("git")
-	sc.Progress(0.4, "väntar på att git-servern svarar")
+	sc.Progress(0.4, "waiting for the Git server to respond")
 	if err := waitFor(ctx, 3*time.Minute, func() error {
 		resp, err := hc.Get(web + "/api/healthz")
 		if err != nil {
@@ -467,17 +467,17 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 		return nil
 	}); err != nil {
-		return withLog(ctx, s.Client, "git", fmt.Errorf("git-servern svarar inte: %w", err))
+		return withLog(ctx, s.Client, "git", fmt.Errorf("the Git server is not responding: %w", err))
 	}
 	api := &forgejoAPI{base: web + "/api/v1", user: gitserver.DirigentUser, pw: pw, hc: hc}
-	sc.Progress(0.6, "skapar miljörepot och webhooken till dirigenten")
+	sc.Progress(0.6, "creating the environment repo and the webhook to the conductor")
 	if err := setupForgejo(ctx, api, s.Company, adminGroup, hookURL, hookSecret); err != nil {
 		return err
 	}
 	if err := env.Miljo.saveFjarr(fjarrFil{URL: "https://" + ip + "/" + gitOrg + "/" + gitRepo + ".git", API: "https://" + ip + "/api/v1", Web: web}); err != nil {
 		return err
 	}
-	sc.Progress(0.7, "skickar miljörepot till git-servern")
+	sc.Progress(0.7, "sending the environment repo to the Git server")
 	if _, err := env.Miljo.SyncPlan(ctx); err != nil {
 		return err
 	}
@@ -492,7 +492,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		Updated: time.Now().UTC(), UpdatedBy: "dirigenten"}); err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("git-servern är igång på %s. Miljörepot finns på %s/%s/%s; ändra med en pull request (gruppen %s), så stämmer dirigenten av när den mergas.",
+	sc.Progress(1, fmt.Sprintf("the Git server is running at %s. The environment repo is at %s/%s/%s; change it with a pull request (the group %s), and the conductor reconciles when it is merged.",
 		web, web, gitOrg, gitRepo, adminGroup))
 	return nil
 }

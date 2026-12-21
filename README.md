@@ -42,7 +42,7 @@ The host becomes the company's router and firewall and runs all services as cont
 </tr>
 </table>
 
-The GUI itself is in Swedish, so the screenshots show Swedish labels.
+The screenshots were taken before the conductor's GUI was translated to English, so they show Swedish labels.
 
 ## What's included
 

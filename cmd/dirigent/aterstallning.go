@@ -28,16 +28,16 @@ import (
 
 // Återställ hela företaget från en backupdisk när dirigenten installeras
 // (ADR 0014). Teknikern sätter i backupdisken i dirigenten och väljer
-// "Återställ från backup" i planens första fråga. Dirigenten läser
+// "Restore from backup" i planens första fråga. Dirigenten läser
 // tillbaka sitt eget tillstånd, startar om och kör planen som vanligt, men
 // varje tjänst med data får sin /data återställd innan den startar.
 
 const (
 	restoreStateFile = "aterstallning.json"
-	startBlank       = "Börja från blankt papper"
-	startRestore     = "Återställ från backup"
-	startFromDisk    = "Backupdisken"
-	startFromCloud   = "Molnkopian i S3-hinken"
+	startBlank       = "Start from a blank slate"
+	startRestore     = "Restore from backup"
+	startFromDisk    = "The backup disk"
+	startFromCloud   = "The cloud copy in the S3 bucket"
 	// cloudCopyDir är där molnkopian hämtas i dirigentens tillstånd.
 	cloudCopyDir = "molnkopia"
 	// restorePort är där dirigenten delar ut backupdisken till värdarna
@@ -130,10 +130,10 @@ func (src resticSource) run(ctx context.Context, password string, args ...string
 		if errors.As(err, &ee) {
 			msg := strings.TrimSpace(string(ee.Stderr))
 			if strings.Contains(msg, "wrong password") || strings.Contains(msg, "no key found") {
-				return nil, errors.New("fel återställningsnyckel")
+				return nil, errors.New("wrong recovery key")
 			}
 			if strings.Contains(msg, "Access Denied") || strings.Contains(msg, "InvalidAccessKeyId") || strings.Contains(msg, "SignatureDoesNotMatch") {
-				return nil, errors.New("hinken nekade nycklarna; kontrollera åtkomstnyckeln och den hemliga nyckeln")
+				return nil, errors.New("the bucket refused the keys; check the access key id and the secret access key")
 			}
 			return nil, fmt.Errorf("restic %s: %s", args[0], lastLine(msg))
 		}
@@ -190,8 +190,8 @@ func pickSnapshots(all []resticSnapshot, at time.Time) map[string]string {
 func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	val, err := sc.Ask(ctx, plan.Question{
 		ID:      "start.val",
-		Prompt:  "Ska företaget byggas upp från blankt papper eller återställas från backup?",
-		Help:    "Välj Återställ från backup om företaget redan körde EmergencyCompany och har en backupdisk (EC-BACKUP-…) och återställningsnyckeln på 24 ord. Allt byggs då upp igen med användare, passkeys, filer och chatt från backupen.",
+		Prompt:  "Should the company be built from a blank slate or restored from backup?",
+		Help:    "Choose Restore from backup if the company already ran EmergencyCompany and has a backup disk (EC-BACKUP-…) and the 24-word recovery key. Everything is then built up again with users, passkeys, files and chat from the backup.",
 		Choices: []string{startBlank, startRestore},
 		Default: startBlank,
 	})
@@ -201,14 +201,14 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	if st, err := env.loadRestoreState(); err != nil || st != nil {
 		// Tillståndet är redan tillbakaläst (dirigenten har startat om).
 		if st != nil {
-			sc.Progress(1, fmt.Sprintf("Återställer företaget som det var %s. Tjänsternas data läses tillbaka när de startar.", st.Time.Local().Format("2006-01-02 15:04")))
+			sc.Progress(1, fmt.Sprintf("Restoring the company as it was %s. The services' data is read back when they start.", st.Time.Local().Format("2006-01-02 15:04")))
 		}
 		return err
 	}
 	kalla, err := sc.Ask(ctx, plan.Question{
 		ID:      "start.kalla",
-		Prompt:  "Var finns backupen?",
-		Help:    "Backupdisken är snabbast. Välj molnkopian om ingen backupdisk klarade sig; dirigenten hämtar då en natts backup från S3-hinken.",
+		Prompt:  "Where is the backup?",
+		Help:    "The backup disk is fastest. Choose the cloud copy if no backup disk survived; the conductor then downloads a night's backup from the S3 bucket.",
 		Choices: []string{startFromDisk, startFromCloud},
 		Default: startFromDisk,
 	})
@@ -222,15 +222,15 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 	} else if _, err := sc.Ask(ctx, plan.Question{
 		ID:      "start.disk",
-		Prompt:  "Sätt i den senaste backupdisken i dirigenten",
-		Help:    "Disken märktes EC-BACKUP-1, EC-BACKUP-2 och så vidare när den förbereddes. Ta den som förvarats utanför huset om du är osäker på om angriparen kommit åt den andra.",
-		Choices: []string{"Disken sitter i"},
+		Prompt:  "Plug the latest backup disk into the conductor",
+		Help:    "The disk was labelled EC-BACKUP-1, EC-BACKUP-2 and so on when it was prepared. Take the one kept off site if you are unsure whether the attacker got at the other one.",
+		Choices: []string{"The disk is plugged in"},
 		Validate: func(string) error {
 			if _, err := os.Stat(filepath.Join(restoreDiskDir, backuplager.MarkerFile)); err != nil {
-				return errors.New("ingen backupdisk syns i dirigenten än; vänta några sekunder efter att den satts i")
+				return errors.New("no backup disk is visible in the conductor yet; wait a few seconds after plugging it in")
 			}
 			if _, err := os.Stat(filepath.Join(restoreDiskDir, backuplager.RepoName, "config")); err != nil {
-				return errors.New("backupdisken har inget förråd; den förbereddes men fick aldrig någon backup")
+				return errors.New("the backup disk has no repository; it was prepared but never got a backup")
 			}
 			return nil
 		},
@@ -240,8 +240,8 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	var key string
 	if _, err := sc.Ask(ctx, plan.Question{
 		ID:     "start.nyckel",
-		Prompt: "Skriv återställningsnyckeln (24 ord)",
-		Help:   "Orden från papperet som skrevs ut när företaget byggdes upp, med mellanslag mellan orden.",
+		Prompt: "Enter the recovery key (24 words)",
+		Help:   "The words from the paper printed when the company was built, with spaces between the words.",
 		Secret: true,
 		Validate: func(v string) error {
 			k, err := normalizeBackupKey(v)
@@ -258,7 +258,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if key == "" {
-		return errors.New("återställningsnyckeln saknas; svara på frågan igen")
+		return errors.New("the recovery key is missing; answer the question again")
 	}
 	all, err := src.snapshots(ctx, key)
 	if err != nil {
@@ -271,7 +271,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 	}
 	if len(own) == 0 {
-		return errors.New("förrådet har ingen backup av dirigenten")
+		return errors.New("the repository has no backup of the conductor")
 	}
 	sort.Slice(own, func(i, j int) bool { return own[i].Time.After(own[j].Time) })
 	choices := make([]string, 0, len(own))
@@ -283,8 +283,8 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	when, err := sc.Ask(ctx, plan.Question{
 		ID:      "start.tidpunkt",
-		Prompt:  "Vilken backup ska läsas tillbaka?",
-		Help:    "Den senaste är förvald. Har angriparen varit inne en tid, välj en backup från innan det första larmet i socd.",
+		Prompt:  "Which backup should be read back?",
+		Help:    "The latest is preselected. If the attacker has been inside for a while, choose a backup from before the first alert in socd.",
 		Choices: choices,
 		Default: choices[0],
 	})
@@ -293,30 +293,30 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	snap, ok := byLabel[when]
 	if !ok {
-		return errors.New("okänd tidpunkt")
+		return errors.New("unknown time")
 	}
 	picked := pickSnapshots(all, snap.Time)
 	dir := ""
 	if kalla == startFromCloud {
 		// Värdarna når inte hinken förrän brandväggen är uppe, så natten
 		// kopieras till dirigenten och delas ut därifrån som en backupdisk.
-		sc.Progress(0.2, "hämtar backupen från "+when+" ur molnkopian; det kan ta en stund")
+		sc.Progress(0.2, "downloading the backup from "+when+" from the cloud copy; this can take a while")
 		dir = filepath.Join(env.StateDir, cloudCopyDir)
 		if snap, picked, err = copyFromCloud(ctx, src, key, dir, snap, picked); err != nil {
-			return fmt.Errorf("hämta molnkopian: %w", err)
+			return fmt.Errorf("download the cloud copy: %w", err)
 		}
 		src = resticSource{Repo: filepath.Join(dir, backuplager.RepoName)}
 		// Före applyRestoredState: planen sparas när frågan besvaras.
 		if _, err := sc.Ask(ctx, plan.Question{
 			ID:      "start.natet",
-			Prompt:  "Koppla dirigenten till det nya nätets switch",
-			Help:    "Backupen är hämtad. Dirigenten ska nu sitta i samma nät som värdarna, inte i nätet med internet.",
-			Choices: []string{"Dirigenten sitter i det nya nätet"},
+			Prompt:  "Connect the conductor to the new network's switch",
+			Help:    "The backup is downloaded. The conductor must now be in the same network as the hosts, not in the network with internet.",
+			Choices: []string{"The conductor is in the new network"},
 		}); err != nil {
 			return err
 		}
 	}
-	sc.Progress(0.6, "läser tillbaka dirigentens tillstånd från "+when)
+	sc.Progress(0.6, "reading back the conductor's state from "+when)
 	tmp, err := os.MkdirTemp("", "ec-aterstall-")
 	if err != nil {
 		return err
@@ -326,12 +326,12 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if len(snap.Paths) != 1 {
-		return errors.New("dirigentens backup har fel form")
+		return errors.New("the conductor's backup has the wrong format")
 	}
 	if err := env.applyRestoredState(filepath.Join(tmp, snap.Paths[0]), snap.Time, picked, dir); err != nil {
 		return err
 	}
-	sc.Progress(1, "Dirigentens tillstånd är tillbakaläst. Dirigenten startar om och fortsätter med planen.")
+	sc.Progress(1, "The conductor's state is read back. The conductor restarts and continues with the plan.")
 	if env.Restart != nil {
 		env.Restart()
 	}
@@ -420,14 +420,14 @@ func (env *Env) restoreWorkload(ctx context.Context, sc *plan.StepContext, s *si
 	if err != nil {
 		return err
 	}
-	sc.Progress(0.3, "läser tillbaka "+name+" från backupen")
+	sc.Progress(0.3, "reading back "+name+" from the backup")
 	res, err := s.Client.Restore(ctx, agentapi.RestoreRequest{
 		BackupRequest: agentapi.BackupRequest{Repository: "rest:" + url + "/" + backuplager.RepoName + "/", Password: pw,
 			CA: string(pki.EncodeCert(env.Hosts.CA().Cert)), Cert: string(pki.EncodeCert(cli.Leaf)), Key: string(keyPEM)},
 		Workload: name, Snapshot: id,
 	})
 	if err != nil {
-		return fmt.Errorf("återställ %s: %w", name, err)
+		return fmt.Errorf("restore %s: %w", name, err)
 	}
 	sc.Log.Info("återställd från backup", "arbetslast", name, "ogonblicksbild", id, "mal", res.Target)
 	st.Done[name] = true
@@ -526,9 +526,9 @@ func (src resticSource) snapshots(ctx context.Context, password string) ([]resti
 func (env *Env) askCloudSource(ctx context.Context, sc *plan.StepContext) (resticSource, error) {
 	hink, err := sc.Ask(ctx, plan.Question{
 		ID:     "start.moln.hink",
-		Prompt: "Molnkopians hink",
-		Help: "Samma adress som angavs när molnkopian ställdes in, till exempel s3.eu-north-1.amazonaws.com/foretaget-backup. " +
-			"Dirigenten måste nå internet: koppla den tills vidare till ett nät med internet och DHCP, till exempel en mobil router, men inte till det smittade nätet.",
+		Prompt: "The cloud copy's bucket",
+		Help: "The same address that was entered when the cloud copy was set up, for example s3.eu-north-1.amazonaws.com/example-backup. " +
+			"The conductor must reach the internet: connect it for now to a network with internet and DHCP, for example a mobile router, but not to the infected network.",
 		Validate: func(v string) error { _, err := normalizeHink(v); return err },
 	})
 	if err != nil {
@@ -537,11 +537,11 @@ func (env *Env) askCloudSource(ctx context.Context, sc *plan.StepContext) (resti
 	hink, _ = normalizeHink(hink)
 	vals := map[string]string{}
 	for _, q := range []struct{ id, env, prompt string }{
-		{"start.moln.nyckel", "AWS_ACCESS_KEY_ID", "Åtkomstnyckelns id (access key id)"},
-		{"start.moln.hemlighet", "AWS_SECRET_ACCESS_KEY", "Den hemliga nyckeln (secret access key)"},
+		{"start.moln.nyckel", "AWS_ACCESS_KEY_ID", "The access key id"},
+		{"start.moln.hemlighet", "AWS_SECRET_ACCESS_KEY", "The secret access key"},
 	} {
 		v, err := sc.Ask(ctx, plan.Question{ID: q.id, Prompt: q.prompt, Secret: true,
-			Help: "Nyckeln som får läsa hinken. Den gamla finns i hemlighetsvalvet, som inte är tillbakaläst än; skapa en ny hos leverantören om ingen har den."})
+			Help: "The key that may read the bucket. The old one is in the secrets vault, which has not been read back yet; create a new one at the provider if nobody has it."})
 		if err != nil {
 			return resticSource{}, err
 		}
@@ -584,5 +584,5 @@ func copyFromCloud(ctx context.Context, cloud resticSource, key, dir string, own
 			return s, pickSnapshots(all, s.Time), nil
 		}
 	}
-	return resticSnapshot{}, nil, errors.New("dirigentens backup kom inte med i kopian")
+	return resticSnapshot{}, nil, errors.New("the conductor's backup was not included in the copy")
 }

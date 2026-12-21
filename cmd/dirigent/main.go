@@ -33,11 +33,11 @@ import (
 
 func main() {
 	var (
-		showVersion = flag.Bool("version", false, "skriv ut version och avsluta")
-		listen      = flag.String("listen", ":8080", "adress för webb-GUI:t")
-		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/dirigent", "katalog för tillstånd och loggbuffert")
-		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där adressen till GUI:t visas")
-		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "CCCP-verktyget (zip) för dirigentens egen granskning")
+		showVersion = flag.Bool("version", false, "print the version and exit")
+		listen      = flag.String("listen", ":8080", "address for the web GUI")
+		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/dirigent", "directory for state and log buffer")
+		ttys        = flag.String("banner-tty", "", "comma-separated terminals where the GUI address is shown")
+		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "the CCCP tool (zip) for the conductor's own audit")
 	)
 	flag.Parse()
 	if *showVersion {
@@ -116,7 +116,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	go env.Programs.Run(ctx)
 	go newMaintenance(env, log).Run(ctx)
 
-	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)
+	eng, err := plan.New(Steps(env), gamlaSvarStore{plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}}, log)
 	if err != nil {
 		return err
 	}
@@ -257,11 +257,11 @@ func showAddress(ctx context.Context, listen string, ttys []string, code string)
 		addrs := banner.Addresses()
 		cur := strings.Join(addrs, ",")
 		if cur != last && len(addrs) > 0 {
-			lines := []string{"EmergencyCompany dirigent är igång.", "Öppna gränssnittet i en webbläsare:", ""}
+			lines := []string{"EmergencyCompany conductor is running.", "Open the interface in a web browser:", ""}
 			for _, a := range addrs {
 				lines = append(lines, "    http://"+net.JoinHostPort(a, port)+"/")
 			}
-			lines = append(lines, "", "Kod för att logga in:  "+code)
+			lines = append(lines, "", "Code to sign in:     "+code)
 			banner.Write(os.Stderr, ttys, banner.Box(lines...))
 			last = cur
 		}

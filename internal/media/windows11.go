@@ -24,7 +24,7 @@ import (
 //
 // Fälten är adresser och byts ut i tester; tomma betyder Microsofts.
 type Microsoft struct {
-	Page      string // nedladdningssidan med utgåvorna
+	Page      string // the download page with the editions
 	Tags      string // vlscppe.microsoft.com/tags
 	OvDf      string // ov-df.microsoft.com
 	Connector string // www.microsoft.com/software-download-connector/api
@@ -76,7 +76,7 @@ func msErr(errs []msError) error {
 		return nil
 	}
 	if errs[0].Type == 9 {
-		return errors.New("Microsoft spärrade hämtningen (kod 715-123130); försök senare eller klistra in en länk från microsoft.com/software-download/windows11")
+		return errors.New("the download was blocked by Microsoft (code 715-123130); try later or paste a link from microsoft.com/software-download/windows11")
 	}
 	return errors.New(errs[0].Value)
 }
@@ -135,7 +135,7 @@ func (m Microsoft) Windows11Link(ctx context.Context, client *http.Client, langu
 	}
 	w, rt := ovdfW.FindSubmatch(js), ovdfRticks.FindSubmatch(js)
 	if w == nil || rt == nil {
-		return "", errors.New("ov-df: oväntat svar")
+		return "", errors.New("ov-df: unexpected response")
 	}
 	q = url.Values{"session_id": {session}, "CustomerId": {msInstanceID}, "PageId": {"si"}, "w": {string(w[1])},
 		"mdt": {strconv.FormatInt(time.Now().UnixMilli(), 10)}, "rticks": {string(rt[1])}}
@@ -176,12 +176,12 @@ func (m Microsoft) Windows11Link(ctx context.Context, client *http.Client, langu
 				}
 			}
 			if sku == "" {
-				return "", fmt.Errorf("Microsoft har ingen Windows 11 på %s", language)
+				return "", fmt.Errorf("there is no Windows 11 in %s from Microsoft", language)
 			}
 			break
 		}
 		if attempt >= 2 {
-			return "", fmt.Errorf("språkversioner: %w", err)
+			return "", fmt.Errorf("language versions: %w", err)
 		}
 	}
 
@@ -196,10 +196,10 @@ func (m Microsoft) Windows11Link(ctx context.Context, client *http.Client, langu
 		"friendlyFileName": {"undefined"}, "Locale": {"en-US"}, "sessionID": {session}}
 	b, err := get(u.Connector+"/GetProductDownloadLinksBySku?"+q.Encode(), true)
 	if err != nil {
-		return "", fmt.Errorf("nedladdningslänk: %w", err)
+		return "", fmt.Errorf("download link: %w", err)
 	}
 	if err := json.Unmarshal(b, &links); err != nil {
-		return "", fmt.Errorf("nedladdningslänk: %w", err)
+		return "", fmt.Errorf("download link: %w", err)
 	}
 	if err := msErr(links.Errors); err != nil {
 		return "", err
@@ -209,7 +209,7 @@ func (m Microsoft) Windows11Link(ctx context.Context, client *http.Client, langu
 			return o.URI, nil
 		}
 	}
-	return "", errors.New("Microsoft gav ingen länk för 64 bitar")
+	return "", errors.New("no link for 64 bits from Microsoft")
 }
 
 func newSessionID() (string, error) {

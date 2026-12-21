@@ -155,7 +155,7 @@ func TestScanReportsUploadFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := r.Scan(context.Background())
-	if st.OK || !strings.Contains(st.Error, "kom inte fram") || !strings.Contains(st.Error, "misslyckat") {
+	if st.OK || !strings.Contains(st.Error, "did not reach") || !strings.Contains(st.Error, "misslyckat") {
 		t.Fatalf("status %+v", st)
 	}
 }

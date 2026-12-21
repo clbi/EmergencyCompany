@@ -307,7 +307,7 @@ func (a *Auth) loginCode(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	next := safeNext(r.PostFormValue("next"))
 	if a.locked() {
-		a.render(w, http.StatusTooManyRequests, next, "För många felaktiga försök. Vänta några minuter.")
+		a.render(w, http.StatusTooManyRequests, next, "Too many wrong attempts. Wait a few minutes.")
 		return
 	}
 	code := strings.Map(func(r rune) rune {
@@ -321,10 +321,10 @@ func (a *Auth) loginCode(w http.ResponseWriter, r *http.Request) {
 		a.failures = append(a.failures, a.now())
 		a.mu.Unlock()
 		a.log.Warn("fel inloggningskod till GUI:t", "från", r.RemoteAddr)
-		a.render(w, http.StatusUnauthorized, next, "Fel kod. Koden visas på dirigentens skärm.")
+		a.render(w, http.StatusUnauthorized, next, "Wrong code. The code is shown on the conductor's screen.")
 		return
 	}
-	a.startSession(w, "tekniker vid dirigenten")
+	a.startSession(w, "technician at the conductor")
 	a.log.Info("inloggad i GUI:t med kod", "från", r.RemoteAddr)
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
@@ -343,7 +343,7 @@ func (a *Auth) loginKiosk(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	a.startSessionTTL(w, "dirigentens skärm", kioskTTL)
+	a.startSessionTTL(w, "conductor screen", kioskTTL)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -360,7 +360,7 @@ func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 func (a *Auth) oidcStart(w http.ResponseWriter, r *http.Request) {
 	client, _, err := a.oidc()
 	if client == nil || err != nil {
-		http.Redirect(w, r, "/login?fel="+url.QueryEscape("Identitetstjänsten är inte installerad än."), http.StatusSeeOther)
+		http.Redirect(w, r, "/login?fel="+url.QueryEscape("The identity service is not installed yet."), http.StatusSeeOther)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -368,7 +368,7 @@ func (a *Auth) oidcStart(w http.ResponseWriter, r *http.Request) {
 	target, f, err := client.Start(ctx)
 	if err != nil {
 		a.log.Warn("identitetstjänsten svarar inte", "fel", err)
-		http.Redirect(w, r, "/login?fel="+url.QueryEscape("Identitetstjänsten svarar inte. Logga in med koden."), http.StatusSeeOther)
+		http.Redirect(w, r, "/login?fel="+url.QueryEscape("The identity service is not responding. Sign in with the code."), http.StatusSeeOther)
 		return
 	}
 	id := randomID()
@@ -392,7 +392,7 @@ func (a *Auth) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	ck, err := r.Cookie(flowCookie)
 	if err != nil {
-		fail("Inloggningen har gått ut, försök igen.")
+		fail("The sign-in has expired, try again.")
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: flowCookie, Value: "", Path: "/oidc/", MaxAge: -1})
@@ -401,12 +401,12 @@ func (a *Auth) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	delete(a.flows, ck.Value)
 	a.mu.Unlock()
 	if !ok || a.now().After(f.expires) {
-		fail("Inloggningen har gått ut, försök igen.")
+		fail("The sign-in has expired, try again.")
 		return
 	}
 	client, group, err := a.oidc()
 	if client == nil || err != nil {
-		fail("Identitetstjänsten är inte installerad.")
+		fail("The identity service is not installed.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -414,7 +414,7 @@ func (a *Auth) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	claims, err := client.Finish(ctx, f.Flow, r.URL.Query())
 	if err != nil {
 		a.log.Warn("inloggning via identitetstjänsten misslyckades", "fel", err)
-		fail("Inloggningen misslyckades: " + err.Error())
+		fail("The sign-in failed: " + err.Error())
 		return
 	}
 	user := claims.String("preferred_username")
@@ -429,7 +429,7 @@ func (a *Auth) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if !member {
 		a.log.Warn("inloggning nekad, inte administratör", "användare", user)
-		fail(fmt.Sprintf("Kontot %s är inte med i gruppen %s och får inte använda dirigenten.", user, group))
+		fail(fmt.Sprintf("The account %s is not in the group %s and may not use the conductor.", user, group))
 		return
 	}
 	a.startSession(w, user)

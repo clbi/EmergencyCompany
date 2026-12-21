@@ -50,14 +50,14 @@ func (s *Store) resolve(ctx context.Context, src string) (string, error) {
 	case SourceWindows11Eval:
 		u, err := s.evalLink(ctx, s.EvalPage)
 		if err != nil {
-			s.log().Warn("Evaluation Center kunde inte läsas, använder känd länk", "fel", err)
+			s.log().Warn("the Evaluation Center could not be read, using a known link", "error", err)
 			return evalFallback, nil
 		}
 		return u, nil
 	case SourceWindows11:
 		return s.Microsoft.Windows11Link(ctx, s.Client, Windows11Language)
 	}
-	return "", fmt.Errorf("okänd källa %q", src)
+	return "", fmt.Errorf("unknown source %q", src)
 }
 
 // evalLink läser Evaluation Center och plockar ut länken till Windows 11
@@ -107,9 +107,9 @@ func EvalLinkFromPage(page string) (string, error) {
 		}
 		u, err := url.Parse(href)
 		if err != nil || u.Scheme != "https" || (u.Host != "go.microsoft.com" && !strings.HasSuffix(u.Host, ".microsoft.com")) {
-			return "", fmt.Errorf("oväntad länk %q", href)
+			return "", fmt.Errorf("unexpected link %q", href)
 		}
 		return href, nil
 	}
-	return "", errors.New("hittar ingen länk till Windows 11 Enterprise (en-GB)")
+	return "", errors.New("finds no link to Windows 11 Enterprise (en-GB)")
 }
