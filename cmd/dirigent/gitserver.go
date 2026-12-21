@@ -478,7 +478,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	sc.Progress(0.7, "skickar miljörepot till git-servern")
-	if _, err := env.Miljo.Sync(ctx, dirigentenForfattare); err != nil {
+	if _, err := env.Miljo.SyncPlan(ctx); err != nil {
 		return err
 	}
 	if err := env.Miljo.remoteSync(ctx); err != nil {

@@ -177,12 +177,39 @@ func prepare(env *svc.Env, f *Forgejo) error {
 			return err
 		}
 	}
+	// Forgejo kör som git och måste kunna gå igenom katalogerna ovanför
+	// arbetskatalogen (tjänstens /data är bara root:s). Bara x, inte r: git
+	// kan inte lista något där.
+	if err := traversable(f.Work); err != nil {
+		return err
+	}
 	return filepath.Walk(f.Work, func(p string, _ os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
 		return os.Lchown(p, gitUID, gitGID)
 	})
+}
+
+// traversable ger alla rätt att gå igenom (men inte lista) katalogerna
+// ovanför dir.
+func traversable(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	for d := filepath.Dir(abs); d != filepath.Dir(d); d = filepath.Dir(d) {
+		fi, err := os.Stat(d)
+		if err != nil {
+			return err
+		}
+		if m := fi.Mode().Perm(); m&0o011 != 0o011 {
+			if err := os.Chmod(d, m|0o011); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Setup skriver konfigurationen, skapar databasen, dirigentens konto och

@@ -29,6 +29,8 @@ const (
 	// FileUsersCSV kan läsas in direkt på GUI:ts sida Användare.
 	FileUsersCSV = "anvandare.csv"
 	fileReport   = "rapport.txt"
+	// FileForetaget är företagsbeskrivningen, om den följer med.
+	FileForetaget = "foretaget.yaml"
 )
 
 // MaxSize är den största paketstorlek som läses.
@@ -75,6 +77,11 @@ func Write(w io.Writer, b *Bundle, passphrase string) error {
 	}
 	if err := add(fileReport, []byte(Report(b))); err != nil {
 		return err
+	}
+	if b.Foretaget != "" {
+		if err := add(FileForetaget, []byte(b.Foretaget)); err != nil {
+			return err
+		}
 	}
 	if err := zw.Close(); err != nil {
 		return err
@@ -149,6 +156,18 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 		if err := read(f.name, f.v); err != nil {
 			return nil, err
 		}
+	}
+	if f, ok := files[FileForetaget]; ok {
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(io.LimitReader(rc, 4<<20))
+		_ = rc.Close()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", FileForetaget, err)
+		}
+		b.Foretaget = string(data)
 	}
 	if b.Manifest.Format != Format {
 		return nil, errors.New("filen är inget exportpaket från ec-export")

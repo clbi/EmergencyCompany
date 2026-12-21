@@ -20,6 +20,7 @@ Adresserna i nätet står i [nätverkskartan](natverkskarta.svg), och hur datore
 6. [Kontrollera resultatet](06-kontroll.md): checklista innan du lämnar över
 7. [Larm i socd](07-larm.md): vad larmen betyder och vad du gör
 8. [Felsökning](08-felsokning.md)
+9. [Miljön som kod](09-miljon-som-kod.md): foretaget.yaml, git-servern, pull requests och avvikelser
 
 ## Kortversionen
 

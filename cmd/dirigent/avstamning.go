@@ -210,7 +210,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 	m.avst.update(rec, func(a *avstamning) { a.Steg = append(a.Steg, titles...) })
 
 	for {
-		if h, err := m.repo.Head(ctx, miljo.Gren); err == nil && h != head {
+		if h, err := m.repo.Head(ctx, miljo.Gren); err == nil && h != head && !m.planCommits(ctx, head, h) {
 			// En nyare version stäms av i stället, med alla ändringar sedan
 			// den senast avstämda.
 			m.avst.update(rec, func(a *avstamning) { a.Tillstand, a.Slut = avstErsatt, m.now() })
@@ -246,6 +246,40 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 	}
 	m.avst.update(rec, func(a *avstamning) { a.Tillstand, a.Fel, a.Slut = avstKlar, "", m.now() })
 	m.log.Info("avstämning klar", "commit", head[:12], "steg", strings.Join(titles, ", "))
+	// Brandväggens läge efter en omkörd router är det nya rätta.
+	for _, id := range ids {
+		if id == "router" {
+			m.loadAvvikelser()
+			m.drift.mu.Lock()
+			m.drift.baseFW = map[string]string{}
+			m.saveAvvikelserLocked()
+			m.drift.mu.Unlock()
+		}
+	}
+	m.CheckSoon()
+	// Har planen gjort egna commits under tiden stäms de av för sig.
+	m.Kick()
+}
+
+// planCommits är sant om alla commits efter from fram till to är planens
+// egna, det vill säga dirigentens tillstånd efter ett klart steg. De ändrar
+// inget som ska köras om, så avstämningen av from behöver inte börja om för
+// dem; annars skulle ett steg som just körts om köras om igen för varje steg
+// som planen blir klar med.
+func (m *miljoStore) planCommits(ctx context.Context, from, to string) bool {
+	log, err := m.repo.Log(ctx, to, 100)
+	if err != nil {
+		return false
+	}
+	for _, c := range log {
+		if c.Hash == from {
+			return true
+		}
+		if c.Epost != dirigentenForfattare.Epost || len(c.Foraldrar) != 1 {
+			return false
+		}
+	}
+	return false
 }
 
 func (a *avstamningar) alreadyFailed(commit string) bool {
