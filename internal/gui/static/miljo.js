@@ -110,7 +110,7 @@ async function load() {
   timer = setTimeout(poll, 10000);
 }
 
-// poll följer avstämningen utan att rita om historiken.
+// poll follows the reconciliation without redrawing the history.
 async function poll() {
   try {
     renderAvstamningar(await getJSON("api/miljo/avstamningar"));

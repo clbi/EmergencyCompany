@@ -2,7 +2,7 @@
 const steps = new Map();
 const order = [];
 const $ = (id) => document.getElementById(id);
-// Förslag till svar från ett inläst exportpaket, efter fråge-ID.
+// Suggested answers from an imported export package, by question ID.
 let suggestions = {};
 
 function el(tag, props = {}, ...children) {
@@ -14,7 +14,7 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 
-// linkify gör https-adresser i en text klickbara.
+// linkify makes https addresses in a text clickable.
 function linkify(text) {
   return text.split(/(https:\/\/[^\s,;)]+[^\s,;.)])/).map((part, i) =>
     i % 2 ? el("a", { href: part, target: "_blank", rel: "noopener" }, part) : part);
@@ -41,7 +41,7 @@ function render() {
 
   const qs = $("questions");
   const open = order.map((id) => steps.get(id)).filter((s) => s.question);
-  // Rita inte om en fråga som teknikern håller på att besvara.
+  // Don't redraw a question the technician is answering.
   const shown = new Set([...qs.children].map((c) => c.dataset.q));
   const wanted = new Set(open.map((s) => s.question.id));
   for (const c of [...qs.children]) if (!wanted.has(c.dataset.q)) c.remove();
@@ -81,8 +81,8 @@ function question(s) {
   return box;
 }
 
-// Besvarade frågor med knappen "Ändra svar". Listan hämtas om när ett steg
-// ändras, men inte medan teknikern bekräftar en ändring.
+// Answered questions with the button "Change answer". The list is fetched again when a step
+// changes, but not while the technician confirms a change.
 let answeredTimer = null;
 let confirming = null;
 function loadAnswered() {
@@ -133,8 +133,8 @@ function connect() {
   es.addEventListener("snapshot", (e) => { for (const s of JSON.parse(e.data)) update(s); render(); loadAnswered(); });
   es.addEventListener("step", (e) => { update(JSON.parse(e.data)); render(); loadAnswered(); });
 }
-// Hämta förslagen och fyll i frågor som redan visas, om teknikern inte har
-// börjat skriva.
+// Fetch the suggestions and fill in questions already shown, if the technician has not
+// started typing.
 fetch("api/export/forslag").then((r) => (r.ok ? r.json() : {})).then((s) => {
   suggestions = s || {};
   for (const box of $("questions").children) {

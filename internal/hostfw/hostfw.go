@@ -1,15 +1,15 @@
-// Package hostfw är värdens egen brandvägg (ADR 0016): allt in nekas utom
-// värdagentens API, svar, ICMP, DHCP-svar, trafik från containrarnas egna
-// nät och de portar som arbetslasterna med HostNetwork har sagt att de
-// behöver (agentapi.Workload.Inbound).
+// Package hostfw is the host's own firewall (ADR 0016): everything inbound is denied except
+// the host agent's API, replies, ICMP, DHCP replies, traffic from the containers' own
+// networks and the ports that the workloads with HostNetwork have said they
+// need (agentapi.Workload.Inbound).
 //
-// En arbetslast med HostNetwork som inte har sagt vilka portar den behöver
-// gör att brandväggen står öppen, så att en ny tjänst aldrig slutar fungera
-// för att den saknar en öppning. Läget syns i Status.
+// A workload with HostNetwork that has not said which ports it needs
+// leaves the firewall open, so that a new service never stops working
+// because it lacks an opening. The mode shows in Status.
 //
-// Reglerna ligger i en egen tabell (inet ec_vard) och påverkar inte
-// routerns brandväggstjänst, som har sina egna tabeller för gränsen mot
-// internet.
+// The rules are in their own table (inet ec_vard) and do not affect
+// the router's firewall service, which has its own tables for the border to
+// the internet.
 package hostfw
 
 import (
@@ -25,23 +25,23 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// APIPort är värdagentens API (pairing.APIPort), som alltid släpps in.
+// APIPort is the host agent's API (pairing.APIPort), which is always let in.
 const APIPort = 7443
 
-// Table är tabellen i nftables.
+// Table is the table in nftables.
 const Table = "ec_vard"
 
-// entry är det brandväggen vet om en arbetslast.
+// entry is what the firewall knows about a workload.
 type entry struct {
 	HostNetwork bool              `json:"hostNetwork"`
 	Inbound     *agentapi.Inbound `json:"inbound,omitempty"`
 }
 
-// Firewall håller reglerna i takt med arbetslasterna.
+// Firewall keeps the rules in step with the workloads.
 type Firewall struct {
-	// StatePath är filen där arbetslasternas portar sparas mellan omstarter.
+	// StatePath is the file where the workloads' ports are saved between restarts.
 	StatePath string
-	// Run laddar en regeluppsättning; nil betyder nft -f -.
+	// Run loads a ruleset; nil means nft -f -.
 	Run func(ctx context.Context, ruleset string) error
 
 	mu      sync.Mutex
@@ -70,8 +70,8 @@ func (f *Firewall) loadLocked() {
 	}
 }
 
-// Apply laddar reglerna enligt det sparade tillståndet, till exempel när
-// värdagenten startar.
+// Apply loads the rules from the saved state, for example when
+// the host agent starts.
 func (f *Firewall) Apply(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -79,7 +79,7 @@ func (f *Firewall) Apply(ctx context.Context) error {
 	return f.applyLocked(ctx)
 }
 
-// Set sparar en arbetslasts portar och laddar om reglerna.
+// Set saves a workload's ports and reloads the rules.
 func (f *Firewall) Set(ctx context.Context, w agentapi.Workload) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -88,10 +88,10 @@ func (f *Firewall) Set(ctx context.Context, w agentapi.Workload) error {
 	return f.saveAndApplyLocked(ctx)
 }
 
-// Adopt tar med arbetslaster som körde innan värden fick sin brandvägg och
-// därför inte har sagt vilka portar de behöver. Brandväggen står då öppen
-// tills dirigenten har startat om dem med sina portar. Det görs bara när
-// det inte finns något sparat tillstånd.
+// Adopt takes in workloads that ran before the host got its firewall and
+// therefore have not said which ports they need. The firewall then stays open
+// until the conductor has restarted them with their ports. It is only done when
+// there is no saved state.
 func (f *Firewall) Adopt(names []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -107,7 +107,7 @@ func (f *Firewall) Adopt(names []string) {
 	}
 }
 
-// Remove glömmer en arbetslast och laddar om reglerna.
+// Remove forgets a workload and reloads the rules.
 func (f *Firewall) Remove(ctx context.Context, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -119,7 +119,7 @@ func (f *Firewall) Remove(ctx context.Context, name string) error {
 	return f.saveAndApplyLocked(ctx)
 }
 
-// Status säger om brandväggen nekar eller står öppen, och varför.
+// Status says whether the firewall denies or stays open, and why.
 func (f *Firewall) Status() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -137,23 +137,23 @@ func (f *Firewall) saveAndApplyLocked(ctx context.Context) error {
 func (f *Firewall) applyLocked(ctx context.Context) error {
 	rules, open := Ruleset(f.entries)
 	if len(open) > 0 {
-		f.status = "öppen: " + strings.Join(open, ", ") + " har inte angett sina portar"
+		f.status = "open: " + strings.Join(open, ", ") + " has not declared its ports"
 	} else {
-		f.status = "nekar allt in utom angivna portar"
+		f.status = "denies everything inbound except declared ports"
 	}
 	run := f.Run
 	if run == nil {
 		run = nft
 	}
 	if err := run(ctx, rules); err != nil {
-		f.status = "fel: " + err.Error()
+		f.status = "error: " + err.Error()
 		return err
 	}
 	return nil
 }
 
-// Ruleset ger regeluppsättningen för arbetslasterna, och namnen på de
-// arbetslaster som gör att brandväggen står öppen.
+// Ruleset returns the ruleset for the workloads, and the names of the
+// workloads that leave the firewall open.
 func Ruleset(entries map[string]entry) (string, []string) {
 	var open []string
 	ports := map[string]map[string]bool{"tcp": {fmt.Sprint(APIPort): true}, "udp": {"68": true, "546": true}}
@@ -175,7 +175,7 @@ func Ruleset(entries map[string]entry) (string, []string) {
 	}
 	sort.Strings(open)
 	var b strings.Builder
-	// Tabellen skapas först så att delete lyckas även första gången.
+	// The table is created first so that delete succeeds also the first time.
 	fmt.Fprintf(&b, "table inet %s\ndelete table inet %s\n", Table, Table)
 	if len(open) > 0 {
 		return b.String(), open
@@ -187,7 +187,7 @@ func Ruleset(entries map[string]entry) (string, []string) {
 		ct state established,related accept
 		ct state invalid drop
 		meta l4proto { icmp, ipv6-icmp } accept
-		iifname "podman*" accept comment "containrarnas egna nät"
+		iifname "podman*" accept comment "the containers' own networks"
 `, Table)
 	for _, proto := range []string{"tcp", "udp"} {
 		list := make([]string, 0, len(ports[proto]))
