@@ -295,10 +295,6 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	ip := s.Svc(conductor.SvcClients)
-	crt, key, err := env.companyCert(ctx, s, "klient", s.Name(conductor.SvcClients), ip)
-	if err != nil {
-		return err
-	}
 	adminCrt, adminKey, err := env.internalClientCert("klient.pki")
 	if err != nil {
 		return err
@@ -321,11 +317,14 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 		// All computers get the chat program, set up for the company's chat.
 		Chat: &klientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.Name(conductor.SvcChat)}}
 	sc.Progress(0.3, "starting client management on "+s.Name(conductor.SvcClients))
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcPKI, conductor.SvcSOC, conductor.SvcVPN),
-		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
-		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
-			"admin.crt": adminCrt, "admin.key": adminKey}, crt, key, ""),
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcClients, What: "client management", CA: conductor.NoCA,
+		Workload: agentapi.Workload{
+			Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcPKI, conductor.SvcSOC, conductor.SvcVPN),
+			Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
+				"admin.crt": adminCrt, "admin.key": adminKey},
+		},
 	}); err != nil {
 		return err
 	}

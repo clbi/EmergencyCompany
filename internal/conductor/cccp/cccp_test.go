@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
@@ -19,23 +18,23 @@ type fakeDeps struct {
 	deployed []agentapi.Workload
 	vault    map[string]vault.Entry
 	healthy  []string
+	services []conductor.Service
 }
 
 func (f *fakeDeps) Site(context.Context, *plan.StepContext) (*conductor.Site, error) {
 	return f.site, nil
 }
-func (f *fakeDeps) CompanyCA() ([]byte, error) { return []byte("CA"), nil }
-func (f *fakeDeps) CompanyCert(_ context.Context, _ *conductor.Site, name string, _ ...string) (string, string, error) {
-	return "crt-" + name, "key-" + name, nil
-}
+func (f *fakeDeps) CompanyCA() ([]byte, error)              { return []byte("CA"), nil }
 func (f *fakeDeps) Secret(name string) (string, error)      { return "secret-" + name, nil }
 func (f *fakeDeps) ClientSecret(app string) (string, error) { return "client-" + app, nil }
 func (f *fakeDeps) Deploy(_ context.Context, _ *plan.StepContext, _ *conductor.Site, w agentapi.Workload) error {
 	f.deployed = append(f.deployed, w)
 	return nil
 }
-func (f *fakeDeps) WaitHealthy(_ context.Context, _ *conductor.Site, _, _, url string, _ time.Duration) error {
-	f.healthy = append(f.healthy, url)
+func (f *fakeDeps) DeployService(_ context.Context, _ *plan.StepContext, s *conductor.Site, sv conductor.Service) error {
+	f.services = append(f.services, sv)
+	f.deployed = append(f.deployed, sv.Workload)
+	f.healthy = append(f.healthy, sv.URL(s)+sv.Health)
 	return nil
 }
 func (f *fakeDeps) VaultPut(_ context.Context, _ *conductor.Site, path string, e vault.Entry) error {
@@ -64,8 +63,9 @@ func TestStep(t *testing.T) {
 		t.Fatalf("deployed: %+v", d.deployed)
 	}
 	srv := d.deployed[1]
-	if srv.Ports[0].HostIP != "10.20.0.21" || srv.Files["tls.crt"] != "crt-cccp" || srv.Files["ca.crt"] != "CA" {
-		t.Fatalf("server: %+v", srv)
+	if sv := d.services[0]; srv.Ports[0].HostIP != "10.20.0.21" || sv.Name != conductor.SvcCCCP || sv.CA != conductor.CompanyCA ||
+		strings.Join(sv.CertNames(d.site), " ") != "cccp.contoso.se 10.20.0.21" {
+		t.Fatalf("server: %+v", sv)
 	}
 	var cfg cccpsvc.Config
 	if err := json.Unmarshal([]byte(srv.Files["config.json"]), &cfg); err != nil {

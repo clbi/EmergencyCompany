@@ -413,15 +413,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if env.Miljo == nil {
 		return errors.New("the environment repo does not exist on the conductor (git is missing)")
 	}
-	caPEM, _, err := env.companyCA()
-	if err != nil {
-		return err
-	}
 	ip := s.Svc(conductor.SvcGit)
-	crt, key, err := env.companyCert(ctx, s, "git", s.Name(conductor.SvcGit), ip)
-	if err != nil {
-		return err
-	}
 	sec, err := env.clientSecret("git")
 	if err != nil {
 		return err
@@ -446,16 +438,15 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		img = gitserver.Image
 	}
 	sc.Progress(0.2, "starting the Git server on "+ip)
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "git", Kind: agentapi.Container, Image: img, Service: "git", Network: "ec", Data: true, Hosts: s.Hosts(conductor.SvcID),
-		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: gitserver.Port}},
-		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "client-secret": sec, "dirigent-password": pw}, crt, key, string(caPEM)),
-	}); err != nil {
-		return err
-	}
 	web := "https://" + s.Name(conductor.SvcGit)
-	sc.Progress(0.4, "waiting for the Git server to respond")
-	hc, err := env.waitHealthy(ctx, s, "git", "the Git server", web+"/api/healthz", 3*time.Minute)
+	hc, err := env.deployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcGit, What: "the Git server", CA: conductor.CompanyCA, Health: "/api/healthz", HealthWait: 3 * time.Minute,
+		Workload: agentapi.Workload{
+			Name: "git", Kind: agentapi.Container, Image: img, Service: "git", Network: "ec", Data: true, Hosts: s.Hosts(conductor.SvcID),
+			Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: gitserver.Port}},
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg), "client-secret": sec, "dirigent-password": pw},
+		},
+	})
 	if err != nil {
 		return err
 	}
