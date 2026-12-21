@@ -18,7 +18,7 @@ RESTIC_VERSION ?= v0.18.1
 # version av klientrepot.
 CCCP_SERVER_VERSION ?= 596c97aae2cfcfc50ae052638df3f4939ecb5a73
 CCCP_SERVER_GO ?= go1.27.0
-CCCP_TOOL_VERSION ?= c4381904ad733780c2a2b4708cc92b591625e723
+CCCP_TOOL_VERSION ?= a2c0715942491c469a5e4e5a875ddc005941e797
 
 .PHONY: all build export windows klienter socd restic cccp test lint fmt clean image image-test avbilder
 
