@@ -120,3 +120,23 @@ Att läsa tillbaka backup: en mapp på filservern, en tjänsts data, eller hela 
 **Underhållsfönster**
 Söndagar 05.00, då dirigenten startar om det som behöver startas om efter uppdateringar: en maskin eller tjänst i taget, routervärden sist bland värdarna och dirigenten allra sist (ADR 0021). Säkerhetsuppdateringarna installeras varje natt 04.00.
 _Undvik_: servicefönster, patchfönster.
+
+**Företagsbeskrivning**
+Filen `foretaget.yaml` som beskriver hela den önskade miljön: företaget, nätet, värdarna, tjänsterna, användare och grupper, utdelningar, VPN-enheter, M365 och backup. Inga hemligheter, bara deras namn i valvet (ADR 0022).
+_Undvik_: konfigfil, manifest (manifestet är releasens versionsfil).
+
+**Miljörepot**
+Git-repot med företagsbeskrivningen. Ligger på git-servern på `git.<domän>`, och under uppbyggnaden på dirigenten. Det som står på `main` gäller.
+_Undvik_: infra-repo, config-repo.
+
+**Git-servern**
+Tjänsten Forgejo på `git.<domän>`, med inloggning via identitetstjänsten. Där ändras miljön med pull requests.
+_Undvik_: GitHub, Gitea.
+
+**Avstämning**
+När dirigenten jämför en ny företagsbeskrivning med den förra och kör om de steg som påverkas.
+_Undvik_: deploy, sync, reconcile.
+
+**Avvikelse**
+Skillnad mellan företagsbeskrivningen och hur det verkligen ser ut, till exempel en brandväggsregel som lagts till direkt på en värd. Larmas i socd. En administratör väljer Rätta (steget körs om) eller Ta in i repot (läget skrivs in i filen).
+_Undvik_: drift (betyder något annat på svenska).
