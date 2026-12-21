@@ -44,7 +44,7 @@
 <text x="502" y="409" class="s">Restart without the USB stick. The host waits for pairing.</text>
 <rect x="940" y="315" width="420" height="115" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="952" y="336" class="t">Boot the conductor from the USB stick</text>
-<text x="952" y="355" class="q">? Role: Conductor (Dirigent)</text>
+<text x="952" y="355" class="q">? Role: Conductor</text>
 <text x="952" y="373" class="q">? Disk, hostname</text>
 <text x="952" y="391" class="q">? Static address 10.20.0.3/24, gateway and DNS .1</text>
 <text x="952" y="409" class="s">Restart: the GUI opens full screen (:8080).</text>
