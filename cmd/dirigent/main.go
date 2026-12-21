@@ -100,13 +100,17 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	if err != nil {
 		return err
 	}
+	docs, err := openDocuments(stateDir, log)
+	if err != nil {
+		return err
+	}
 	bs, err := backupstatus.Open(stateDir, log)
 	if err != nil {
 		return err
 	}
 	go bs.Watch(ctx)
 	env := &Env{Hosts: reg, Discovery: disc, Directory: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
-		GUIURLs: func() []string { return guiURLs(listen, guiAddrs(sm)) }, M365: &m365tenant.Capability{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
+		GUIURLs: func() []string { return guiURLs(listen, guiAddrs(sm)) }, M365: &m365tenant.Capability{Store: ms}, Export: xs, Documents: docs, Backup: bs, LocalAddrs: localAddrs}
 	env.M365.Deps = capabilityDeps{env}
 	env.Phones = phoneprofile.New(stateDir, capabilityDeps{env}, log)
 	if sm != nil {
@@ -140,6 +144,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	}
 	eng.WaitForRetry = true
 	env.Plan = eng
+	go docs.run(ctx, env.syncDocuments)
 
 	// The company description foretaget.yaml in the environment repo (ADR 0022).
 	// Without git (for example in a development environment) the conductor still works.
@@ -186,6 +191,9 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	mux.Handle("/api/phones/", auth.Wrap(env.Phones.API()))
 	exportAPI := auth.Wrap(env.exportAPI(func() string { return env.savedAnswer(conductor.QDomain) }, auth.User))
 	mux.Handle("/api/export", exportAPI)
+	documentsAPI := auth.Wrap(docs.api())
+	mux.Handle("/api/documents", documentsAPI)
+	mux.Handle("/api/documents/", documentsAPI)
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
 	mux.Handle("/api/backup/diskar", auth.Wrap(env.backupDisksAPI()))
 	mux.Handle("POST /api/backup/nu", auth.Wrap(backups.backupNowAPI()))

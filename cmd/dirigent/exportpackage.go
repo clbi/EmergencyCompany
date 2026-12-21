@@ -367,6 +367,12 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 				return
 			}
 		}
+		// The documents are kept apart: they stay when the package is removed.
+		if err := env.Documents.add(b.Documents); err != nil {
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		b.Documents = nil
 		if err := env.Export.set(b); err != nil {
 			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return

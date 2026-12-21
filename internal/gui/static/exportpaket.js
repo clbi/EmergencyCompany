@@ -81,6 +81,7 @@ $("upload").addEventListener("submit", async (ev) => {
     if (!r.ok) throw new Error(data.error || r.statusText);
     $("pass").value = ""; $("file").value = "";
     render(data);
+    await loadDocs();
   } catch (e) { $("upload-err").textContent = e.message; }
   if (btn) btn.disabled = false;
 });
@@ -94,3 +95,44 @@ $("remove").addEventListener("click", async () => {
 });
 $("remove").addEventListener("blur", () => { armed = false; $("remove").textContent = "Remove the package"; });
 load();
+
+// Crisis documents
+let docsTimer;
+async function docs(path = "", options = {}) {
+  $("docs-err").textContent = "";
+  try {
+    const r = await fetch("api/documents" + path, options);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    renderDocs(data);
+    return true;
+  } catch (e) { $("docs-err").textContent = e.message; return false; }
+}
+const loadDocs = () => docs();
+
+function renderDocs(s) {
+  const kinds = new Map(s.kinds.map((k) => [k.id, k.title]));
+  if (!$("doc-kind").options.length) $("doc-kind").append(...s.kinds.map((k) => el("option", { value: k.id }, k.title)));
+  rows($("docs"), s.documents, (d) => {
+    const box = el("input", { type: "checkbox", "aria-label": "Publish " + d.title + " on the intranet", onchange: (ev) =>
+      docs("/" + d.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ publish: ev.target.checked }) }).then((ok) => { if (!ok) box.checked = d.publish; }) });
+    box.checked = d.publish;
+    const remove = el("button", { type: "button", class: "danger", "aria-label": "Remove " + d.title, onclick: () => {
+      if (remove.dataset.sure) docs("/" + d.id, { method: "DELETE" });
+      else { remove.dataset.sure = "1"; remove.textContent = "Confirm"; }
+    } }, "Remove");
+    return [el("a", { href: "api/documents/" + d.id }, d.title), kinds.get(d.kind) || "",
+      el("label", { class: "check" }, box, d.published ? (d.publish ? "published" : "being taken away") : (d.publish ? "waiting" : "no")), remove];
+  }, "No documents.");
+  $("docs-pending").textContent = s.pending || "";
+  clearTimeout(docsTimer);
+  // Only redraw on its own while something is on its way.
+  if (s.pending) docsTimer = setTimeout(loadDocs, 5000);
+}
+
+$("doc-add").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const file = $("doc-file").files[0];
+  if (file && await docs("?" + new URLSearchParams({ kind: $("doc-kind").value, name: file.name }), { method: "POST", body: file })) $("doc-file").value = "";
+});
+loadDocs();

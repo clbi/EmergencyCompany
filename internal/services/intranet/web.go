@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/clbi/emergencycompany/internal/docstore"
 	"github.com/clbi/emergencycompany/internal/oidcclient"
 	"github.com/clbi/emergencycompany/internal/weblogin"
 )
@@ -27,15 +28,16 @@ type server struct {
 	admins   []string
 	dir      directory
 	settings *settingsStore
+	docs     *docstore.Store
 	auth     *weblogin.Auth
 	log      *slog.Logger
 }
 
-func newServer(g Guide, admins []string, dir directory, settings *settingsStore, oidc *oidcclient.Client, log *slog.Logger) *server {
+func newServer(g Guide, admins []string, dir directory, settings *settingsStore, docs *docstore.Store, oidc *oidcclient.Client, log *slog.Logger) *server {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &server{guide: g, admins: admins, dir: dir, settings: settings, auth: weblogin.New(oidc, nil, "ec_intranet", log), log: log}
+	return &server{guide: g, admins: admins, dir: dir, settings: settings, docs: docs, auth: weblogin.New(oidc, nil, "ec_intranet", log), log: log}
 }
 
 func (s *server) handler() http.Handler {
@@ -44,6 +46,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /{$}", s.auth.Page(s.start))
 	mux.HandleFunc("GET /api/contacts", s.auth.API(s.contacts))
+	mux.HandleFunc("GET /documents/{id}", s.auth.Page(s.document))
 	mux.HandleFunc("PUT /api/settings", s.auth.API(s.saveSettings))
 	mux.HandleFunc("GET /intranet.js", asset("static/intranet.js", "text/javascript"))
 	mux.HandleFunc("GET /style.css", asset("static/style.css", "text/css"))
@@ -70,7 +73,8 @@ func (s *server) start(w http.ResponseWriter, r *http.Request) {
 		User     string
 		Admin    bool
 		ChatTeam string
-	}{s.guide, s.auth.User(r), s.isAdmin(r), s.settings.get().ChatTeam}); err != nil {
+		Kinds    []documentKind
+	}{s.guide, s.auth.User(r), s.isAdmin(r), s.settings.get().ChatTeam, documentKinds(s.docs.List())}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

@@ -73,6 +73,19 @@
     </section>
   </div>
 
+  <section class="card" id="documents">
+    <h2>Crisis documents</h2>
+    <p class="help">From the guide in <code>ec-export</code>, or added here. They are in the conductor's backup and stay when the package is removed. The ones you choose can be read by everyone who signs in to the intranet.</p>
+    <table id="docs"><thead><tr><th>Document</th><th>Kind</th><th>On the intranet</th><th></th></tr></thead><tbody></tbody></table>
+    <p class="help" id="docs-pending" role="status"></p>
+    <form id="doc-add" class="inline">
+      <select id="doc-kind" aria-label="Kind of document"></select>
+      <input type="file" id="doc-file" aria-label="Document" required>
+      <button type="submit">Add</button>
+    </form>
+    <div class="err" role="alert" id="docs-err"></div>
+  </section>
+
   <section class="card">
     <h2>Collect by hand</h2>
     <p class="help">This is not in the package but is needed to get the business running.</p>

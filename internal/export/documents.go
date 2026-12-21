@@ -208,6 +208,22 @@ func truncate(s string, n int) string {
 	return s[:n]
 }
 
+// Check checks a document that comes from somewhere else: a package or
+// another machine. The ID and the checksum are used as file names.
+func (d *Document) Check() error {
+	if !validID(d.ID) || d.Name != FileName(d.Name) {
+		return errors.New("a document has an invalid ID or name")
+	}
+	if len(d.Data) > MaxDocument {
+		return fmt.Errorf("the document %q is larger than %d MB", d.Title, MaxDocument>>20)
+	}
+	sum := sha256.Sum256(d.Data)
+	if hex.EncodeToString(sum[:]) != d.SHA256 {
+		return fmt.Errorf("the document %q is damaged (wrong checksum)", d.Title)
+	}
+	return nil
+}
+
 func documentPath(d Document) string { return dirDocuments + d.ID + "-" + d.Name }
 
 // validID says whether id is one that NewDocument gives. The conductor uses it
@@ -279,9 +295,8 @@ func readDocuments(files map[string]*zip.File) ([]Document, error) {
 		if d.Data, err = readFile(f, MaxDocument); err != nil {
 			return nil, err
 		}
-		sum := sha256.Sum256(d.Data)
-		if hex.EncodeToString(sum[:]) != d.SHA256 {
-			return nil, fmt.Errorf("the document %q is damaged (wrong checksum)", d.Title)
+		if err := d.Check(); err != nil {
+			return nil, err
 		}
 		d.Size = int64(len(d.Data))
 		if total += d.Size; total > MaxDocuments {

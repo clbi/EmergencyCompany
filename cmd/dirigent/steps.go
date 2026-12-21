@@ -37,6 +37,8 @@ type Env struct {
 	Phones *phoneprofile.Capability
 	// Export is the read-in export package from ec-export, if any.
 	Export *exportStore
+	// Documents are the crisis documents, some of them for the intranet (ADR 0027).
+	Documents *documents
 	// Plan is the plan, for the GUI's pages and the background jobs outside
 	// it: saved answers, done steps and reruns. Set when the plan has been created.
 	Plan planView

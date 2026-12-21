@@ -36,6 +36,7 @@ func (env *Env) intranetStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployIntranet(ctx, sc, s, ssid); err != nil {
 		return err
 	}
+	env.Documents.sync()
 	sc.Progress(1, fmt.Sprintf("the intranet is running at https://%s. Everyone in the directory can sign in and find the services and the contact list there. Fill in phone numbers and roles under Users.",
 		s.Name(conductor.SvcIntranet)))
 	return nil
@@ -59,7 +60,7 @@ func (env *Env) deployIntranet(ctx context.Context, sc *plan.StepContext, s *con
 		Name: conductor.SvcIntranet, What: "the intranet", CA: conductor.CompanyCA, Health: "/healthz",
 		Workload: agentapi.Workload{
 			Name: "intranet", Service: "intranet", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
-			Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
+			Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443, 7444)},
 			Files:   map[string]string{"config.json": conductor.MustJSON(cfg), "directory-ca.crt": env.hostsCAPEM()},
 		},
 	})
@@ -79,6 +80,7 @@ func (env *Env) intranetConfig(s *conductor.Site, ssid string) (intranet.Config,
 	base := ldap.BaseDN(s.Domain)
 	return intranet.Config{
 		Listen: net.JoinHostPort(s.Svc(conductor.SvcIntranet), "443"),
+		Admin:  net.JoinHostPort(s.Svc(conductor.SvcIntranet), intranetAdminPort),
 		OIDC: &oidcclient.Config{Issuer: s.Issuer(), ClientID: "intranet", ClientSecret: sec,
 			RedirectURL: web(conductor.SvcIntranet) + "/oidc/callback", Scopes: []string{"profile", "groups"}},
 		AdminGroups: []string{conductor.AdminGroup},

@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -179,12 +180,16 @@ type adminAPI struct {
 	label   string
 	service conductor.ServiceName
 	port    string
+	// timeout is for the whole call, 10 seconds if it is not given.
+	timeout time.Duration
 }
 
 // The services' APIs for the conductor.
 var (
-	clientAdmin = adminAPI{"client management", conductor.SvcClients, clientAdminPort}
-	vpnAdmin    = adminAPI{"the VPN", conductor.SvcVPN, vpnComputersPort}
+	clientAdmin = adminAPI{"client management", conductor.SvcClients, clientAdminPort, 0}
+	vpnAdmin    = adminAPI{"the VPN", conductor.SvcVPN, vpnComputersPort, 0}
+	// A document may be large.
+	intranetAdmin = adminAPI{"the intranet", conductor.SvcIntranet, intranetAdminPort, 2 * time.Minute}
 )
 
 // adminCall calls a service's API for the conductor. in is sent as JSON when
@@ -198,7 +203,9 @@ func (env *Env) adminCall(ctx context.Context, method string, api adminAPI, path
 	if err != nil {
 		return err
 	}
-	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	timeout := cmp.Or(api.timeout, 10*time.Second)
+	hc.Timeout = timeout
+	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var body io.Reader
 	if in != nil {

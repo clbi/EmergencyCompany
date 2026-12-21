@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/docstore"
 	"github.com/clbi/emergencycompany/internal/oidcclient"
 	"github.com/clbi/emergencycompany/internal/svc"
 )
@@ -21,6 +22,9 @@ import (
 type Config struct {
 	// Listen is the address, default ":443".
 	Listen string `json:"listen,omitempty"`
+	// Admin is the address of the API where the conductor publishes documents.
+	// It requires a client certificate from the conductor's CA.
+	Admin string `json:"admin,omitempty"`
 	// OIDC is the sign-in. Everyone in the directory may sign in.
 	OIDC *oidcclient.Config `json:"oidc"`
 	// AdminGroups may change the settings on the page.
@@ -93,6 +97,10 @@ func run(ctx context.Context, env *svc.Env) error {
 	if err != nil {
 		return err
 	}
+	docs, err := docstore.Open(filepath.Join(env.DataDir, "documents"))
+	if err != nil {
+		return err
+	}
 	cert, err := tls.LoadX509KeyPair(filepath.Join(env.ConfigDir, "tls.crt"), filepath.Join(env.ConfigDir, "tls.key"))
 	if err != nil {
 		return err
@@ -100,16 +108,27 @@ func run(ctx context.Context, env *svc.Env) error {
 	oidc := oidcclient.New(*cfg.OIDC, &http.Client{Timeout: 15 * time.Second,
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: companyCA, MinVersion: tls.VersionTLS12}}})
 	dir := &ldapDirectory{cfg: cfg.Directory, tls: &tls.Config{RootCAs: directoryCA, MinVersion: tls.VersionTLS12}}
-	hs := &http.Server{Addr: cfg.Listen, Handler: newServer(cfg.Guide, cfg.AdminGroups, dir, settings, oidc, env.Log).handler(),
+	hs := &http.Server{Addr: cfg.Listen, Handler: newServer(cfg.Guide, cfg.AdminGroups, dir, settings, docs, oidc, env.Log).handler(),
 		ReadHeaderTimeout: 10 * time.Second, TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
-	errc := make(chan error, 1)
-	go func() { errc <- hs.ListenAndServeTLS("", "") }()
-	env.Log.Info("listening", "address", cfg.Listen)
+	servers := []*http.Server{hs}
+	if cfg.Admin != "" {
+		servers = append(servers, &http.Server{Addr: cfg.Admin, Handler: documentsAPI(docs, env.Log), ReadHeaderTimeout: 10 * time.Second,
+			TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: directoryCA, ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}})
+	}
+	errc := make(chan error, len(servers))
+	for _, s := range servers {
+		go func() { errc <- s.ListenAndServeTLS("", "") }()
+	}
+	env.Log.Info("listening", "address", cfg.Listen, "admin", cfg.Admin)
 	select {
 	case <-ctx.Done():
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return hs.Shutdown(sctx)
+		var errs []error
+		for _, s := range servers {
+			errs = append(errs, s.Shutdown(sctx))
+		}
+		return errors.Join(errs...)
 	case err := <-errc:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil

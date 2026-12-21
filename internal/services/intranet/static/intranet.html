@@ -10,7 +10,7 @@
 <body>
 <header>
   <h1>{{.Company}}</h1>
-  <nav aria-label="On this page"><a href="#contacts">Contacts</a> <a href="#services">Services</a></nav>
+  <nav aria-label="On this page"><a href="#contacts">Contacts</a> <a href="#services">Services</a>{{if .Kinds}} <a href="#documents">Documents</a>{{end}}</nav>
   <span id="me">{{.User}}</span>
   <button id="logout" class="ghost" type="button">Sign out</button>
 </header>
@@ -87,7 +87,19 @@
   </div>
 </section>
 
-{{if .Admin}}<section id="settings" class="noprint">
+{{if .Kinds}}<section id="documents">
+  <h2>Documents</h2>
+  <div class="cards">
+    {{range .Kinds}}<article>
+      <h3>{{.Title}}</h3>
+      <ul>{{range .Documents}}
+        <li><a href="/documents/{{.ID}}">{{.Title}}</a> <span class="help">{{.Name}}, {{.Updated.Format "2006-01-02"}}</span></li>{{end}}
+      </ul>
+    </article>{{end}}
+  </div>
+</section>
+
+{{end}}{{if .Admin}}<section id="settings" class="noprint">
   <h2>Settings</h2>
   <p class="help">Only administrators see this. Phone numbers and roles are changed on the conductor's Users page.</p>
   <form id="settings-form">
