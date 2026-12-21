@@ -42,6 +42,11 @@ WINDOWS_GOBIN = $(shell GOTOOLCHAIN=$(SOCD_GO) go env GOPATH)/bin/windows_amd64
 WIMBOOT_VERSION ?= v2.8.0
 WIMBOOT_SHA256 ?= 74d4bf3d09386ccbbe907d9db59030f8cd8c88f7b4ccb799d386f31def11b3fe
 
+# WireGuard för Windows ger Windows-datorerna deras VPN-tunnel (ADR 0018).
+# Klienthanteringen delar ut den som paket.
+WIREGUARD_VERSION ?= 1.1.1
+WIREGUARD_SHA256 ?= 7bfed60ad61b785c914b38b61555a975488e1d3ec472dbfb2fcdf498fca75242
+
 windows:
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/windows/ec-klient.exe ./cmd/ec-klient
 	GOTOOLCHAIN=$(SOCD_GO) GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOFLAGS=-trimpath \
@@ -49,6 +54,8 @@ windows:
 	install -D -m 0644 $(WINDOWS_GOBIN)/socd-agent.exe $(BIN)/windows/socd-agent.exe
 	curl -sSfL -o $(BIN)/windows/wimboot https://github.com/ipxe/wimboot/releases/download/$(WIMBOOT_VERSION)/wimboot
 	echo "$(WIMBOOT_SHA256)  $(BIN)/windows/wimboot" | sha256sum -c -
+	curl -sSfL -o $(BIN)/windows/wireguard-amd64.msi https://download.wireguard.com/windows-client/wireguard-amd64-$(WIREGUARD_VERSION).msi
+	echo "$(WIREGUARD_SHA256)  $(BIN)/windows/wireguard-amd64.msi" | sha256sum -c -
 
 # Klientagenten och socd-agent för Mac och Linux (ADR 0015), som
 # klienthanteringen delar ut från /klienter i tjänsternas rotkatalog.

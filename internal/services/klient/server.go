@@ -33,6 +33,13 @@ const AgentFile = "ec-klient.exe"
 // SocdAgentFile är socd-agent för Windows bland de inbyggda filerna.
 const SocdAgentFile = "socd-agent.exe"
 
+// WireGuardMSI är WireGuard för Windows bland de inbyggda filerna. Windows-
+// datorerna behöver den för sin VPN-tunnel (ADR 0018).
+const WireGuardMSI = "wireguard-amd64.msi"
+
+// WireGuardExe är var WireGuard för Windows installeras.
+const WireGuardExe = `C:\Program Files\WireGuard\wireguard.exe`
+
 // CCCPToolFile är granskningsverktyget som datorerna hämtar (ADR 0017).
 const CCCPToolFile = "wincompliance-tool.zip"
 
@@ -62,7 +69,13 @@ type Server struct {
 	CCCPTool string
 	// SignSocd utfärdar ett klientcertifikat för socd från företagets PKI.
 	SignSocd func(ctx context.Context, csrPEM, name string) (klientapi.SocdCertResponse, error)
-	Log      *slog.Logger
+	// VPN lägger in datorerna i VPN:et, eller nil (ADR 0018). VPNDomain är
+	// företagets domän och IP klienthanteringens LAN-adress, som datorerna
+	// känner igen kontoret på.
+	VPN       VPNService
+	VPNDomain string
+	IP        string
+	Log       *slog.Logger
 
 	mu     sync.Mutex
 	hashes map[string]string // sökväg -> sha256, med mtid
@@ -216,6 +229,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/enroll", s.enroll)
 	mux.HandleFunc("POST /v1/checkin", s.agent(s.checkin))
 	mux.HandleFunc("POST /v1/socd-cert", s.agent(s.socdCert))
+	mux.HandleFunc("POST /v1/escrow", s.agent(s.escrow))
 	mux.HandleFunc("GET /v1/paket/{name}", s.agent(func(w http.ResponseWriter, r *http.Request, _ klientapi.Client) {
 		name := r.PathValue("name")
 		if !validPkg.MatchString(name) {
@@ -223,8 +237,8 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		p := filepath.Join(s.PackageDir, name)
-		if name == SocdAgentFile {
-			p = filepath.Join(s.BuiltinDir, SocdAgentFile)
+		if name == SocdAgentFile || name == WireGuardMSI {
+			p = filepath.Join(s.BuiltinDir, name)
 		} else if name == CCCPToolFile && s.CCCPTool != "" {
 			p = s.CCCPTool
 		} else if validUnixAgent.MatchString(name) && strings.HasPrefix(name, "socd-agent-") {
@@ -336,7 +350,28 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 	}
 	in.Hardening = harda.For(platform)
 	in.CCCP = s.cccp()
+	if platform == klientapi.Windows {
+		in.LocalAdmin = &klientapi.LocalAdmin{Name: LocalAdminName, RotateDays: 30}
+		in.BitLocker = true
+	}
+	in.VPN = s.vpnFor(r.Context(), c, rep)
+	if in.VPN != nil && platform == klientapi.Windows {
+		if p := s.wireguardPackage(); p != nil {
+			in.Packages = append([]klientapi.Package{*p}, in.Packages...)
+		}
+	}
 	writeJSON(w, http.StatusOK, in)
+}
+
+// wireguardPackage är WireGuard för Windows som paket, eller nil om filen
+// saknas. DO_NOT_LAUNCH hindrar att programmet öppnas för användaren.
+func (s *Server) wireguardPackage() *klientapi.Package {
+	sum, err := s.fileHash(filepath.Join(s.BuiltinDir, WireGuardMSI))
+	if err != nil {
+		return nil
+	}
+	return &klientapi.Package{Name: WireGuardMSI, Platform: klientapi.Windows, SHA256: sum,
+		URL: strings.TrimRight(s.BaseURL, "/") + "/v1/paket/" + WireGuardMSI, Args: []string{"DO_NOT_LAUNCH=1"}, DetectFile: WireGuardExe}
 }
 
 // cccp ger CCCP-servern och var verktyget finns, eller nil om servern eller
@@ -398,8 +433,42 @@ func (s *Server) socdCert(w http.ResponseWriter, r *http.Request, c klientapi.Cl
 }
 
 // AdminHandler är dirigentens API (ömsesidig TLS med dirigentens CA).
+// LocalAdminName är det lokala administratörskontot på Windows-datorerna
+// (ADR 0016).
+const LocalAdminName = "ec-admin"
+
+var validEscrowName = regexp.MustCompile(`^[A-Za-z0-9:._-]{1,40}$`)
+
+// escrow tar emot ett administratörslösenord eller en BitLocker-nyckel.
+func (s *Server) escrow(w http.ResponseWriter, r *http.Request, c klientapi.Client) {
+	var e klientapi.Escrow
+	if !decode(w, r, &e) {
+		return
+	}
+	if (e.Kind != klientapi.EscrowAdmin && e.Kind != klientapi.EscrowBitLocker) || !validEscrowName.MatchString(e.Name) || len(e.Secret) < 8 || len(e.Secret) > 200 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltig hemlighet"})
+		return
+	}
+	if err := s.Store.Escrow(c.ID, e); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.log().Info("hemlighet sparad", "dator", c.Hostname, "typ", e.Kind, "namn", e.Name)
+	writeJSON(w, http.StatusOK, map[string]string{})
+}
+
 func (s *Server) AdminHandler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/klienter/{id}/hemligheter", func(w http.ResponseWriter, r *http.Request) {
+		sec, ok := s.Store.Secrets(r.PathValue("id"))
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "okänd dator"})
+			return
+		}
+		// Varje visning loggas, så att den syns i socd.
+		s.log().Warn("hemligheter visade", "dator", r.PathValue("id"))
+		writeJSON(w, http.StatusOK, sec)
+	})
 	mux.HandleFunc("GET /v1/klienter", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, s.Store.Clients())
 	})
@@ -409,6 +478,11 @@ func (s *Server) AdminHandler() http.Handler {
 			return
 		}
 		s.log().Warn("dator spärrad", "id", r.PathValue("id"))
+		if s.VPN != nil {
+			if err := s.VPN.Delete(r.Context(), r.PathValue("id")); err != nil {
+				s.log().Error("kunde inte ta bort den spärrade datorn ur VPN:et", "id", r.PathValue("id"), "fel", err)
+			}
+		}
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /v1/policy", func(w http.ResponseWriter, _ *http.Request) {
@@ -451,7 +525,7 @@ func (s *Server) AdminHandler() http.Handler {
 	})
 	mux.HandleFunc("PUT /v1/paket/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if !validPkg.MatchString(name) || name == SocdAgentFile || name == CCCPToolFile || validUnixAgent.MatchString(name) {
+		if !validPkg.MatchString(name) || name == SocdAgentFile || name == WireGuardMSI || name == CCCPToolFile || validUnixAgent.MatchString(name) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltigt paketnamn"})
 			return
 		}

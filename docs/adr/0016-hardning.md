@@ -32,6 +32,7 @@ Allt ligger i imagen, så att maskinen är härdad redan när den startar först
 - Imagen får paketen `auditd`, `sudo`, `libpam-pwquality` och `nftables`. dpkg:s databas behålls (`CleanPackageMetadata=auto`) så att CCCP och SBOM:er ser vilka paket som finns.
 - Installationsprogrammet monterar `/dev/shm` med `nosuid,nodev,noexec`.
 - Dirigenten får en egen brandvägg (`ec-brandvagg.service`, `brandvagg-dirigent.nft`): allt in nekas utom GUI:t (TCP 8080), värdarnas parningsannonser (UDP 7445), DHCP-svar och ICMP. Dirigenten ansluter själv till värdarna och socd, så svaren släpps in som etablerad trafik.
+- Värdarna får en egen brandvägg som värdagenten sköter (`internal/hostfw`, tabellen `inet ec_vard`), eftersom portarna beror på vilka tjänster planen lägger på värden. Allt in nekas utom värdagentens API (TCP 7443), svar, ICMP, DHCP-svar, trafik från containrarnas egna nät (`podman*`) och de portar som varje arbetslast med `HostNetwork` anger i `Workload.Inbound`. Portarna öppnas innan tjänsten startar och stängs när den tas bort, och sparas i `brandvagg.json` så att de laddas igen när värden startar om. Brandväggen laddas först efter parningen. Trafik som routas eller bryggas (internet för klienterna, VM:ar på `br0`, publicerade containerportar) går genom forward och påverkas inte; gränsen mot internet sköter routerns brandväggstjänst i sina egna tabeller. En arbetslast med `HostNetwork` som saknar `Inbound` gör att brandväggen står öppen, så att en ny tjänst inte slutar fungera tyst; ett test i `cmd/dirigent` ser till att alla dirigentens arbetslaster anger portar. Tjänster som körde innan värden fick brandväggen räknas också dit tills dirigenten har deployat om dem.
 
 ### Windows-klienter
 
@@ -45,6 +46,14 @@ Klienthanteringen får en inbyggd härdning som gäller alla Windows-klienter oc
 
 Skripten ligger i `internal/services/klient/harda`. Resultatet (när skriptet senast kördes och eventuellt fel) rapporteras vid incheckningen och visas i kolumnen *Härdad* på sidan Datorer.
 
+### Administratörskonto och BitLocker på Windows
+
+Klienthanteringen fungerar som LAPS och som förvaring av BitLocker-nycklar, eftersom Samba AD inte klarar något av det:
+
+- Agenten skapar det lokala kontot `ec-admin` i gruppen Administratörer (SID S-1-5-32-544) med ett slumpat lösenord på 24 tecken som är unikt per dator och byts var 30:e dag. Lösenordet lämnas till klienthanteringen över ömsesidig TLS innan det sätts. När kontot finns stängs den inbyggda administratören (RID 500) av.
+- Agenten lägger till en återställningsnyckel på systemdisken, lämnar den till klienthanteringen och slår först därefter på BitLocker med TPM (XTS-AES 256, bara använt utrymme). En dator utan TPM visas som "ingen TPM".
+- Klienthanteringen sparar hemligheterna per dator, med det föregående lösenordet kvar om datorn inte hann byta. De syns inte i listan över datorer, utan visas med knappen *Visa* på sidan Datorer, och varje visning loggas till socd. De ingår i klienthanteringens nattliga backup ([ADR 0014](0014-backup.md)).
+
 ### Mac- och Linux-klienter
 
 Samma mekanism som för Windows, med ett `sh`-skript per plattform. På Linux samma inställningar som för dirigent och värdar (ett test i `internal/services/klient/harda` ser till att kärninställningarna är desamma), plus `ufw` eller `firewalld` med inkommande nekat, skärmlås i GNOME, ingen automatisk inloggning och SSH-inställningar om SSH-servern finns. Skriptet fungerar på Debian- och Ubuntu-familjen och Fedora/RHEL. På Mac: brandvägg med smygläge, Gatekeeper, automatiska uppdateringar, skärmlås, inga lösenordstips, inloggningstext, lösenordspolicy med `pwpolicy` och avstängd fildelning och fjärrhantering. FileVault slås inte på av skriptet eftersom det kräver användarens lösenord; det görs med profilen ([ADR 0015](0015-mac-och-linux-klienter.md)) och visas som avvikelse tills dess.
@@ -54,19 +63,16 @@ Samma mekanism som för Windows, med ett `sh`-skript per plattform. På Linux sa
 | Kontroll | Maskin | Varför | Vad som gäller |
 | --- | --- | --- | --- |
 | WC-LNX-NET-001 IPv4-forwarding | Värdar | Routervärden och värdar med containrar eller VM:ar måste vidarebefordra trafik | Gränsen mot internet skyddas av brandväggstjänsten ([ADR 0006](0006-varden-ar-router.md)) |
-| WC-LNX-NET-020/021 värdbrandvägg | Värdar | Tjänsterna lyssnar på egna adresser och portar som beror på planen. En brandvägg med policy drop kräver att värdagenten öppnar portarna för varje arbetslast | Uppföljning: värdagenten ska öppna arbetslasternas portar i en egen tabell. Routervärdens brandvägg nekar redan allt in från WAN |
 | WC-LNX-LOG-022 central loggning | Dirigent, värdar | Loggarna skickas till socd av dirigenten och värdagenten själva och av socd-agent ([ADR 0009](0009-socd-tar-emot-alla-loggar.md)), som CCCP inte känner igen | CCCP bör känna igen socd-agent; tas upp med CCCP |
 | WC-LNX-MAL-001 AppArmor | Dirigent, värdar | AppArmor-profilerna skulle också gälla Podman och libvirt och måste provas mot alla tjänster först | Uppföljning |
 | WC-LNX-MAL-002/003 EDR och filintegritet | Dirigent, värdar | Ingen EDR ingår. Filintegriteten för programmen ges av att imagen byggs om från USB-minnet | socd larmar på misstänkt beteende |
 | WC-LNX-UPD-002/003 uppdateringar | Dirigent, värdar | Imagen har ingen apt; maskinerna uppdateras med en ny USB-image | Ny image byggs vid säkerhetsuppdateringar |
 | WC-LNX-KRN-012 Secure Boot | Dirigent, värdar | Imagen är inte signerad | Känd begränsning i `image/README.md` |
 | WC-SYS-013 utskriftshanteraren | Windows | Användarna kan behöva skriva ut, och skrivarservice ingår inte i planen än | Point and Print-skydden är på |
-| WC-CRY-002 med flera, BitLocker | Windows | Återställningsnyckeln måste sparas någonstans innan disken krypteras, och Samba AD har inget stöd för det | Uppföljning: agenten slår på BitLocker och lämnar nyckeln till valvet |
 | WC-AUTH-007, WC-MAL-025, WC-PLT-002 VBS | Windows-VM:ar | Kräver nästlad virtualisering på värden | Gäller fysiska datorer |
-| WC-AUTH-009 LAPS | Windows | Samba AD har inte Windows LAPS-schemat. Den inbyggda administratörens lösenord slumpas per dator och sparas i valvet ([ADR 0008](0008-windows-klienter.md)), vilket ger samma skydd | Entra-anslutna datorer kan använda Windows LAPS när tenanten slår på det |
+| WC-AUTH-009 LAPS | Windows | CCCP letar efter Windows LAPS-policyn. Samba AD har inte LAPS-schemat, så klienthanteringen gör samma sak själv (se nedan) | Unikt lösenord per dator som byts var 30:e dag |
 | WC-LNX-SSH-018 SSH-åtkomst per grupp | Linux-klienter | Vilka som får logga in med SSH beror på vem som använder datorn | Sätts av den som slår på SSH |
 | WC-LNX-SVC-008 CUPS | Linux-klienter | Användarna skriver ut | Skrivardelning och avahi stängs av |
-| WC-ACC-030 inbyggda administratören | Windows | Kontot är reservåtkomst med slumpat lösenord i valvet ([ADR 0008](0008-windows-klienter.md)) | Uppföljning: eget administratörskonto med lösenord i valvet, sedan stängs kontot av |
 
 ## Konsekvenser
 

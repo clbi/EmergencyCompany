@@ -449,3 +449,33 @@ func TestContainerLogs(t *testing.T) {
 		t.Fatalf("saknad container: %v", err)
 	}
 }
+
+// Två arbetslaster som startas samtidigt kan båda försöka skapa nätet; den
+// som kommer sist får "already exists" och ska ändå starta (hittat med
+// image/e2e).
+func TestContainersApplyNetworkCreatedConcurrently(t *testing.T) {
+	f := &fakePodman{ctr: map[string]map[string]string{}}
+	exists := 0
+	run := func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if args[0] == "network" {
+			switch args[1] {
+			case "exists":
+				exists++
+				if exists == 1 {
+					return nil, errors.New("exit status 1")
+				}
+				return nil, nil
+			case "create":
+				return nil, errors.New("Error: network name ec already used: network already exists")
+			}
+		}
+		return f.run(ctx, name, args...)
+	}
+	c := &Containers{Run: run, DataRoot: t.TempDir()}
+	if _, err := c.Apply(context.Background(), agentapi.Workload{Name: "db", Image: "img", Network: "ec"}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if exists != 2 {
+		t.Fatalf("network exists anropades %d gånger, vill ha 2", exists)
+	}
+}

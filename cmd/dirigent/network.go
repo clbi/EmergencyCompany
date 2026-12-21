@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -285,7 +286,9 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "brandvagg", Service: "firewall",
 		HostNetwork: true, IPForward: true, Capabilities: []string{"NET_ADMIN"},
-		Files: map[string]string{"config.json": mustJSON(cfg)},
+		// Routern tar inte emot något själv; VPN:et öppnar sin port.
+		Inbound: &agentapi.Inbound{},
+		Files:   map[string]string{"config.json": mustJSON(cfg)},
 	})
 }
 
@@ -336,7 +339,8 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, fmt.Sprintf("startar DNS för %s på %s, frågor om internet skickas till %s", s.Domain, r, strings.Join(upstream, ", ")))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dns", Service: "dns", HostNetwork: true,
-		Files: map[string]string{"config.json": mustJSON(cfg)},
+		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(53), agentapi.UDP(53))},
+		Files:   map[string]string{"config.json": mustJSON(cfg)},
 	})
 }
 
@@ -348,7 +352,7 @@ func (env *Env) ntp(ctx context.Context, sc *plan.StepContext) error {
 	cfg := ntp.Config{Listen: net.JoinHostPort(s.Addr.Router.String(), "123")}
 	sc.Progress(0.3, "startar tidsservern på "+s.Addr.Router.String())
 	return env.deploy(ctx, sc, s, agentapi.Workload{
-		Name: "ntp", Service: "ntp", HostNetwork: true,
+		Name: "ntp", Service: "ntp", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(123)},
 		Files: map[string]string{"config.json": mustJSON(cfg)},
 	})
 }
@@ -374,7 +378,8 @@ func (env *Env) dhcp(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, fmt.Sprintf("startar DHCP på %s: delar ut %s–%s", s.LAN, cfg.RangeStart, cfg.RangeEnd))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dhcp", Service: "dhcp", HostNetwork: true, Data: true, Capabilities: []string{"NET_RAW"},
-		Files: map[string]string{"config.json": mustJSON(cfg)},
+		Inbound: &agentapi.Inbound{Ports: agentapi.UDP(67)},
+		Files:   map[string]string{"config.json": mustJSON(cfg)},
 	})
 }
 
@@ -411,6 +416,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) e
 	sc.Progress(0.2, "startar katalogen för "+ldap.BaseDN(s.Domain))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "ldap", Service: "ldap", HostNetwork: true, Data: true,
+		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(389, 636, 7389)},
 		Files: map[string]string{
 			"config.json": mustJSON(cfg),
 			"tls.crt":     crt,

@@ -242,7 +242,11 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 	if w.Network != "" {
 		if _, err := c.run(ctx, "network", "exists", w.Network); err != nil {
 			if _, err := c.run(ctx, "network", "create", w.Network); err != nil {
-				return agentapi.WorkloadStatus{}, fmt.Errorf("skapa nätet %s: %w", w.Network, err)
+				// Två steg kan skapa samma nät samtidigt (till exempel chatten
+				// och CCCP:s databas); då räcker det att nätet finns.
+				if _, eerr := c.run(ctx, "network", "exists", w.Network); eerr != nil {
+					return agentapi.WorkloadStatus{}, fmt.Errorf("skapa nätet %s: %w", w.Network, err)
+				}
 			}
 		}
 	}

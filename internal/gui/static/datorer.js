@@ -24,6 +24,36 @@ function when(t) {
 const openLogs = new Set();
 let candidateKey = "";
 let timer = null;
+// Visade hemligheter (administratörslösenord, BitLocker-nycklar) per dator.
+const shownSecrets = new Map();
+
+// secretsButton visar eller döljer datorns hemligheter på en egen rad.
+function secretsButton(c) {
+  if (!c.report || (!c.report.localAdmin && !c.report.bitlocker)) return "–";
+  const shown = shownSecrets.has(c.id);
+  return el("button", { type: "button", onclick: async () => {
+    if (shown) { shownSecrets.delete(c.id); load(); return; }
+    try {
+      const r = await fetch(`api/datorer/klienter/${encodeURIComponent(c.id)}/hemligheter`);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.statusText);
+      shownSecrets.set(c.id, j);
+    } catch (e) {
+      shownSecrets.set(c.id, [{ kind: "", name: "Kunde inte hämta", secret: e.message }]);
+    }
+    load();
+  } }, shown ? "Dölj" : "Visa");
+}
+
+function secretsRow(c, cols) {
+  const list = shownSecrets.get(c.id);
+  if (!list) return null;
+  const label = (x) => x.kind === "bitlocker" ? `BitLocker-nyckel (${x.name})` : x.kind === "admin" ? `Lösenord för ${x.name}` : x.name;
+  return el("tr", {}, el("td", { colspan: cols },
+    ...(list.length ? list : [{ name: "Inga sparade hemligheter än", secret: "" }]).map((x) =>
+      el("div", {}, label(x) + (x.secret ? ": " : ""), el("span", { class: "mono" }, x.secret),
+        x.updated ? el("span", { class: "help" }, " (" + when(x.updated) + ")") : null))));
+}
 
 async function showLog(host, name, box) {
   box.textContent = "hämtar loggen…";
@@ -119,6 +149,14 @@ function renderCandidates(cands) {
   }
 }
 
+// vpnText är datorns VPN-tunnel (ADR 0018): uppe utanför kontoret, nere på kontoret.
+function vpnText(v) {
+  if (!v || v.state === "av") return "–";
+  if (v.state === "kontoret") return "på kontoret";
+  if (v.state === "fel") return "fel";
+  return `uppe (${v.address})`;
+}
+
 function renderClients(clients, note) {
   $("clients-note").textContent = note || (clients.length ? "" : "Inga datorer har checkat in än. De syns här några minuter efter att installationen är klar.");
   $("clients").hidden = !clients.length;
@@ -128,8 +166,9 @@ function renderClients(clients, note) {
     const r = c.report || {};
     const pk = r.packages || [];
     const h = r.hardening;
+    const v = r.vpn;
     const errors = [...(r.errors || []), ...pk.filter((p) => p.error).map((p) => `${p.name}: ${p.error}`),
-      ...(h && h.error ? [`härdning: ${h.error}`] : [])];
+      ...(h && h.error ? [`härdning: ${h.error}`] : []), ...(v && v.error ? [`VPN: ${v.error}`] : [])];
     const stale = c.lastSeen && Date.now() - new Date(c.lastSeen) > 30 * 60000;
     body.append(el("tr", { class: c.revoked ? "disabled" : (errors.length ? "bad" : "") },
       el("td", { class: "nowrap" }, c.hostname + (c.revoked ? " (spärrad)" : "")),
@@ -137,11 +176,16 @@ function renderClients(clients, note) {
       el("td", { class: stale ? "err" : "" }, when(c.lastSeen)),
       el("td", { class: "mono nowrap" }, (r.addresses || []).join(", ") || "–"),
       el("td", {}, r.socd ? "ja" : "nej"),
+      el("td", { class: v && v.state === "fel" ? "err nowrap" : "nowrap" }, vpnText(v)),
       el("td", { class: h && h.error ? "err" : "" }, h ? (h.error ? "misslyckades " : "") + when(h.applied) : "–"),
       el("td", { class: r.cccp && !r.cccp.ok ? "err" : "", title: (r.cccp && r.cccp.error) || "" },
         !r.cccp ? "–" : (r.cccp.ok ? "rapport " : "misslyckades ") + when(r.cccp.lastScan)),
+      el("td", {}, r.bitlocker || "–"),
+      el("td", {}, secretsButton(c)),
       el("td", {}, pk.length ? `${pk.filter((p) => p.installed).length} av ${pk.length} installerade` : "–"),
       el("td", {}, errors.join("; ") || "–")));
+    const extra = secretsRow(c, 13);
+    if (extra) body.append(extra);
   }
 }
 
