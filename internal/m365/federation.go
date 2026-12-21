@@ -9,22 +9,22 @@ import (
 	"net/url"
 )
 
-// Federation är identitetstjänsten som företagets domän federeras till, så
-// att användarna loggar in i Microsoft 365 med sin passkey (SAML 2.0).
+// Federation is the identity service the company's domain is federated to, so
+// that the users sign in to Microsoft 365 with their passkey (SAML 2.0).
 type Federation struct {
-	// DisplayName visas av Microsoft, till exempel företagets namn.
+	// DisplayName is shown by Microsoft, for example the company's name.
 	DisplayName string
-	// IssuerURI är identitetstjänstens SAML-identitet (Issuer i svaren).
+	// IssuerURI is the identity service's SAML identity (Issuer in the responses).
 	IssuerURI string
-	// SignInURI tar emot Microsofts AuthnRequest (HTTP-POST).
+	// SignInURI receives Microsoft's AuthnRequest (HTTP-POST).
 	SignInURI string
-	// SignOutURI är dit Microsoft skickar användaren vid utloggning.
+	// SignOutURI is where Microsoft sends the user at sign-out.
 	SignOutURI string
-	// SigningCert är identitetstjänstens signeringscertifikat (DER).
+	// SigningCert is the identity service's signing certificate (DER).
 	SigningCert []byte
 }
 
-// federationConfig är en internalDomainFederation i Graph.
+// federationConfig is an internalDomainFederation in Graph.
 type federationConfig struct {
 	ODataType          string `json:"@odata.type,omitempty"`
 	ID                 string `json:"id,omitempty"`
@@ -54,10 +54,10 @@ func (f Federation) config() (federationConfig, error) {
 		SignOutURI:         f.SignOutURI,
 		SigningCertificate: base64.StdEncoding.EncodeToString(f.SigningCert),
 		Protocol:           "saml",
-		// Identitetstjänsten säger när inloggningen var med passkey; då
-		// frågar inte Microsoft efter en andra faktor.
+		// The identity service says when the sign-in was with a passkey; then
+		// Microsoft does not ask for a second factor.
 		MFABehavior: "acceptIfMfaDoneByFederatedIdp",
-		// Identitetstjänsten har ingen "logga in igen"-funktion att be om.
+		// The identity service has no "sign in again" function to ask for.
 		PromptLogin: "disabled",
 	}, nil
 }
@@ -66,10 +66,10 @@ func (c *Client) federationConfigs(ctx context.Context, domain string) ([]federa
 	return list[federationConfig](ctx, c, "/domains/"+url.PathEscape(domain)+"/federationConfiguration")
 }
 
-// Federate gör domänen federerad till identitetstjänsten, eller uppdaterar
-// en befintlig federation (till exempel med ett nytt certifikat). Användare
-// i domänen måste ha onPremisesImmutableId satt till sitt användarnamn
-// (SyncUsers gör det) för att kunna logga in.
+// Federate makes the domain federated to the identity service, or updates
+// an existing federation (for example with a new certificate). Users
+// in the domain must have onPremisesImmutableId set to their user name
+// (SyncUsers does that) to be able to sign in.
 func (c *Client) Federate(ctx context.Context, domain string, f Federation) error {
 	want, err := f.config()
 	if err != nil {
@@ -92,15 +92,15 @@ func (c *Client) Federate(ctx context.Context, domain string, f Federation) erro
 	return nil
 }
 
-// Federated säger om domänen är federerad.
+// Federated says whether the domain is federated.
 func (c *Client) Federated(ctx context.Context, domain string) (bool, error) {
 	have, err := c.federationConfigs(ctx, domain)
 	return len(have) > 0, err
 }
 
-// Unfederate tar bort federationen, så att domänen blir hanterad av
-// Microsoft igen. Användarna loggar då in med lösenord i Microsoft 365,
-// och behöver nya lösenord eftersom de inte har några där.
+// Unfederate removes the federation, so that the domain is managed by
+// Microsoft again. The users then sign in with passwords in Microsoft 365,
+// and need new passwords since they have none there.
 func (c *Client) Unfederate(ctx context.Context, domain string) error {
 	have, err := c.federationConfigs(ctx, domain)
 	if err != nil {

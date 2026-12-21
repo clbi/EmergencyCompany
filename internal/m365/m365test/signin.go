@@ -13,16 +13,16 @@ import (
 	dsig "github.com/russellhaering/goxmldsig"
 )
 
-// EntraEntityID är Entra ID:s SAML-identitet.
+// EntraEntityID is Entra ID's SAML identity.
 const EntraEntityID = "urn:federation:MicrosoftOnline"
 
-// SignInURL är tenantens motsvarighet till
-// https://login.microsoftonline.com/login.srf, dit identitetstjänsten
-// skickar SAML-svaret.
+// SignInURL is the tenant's equivalent of
+// https://login.microsoftonline.com/login.srf, where the identity service
+// sends the SAML response.
 func (f *Tenant) SignInURL() string { return f.srv.URL + "/login.srf" }
 
-// AuthnRequest är en SAML AuthnRequest som den Entra ID skickar till en
-// federerad domäns identitetstjänst (HTTP-POST, base64).
+// AuthnRequest is a SAML AuthnRequest such as Entra ID sends to a
+// federated domain's identity service (HTTP-POST, base64).
 func (f *Tenant) AuthnRequest(id string) string {
 	doc := `<samlp:AuthnRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="` + id + `" Version="2.0" IssueInstant="` +
 		time.Now().UTC().Format(time.RFC3339) + `"><saml:Issuer xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">` + EntraEntityID +
@@ -35,16 +35,16 @@ func (f *Tenant) federated(upn string) bool {
 	return f.Federation[dom] != nil
 }
 
-// signIn gör det Entra ID gör med ett SAML-svar från en federerad domän:
-// kontrollerar signaturen mot domänens certifikat, utfärdare, mottagare,
-// tider och att NameID och IDPEmail pekar ut samma aktiva användare.
+// signIn does what Entra ID does with a SAML response from a federated domain:
+// checks the signature against the domain's certificate, issuer, recipient,
+// times and that NameID and IDPEmail point to the same active user.
 func (f *Tenant) signIn(r *http.Request) (upn string, mfa bool, err error) {
 	if err := r.ParseForm(); err != nil {
 		return "", false, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(r.PostFormValue("SAMLResponse"))
 	if err != nil {
-		return "", false, errors.New("SAMLResponse är inte base64")
+		return "", false, errors.New("SAMLResponse is not base64")
 	}
 	doc := etree.NewDocument()
 	if err := doc.ReadFromBytes(raw); err != nil {
@@ -52,21 +52,21 @@ func (f *Tenant) signIn(r *http.Request) (upn string, mfa bool, err error) {
 	}
 	resp := doc.Root()
 	if resp == nil || resp.Tag != "Response" {
-		return "", false, errors.New("inget Response")
+		return "", false, errors.New("no Response")
 	}
 	if sc := resp.FindElement("./Status/StatusCode"); sc == nil || sc.SelectAttrValue("Value", "") != "urn:oasis:names:tc:SAML:2.0:status:Success" {
-		return "", false, errors.New("inloggningen misslyckades hos identitetstjänsten")
+		return "", false, errors.New("the sign-in failed at the identity service")
 	}
 	if d := resp.SelectAttrValue("Destination", ""); d != f.SignInURL() {
-		return "", false, fmt.Errorf("fel Destination %q", d)
+		return "", false, fmt.Errorf("wrong Destination %q", d)
 	}
 	assertion := resp.FindElement("./Assertion")
 	if assertion == nil {
-		return "", false, errors.New("ingen Assertion")
+		return "", false, errors.New("no Assertion")
 	}
 	issuer := assertion.FindElement("./Issuer")
 	if issuer == nil {
-		return "", false, errors.New("ingen Issuer")
+		return "", false, errors.New("no Issuer")
 	}
 	var domain string
 	var fed map[string]any
@@ -76,10 +76,10 @@ func (f *Tenant) signIn(r *http.Request) (upn string, mfa bool, err error) {
 		}
 	}
 	if fed == nil {
-		return "", false, fmt.Errorf("ingen domän är federerad till %q", issuer.Text())
+		return "", false, fmt.Errorf("no domain is federated to %q", issuer.Text())
 	}
 	if fed["preferredAuthenticationProtocol"] != "saml" {
-		return "", false, errors.New("domänen är inte federerad med SAML")
+		return "", false, errors.New("the domain is not federated with SAML")
 	}
 	der, err := base64.StdEncoding.DecodeString(fmt.Sprint(fed["signingCertificate"]))
 	if err != nil {
@@ -87,34 +87,34 @@ func (f *Tenant) signIn(r *http.Request) (upn string, mfa bool, err error) {
 	}
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
-		return "", false, fmt.Errorf("domänens certifikat: %w", err)
+		return "", false, fmt.Errorf("the domain's certificate: %w", err)
 	}
 	vc := dsig.NewDefaultValidationContext(&dsig.MemoryX509CertificateStore{Roots: []*x509.Certificate{cert}})
 	vc.Clock = dsig.NewFakeClockAt(time.Now())
 	signed, err := vc.Validate(assertion)
 	if err != nil {
-		return "", false, fmt.Errorf("signaturen godtas inte: %w", err)
+		return "", false, fmt.Errorf("the signature is not accepted: %w", err)
 	}
 
 	now := time.Now()
 	cond := signed.FindElement("./Conditions")
 	if cond == nil {
-		return "", false, errors.New("inga Conditions")
+		return "", false, errors.New("no Conditions")
 	}
 	nb, _ := time.Parse(time.RFC3339, cond.SelectAttrValue("NotBefore", ""))
 	na, _ := time.Parse(time.RFC3339, cond.SelectAttrValue("NotOnOrAfter", ""))
 	if now.Before(nb) || !now.Before(na) {
-		return "", false, errors.New("svaret är för gammalt eller för nytt")
+		return "", false, errors.New("the response is too old or too new")
 	}
 	if a := signed.FindElement("./Conditions/AudienceRestriction/Audience"); a == nil || a.Text() != EntraEntityID {
-		return "", false, errors.New("fel Audience")
+		return "", false, errors.New("wrong Audience")
 	}
 	if rc := signed.FindElement("./Subject/SubjectConfirmation/SubjectConfirmationData"); rc == nil || rc.SelectAttrValue("Recipient", "") != f.SignInURL() {
-		return "", false, errors.New("fel Recipient")
+		return "", false, errors.New("wrong Recipient")
 	}
 	nid := signed.FindElement("./Subject/NameID")
 	if nid == nil || nid.SelectAttrValue("Format", "") != "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent" {
-		return "", false, errors.New("NameID ska vara persistent")
+		return "", false, errors.New("NameID must be persistent")
 	}
 	attrs := map[string]string{}
 	for _, at := range signed.FindElements("./AttributeStatement/Attribute") {
@@ -124,17 +124,17 @@ func (f *Tenant) signIn(r *http.Request) (upn string, mfa bool, err error) {
 	}
 	upn = attrs["IDPEmail"]
 	if !strings.HasSuffix(upn, "@"+domain) {
-		return "", false, fmt.Errorf("IDPEmail %q hör inte till %s", upn, domain)
+		return "", false, fmt.Errorf("IDPEmail %q does not belong to %s", upn, domain)
 	}
 	u := f.Users[upn]
 	if u == nil {
-		return "", false, fmt.Errorf("användaren %s finns inte", upn)
+		return "", false, fmt.Errorf("the user %s does not exist", upn)
 	}
 	if u["onPremisesImmutableId"] != nid.Text() {
-		return "", false, fmt.Errorf("NameID %q stämmer inte med användarens ImmutableID %v", nid.Text(), u["onPremisesImmutableId"])
+		return "", false, fmt.Errorf("NameID %q does not match the user's ImmutableID %v", nid.Text(), u["onPremisesImmutableId"])
 	}
 	if u["accountEnabled"] != true {
-		return "", false, errors.New("kontot är spärrat")
+		return "", false, errors.New("the account is blocked")
 	}
 	return upn, attrs["http://schemas.microsoft.com/claims/authnmethodsreferences"] == "http://schemas.microsoft.com/claims/multipleauthn", nil
 }
