@@ -21,6 +21,8 @@ nav button[aria-current] { border-color:var(--run); font-weight:600; }
 .row { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; margin-bottom:.75rem; }
 label { display:flex; flex-direction:column; gap:.2rem; font-size:.9rem; flex:1 1 14rem; }
 label.wide { flex-basis:22rem; }
+#save-form > label.check { margin-bottom:.75rem; }
+#saved { margin:1rem 0; }
 label.check { flex-direction:row; align-items:center; gap:.5rem; flex:none; }
 input:not([type=checkbox]):not([type=file]), select, textarea { width:100%; padding:.4rem .6rem; border:1px solid var(--muted); border-radius:.35rem; background:Canvas; }
 input[type=file] { max-width:100%; }

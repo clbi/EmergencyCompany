@@ -102,14 +102,21 @@ $("previous-form").addEventListener("submit", async (ev) => {
 });
 
 // Documents
-async function change(promise) {
+// One change at a time, so that an older answer never replaces a newer one.
+let queue = Promise.resolve();
+function change(path, options) {
+  const next = queue.then(() => changeNow(path, options));
+  queue = next;
+  return next;
+}
+async function changeNow(path, options) {
   $("documents-error").textContent = "";
-  try { render(await promise); return true; } catch (e) { $("documents-error").textContent = e.message; $("documents-error").scrollIntoView({ block: "center" }); return false; }
+  try { render(await api(path, options)); return true; } catch (e) { $("documents-error").textContent = e.message; $("documents-error").scrollIntoView({ block: "center" }); return false; }
 }
 
 async function addFiles(kind, files) {
   for (const f of files) {
-    if (!await change(api("documents?" + new URLSearchParams({ kind, name: f.name }), { method: "POST", body: f }))) return;
+    if (!await change("documents?" + new URLSearchParams({ kind, name: f.name }), { method: "POST", body: f })) return;
   }
 }
 
@@ -119,22 +126,29 @@ const size = (n) => n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + "
 function docRow(d) {
   return el("div", { class: "doc" },
     el("div", { class: "name" }, el("a", { href: "api/documents/" + d.id }, d.title), el("div", { class: "help" }, `${d.name}, ${size(d.size)}, ${new Date(d.updated).toLocaleDateString()}`)),
-    el("label", { class: "check" }, el("input", { type: "checkbox", checked: d.publish, onchange: (ev) => change(api("documents/" + d.id, send("PUT", { publish: ev.target.checked }))) }), "All staff may read it"),
+    el("label", { class: "check" }, el("input", { type: "checkbox", checked: d.publish, onchange: (ev) => change("documents/" + d.id, send("PUT", { publish: ev.target.checked })) }), "All staff may read it"),
     isText(d) ? el("button", { type: "button", onclick: () => edit(d) }, "Edit") : null,
     el("button", { type: "button", "aria-label": "Remove " + d.title, onclick: (ev) => {
-      if (ev.target.dataset.sure) change(api("documents/" + d.id, { method: "DELETE" }));
+      if (ev.target.dataset.sure) change("documents/" + d.id, { method: "DELETE" });
       else { ev.target.dataset.sure = "1"; ev.target.textContent = "Remove for good?"; }
     } }, "Remove"));
 }
 
+// One file input for all kinds, outside what is redrawn.
+let fileKind;
+$("add-file").addEventListener("change", (ev) => {
+  const files = [...ev.target.files];
+  ev.target.value = "";
+  addFiles(fileKind, files);
+});
+
 function kindCard(k) {
   const docs = state.documents.filter((d) => d.kind === k.id);
-  const input = el("input", { type: "file", multiple: true, hidden: true, onchange: (ev) => addFiles(k.id, [...ev.target.files]) });
   const card = el("div", { class: "card kind" + (docs.length ? " has" : "") },
     el("h3", {}, k.title), el("p", { class: "help" }, k.help + (k.forStaff ? " Usually good for all staff to read." : "")),
     ...docs.map(docRow),
-    el("div", { class: "buttons" }, input,
-      el("button", { type: "button", "aria-label": "Add a file: " + k.title, onclick: () => input.click() }, "Add a file"),
+    el("div", { class: "buttons" },
+      el("button", { type: "button", "aria-label": "Add a file: " + k.title, onclick: () => { fileKind = k.id; $("add-file").click(); } }, "Add a file"),
       el("button", { type: "button", "aria-label": "Write it here: " + k.title, onclick: () => edit(null, k) }, "Write it here")));
   card.addEventListener("dragover", (ev) => { ev.preventDefault(); card.classList.add("drop"); });
   card.addEventListener("dragleave", () => card.classList.remove("drop"));

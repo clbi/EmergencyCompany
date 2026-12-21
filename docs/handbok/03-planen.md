@@ -16,6 +16,8 @@ The network is not suggested from the package but from the installation's addres
 
 The page also shows internal DNS names that pointed to the old network, DHCP reservations (often printers), computers per operating system and the checklist of what is gathered by hand.
 
+**Crisis documents** on the same page lists the documents from the package. Read the crisis plan and the insurance policy first. Documents can also be added there without a package. The ones ticked under *On the intranet* are published as soon as the intranet is running; go through the choices, since the package may be old.
+
 ## The questions, step by step
 
 ### The company's details

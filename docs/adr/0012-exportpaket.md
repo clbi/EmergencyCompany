@@ -16,6 +16,8 @@ Building the company from a blank slate is technically quick, but gathering whic
 - Domain Admins (RID 512) becomes the group `admins`, which gives administrator rights in the new environment. Other built-in groups and accounts are marked `system` and are not imported.
 - No secrets are exported: no password hashes, BitLocker keys, LAPS passwords or certificates. The old environment is regarded as compromised.
 
+Without flags `ec-export` is a guide that also collects documents ([ADR 0028](0028-crisis-documents.md)).
+
 ## Consequences
 
 - The conductor reads the package on the GUI's Export package page and saves it decrypted in the state directory. The suggestions are filled in when the plan's questions are shown (the technician confirms them). The new network is suggested so that it does **not** clash with the old one, since the old network may still be physically present. The users are imported with the ordinary CSV import on the Users page, with new passwords.

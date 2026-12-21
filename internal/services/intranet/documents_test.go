@@ -1,18 +1,26 @@
 package intranet
 
 import (
+	"context"
+	"crypto/ecdsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/export"
+	"github.com/clbi/emergencycompany/internal/oidcclient"
 	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/svc"
 )
 
 func publishBody(t *testing.T, d export.Document) string {
@@ -83,5 +91,78 @@ func TestDocuments(t *testing.T) {
 	}
 	if code, _ := anna.do("GET", "/documents/"+d.ID, ""); code != http.StatusNotFound {
 		t.Errorf("still there: %d", code)
+	}
+}
+
+// The service itself: the conductor's API only answers those with a certificate from the conductor's CA.
+func TestRunServesDocumentsAPI(t *testing.T) {
+	ca, err := pki.NewCA("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := ca.IssueKeyPair("intranet", pki.Server, []string{"127.0.0.1"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := pki.EncodeKey(cert.PrivateKey.(*ecdsa.PrivateKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	freeAddr := func() string {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = l.Close() }()
+		return l.Addr().String()
+	}
+	cfg, err := json.Marshal(Config{Listen: freeAddr(), Admin: freeAddr(), OIDC: &oidcclient.Config{Issuer: "https://id.example.com"}, Guide: testGuide})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	caPEM := pki.EncodeCert(ca.Cert)
+	for name, data := range map[string][]byte{"config.json": cfg, "ca.crt": caPEM, "directory-ca.crt": caPEM, "tls.crt": pki.EncodeCert(cert.Leaf), "tls.key": key} {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var c Config
+	_ = json.Unmarshal(cfg, &c)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, &svc.Env{Log: slog.New(slog.DiscardHandler), ConfigDir: dir, DataDir: t.TempDir()})
+	}()
+	get := func(certs ...tls.Certificate) (*http.Response, error) {
+		hc := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{RootCAs: ca.Pool(), Certificates: certs}}}
+		return hc.Get("https://" + c.Admin + "/v1/documents")
+	}
+	conductor, err := ca.IssueKeyPair(pki.ConductorName, pki.Client, nil, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res *http.Response
+	for range 100 {
+		if res, err = get(conductor); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != "[]" {
+		t.Fatalf("%s %s", res.Status, body)
+	}
+	if res, err := get(); err == nil {
+		_ = res.Body.Close()
+		t.Fatalf("without a certificate: %s", res.Status)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

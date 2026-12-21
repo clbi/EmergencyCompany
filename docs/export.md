@@ -2,6 +2,16 @@
 
 EmergencyCompany rebuilds the company from a blank slate. It goes much faster if you have, in advance and while the environment is still healthy, taken out what takes longest to gather after an attack: who works there, which groups they belong to, which names and addresses exist in the network. That is what `ec-export` does. The result is an **export package** that the conductor loads (see [ADR 0012](adr/0012-exportpaket.md)).
 
+## The guide
+
+Start the program without flags (on Windows: double-click it) and a guide opens in the web browser. It leads through four steps: open last month's package if there is one, read users and network, add documents, and save. The page only exists on the computer itself, and nothing leaves it.
+
+The documents step asks for what is good to have in a crisis: crisis plan, contact list, insurance policy, how to work without IT, who must be told, prepared messages, business systems and licences, backups, internet provider and domain names, network, printers, contracts, premises, and anything else. Add files, or write the document in the guide; several kinds have a template to fill in. For each document you choose whether all staff should be able to read it. Nothing is chosen from the start.
+
+When the conductor loads the package, the documents end up under *Crisis documents* on the Export package page, and the ones chosen for all staff are published on the intranet once it is running (see [ADR 0028](adr/0028-crisis-documents.md)). A document may be up to 50 MB, and all of them together up to 150 MB.
+
+Don't add passwords to the documents. Keep them in a sealed envelope or in a password manager that can be reached from outside.
+
 ## What is needed and why
 
 | Information | Source | Used for |
@@ -46,6 +56,8 @@ The flags in brief (`ec-export -h` shows them all):
 - `-entra`: Entra ID and M365 via Microsoft Graph. The program shows a code that is entered at microsoft.com/devicelogin; sign in with an account that may read the directory (the Global Reader role is enough). `-entra-tenant foretaget.onmicrosoft.com` if the account exists in several tenants.
 - `-dhcp-server name`: runs `Export-DhcpServer` against the server (Windows only, requires the DHCP tools in RSAT). Otherwise you run `Export-DhcpServer -File dhcp.xml` on the DHCP server and give `-dhcp-xml dhcp.xml`.
 - `-dns-axfr zone@server`: zone transfer from a DNS server outside AD, for example BIND. Can be given several times.
+- `-previous file`: brings along the documents, and what is not read this time, from an earlier package. Use it in scheduled runs, otherwise the documents from the guide are missing in the new package. Users are only taken from the earlier package if neither AD nor Entra ID is read, so that people who have left do not come back.
+- `-guide`: starts the guide even when there are other flags. `-no-browser` only shows the address.
 - `-encrypt`: encrypts the package (AES-256-GCM with a key from scrypt). The passphrase is asked for, or read from `EC_EXPORT_PASSPHRASE` when run as a scheduled task. The AD password can likewise be given in `EC_AD_PASSWORD`.
 
 ## The package
@@ -55,13 +67,14 @@ A zip file (or `.ecx` if it is encrypted) with:
 - `manifest.json`: version, sources, suggestions for the conductor's questions and warnings
 - `anvandare.csv`: active people in the format the GUI's Users page loads, with groups
 - `anvandare.json`, `grupper.json`, `datorer.json`, `dns.json`, `dhcp.json`, `m365-domaner.json`, `m365-licenser.json`: everything that was exported
+- `documents.json` and the folder `documents`: the crisis documents, as ordinary files that can be opened without the conductor
 - `rapport.txt`: summary and a checklist to print
 
 Built-in accounts (krbtgt, Administrator, service accounts with SPNs, guests) and built-in groups (Domain Users, Account Operators ...) are included in the JSON files but marked `system` and left out of the CSV file. AD's own DNS records (`_msdcs`, `_ldap._tcp`, the domain controllers' addresses) are marked `ad`.
 
 ## Routine
 
-Run the export once a month and when many people have joined or left, for example as a scheduled task. Keep the package and the passphrase apart and offline, preferably together with the USB stick. The package contains personal data about all employees.
+Run the export once a month and when many people have joined or left, with the guide or as a scheduled task with `-previous`. Go through the documents at least once a year. Keep the package and the passphrase apart and offline, preferably together with the USB stick. The package contains personal data about all employees.
 
 ## Loading the package in the conductor
 

@@ -108,7 +108,10 @@ _Avoid_: the Office account, Azure.
 
 **Export package** (_exportpaket_)
 What `ec-export` takes out of the company's existing, healthy environment in advance: users, groups and computers from AD and Entra ID, DNS zones, DHCP ranges and suggestions for the conductor's first questions. A zip file, optionally encrypted with a passphrase (`.ecx`), kept offline and loaded by the conductor.
-_Avoid_: backup (the package contains no data or secrets).
+_Avoid_: backup (the package contains no secrets and no data from the file server).
+
+**Crisis documents** (_krisdokument_)
+Documents that are good to have when everything else is down, for example the crisis plan and the insurance policy. Collected with the guide in `ec-export`, kept in the export package and on the conductor, and published on the intranet if the company wants (ADR 0028).
 
 **Backup**
 Encrypted daily copies of everything in the company's environment that cannot be rebuilt from the USB stick: the conductor's state and the services' `/data`. Taken with restic.

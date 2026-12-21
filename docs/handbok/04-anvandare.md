@@ -44,6 +44,8 @@ The computer or phone must trust the company CA, otherwise the browser shows cer
 - Enter the chat team's name once under **Settings** at the bottom of the page (members of `admins` see it). The contact list then links straight to a chat with each person. The name is the part after `chatt.<domain>/` in the address when the chat is open.
 - *Print the list* gives a copy on paper, for when the network is down.
 
+The documents ticked under *Crisis documents* on the Export package page are shown there too, under Documents. Take the tick away and the document disappears from the intranet within a minute.
+
 An environment built before the intranet existed needs the steps Firewall and router, DNS and Sign-in service rerun before the step Intranet with contact list. The decisions are in [ADR 0026](../adr/0026-intranet.md).
 
 ## The vault

@@ -76,19 +76,19 @@ A new release is built every night when the code has changed and otherwise every
 
 ## The export package (done in advance, while the environment is healthy)
 
-`ec-export` takes users, groups, computers, DNS zones and DHCP ranges out of the company's AD and Entra ID. It changes nothing and does not include passwords, hashes, keys or data. Best is for the customer to run it once a month as a scheduled task and keep the package and the passphrase offline, apart.
+`ec-export` takes users, groups, computers, DNS zones and DHCP ranges out of the company's AD and Entra ID. It changes nothing and does not include passwords, hashes, keys or data. Start it without flags and a **guide** opens in the web browser. The guide also collects **documents that are good to have in a crisis**, such as the crisis plan, the insurance policy and supplier contacts, and asks which of them all staff may read on the intranet. Best is for the customer to go through the guide once, then run it every month (as a scheduled task with `-previous`, so that the documents come along), and keep the package and the passphrase offline, apart.
 
-On a domain-joined Windows computer, signed in as an ordinary domain user:
+As a scheduled task, on a domain-joined Windows computer, as an ordinary domain user:
 
 ```powershell
-.\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -entra -encrypt
+.\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -encrypt -previous last-month.ecx
 ```
 
 All flags and what is included are in [docs/export.md](../export.md).
 
 If you arrive after the attack and there is no package: don't run `ec-export` against a domain controller that may be compromised unless you know what you are doing. Rather add the users from a payroll list or a CSV file (see [chapter 4](04-anvandare.md)).
 
-Print the package's `rapport.txt`. At the end of it is a checklist of what cannot be taken out automatically: sign-in at the domain registrar, the internet provider's details, Wi-Fi, line-of-business systems, printers, where the backups are and a contact list.
+Print the package's `rapport.txt`. At the end of it is a checklist of what is still missing, for example sign-in at the domain registrar, the internet provider's details, Wi-Fi, line-of-business systems, printers, where the backups are and a contact list.
 
 ## Gather on site
 

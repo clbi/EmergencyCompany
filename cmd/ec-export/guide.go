@@ -358,9 +358,9 @@ func summary(source string, b *export.Bundle) string {
 	case "entra":
 		return fmt.Sprintf("%d users, %d groups, %d devices, %d domains", len(b.Users), len(b.Groups), len(b.Computers), len(b.Domains))
 	case "dhcp":
-		return fmt.Sprintf("%d address ranges", len(b.DHCP))
+		return fmt.Sprintf("%d address range(s)", len(b.DHCP))
 	}
-	return fmt.Sprintf("%d zones", len(b.DNS))
+	return fmt.Sprintf("%d zone(s)", len(b.DNS))
 }
 
 func (g *guide) run(w http.ResponseWriter, r *http.Request) {

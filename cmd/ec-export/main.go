@@ -161,6 +161,9 @@ func run(ctx context.Context, o options) error {
 	if o.ad {
 		say("Active Directory:")
 		ab, err := exportAD(o)
+		if errors.Is(err, errConnect) {
+			err = fmt.Errorf("%w (try -ad-tls starttls, or -ad-insecure-cert if the certificate comes from an internal CA)", err)
+		}
 		if err != nil {
 			return fmt.Errorf("active directory: %w", err)
 		}
@@ -347,6 +350,8 @@ func findDC(domain string) (string, error) {
 	return strings.TrimSuffix(srvs[0].Target, "."), nil
 }
 
+var errConnect = errors.New("could not connect")
+
 func exportAD(o options) (*export.Bundle, error) {
 	server := o.adServer
 	if server == "" {
@@ -374,7 +379,7 @@ func exportAD(o options) (*export.Bundle, error) {
 		return nil, fmt.Errorf("-ad-tls should be ldaps, starttls or none")
 	}
 	if err != nil {
-		return nil, fmt.Errorf("connect to %s: %w (try -ad-tls starttls, or -ad-insecure-cert if the certificate comes from an internal CA)", server, err)
+		return nil, fmt.Errorf("%w to %s: %w", errConnect, server, err)
 	}
 	defer func() { _ = conn.Close() }()
 	o.say("  connected to %s", server)
