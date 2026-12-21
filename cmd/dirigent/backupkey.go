@@ -100,13 +100,13 @@ func (env *Env) backupKeyStep(ctx context.Context, sc *plan.StepContext) error {
 	if _, err := sc.Ask(ctx, plan.Question{
 		ID:     "backup.nyckel",
 		Prompt: "Print the recovery key and give it to the company's management",
-		Help: "Without these 24 words no backup can be read, not even by you. Print them or copy them by hand, check them, and keep them off site together with the export package's passphrase. The key is shown only this once; a copy is put in the vault under \"Backup: recovery key\".\n\n" +
+		Help: "Without these 24 words no backup can be read, not even by you. Print them or copy them by hand, check them, and keep them off site together with the export package's passphrase. The key is shown only this once; a copy is put in the vault under \"Backup: recovery key\", which only the group admins can see.\n\n" +
 			formatBackupKey(key),
 		Choices: []string{backupKeyConfirmed},
 	}); err != nil {
 		return err
 	}
-	if err := env.vaultPut(ctx, s, "delat/backup", vault.Entry{Title: "Backup: recovery key", Username: "24 words", Value: key,
+	if err := env.vaultPut(ctx, s, "tjanster/backup-recovery-key", vault.Entry{Title: "Backup: recovery key", Username: "24 words", Value: key,
 		Note:    "Encrypts all backups. The printed key is the one that counts, because the vault itself is in the backup.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err

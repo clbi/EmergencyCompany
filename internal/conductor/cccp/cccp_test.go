@@ -74,7 +74,7 @@ func TestStep(t *testing.T) {
 	if cfg.EnrollmentToken != "secret-cccp.registrering" || cfg.OIDC.Issuer != "https://id.contoso.se" || !strings.Contains(cfg.Database, "@ec-cccp-db:5432") {
 		t.Fatalf("config: %+v", cfg)
 	}
-	if d.vault["delat/cccp"].Value != "secret-cccp.admin" || len(d.healthy) != 1 || d.healthy[0] != "https://cccp.contoso.se/healthz" {
+	if d.vault["tjanster/cccp-fallback-account"].Value != "secret-cccp.admin" || len(d.healthy) != 1 || d.healthy[0] != "https://cccp.contoso.se/healthz" {
 		t.Fatalf("vault %+v, health %v", d.vault, d.healthy)
 	}
 	if Redirect(d.site) != "https://cccp.contoso.se/auth/callback" {

@@ -122,7 +122,7 @@ func (c *Capability) Step(ctx context.Context, sc *plan.StepContext) error {
 	}); err != nil {
 		return err
 	}
-	if err := d.VaultPut(ctx, s, "delat/cccp", vault.Entry{Title: "CCCP server (fallback account)", Username: "admin", Value: adminpw,
+	if err := d.VaultPut(ctx, s, "tjanster/cccp-fallback-account", vault.Entry{Title: "CCCP server (fallback account)", Username: "admin", Value: adminpw,
 		URL: "https://" + s.Name(conductor.SvcCCCP), Note: "Sign in with a passkey via the sign-in service (group " + conductor.AdminGroup + "). The account admin is a fallback if the sign-in service does not work.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err

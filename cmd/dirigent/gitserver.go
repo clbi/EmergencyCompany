@@ -468,7 +468,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := protectMain(ctx, api); err != nil {
 		return err
 	}
-	if err := env.vaultPut(ctx, s, "delat/git", vault.Entry{Title: "Git server (the conductor's account)", Username: gitserver.ConductorUser, Value: pw,
+	if err := env.vaultPut(ctx, s, "tjanster/git-conductor-account", vault.Entry{Title: "Git server (the conductor's account)", Username: gitserver.ConductorUser, Value: pw,
 		URL: web, Note: "Sign in with a passkey via the sign-in service. The group " + conductor.AdminGroup + " may write in the environment repo. The conductor's account is used by the conductor and is a fallback if the sign-in service does not work.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err

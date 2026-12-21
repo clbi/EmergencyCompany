@@ -118,6 +118,13 @@ async function signedIn(page, url) {
       }, name);
       if (check(r.status === 200 && r.body.value, `vault: shared password ${name} (HTTP ${r.status})`)) secrets[name] = r.body.value;
     }
+    const listed = await page.evaluate(async () => {
+      const names = async (p) => (await (await fetch(p)).json()).map((e) => e.name);
+      return { shared: await names('/api/delat'), services: await names('/api/tjanster') };
+    });
+    for (const [old, name] of [['socd', 'socd-password'], ['backup', 'backup-recovery-key'], ['git', 'git-conductor-account'], ['cccp', 'cccp-fallback-account']]) {
+      check(!listed.shared.includes(old) && listed.services.includes(name), `vault: ${name} is only shown to the administrators`);
+    }
     save();
 
     // 4. socd
