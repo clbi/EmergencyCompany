@@ -1,6 +1,6 @@
 #!/bin/sh
 # Copies the parts of clbi/unattended-installer that the Windows deployment uses
-# (ADR 0027) from the pinned version into internal/unattended.
+# (ADR 0030) from the pinned version into internal/unattended.
 #
 #   scripts/unattended-installer.sh <commit>
 set -eu

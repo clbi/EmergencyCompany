@@ -1,6 +1,6 @@
 // Package winunattend writes answer files (autounattend.xml) for Windows 11,
 // so that the installation runs without questions (see ADR 0008). The answer file
-// itself is shared with clbi/unattended-installer (ADR 0027).
+// itself is shared with clbi/unattended-installer (ADR 0030).
 package winunattend
 
 import (

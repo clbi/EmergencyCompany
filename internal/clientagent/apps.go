@@ -17,7 +17,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/clientapi"
 )
 
-// Programs that winget installs (ADR 0027) with the script from
+// Programs that winget installs (ADR 0030) with the script from
 // unattended-installer. It can take long, so it runs beside the check-ins.
 const (
 	appsStateFile  = "apps.json"

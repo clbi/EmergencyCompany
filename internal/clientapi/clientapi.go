@@ -40,7 +40,7 @@ type Report struct {
 	Booted        time.Time `json:"booted,omitempty"`
 	// Packages are the result for each package.
 	Packages []PackageResult `json:"packages,omitempty"`
-	// Apps are the result for each program installed with winget (ADR 0027).
+	// Apps are the result for each program installed with winget (ADR 0030).
 	Apps []AppResult `json:"apps,omitempty"`
 	// PackageUpgrade says that the agent can update packages (Package.Upgrade)
 	// and install .dmg on Mac. Older agents do not get such packages.
@@ -105,7 +105,7 @@ type AppResult struct {
 }
 
 // Apps are the programs a Windows computer should have, installed for all
-// users with winget by the script from unattended-installer (ADR 0027).
+// users with winget by the script from unattended-installer (ADR 0030).
 type Apps struct {
 	// IDs are winget ids, for example Mozilla.Firefox.
 	IDs    []string `json:"ids"`
@@ -394,7 +394,7 @@ type Policy struct {
 	// Packages are programs to install. URL and SHA256 are filled in by
 	// client management for packages that have been uploaded to it.
 	Packages []Package `json:"packages,omitempty"`
-	// Apps are winget ids of programs for the Windows computers (ADR 0027).
+	// Apps are winget ids of programs for the Windows computers (ADR 0030).
 	Apps []string `json:"apps,omitempty"`
 	// CheckinMinutes is the time between check-ins, default 5.
 	CheckinMinutes int `json:"checkinMinutes,omitempty"`

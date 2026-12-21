@@ -142,7 +142,7 @@ func (s *Server) packages() map[string]string {
 }
 
 // SetupScript is setup.ps1, which the answer file fetches and runs in specialize.
-// The answer files have its SHA-256, also on USB sticks (ADR 0027), so it must
+// The answer files have its SHA-256, also on USB sticks (ADR 0030), so it must
 // stay the same when the client agent is updated: it fetches the agent's
 // checksum over HTTPS, which the company CA in the script vouches for.
 func (s *Server) SetupScript() ([]byte, error) {

@@ -25,7 +25,7 @@ CCCP_SERVER_GO ?= go1.27.0
 CCCP_TOOL_VERSION ?= 94d2fa5cb8f2feb29b1d44a0a668a7d0fc3a0d73
 
 # The answer file for Windows, the list of programs and the script that installs
-# them are shared with clbi/unattended-installer (ADR 0027). The copies in
+# them are shared with clbi/unattended-installer (ADR 0030). The copies in
 # internal/unattended are committed; "make unattended-installer" renews them.
 UNATTENDED_INSTALLER_VERSION ?= 513fcec78ea7b3226ed0818ab9cb129798d84ed2
 

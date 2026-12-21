@@ -1,5 +1,5 @@
 // Package unattended has the parts shared with clbi/unattended-installer
-// (ADR 0027), which makes USB sticks that install Windows: the answer file, the
+// (ADR 0030), which makes USB sticks that install Windows: the answer file, the
 // list of programs to choose from, and the script that installs them with
 // winget. The files are copied from a pinned version with
 // "make unattended-installer"; change them there, not here.

@@ -151,7 +151,7 @@ type ClientPolicy struct {
 	Updates  ClientUpdates   `yaml:"uppdateringar" json:"uppdateringar"`
 	Registry []RegistryValue `yaml:"register,omitempty" json:"register,omitempty"`
 	Programs []Program       `yaml:"program,omitempty" json:"program,omitempty"`
-	// Apps are winget ids of programs for the Windows computers (ADR 0027).
+	// Apps are winget ids of programs for the Windows computers (ADR 0030).
 	Apps []string `yaml:"apps,omitempty" json:"apps,omitempty"`
 	// CheckinMinutes is the time between the computers' check-ins, default 5.
 	CheckinMinutes int `yaml:"incheckning,omitempty" json:"incheckning,omitempty"`

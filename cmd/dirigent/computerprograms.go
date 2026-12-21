@@ -1,7 +1,7 @@
 package main
 
 // The programs for the Windows computers and the USB stick that installs
-// Windows (ADR 0027), on the Computers page.
+// Windows (ADR 0030), on the Computers page.
 
 import (
 	"context"

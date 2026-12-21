@@ -252,7 +252,7 @@ function renderClients(clients, note) {
 }
 
 // The programs for the Windows computers and the settings for a USB stick
-// (ADR 0027). They are fetched once, so that the refresh does not undo choices
+// (ADR 0030). They are fetched once, so that the refresh does not undo choices
 // that are not saved.
 let catalogIDs = new Set();
 

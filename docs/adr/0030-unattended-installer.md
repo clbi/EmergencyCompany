@@ -1,4 +1,4 @@
-# 27. The Windows deployment shares its parts with unattended-installer
+# 30. The Windows deployment shares its parts with unattended-installer
 
 Status: decided (Claes asked for the shared base, USB and choosing programs; the details are Claude's assumptions)
 
