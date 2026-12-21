@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -157,7 +158,8 @@ func (m *miljoStore) kontroller() []kontroll {
 	}
 	ks := []kontroll{{"directory", m.checkKatalog}}
 	if m.env.Hosts != nil {
-		ks = append(ks, kontroll{"firewall", m.checkBrandvagg}, kontroll{"services", m.checkTjanster}, kontroll{"dns", m.checkDNS})
+		ks = append(ks, kontroll{"firewall", m.checkBrandvagg}, kontroll{"network", m.checkNatverk},
+			kontroll{"services", m.checkTjanster}, kontroll{"dns", m.checkDNS})
 	}
 	return ks
 }
@@ -378,6 +380,70 @@ func (m *miljoStore) missingOpenings(host string, fw agentapi.Firewall, f *miljo
 			}})
 	}
 	return out
+}
+
+// checkNatverk compares the router host's network cards with the file: the
+// LAN card (natverk.lan) is up and has the router's address and the
+// services' addresses in natverk.subnat, and the WAN card (natverk.wan)
+// exists. The firewall service sets the LAN card's addresses when it starts.
+func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
+	if (m.env.StepDone != nil && !m.env.StepDone("router")) || f.Natverk.Subnat == "" || strings.TrimSpace(f.Natverk.LAN) == "" {
+		return nil, nil
+	}
+	ap, err := planAddresses(f.Natverk.Subnat)
+	if err != nil {
+		return nil, err
+	}
+	host, c, err := m.env.routerHost()
+	if err != nil {
+		return nil, nil
+	}
+	info, err := c.Info(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the host %s: %w", host, err)
+	}
+	cards := map[string]agentapi.Interface{}
+	for _, i := range info.Interfaces {
+		cards[i.Name] = i
+	}
+	var problems []string
+	lan := nameOf(f.Natverk.LAN)
+	if card, ok := cards[lan]; !ok {
+		problems = append(problems, "the LAN card "+lan+" is missing")
+	} else {
+		if !card.Up {
+			problems = append(problems, "the LAN card "+lan+" is down")
+		}
+		bits := ap.Subnet.Bits()
+		want := []string{netip.PrefixFrom(ap.Router, bits).String()}
+		for _, n := range serviceNames {
+			want = append(want, netip.PrefixFrom(ap.Services[n], bits).String())
+		}
+		var missing []string
+		for _, w := range want {
+			if !slices.Contains(card.Addresses, w) {
+				missing = append(missing, w)
+			}
+		}
+		if len(missing) > 0 {
+			problems = append(problems, fmt.Sprintf("the LAN card %s lacks %s", lan, strings.Join(missing, ", ")))
+		}
+	}
+	if w := strings.TrimSpace(f.Natverk.WAN); w != "" {
+		if _, ok := cards[nameOf(w)]; !ok {
+			problems = append(problems, "the WAN card "+nameOf(w)+" is missing")
+		}
+	}
+	if len(problems) == 0 {
+		return nil, nil
+	}
+	return []*avvikelse{{ID: "natverket/" + host, Kontroll: "network",
+		Titel:  "The network on " + host + " does not match foretaget.yaml",
+		Detalj: strings.ToUpper(problems[0][:1]) + strings.Join(problems, "; ")[1:] + ". Fix restarts the firewall, which sets the LAN card's addresses again. A missing card needs a person at the host.",
+		ratta: func(ctx context.Context) error {
+			_, err := c.Restart(ctx, "brandvagg")
+			return err
+		}}}, nil
 }
 
 // checkTjanster looks for services that are not running on the hosts.

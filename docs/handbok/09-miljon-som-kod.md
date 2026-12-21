@@ -52,7 +52,7 @@ A push directly to `main` is blocked for everyone except the conductor. Every me
 
 ## Deviations
 
-Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router, that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Deviations** page and raises the alert *Deviation from foretaget.yaml* in socd. The conductor doesn't fix anything by itself; you choose:
+Every hour, and after every reconciliation, the conductor checks that the environment is as the file says: the directory's users and groups, the firewall on the router and the openings in `brandvagg.oppna`, the router's network cards (the LAN card is up with the router's and the services' addresses, the WAN card exists), that the services are running and that the DNS records answer correctly. Whatever differs is shown on the **Deviations** page and raises the alert *Deviation from foretaget.yaml* in socd. The conductor doesn't fix anything by itself; you choose:
 
 - **Fix** makes the environment match the file again: reruns the affected step or restarts the service.
 - **Take into repo** makes the current state the desired one, with a commit in your name. This only works for things that are in the file, for example a user added directly in the directory.

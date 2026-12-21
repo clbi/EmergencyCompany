@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +31,16 @@ type routerRuntime struct {
 	logRuntime
 	mu    sync.Mutex
 	rules string
+	// cards are the host's network cards; restarting the firewall calls
+	// restartFW, which can put the addresses back.
+	cards     []agentapi.Interface
+	restartFW func(r *routerRuntime)
+}
+
+func (r *routerRuntime) info() agentapi.HostInfo {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return agentapi.HostInfo{Hostname: "router", Interfaces: slices.Clone(r.cards)}
 }
 
 const originalRules = "table inet ec_firewall {\n\tchain forward {\n\t\ttype filter hook forward priority filter; policy drop;\n\t}\n}"
@@ -39,6 +50,9 @@ func (r *routerRuntime) Restart(_ context.Context, name string) (agentapi.Worklo
 	defer r.mu.Unlock()
 	if name == "brandvagg" {
 		r.rules = originalRules
+		if r.restartFW != nil {
+			r.restartFW(r)
+		}
 	}
 	return agentapi.WorkloadStatus{Name: name, State: agentapi.Running}, nil
 }
@@ -59,7 +73,7 @@ func routerHostForTest(t *testing.T, reg *hosts.Registry, rt *routerRuntime) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewUnstartedServer(vardagent.Handler(rt, func() agentapi.HostInfo { return agentapi.HostInfo{Hostname: "router"} }, nil,
+	srv := httptest.NewUnstartedServer(vardagent.Handler(rt, rt.info, nil,
 		vardagent.WithFirewall(rt.firewall)))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
 	srv.StartTLS()
@@ -255,5 +269,61 @@ func TestAvvikelseBrandvaggOppning(t *testing.T) {
 	}
 	if n := len(ms.missingOpenings("router", fw, nil)); n != 0 {
 		t.Errorf("deviations without a file: %d", n)
+	}
+}
+
+// The router host's LAN card must have the router's and the services'
+// addresses from natverk.subnat; Fix restarts the firewall, which sets them.
+func TestAvvikelseNatverk(t *testing.T) {
+	ctx := context.Background()
+	env, ms, _, _ := miljoEnv(t)
+	reg, err := hosts.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap, err := planAddresses("10.20.0.0/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := []string{"10.20.0.1/24"}
+	for _, n := range serviceNames {
+		all = append(all, netip.PrefixFrom(ap.Services[n], 24).String())
+	}
+	rt := &routerRuntime{logRuntime: logRuntime{w: map[string]agentapi.WorkloadStatus{}},
+		cards:     []agentapi.Interface{{Name: "eth0", Up: true, Addresses: []string{"192.0.2.10/24"}}, {Name: "eth1", Up: true, Addresses: all}},
+		restartFW: func(r *routerRuntime) { r.cards[1].Addresses, r.cards[1].Up = all, true }}
+	routerHostForTest(t, reg, rt)
+	env.Hosts = reg
+	ms.checks = []kontroll{{"network", ms.checkNatverk}}
+	commitFile(t, ms, "version: 1\nforetag: {namn: Contoso AB, doman: contoso.se}\nnatverk: {subnat: 10.20.0.0/24, lan: eth1 (52:54:00:00:00:01), wan: eth0}\n")
+
+	ms.checkAvvikelser(ctx)
+	if n := len(ms.drift.lista); n != 0 {
+		t.Fatalf("deviations in an untouched network: %v", ms.drift.lista)
+	}
+	// Someone removes a service address and takes the card down.
+	rt.mu.Lock()
+	rt.cards[1].Addresses, rt.cards[1].Up = all[:3], false
+	rt.mu.Unlock()
+	ms.checkAvvikelser(ctx)
+	a := ms.drift.lista["natverket/router"]
+	if a == nil || !strings.Contains(a.Detalj, "is down") || !strings.Contains(a.Detalj, all[3]) || a.KanTaIn {
+		t.Fatalf("deviations = %v", ms.drift.lista)
+	}
+	if err := ms.ratta(ctx, "natverket/router"); err != nil {
+		t.Fatal(err)
+	}
+	ms.checkAvvikelser(ctx)
+	if n := len(ms.drift.lista); n != 0 {
+		t.Fatalf("the deviation remains after Fix: %v", ms.drift.lista)
+	}
+	// A missing WAN card is reported too.
+	rt.mu.Lock()
+	rt.cards = rt.cards[1:]
+	rt.restartFW = nil
+	rt.mu.Unlock()
+	ms.checkAvvikelser(ctx)
+	if a := ms.drift.lista["natverket/router"]; a == nil || !strings.Contains(a.Detalj, "WAN card eth0 is missing") {
+		t.Fatalf("deviations = %v", ms.drift.lista)
 	}
 }
