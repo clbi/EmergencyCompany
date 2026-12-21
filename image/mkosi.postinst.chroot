@@ -29,14 +29,17 @@ install -m 0644 /usr/local/bin/cccp/wincompliance-tool.zip "$r/cccp/"
 rm -rf /usr/local/bin/cccp
 # restic för backupen (ADR 0014): värdagenten kör den och backuplagret rensar med den.
 install -m 0755 /usr/local/bin/restic "$r/restic"
-# Klientagenten, socd-agent och WireGuard (VPN-tunneln, ADR 0018) för
-# Windows, som klienthanteringen delar ut.
+# Klientagenten, socd-agent, WireGuard (VPN-tunneln, ADR 0018) och
+# chattprogrammet (ADR 0020) för Windows, som klienthanteringen delar ut.
 install -d -m 0755 "$r/windows"
 install -m 0644 /usr/local/bin/windows/ec-klient.exe /usr/local/bin/windows/socd-agent.exe \
-	/usr/local/bin/windows/wireguard-amd64.msi "$r/windows/"
-# Klientagenten och socd-agent för Mac och Linux (ADR 0015).
+	/usr/local/bin/windows/wireguard-amd64.msi /usr/local/bin/windows/mattermost-windows-amd64.msi "$r/windows/"
+# Klientagenten, socd-agent och chattprogrammet för Mac och Linux (ADR 0015
+# och 0020).
 install -d -m 0755 "$r/klienter"
 install -m 0644 /usr/local/bin/klienter/* "$r/klienter/"
+# Chattprogrammet är stort och behövs bara i rotkatalogen.
+rm -f /usr/local/bin/windows/mattermost-* /usr/local/bin/klienter/mattermost-*
 # wimboot för nätverksinstallationen; windeploy får den inmonterad.
 install -m 0644 /usr/local/bin/windows/wimboot /usr/lib/emergencycompany/wimboot
 cp /etc/ssl/certs/ca-certificates.crt "$r/etc/ssl/certs/"

@@ -18,6 +18,7 @@ Gå igenom listan från en vanlig dator som är kopplad till den nya switchen, i
 
 - [ ] Du kan logga in på `https://id.<domän>` med ett startlösenord och skapa en passkey.
 - [ ] `https://chatt.<domän>`: inloggning med passkey fungerar. Du är administratör där (först inloggad).
+- [ ] En dator med klientagenten har fått programmet Mattermost inom några minuter. Det öppnar `https://chatt.<domän>` direkt, utan att någon skriver in adressen.
 - [ ] `https://valv.<domän>`: posterna för RADIUS och socd finns, och en medlem i `admins` ser *Tjänsternas lösenord*.
 - [ ] Sidan **Datorer** i dirigenten: alla värdar svarar och inga tjänster är röda.
 - [ ] Wi-Fi: en telefon ansluter med användarnamn och lösenord (EAP-TTLS, PAP).

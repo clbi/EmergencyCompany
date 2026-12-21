@@ -67,6 +67,9 @@ type Server struct {
 	CCCP *klientapi.CCCP
 	// CCCPTool är granskningsverktyget (zip) som datorerna får.
 	CCCPTool string
+	// Chat är företagets chatt, som chattprogrammet installeras och ställs
+	// in för på alla datorer, eller nil.
+	Chat *klientapi.Chat
 	// SignSocd utfärdar ett klientcertifikat för socd från företagets PKI.
 	SignSocd func(ctx context.Context, csrPEM, name string) (klientapi.SocdCertResponse, error)
 	// VPN lägger in datorerna i VPN:et, eller nil (ADR 0018). VPNDomain är
@@ -243,6 +246,8 @@ func (s *Server) Handler() http.Handler {
 			p = s.CCCPTool
 		} else if validUnixAgent.MatchString(name) && strings.HasPrefix(name, "socd-agent-") {
 			p = filepath.Join(s.UnixDir, name)
+		} else if isChatFile(name) {
+			p = s.chatPath(name)
 		}
 		http.ServeFile(w, r, p)
 	}))
@@ -358,6 +363,16 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 	if in.VPN != nil && platform == klientapi.Windows {
 		if p := s.wireguardPackage(); p != nil {
 			in.Packages = append([]klientapi.Package{*p}, in.Packages...)
+		}
+	}
+	if s.Chat != nil {
+		if p := s.chatPackage(rep); p != nil {
+			in.Packages = append(in.Packages, *p)
+		}
+		if platform == klientapi.Windows {
+			in.Registry = append(in.Registry, ChatRegistry(s.Chat)...)
+		} else {
+			in.Chat = s.Chat
 		}
 	}
 	writeJSON(w, http.StatusOK, in)

@@ -64,7 +64,7 @@ func windowsSteps(env *Env, fileServer bool) []plan.Step {
 		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns", "valv"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
-		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd", "cccp", "vpn"}, Run: env.klientStep},
+		{ID: "klienthantering", Title: "Windows: klienthantering", DependsOn: []string{"windows", "pki", "socd", "cccp", "vpn", "chatt"}, Run: env.klientStep},
 		{ID: "windowsmedia", Title: "Windows: installationsmedium", DependsOn: []string{"windows"}, Run: env.mediaStep},
 		{ID: "windeploy", Title: "Windows: nätverksinstallation", DependsOn: []string{"windowsmedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
 		{ID: "windowsvm", Title: "Windows: virtuella datorer", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
@@ -305,7 +305,9 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 		CCCP:   &klientapi.CCCP{Server: "https://" + s.name("cccp"), Token: cccpToken},
 		Policy: klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}},
 		// Alla datorer får en VPN-tunnel som alltid är uppe utanför kontoret (ADR 0018).
-		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.name("vpn"), vpnComputersPort), Domain: s.Domain}}
+		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.name("vpn"), vpnComputersPort), Domain: s.Domain},
+		// Alla datorer får chattprogrammet, inställt på företagets chatt.
+		Chat: &klientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.name("chatt")}}
 	sc.Progress(0.3, "startar klienthanteringen på "+s.name("klient"))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.hosts("pki", "soc", "vpn"),
@@ -556,6 +558,14 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(1, fmt.Sprintf("Windows installeras på %s. Det tar 20–40 minuter; datorerna syns i klienthanteringen när de är klara.", strings.Join(names, ", ")))
 	return nil
+}
+
+// chatName är namnet på företagets chatt i chattprogrammet.
+func chatName(company string) string {
+	if c := strings.TrimSpace(company); c != "" {
+		return c
+	}
+	return "Företagets chatt"
 }
 
 // sambaADPorts är portarna en domänkontrollant behöver (ADR 0016): DNS,

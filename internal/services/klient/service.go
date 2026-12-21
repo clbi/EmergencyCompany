@@ -51,6 +51,9 @@ type Config struct {
 	CCCP *klientapi.CCCP `json:"cccp,omitempty"`
 	// CCCPTool är granskningsverktyget, standard /cccp/wincompliance-tool.zip.
 	CCCPTool string `json:"cccpTool,omitempty"`
+	// Chat är företagets chatt: chattprogrammet installeras och ställs in
+	// för den på alla datorer.
+	Chat *klientapi.Chat `json:"chat,omitempty"`
 }
 
 // Service är klienthanteringen.
@@ -103,7 +106,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 	srv := &Server{Store: store, CA: ca, BaseURL: cfg.URL, Token: cfg.Token, CompanyCA: companyCA, IP: cfg.IP,
 		BuiltinDir: cfg.BuiltinDir, UnixDir: cfg.UnixDir, PackageDir: filepath.Join(env.DataDir, "paket"), Socd: cfg.Socd,
-		CCCP: cfg.CCCP, CCCPTool: cfg.CCCPTool, Log: env.Log}
+		CCCP: cfg.CCCP, CCCPTool: cfg.CCCPTool, Chat: cfg.Chat, Log: env.Log}
 	adminClient := func() (*http.Client, error) {
 		adminCert, err := tls.X509KeyPair(read("admin.crt"), read("admin.key"))
 		if err != nil {
