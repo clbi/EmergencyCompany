@@ -16,14 +16,14 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/hostagent"
 	"github.com/clbi/emergencycompany/internal/hosts"
-	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/services/addresses"
-	"github.com/clbi/emergencycompany/internal/vardagent"
 )
 
 // moveHost is a host agent with workloads, backup, restore and data purge.
@@ -33,6 +33,7 @@ type moveHost struct {
 	backups  []agentapi.BackupRequest
 	restores []agentapi.RestoreRequest
 	purged   []string
+	updated  []string
 	running  bool
 }
 
@@ -135,7 +136,7 @@ func startMoveHost(t *testing.T, reg *hosts.Registry, name string, h *moveHost) 
 		return agentapi.HostInfo{Hostname: name, Kinds: []agentapi.Kind{agentapi.Container},
 			Interfaces: []agentapi.Interface{{Name: "br0", Up: true, Addresses: []string{"127.0.0.1/8"}}}}
 	}
-	srv := httptest.NewUnstartedServer(vardagent.Handler(h, info, nil, vardagent.WithBackup(h)))
+	srv := httptest.NewUnstartedServer(hostagent.Handler(h, info, nil, hostagent.WithBackup(h)))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
@@ -170,7 +171,7 @@ func TestMoveService(t *testing.T) {
 		}
 	}
 	_ = os.WriteFile(filepath.Join(env.StateDir, companyCAFile), pki.EncodeCert(reg.CA().Cert), 0o644)
-	_ = writeJSONFile(filepath.Join(env.StateDir, backuplagerFile), backuplagerConn{URL: "https://10.20.0.20:443", ServerName: "backup.contoso.se"})
+	_ = writeJSONFile(filepath.Join(env.StateDir, backupStoreFile), backupStoreConn{URL: "https://10.20.0.20:443", ServerName: "backup.contoso.se"})
 	env.backups = newBackupRunner(env, nil)
 	env.backups.poll = time.Millisecond
 	defer func(d time.Duration) { deployCheckInterval = d }(deployCheckInterval)
@@ -238,7 +239,7 @@ func TestMoveService(t *testing.T) {
 	}
 
 	// The file shows where the vault runs.
-	f := ms.export(ctx, miljo.Ny(), false)
+	f := ms.export(ctx, company.New(), false)
 	if p := f.Placement(); p["valv"] != "vard2" {
 		t.Fatalf("export: %v", p)
 	}
@@ -320,8 +321,8 @@ func TestMovablesMatchFile(t *testing.T) {
 			t.Errorf("%s: the address %q is not in conductor.ServiceNames", m.name, m.address)
 		}
 	}
-	if !slices.Equal(names, miljo.MovableServices) {
-		t.Fatalf("conductor %v, file %v", names, miljo.MovableServices)
+	if !slices.Equal(names, company.MovableServices) {
+		t.Fatalf("conductor %v, file %v", names, company.MovableServices)
 	}
 	ids := map[string]bool{}
 	for _, s := range Steps(&Env{}) {
@@ -343,18 +344,18 @@ func TestMoveReconciles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, err := miljo.Parse([]byte("version: 1\nforetag: {}\nvarder: [{namn: vard1, tjanster: [valv, windeploy]}, {namn: vard2}]\n"))
+	old, err := company.Parse([]byte("version: 1\nforetag: {}\nvarder: [{namn: vard1, tjanster: [valv, windeploy]}, {namn: vard2}]\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur := old.Kopia()
-	cur.Varder[0].Tjanster, cur.Varder[1].Tjanster = []string{"windeploy"}, []string{"valv"}
-	if got := e.Affected(change(old, cur, miljo.Diff(old, cur))); !slices.Equal(got, []string{"router", "valv"}) {
+	cur := old.Copy()
+	cur.Hosts[0].Services, cur.Hosts[1].Services = []string{"windeploy"}, []string{"valv"}
+	if got := e.Affected(change(old, cur, company.Diff(old, cur))); !slices.Equal(got, []string{"router", "valv"}) {
 		t.Fatalf("valv: %v", got)
 	}
-	cur = old.Kopia()
-	cur.Varder[0].Tjanster, cur.Varder[1].Tjanster = []string{"valv"}, []string{"windeploy"}
-	if got := e.Affected(change(old, cur, miljo.Diff(old, cur))); !slices.Equal(got, []string{"router", "windeploy", "windowsmedia"}) {
+	cur = old.Copy()
+	cur.Hosts[0].Services, cur.Hosts[1].Services = []string{"valv"}, []string{"windeploy"}
+	if got := e.Affected(change(old, cur, company.Diff(old, cur))); !slices.Equal(got, []string{"router", "windeploy", "windowsmedia"}) {
 		t.Fatalf("windeploy: %v", got)
 	}
 }

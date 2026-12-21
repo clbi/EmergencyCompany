@@ -4,15 +4,16 @@ package main
 
 import (
 	"github.com/clbi/emergencycompany/internal/services/addresses"
-	"github.com/clbi/emergencycompany/internal/services/backuplager"
+	"github.com/clbi/emergencycompany/internal/services/appproxy"
+	"github.com/clbi/emergencycompany/internal/services/backupstore"
 	"github.com/clbi/emergencycompany/internal/services/cccp"
+	"github.com/clbi/emergencycompany/internal/services/clientmgmt"
 	"github.com/clbi/emergencycompany/internal/services/dhcp"
 	"github.com/clbi/emergencycompany/internal/services/dns"
-	"github.com/clbi/emergencycompany/internal/services/filserver"
+	"github.com/clbi/emergencycompany/internal/services/fileserver"
 	"github.com/clbi/emergencycompany/internal/services/firewall"
 	"github.com/clbi/emergencycompany/internal/services/gitserver"
 	"github.com/clbi/emergencycompany/internal/services/idp"
-	"github.com/clbi/emergencycompany/internal/services/klient"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/services/ntp"
 	"github.com/clbi/emergencycompany/internal/services/pki"
@@ -28,15 +29,16 @@ import (
 // services are all built-in services. New services are added here.
 var services = []svc.Service{
 	addresses.Service,
-	backuplager.Service,
+	appproxy.Service,
+	backupstore.Service,
 	cccp.Service,
 	dhcp.Service,
 	dns.Service,
-	filserver.Service,
+	fileserver.Service,
 	firewall.Service,
 	gitserver.Service,
 	idp.Service,
-	klient.Service,
+	clientmgmt.Service,
 	ldap.Service,
 	ntp.Service,
 	pki.Service,

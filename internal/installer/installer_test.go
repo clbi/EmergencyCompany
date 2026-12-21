@@ -73,7 +73,7 @@ func TestDisks(t *testing.T) {
 
 func TestWriteRoot(t *testing.T) {
 	root := t.TempDir()
-	cfg := Config{Role: Vard, Hostname: "vard1", Network: Network{
+	cfg := Config{Role: Host, Hostname: "vard1", Network: Network{
 		Interface: "enp1s0",
 		Address:   netip.MustParsePrefix("10.20.0.5/24"),
 		Gateway:   netip.MustParseAddr("10.20.0.1"),
@@ -114,7 +114,7 @@ func TestWriteRoot(t *testing.T) {
 	if _, ok := cfg.Links()["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"]; ok {
 		t.Fatal("the kiosk should only be enabled for the conductor")
 	}
-	d := Config{Role: Dirigent, Hostname: "dirigent"}
+	d := Config{Role: Conductor, Hostname: "dirigent"}
 	if d.Links()["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"] != "/usr/lib/systemd/system/ec-brandvagg.service" {
 		t.Fatalf("the firewall was not enabled for the conductor: %v", d.Links())
 	}
@@ -135,8 +135,8 @@ func TestWriteRoot(t *testing.T) {
 }
 
 func TestDirigentOchVard(t *testing.T) {
-	cfg := Config{Role: DirigentOchVard, Hostname: "server", Network: Network{Address: SuggestedAddress(DirigentOchVard)}}
-	if cfg.Network.Address.String() != "10.20.0.2/24" || SuggestedGateway(DirigentOchVard, cfg.Network.Address).IsValid() {
+	cfg := Config{Role: ConductorAndHost, Hostname: "server", Network: Network{Address: SuggestedAddress(ConductorAndHost)}}
+	if cfg.Network.Address.String() != "10.20.0.2/24" || SuggestedGateway(ConductorAndHost, cfg.Network.Address).IsValid() {
 		t.Fatal("the machine is the router: .2 without a gateway")
 	}
 	root := t.TempDir()
@@ -188,20 +188,20 @@ func TestListNICs(t *testing.T) {
 }
 
 func TestSuggestedNetwork(t *testing.T) {
-	if a := SuggestedAddress(Vard); a.String() != "10.20.0.2/24" {
+	if a := SuggestedAddress(Host); a.String() != "10.20.0.2/24" {
 		t.Errorf("host: %s", a)
 	}
-	d := SuggestedAddress(Dirigent)
+	d := SuggestedAddress(Conductor)
 	if d.String() != "10.20.0.3/24" {
 		t.Errorf("dirigent: %s", d)
 	}
-	if gw := SuggestedGateway(Dirigent, d); gw.String() != "10.20.0.1" {
+	if gw := SuggestedGateway(Conductor, d); gw.String() != "10.20.0.1" {
 		t.Errorf("gateway: %s", gw)
 	}
-	if gw := SuggestedGateway(Dirigent, netip.MustParsePrefix("192.168.5.7/24")); gw.String() != "192.168.5.1" {
+	if gw := SuggestedGateway(Conductor, netip.MustParsePrefix("192.168.5.7/24")); gw.String() != "192.168.5.1" {
 		t.Errorf("gateway in another network: %s", gw)
 	}
-	if gw := SuggestedGateway(Vard, SuggestedAddress(Vard)); gw.IsValid() {
+	if gw := SuggestedGateway(Host, SuggestedAddress(Host)); gw.IsValid() {
 		t.Errorf("the host should have no gateway: %s", gw)
 	}
 }
@@ -240,7 +240,7 @@ func TestCopyChecksSource(t *testing.T) {
 // A conductor with several cards only uses the LAN card: the others must not
 // get DHCP from the image's 90-dhcp.network and land in the external network.
 func TestDirigentOtherCardsOff(t *testing.T) {
-	two := Config{Role: Dirigent, Hostname: "dirigent", Network: Network{Interface: "enp2s0", Address: SuggestedAddress(Dirigent)}}
+	two := Config{Role: Conductor, Hostname: "dirigent", Network: Network{Interface: "enp2s0", Address: SuggestedAddress(Conductor)}}
 	files := two.Files()
 	if !strings.Contains(files["etc/systemd/network/10-ec.network"], "Name=enp2s0\n") {
 		t.Fatalf("the LAN card is not matched:\n%s", files["etc/systemd/network/10-ec.network"])
@@ -255,11 +255,11 @@ func TestDirigentOtherCardsOff(t *testing.T) {
 	if !sort.StringsAreSorted(order) {
 		t.Fatalf("file order: %v", order)
 	}
-	one := Config{Role: Dirigent, Hostname: "dirigent", Network: Network{Address: SuggestedAddress(Dirigent)}}
+	one := Config{Role: Conductor, Hostname: "dirigent", Network: Network{Address: SuggestedAddress(Conductor)}}
 	if _, ok := one.Files()["etc/systemd/network/11-ec-other.network"]; ok {
 		t.Fatal("a conductor with one card should not turn anything off")
 	}
-	for _, r := range []Role{Vard, DirigentOchVard} {
+	for _, r := range []Role{Host, ConductorAndHost} {
 		h := Config{Role: r, Hostname: "vard1", Network: Network{Interface: "enp2s0", Address: SuggestedAddress(r)}}
 		if _, ok := h.Files()["etc/systemd/network/11-ec-other.network"]; ok {
 			t.Fatalf("%s: the WAN card must keep DHCP", r)
@@ -299,14 +299,14 @@ func TestNewGUIDCommands(t *testing.T) {
 }
 
 func TestKeyboard(t *testing.T) {
-	c := Config{Role: DirigentOchVard, Hostname: "server", Keyboard: "no", Network: Network{Address: SuggestedAddress(DirigentOchVard)}}
+	c := Config{Role: ConductorAndHost, Hostname: "server", Keyboard: "no", Network: Network{Address: SuggestedAddress(ConductorAndHost)}}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	if f := c.Files()["etc/systemd/system/ec-kiosk.service.d/keyboard.conf"]; !strings.Contains(f, "Environment=XKB_DEFAULT_LAYOUT=no\n") {
 		t.Fatalf("drop-in: %q", f)
 	}
-	h := Config{Role: Vard, Hostname: "vard1", Keyboard: "no", Network: Network{Address: SuggestedAddress(Vard)}}
+	h := Config{Role: Host, Hostname: "vard1", Keyboard: "no", Network: Network{Address: SuggestedAddress(Host)}}
 	if _, ok := h.Files()["etc/systemd/system/ec-kiosk.service.d/keyboard.conf"]; ok {
 		t.Fatal("a host has no kiosk")
 	}

@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -82,13 +83,18 @@ func (c *Containers) imageDir() string {
 }
 
 // ensureImage loads the image from the image directory if it is missing locally.
-// If there is no archive, `run` fetches the image from the internet as usual.
-func (c *Containers) ensureImage(ctx context.Context, ref string) error {
+// If there is no archive, `run` fetches the image from the internet as usual;
+// a private image is pulled here, with its sign-in.
+func (c *Containers) ensureImage(ctx context.Context, w agentapi.Workload) error {
+	ref := w.Image
 	if _, err := c.run(ctx, "image", "exists", ref); err == nil {
 		return nil
 	}
 	p := filepath.Join(c.imageDir(), ArchiveName(ref))
 	if _, err := os.Stat(p); err != nil {
+		if w.RegistryAuth != nil {
+			return c.pull(ctx, w)
+		}
 		return nil
 	}
 	if _, err := c.run(ctx, "load", "-i", p); err != nil {
@@ -128,6 +134,15 @@ func validate(w agentapi.Workload) error {
 		if !strings.HasPrefix(d, "/dev/") || strings.Contains(d, "..") || strings.ContainsAny(d, ": ") {
 			return fmt.Errorf("invalid device %q", d)
 		}
+	}
+	if w.DataPath != "" && (!w.Data || !path.IsAbs(w.DataPath) || path.Clean(w.DataPath) != w.DataPath || w.DataPath == "/" || strings.ContainsAny(w.DataPath, ": \t\n")) {
+		return fmt.Errorf("invalid data path %q", w.DataPath)
+	}
+	if w.Alias != "" && (w.Network == "" || ValidateName(w.Alias) != nil) {
+		return fmt.Errorf("invalid alias %q (requires network)", w.Alias)
+	}
+	if a := w.RegistryAuth; a != nil && (w.Image == "" || a.Registry == "" || a.Username == "" || a.Password == "") {
+		return fmt.Errorf("registryAuth requires image, registry, username and password")
 	}
 	if w.Owner < 0 {
 		return fmt.Errorf("invalid owner %d", w.Owner)
@@ -256,7 +271,7 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 		}
 	}
 	if w.Image != "" {
-		if err := c.ensureImage(ctx, w.Image); err != nil {
+		if err := c.ensureImage(ctx, w); err != nil {
 			return agentapi.WorkloadStatus{}, err
 		}
 	}
@@ -278,6 +293,9 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 	}
 	if w.Network != "" {
 		args = append(args, "--network", w.Network)
+	}
+	if w.Alias != "" {
+		args = append(args, "--network-alias", w.Alias)
 	}
 	keys := make([]string, 0, len(w.Env))
 	for k := range w.Env {
@@ -317,7 +335,11 @@ func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {
 		args = append(args, "-v", filepath.Join(base, "etc")+":/etc/ec:ro")
 	}
 	if w.Data {
-		args = append(args, "-v", filepath.Join(base, "data")+":/data")
+		at := w.DataPath
+		if at == "" {
+			at = "/data"
+		}
+		args = append(args, "-v", filepath.Join(base, "data")+":"+at)
 	}
 	hostNames := make([]string, 0, len(w.Hosts))
 	for n := range w.Hosts {

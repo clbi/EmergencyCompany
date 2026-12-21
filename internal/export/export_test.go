@@ -32,7 +32,7 @@ func TestRoundTripAndCSV(t *testing.T) {
 	for _, pass := range []string{"", "a long passphrase"} {
 		var buf bytes.Buffer
 		in := sample()
-		in.Foretaget = "version: 1\nforetag:\n  namn: Exempel AB\n"
+		in.Company = "version: 1\nforetag:\n  namn: Exempel AB\n"
 		if err := Write(&buf, in, pass); err != nil {
 			t.Fatal(err)
 		}
@@ -51,8 +51,8 @@ func TestRoundTripAndCSV(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if b.Foretaget != in.Foretaget {
-			t.Fatalf("foretaget.yaml = %q", b.Foretaget)
+		if b.Company != in.Company {
+			t.Fatalf("foretaget.yaml = %q", b.Company)
 		}
 		if b.Manifest.Suggestions.Domain != "exempel.se" || len(b.Users) != 5 || len(b.DNS) != 1 {
 			t.Fatalf("paketet: %+v", b.Manifest)

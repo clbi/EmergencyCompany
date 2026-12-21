@@ -24,7 +24,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/httpjson"
-	"github.com/clbi/emergencycompany/internal/services/klient"
+	"github.com/clbi/emergencycompany/internal/services/clientmgmt"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
@@ -164,7 +164,7 @@ func (env *Env) remaining(ctx context.Context) []remainingItem {
 			it.Links = append(it.Links, remainingLink{"Page for own devices", start})
 		}
 		if b, _, err := env.companyCA(); err == nil {
-			if sum, err := klient.CAFingerprint(b); err == nil {
+			if sum, err := clientmgmt.CAFingerprint(b); err == nil {
 				it.Status = "SHA-256 fingerprint: " + sum
 			}
 		}
@@ -233,7 +233,7 @@ func (env *Env) remainingPeople(ctx context.Context, signIn remainingLink) []rem
 }
 
 func (env *Env) directoryContents(ctx context.Context) ([]ldap.User, []ldap.Group, error) {
-	d, err := env.Katalog.Directory()
+	d, err := env.Directory.Directory()
 	if err != nil {
 		return nil, nil, err
 	}

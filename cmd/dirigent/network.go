@@ -226,7 +226,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		OpenPorts: []firewall.Port{{Proto: "udp", Port: vpnPort}}}
 	// Own openings from foretaget.yaml (ADR 0022).
 	if f := env.desired(ctx); f != nil {
-		for _, p := range f.Brandvagg.Oppna {
+		for _, p := range f.Firewall.Open {
 			cfg.OpenPorts = append(cfg.OpenPorts, firewall.Port{Proto: p.Proto, Port: uint16(p.Port)}) // 1–65535 enligt schemat
 		}
 	}
@@ -292,10 +292,16 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	}
 	// Own records from foretaget.yaml (ADR 0022).
 	if f := env.desired(ctx); f != nil {
-		for _, p := range f.DNS.Poster {
-			cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: p.Namn, Type: p.Typ, Value: p.Varde, TTL: uint32(max(p.TTL, 0))})
+		for _, p := range f.DNS.Records {
+			cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: p.Name, Type: p.Type, Value: p.Value, TTL: uint32(max(p.TTL, 0))})
 		}
 	}
+	// The company's own apps, on the hosts they run on (ADR 0026).
+	apps, err := env.appRecords(ctx, s)
+	if err != nil {
+		return err
+	}
+	cfg.Zones[0].Records = append(cfg.Zones[0].Records, apps...)
 	sc.Progress(0.3, fmt.Sprintf("starting DNS for %s on %s, internet queries are forwarded to %s", s.Domain, r, strings.Join(upstream, ", ")))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dns", Service: "dns", HostNetwork: true,
@@ -387,7 +393,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conduct
 	if err := waitFor(ctx, time.Minute, func() error { _, err := client.Users(ctx); return err }); err != nil {
 		return withLog(ctx, s.Client, "ldap", fmt.Errorf("the directory is not responding: %w", err))
 	}
-	return env.Katalog.SetAdminURL(url)
+	return env.Directory.SetAdminURL(url)
 }
 
 // internalCert gives a certificate from the conductor's CA, saved among the

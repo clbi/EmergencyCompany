@@ -6,6 +6,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -57,17 +58,21 @@ func (c *Containers) Pull(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	refs := map[string]bool{}
+	specs := map[string]agentapi.Workload{}
 	for _, s := range list {
 		if w, err := c.loadSpec(s.Name); err == nil && w.Image != "" {
 			refs[w.Image] = true
+			if specs[w.Image].RegistryAuth == nil {
+				specs[w.Image] = w
+			}
 		}
 	}
 	var changed []string
 	var errs []error
 	for _, ref := range sortedKeys(refs) {
 		before, _ := c.imageID(ctx, ref)
-		if _, err := c.run(ctx, "pull", "-q", ref); err != nil {
-			errs = append(errs, fmt.Errorf("download %s: %w", ref, err))
+		if err := c.pull(ctx, specs[ref]); err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		if after, err := c.imageID(ctx, ref); err == nil && after != before {
@@ -75,6 +80,51 @@ func (c *Containers) Pull(ctx context.Context) ([]string, error) {
 		}
 	}
 	return changed, errors.Join(errs...)
+}
+
+// pull fetches the workload's image, with its sign-in if it has one. The
+// sign-in is only on disk while the image is pulled.
+func (c *Containers) pull(ctx context.Context, w agentapi.Workload) error {
+	args := []string{"pull", "-q"}
+	if a := w.RegistryAuth; a != nil {
+		dir, err := os.MkdirTemp("", "ec-registry-")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		b, err := json.Marshal(map[string]any{"auths": map[string]any{
+			a.Registry: map[string]string{"auth": base64.StdEncoding.EncodeToString([]byte(a.Username + ":" + a.Password))}}})
+		if err != nil {
+			return err
+		}
+		p := filepath.Join(dir, "auth.json")
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			return err
+		}
+		args = append(args, "--authfile", p)
+	}
+	if _, err := c.run(ctx, append(args, w.Image)...); err != nil {
+		return fmt.Errorf("download %s: %w", w.Image, err)
+	}
+	return nil
+}
+
+// Update pulls the workload's image again and recreates the container with it.
+// If the image cannot be pulled the container keeps running as it is.
+func (c *Containers) Update(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
+	if _, err := c.Get(ctx, name); err != nil {
+		return agentapi.WorkloadStatus{}, err
+	}
+	w, err := c.loadSpec(name)
+	if err != nil {
+		return agentapi.WorkloadStatus{}, err
+	}
+	if w.Image != "" {
+		if err := c.pull(ctx, w); err != nil {
+			return agentapi.WorkloadStatus{}, err
+		}
+	}
+	return c.Restart(ctx, name)
 }
 
 func (c *Containers) imageID(ctx context.Context, ref string) (string, error) {

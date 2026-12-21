@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/clbi/emergencycompany/internal/roll"
+	"github.com/clbi/emergencycompany/internal/role"
 )
 
 // Role is the machine's role.
@@ -17,18 +17,18 @@ type Role string
 
 // Roles.
 const (
-	Dirigent Role = "dirigent"
-	Vard     Role = "vard"
-	// DirigentOchVard is both roles on the same machine (ADR 0023), for
+	Conductor Role = "dirigent"
+	Host      Role = "vard"
+	// ConductorAndHost is both roles on the same machine (ADR 0023), for
 	// small companies with a single server.
-	DirigentOchVard Role = roll.SammaMaskin
+	ConductorAndHost Role = role.SammaMaskin
 )
 
-// RunsDirigent says whether the role runs the conductor.
-func (r Role) RunsDirigent() bool { return r == Dirigent || r == DirigentOchVard }
+// RunsConductor says whether the role runs the conductor.
+func (r Role) RunsConductor() bool { return r == Conductor || r == ConductorAndHost }
 
 // RunsHost says whether the role runs the host agent.
-func (r Role) RunsHost() bool { return r == Vard || r == DirigentOchVard }
+func (r Role) RunsHost() bool { return r == Host || r == ConductorAndHost }
 
 // Network is the network setting for the installed machine.
 type Network struct {
@@ -81,7 +81,7 @@ func ValidHostname(s string) error {
 
 // Validate checks the configuration.
 func (c Config) Validate() error {
-	if !c.Role.RunsDirigent() && !c.Role.RunsHost() {
+	if !c.Role.RunsConductor() && !c.Role.RunsHost() {
 		return fmt.Errorf("unknown role %q", c.Role)
 	}
 	if err := ValidHostname(c.Hostname); err != nil {
@@ -120,12 +120,12 @@ func (c Config) Files() map[string]string {
 		files["etc/systemd/network/05-br0.netdev"] = "[NetDev]\nName=br0\nKind=bridge\n"
 		files["etc/systemd/network/06-uplink.network"] = "[Match]\n" + c.match() + "\n[Network]\nBridge=br0\n"
 	}
-	if c.Keyboard != "" && c.Role.RunsDirigent() {
+	if c.Keyboard != "" && c.Role.RunsConductor() {
 		// The kiosk (cage) reads the layout from XKB_DEFAULT_LAYOUT.
 		files["etc/systemd/system/ec-kiosk.service.d/keyboard.conf"] =
 			"# Created by ec-install: the keyboard layout on the conductor's screen.\n[Service]\nEnvironment=XKB_DEFAULT_LAYOUT=" + c.Keyboard + "\n"
 	}
-	if c.Role == Dirigent && c.Network.Interface != "" {
+	if c.Role == Conductor && c.Network.Interface != "" {
 		// A conductor belongs only to the company network and reaches the
 		// internet via the router. Its other cards are turned off instead of
 		// getting DHCP from the image's 90-dhcp.network: otherwise it gets an
@@ -146,12 +146,12 @@ func (c Config) Links() map[string]string {
 	if c.Role.RunsHost() {
 		wants("multi-user.target", "ec-vardagent.service")
 	}
-	if c.Role.RunsDirigent() {
+	if c.Role.RunsConductor() {
 		wants("multi-user.target", "ec-dirigent.service")
 		// The GUI is also shown on the conductor's own screen.
 		wants("multi-user.target", "ec-kiosk.service")
 	}
-	if c.Role == Dirigent {
+	if c.Role == Conductor {
 		// The conductor has its own firewall that only lets in the GUI and the
 		// hosts' announcements (ADR 0016). On a machine that is also a host,
 		// the host's firewall does that instead (ADR 0023): two tables with

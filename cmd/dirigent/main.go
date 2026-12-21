@@ -30,7 +30,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/osupdate"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
-	"github.com/clbi/emergencycompany/internal/roll"
+	"github.com/clbi/emergencycompany/internal/role"
 	"github.com/clbi/emergencycompany/internal/useradmin"
 	"github.com/clbi/emergencycompany/internal/version"
 )
@@ -42,7 +42,7 @@ func main() {
 		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/dirigent", "directory for state and log buffer")
 		ttys        = flag.String("banner-tty", "", "comma-separated terminals where the GUI address is shown")
 		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "the CCCP tool (zip) for the conductor's own audit")
-		rollFil     = flag.String("roll", roll.Path, "the file with the machine's role")
+		rollFil     = flag.String("roll", role.Path, "the file with the machine's role")
 	)
 	flag.Parse()
 	if *showVersion {
@@ -66,7 +66,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	go exp.Run(ctx, 10*time.Second)
 	log := logging.New(logging.Options{Component: "dirigent", Output: os.Stderr, Exporter: exp})
 	// Conductor and host on the same machine (ADR 0023).
-	sm := newSammaMaskin(rollFil)
+	sm := newSameMachine(rollFil)
 	// The conductor machine's system log (sign-ins, the kernel) goes to socd
 	// too. When the host agent runs on the same machine, it sends the log.
 	if _, err := os.Stat("/run/systemd/journal/socket"); err == nil && sm == nil {
@@ -84,7 +84,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 			log.Warn("cannot listen for hosts", "error", err)
 		}
 	}()
-	kat, err := openKatalog(stateDir, reg)
+	kat, err := openDirectory(stateDir, reg)
 	if err != nil {
 		return err
 	}
@@ -105,13 +105,13 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		return err
 	}
 	go bs.Watch(ctx)
-	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
+	env := &Env{Hosts: reg, Discovery: disc, Directory: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
 		GUIURLs: func() []string { return guiURLs(listen, guiAddrs(sm)) }, M365: &m365tenant.Capability{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
 	env.M365.Deps = capabilityDeps{env}
 	env.Phones = phoneprofile.New(stateDir, capabilityDeps{env}, log)
 	if sm != nil {
 		log.Info("the conductor runs on the same machine as the host")
-		env.SammaMaskin = sm
+		env.SameMachine = sm
 		env.LocalAddrs = sm.Addrs
 	} else {
 		// The host agent audits the machine when it is also a host.
@@ -124,7 +124,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		log.Info("the conductor restarts after restore from backup")
 		os.Exit(0)
 	}
-	go env.watchBackuplager(ctx)
+	go env.watchBackupStore(ctx)
 	backups := newBackupRunner(env, log)
 	env.backups = backups
 	go backups.Run(ctx)
@@ -134,7 +134,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	go env.Programs.Run(ctx)
 	go newMaintenance(env, log).Run(ctx)
 
-	eng, err := plan.New(Steps(env), gamlaSvarStore{plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}}, log)
+	eng, err := plan.New(Steps(env), oldAnswersStore{plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}}, log)
 	if err != nil {
 		return err
 	}
@@ -143,22 +143,22 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 
 	// The company description foretaget.yaml in the environment repo (ADR 0022).
 	// Without git (for example in a development environment) the conductor still works.
-	mstore, err := openMiljo(env, log)
+	mstore, err := openEnv(env, log)
 	if err != nil {
 		log.Error("the environment repo cannot be opened; changes are not saved as commits", "error", err)
 	} else {
-		env.Miljo = mstore
+		env.Env = mstore
 		mstore.eng = eng
 		// A foretaget.yaml on the USB stick is read in at the first start.
-		mstore.importStartfil(ctx)
+		mstore.importStartFile(ctx)
 		// The plan's questions are answered from the file when the answer is there.
 		if f, head, err := mstore.current(ctx); err == nil && head != "" {
-			eng.Preset(f.SvarIFilen())
+			eng.Preset(f.AnswersInFile())
 		}
 		go mstore.Watch(ctx, eng)
-		go mstore.RunAvstamning(ctx)
+		go mstore.RunReconciliation(ctx)
 		go mstore.RunRemote(ctx)
-		go mstore.RunAvvikelser(ctx)
+		go mstore.RunDeviations(ctx)
 		mstore.CheckSoon()
 	}
 
@@ -209,6 +209,9 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	}
 	mux.Handle("/api/miljo", miljoAPI)
 	mux.Handle("/api/miljo/", miljoAPI)
+	appsAPI := auth.Wrap(env.appsAPI(auth.User))
+	mux.Handle("/api/apps", appsAPI)
+	mux.Handle("/api/apps/", appsAPI)
 	remainingAPI := auth.Wrap(env.remainingAPI())
 	mux.Handle("/api/remaining", remainingAPI)
 	mux.Handle("/api/remaining/", remainingAPI)
@@ -257,7 +260,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 // is also a host, the firewall only lets the GUI in from the LAN (br0), so
 // only the installed LAN address is shown, not the WAN card's DHCP address.
 // The installed address is shown even before the LAN card has a cable.
-func guiAddrs(sm *sammaMaskin) func() []string {
+func guiAddrs(sm *sameMachine) func() []string {
 	if sm == nil {
 		return banner.Addresses
 	}

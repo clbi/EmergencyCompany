@@ -20,7 +20,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, fmt.Sprintf("paired with %s. More hosts are added on the Computers page.", h.Name))
 		return nil
 	}
-	if env.SammaMaskin != nil {
+	if env.SameMachine != nil {
 		return env.pairLocal(ctx, sc)
 	}
 	sc.Progress(0, "looking for hosts on the network… boot a machine from the USB stick in the host role")
@@ -99,7 +99,7 @@ func (env *Env) waitForAgent(ctx context.Context, sc *plan.StepContext, name str
 			// After half a minute the technician sees what is holding it up;
 			// the step keeps trying and goes on by itself once it works.
 			msg := "waiting for the host agent to start: " + err.Error()
-			if env.SammaMaskin != nil {
+			if env.SameMachine != nil {
 				msg += ". Is the LAN card connected to a switch?"
 			}
 			sc.Progress(0.8, msg)

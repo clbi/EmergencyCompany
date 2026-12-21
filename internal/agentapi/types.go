@@ -17,6 +17,10 @@ const (
 	VM        Kind = "vm"
 )
 
+// AppPrefix starts the workload names of the company's own apps (ADR 0026).
+// No built-in service has a name that starts with it.
+const AppPrefix = "app-"
+
 // Port publishes a port from the workload on the host.
 type Port struct {
 	// HostIP restricts the port to one of the host's addresses; empty means all.
@@ -97,6 +101,9 @@ type Workload struct {
 	Files map[string]string `json:"files,omitempty"`
 	// Data gives the container a persistent directory at /data.
 	Data bool `json:"data,omitempty"`
+	// DataPath mounts the persistent directory at another path than /data, for
+	// images that keep their data elsewhere (the company's own apps, ADR 0026).
+	DataPath string `json:"dataPath,omitempty"`
 
 	// Container
 	Env          map[string]string `json:"env,omitempty"`
@@ -111,6 +118,10 @@ type Workload struct {
 	// Network connects the container to its own podman network where the containers
 	// reach each other by name (ec-<name>). The network is created when needed.
 	Network string `json:"network,omitempty"`
+	// Alias is one more name for the container on Network. Requires Network.
+	Alias string `json:"alias,omitempty"`
+	// RegistryAuth is the sign-in to the image's registry, for a private image.
+	RegistryAuth *RegistryAuth `json:"registryAuth,omitempty"`
 	// Owner is the UID that owns /etc/ec and /data, for images that do not run
 	// as root (for example Mattermost).
 	Owner int `json:"owner,omitempty"`
@@ -141,6 +152,14 @@ type Workload struct {
 	Windows bool `json:"windows,omitempty"`
 	// MAC is the network card's address, for example for a fixed DHCP address.
 	MAC string `json:"mac,omitempty"`
+}
+
+// RegistryAuth is a sign-in to a container registry, for example ghcr.io with
+// a GitHub user name and a token that may read packages.
+type RegistryAuth struct {
+	Registry string `json:"registry"`
+	Username string `json:"username"`
+	Password string `json:"password"`
 }
 
 // State is a workload's state.

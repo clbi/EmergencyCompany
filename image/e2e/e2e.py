@@ -113,13 +113,14 @@ foretag:
 natverk:
   subnat: 10.20.0.0/24
 grupper:
+  - namn: admins
   - namn: ekonomi
     beskrivning: Ekonomiavdelningen
 anvandare:
   - anvandarnamn: anna.svensson
     fornamn: Anna
     efternamn: Svensson
-    grupper: [ekonomi]
+    grupper: [ekonomi, admins]
 dns:
   poster:
     - namn: intranat

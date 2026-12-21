@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,7 +25,8 @@ import (
 
 // Config is the service's configuration (/etc/ec/config.json). The certificates
 // are next to it: tls.crt and tls.key (socd's own), ca.crt (the CA that
-// the senders' client certificates must come from) and web-password (bcrypt).
+// the senders' client certificates must come from, also used to reach the
+// sign-in service), web-password (bcrypt) and oidc-secret (when OIDC is set).
 type Config struct {
 	// Syslog is the address for syslog over TLS, for example 10.20.0.15:6514.
 	Syslog string `json:"syslog"`
@@ -33,11 +35,27 @@ type Config struct {
 	UDP string `json:"udp,omitempty"`
 	// Web is the web interface's address, for example 10.20.0.15:443.
 	Web string `json:"web,omitempty"`
-	// Origin is the address the users browse to; it turns on passkeys.
+	// Origin is the address the users browse to. Without OIDC it turns on
+	// socd's own passkeys.
 	Origin string `json:"origin,omitempty"`
+	// OIDC is sign-in via the identity service. socd's own passkeys are then
+	// off, so that an account disabled in the directory has no way in.
+	OIDC *OIDC `json:"oidc,omitempty"`
 	// RetentionDays is how long events are kept (default 90).
 	RetentionDays int `json:"retentionDays,omitempty"`
 }
+
+// OIDC is socd's client in the identity service. The client secret is in the
+// file oidc-secret.
+type OIDC struct {
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"clientID"`
+	// Groups lists the groups whose members may sign in.
+	Groups []string `json:"groups"`
+}
+
+// CallbackPath is where the identity service sends the browser back.
+const CallbackPath = "/oidc/callback"
 
 // Binary is the socd program. EC_SOCD_BIN overrides it, for tests.
 const Binary = "/socd"
@@ -154,10 +172,22 @@ func Args(cfg Config, configDir, dataDir string) ([]string, error) {
 		"-udp", cfg.UDP,
 		"-web", cfg.Web,
 		"-web-password-file", etc("web-password"),
-		"-web-origin", cfg.Origin,
 		"-rules", filepath.Join(dataDir, "rules"),
 		"-ha-webhook-file", filepath.Join(dataDir, "ha-webhook"),
 		"-retention-days", strconv.Itoa(cfg.RetentionDays),
 	}
-	return args, nil
+	o := cfg.OIDC
+	if o == nil {
+		return append(args, "-web-origin", cfg.Origin), nil
+	}
+	if o.Issuer == "" || o.ClientID == "" || len(o.Groups) == 0 || cfg.Origin == "" {
+		return nil, errors.New("OIDC needs an origin, issuer, client and at least one group")
+	}
+	return append(args,
+		"-oidc-origin", cfg.Origin,
+		"-oidc-issuer", o.Issuer,
+		"-oidc-client-id", o.ClientID,
+		"-oidc-client-secret-file", etc("oidc-secret"),
+		"-oidc-ca", etc("ca.crt"),
+		"-oidc-groups", strings.Join(o.Groups, ",")), nil
 }

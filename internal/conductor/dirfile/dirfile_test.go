@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/clbi/emergencycompany/internal/miljo"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
@@ -56,11 +56,11 @@ func compare(a, b string) int {
 func TestRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	d := &memDir{users: map[string]ldap.User{}, groups: map[string]ldap.Group{}}
-	f := miljo.Ny()
-	f.Grupper = []miljo.Grupp{{Namn: "ekonomi", Beskrivning: "Ekonomi"}, {Namn: "admins"}}
-	f.Anvandare = []miljo.Anvandare{
-		{Anvandarnamn: "anna", Fornamn: "Anna", Efternamn: "A", Grupper: []string{"ekonomi", "admins"}},
-		{Anvandarnamn: "bo", Fornamn: "Bo", Efternamn: "Berg", Visningsnamn: "Bosse", Epost: "bo@contoso.se", Avstangd: true},
+	f := company.New()
+	f.Groups = []company.Group{{Name: "ekonomi", Description: "Ekonomi"}, {Name: "admins"}}
+	f.Users = []company.User{
+		{Username: "anna", GivenName: "Anna", Surname: "A", Groups: []string{"ekonomi", "admins"}},
+		{Username: "bo", GivenName: "Bo", Surname: "Berg", DisplayName: "Bosse", Email: "bo@contoso.se", Disabled: true},
 	}
 	users, groups, _ := readBoth(ctx, d)
 	if n, err := Apply(ctx, d, f, users, groups); err != nil || n != 4 {
@@ -73,14 +73,14 @@ func TestRoundTrip(t *testing.T) {
 	if len(g) != 2 || len(u) != 2 {
 		t.Fatalf("%+v %+v", g, u)
 	}
-	if u[0].Visningsnamn != "Anna A" || !slices.Equal(u[0].Grupper, []string{"admins", "ekonomi"}) {
+	if u[0].DisplayName != "Anna A" || !slices.Equal(u[0].Groups, []string{"admins", "ekonomi"}) {
 		t.Errorf("anna = %+v", u[0])
 	}
-	if u[1].Visningsnamn != "Bosse" || !u[1].Avstangd || u[1].Epost != "bo@contoso.se" {
+	if u[1].DisplayName != "Bosse" || !u[1].Disabled || u[1].Email != "bo@contoso.se" {
 		t.Errorf("bo = %+v", u[1])
 	}
 	want := Wanted(f)
-	if want[0].Visningsnamn != "Anna A" || f.Anvandare[0].Visningsnamn != "" {
+	if want[0].DisplayName != "Anna A" || f.Users[0].DisplayName != "" {
 		t.Errorf("Wanted changed the file or missed the display name: %+v", want)
 	}
 	users, groups, _ = readBoth(ctx, d)

@@ -29,8 +29,8 @@ const (
 	// FileUsersCSV can be read in directly on the GUI's Users page.
 	FileUsersCSV = "anvandare.csv"
 	fileReport   = "rapport.txt"
-	// FileForetaget is the company description, if it is included.
-	FileForetaget = "foretaget.yaml"
+	// FileCompany is the company description, if it is included.
+	FileCompany = "foretaget.yaml"
 )
 
 // MaxSize is the largest package size that is read.
@@ -78,8 +78,8 @@ func Write(w io.Writer, b *Bundle, passphrase string) error {
 	if err := add(fileReport, []byte(Report(b))); err != nil {
 		return err
 	}
-	if b.Foretaget != "" {
-		if err := add(FileForetaget, []byte(b.Foretaget)); err != nil {
+	if b.Company != "" {
+		if err := add(FileCompany, []byte(b.Company)); err != nil {
 			return err
 		}
 	}
@@ -157,7 +157,7 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 			return nil, err
 		}
 	}
-	if f, ok := files[FileForetaget]; ok {
+	if f, ok := files[FileCompany]; ok {
 		rc, err := f.Open()
 		if err != nil {
 			return nil, err
@@ -165,9 +165,9 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 		data, err := io.ReadAll(io.LimitReader(rc, 4<<20))
 		_ = rc.Close()
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", FileForetaget, err)
+			return nil, fmt.Errorf("%s: %w", FileCompany, err)
 		}
-		b.Foretaget = string(data)
+		b.Company = string(data)
 	}
 	if b.Manifest.Format != Format {
 		return nil, errors.New("the file is not an export package from ec-export")

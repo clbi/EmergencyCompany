@@ -15,11 +15,11 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/backupstatus"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
-	"github.com/clbi/emergencycompany/internal/miljo"
+	"github.com/clbi/emergencycompany/internal/hostbackup"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/addresses"
-	"github.com/clbi/emergencycompany/internal/vardbackup"
 )
 
 // movable is a service that foretaget.yaml can place on any host (ADR 0024).
@@ -33,7 +33,7 @@ type movable struct {
 	workloads []string
 }
 
-// movables are the services in miljo.MovableServices, in the same order.
+// movables are the services in company.MovableServices, in the same order.
 var movables = []movable{
 	{"pki", conductor.SvcPKI, []string{"pki"}},
 	{"idp", conductor.SvcID, []string{"idp"}},
@@ -283,7 +283,7 @@ func (p *placements) pendingMove(workload, host string) *movedWorkload {
 // so that the data is restored here. It gives the move, or nil when there is
 // nothing to move.
 func (env *Env) moveHere(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload) (*movedWorkload, error) {
-	if _, ok := movableWithWorkload(w.Name); !ok {
+	if !canMove(w.Name) {
 		return nil, nil
 	}
 	placementsMu.Lock()
@@ -319,7 +319,7 @@ func (env *Env) moveHere(ctx context.Context, sc *plan.StepContext, s *conductor
 		return nil, nil
 	}
 	m := &movedWorkload{Workload: w.Name, From: from, To: s.Host}
-	if w.Data && slices.Contains(backupWorkloads, w.Name) {
+	if w.Data && (isApp(w.Name) || slices.Contains(backupWorkloads, w.Name)) {
 		sc.Progress(0.1, "backing up "+w.Name+" on "+from+" before it moves to "+s.Host)
 		if m.Snapshot, err = env.backupForMove(ctx, from, c, w.Name); err != nil {
 			return nil, fmt.Errorf("the backup of %s on %s before the move failed, so it still runs there: %w", w.Name, from, err)
@@ -420,26 +420,37 @@ func (env *Env) restoreMove(ctx context.Context, sc *plan.StepContext, s *conduc
 // restoreMoveBefore restores a moved workload whose data is files before it
 // starts; restoreMoveAfter restores a database once it has started.
 func (env *Env) restoreMoveBefore(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload, m *movedWorkload) error {
-	if m == nil || vardbackup.MethodFor(w.Name) == agentapi.BackupPgDump {
+	if m == nil || hostbackup.MethodFor(w.Name) == agentapi.BackupPgDump {
 		return nil
 	}
 	return env.restoreMove(ctx, sc, s, m)
 }
 
 func (env *Env) restoreMoveAfter(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload, m *movedWorkload) error {
-	if m == nil || vardbackup.MethodFor(w.Name) != agentapi.BackupPgDump {
+	if m == nil || hostbackup.MethodFor(w.Name) != agentapi.BackupPgDump {
 		return nil
 	}
 	// The database takes a while to start the first time.
 	return waitFor(ctx, 3*time.Minute, func() error { return env.restoreMove(ctx, sc, s, m) })
 }
 
-// recordDeployed notes where a movable workload runs.
+// canMove is true for the workloads the file can place on any host: the
+// movable services' and the company's own apps.
+func canMove(workload string) bool {
+	_, ok := movableWithWorkload(workload)
+	return ok || isApp(workload)
+}
+
+// recordDeployed notes where a movable workload runs. Data it left on that
+// host earlier is in use again and must not be deleted.
 func (env *Env) recordDeployed(s *conductor.Site, name string) error {
-	if _, ok := movableWithWorkload(name); !ok {
+	if !canMove(name) {
 		return nil
 	}
-	return env.updatePlacements(func(p *placements) { p.Deployed[name] = s.Host })
+	return env.updatePlacements(func(p *placements) {
+		p.Deployed[name] = s.Host
+		p.Moved = slices.DeleteFunc(p.Moved, func(o *movedWorkload) bool { return o.Workload == name && o.From == s.Host })
+	})
 }
 
 // purgeMoved deletes the data moved workloads left on their old hosts once
@@ -492,7 +503,7 @@ func (env *Env) purgeMoved(ctx context.Context, log *slog.Logger, now time.Time)
 
 // exportPlacement lists, for the file, the movable services that run on each
 // host. A service that does not run anywhere keeps the place it had in base.
-func (env *Env) exportPlacement(ctx context.Context, base *miljo.Foretaget, hosts []miljo.Vard) []miljo.Vard {
+func (env *Env) exportPlacement(ctx context.Context, base *company.Description, hosts []company.Host) []company.Host {
 	placementsMu.Lock()
 	p, err := env.loadPlacements()
 	placementsMu.Unlock()
@@ -516,8 +527,8 @@ func (env *Env) exportPlacement(ctx context.Context, base *miljo.Foretaget, host
 		}
 	}
 	for i := range hosts {
-		hosts[i].Tjanster = at[hosts[i].Namn]
-		slices.Sort(hosts[i].Tjanster)
+		hosts[i].Services = at[hosts[i].Name]
+		slices.Sort(hosts[i].Services)
 	}
 	return hosts
 }
