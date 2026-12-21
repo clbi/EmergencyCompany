@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lyckas när maskinens agent (dirigent eller vardagent) har kört i en halv
+# Lyckas när maskinens agenter (dirigent, vardagent eller båda) har kört i en halv
 # minut utan att starta om. Då har den nya kärnan startat maskinen och
 # systemd-bless-boot tar bort räknaren från UKI:ns namn (issue #146).
 set -u
@@ -7,16 +7,24 @@ roll=$(cat /etc/emergencycompany/roll 2>/dev/null || true)
 case $roll in
 dirigent) svc=ec-dirigent.service ;;
 vard) svc=ec-vardagent.service ;;
+dirigent-och-vard) svc="ec-dirigent.service ec-vardagent.service" ;; # ADR 0023
 *) exit 0 ;; # inte installerad
 esac
+# restarts ger antalet omstarter för alla tjänsterna, och active lyckas
+# när alla kör.
+restarts() {
+	for s in $svc; do systemctl show -P NRestarts "$s"; done | tr '\n' ' '
+}
+active() {
+	for s in $svc; do systemctl is-active --quiet "$s" || return 1; done
+}
 i=0
 while [ $i -lt 8 ]; do
 	sleep 30
-	if systemctl is-active --quiet "$svc" &&
-		[ "$(systemctl show -P NRestarts "$svc")" = "${last:-}" ]; then
+	if active && [ "$(restarts)" = "${last:-}" ]; then
 		exit 0
 	fi
-	last=$(systemctl show -P NRestarts "$svc")
+	last=$(restarts)
 	i=$((i + 1))
 done
 echo "$svc kör inte efter fyra minuter; den nya kärnan räknas inte som bra" >&2

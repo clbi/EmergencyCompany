@@ -24,6 +24,7 @@ The error messages are in Swedish. Each is given as it appears, followed by its 
 
 | Symptom | Cause and remedy |
 |---|---|
+| The step stays on "parar ihop med värden på samma maskin…" (pairing with the host on the same machine…) for a long time | The host agent hasn't started. Look at the console (**Ctrl+Alt+F1**) or run `journalctl -u ec-vardagent`; after two minutes the step shows what it is waiting for. |
 | The step stays on "letar efter värdar…" (looking for hosts…) for a long time | The host hasn't started yet, isn't on the same switch as the conductor, or the conductor and host are in different networks. Check the cables and the addresses from the installation. |
 | "fel kod" (wrong code) | Read the code from the host's screen again. After five errors the host shows a new code. |
 | An extra host doesn't show under *Lägg till värd* (Add host) | The same causes as above. The host announces itself every five seconds; the page refreshes every ten. |

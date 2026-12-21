@@ -73,9 +73,9 @@ func TestWriteRoot(t *testing.T) {
 	root := t.TempDir()
 	cfg := Config{Role: Vard, Hostname: "vard1", Network: Network{
 		Interface: "enp1s0",
-		Address: netip.MustParsePrefix("10.20.0.5/24"),
-		Gateway: netip.MustParseAddr("10.20.0.1"),
-		DNS:     []netip.Addr{netip.MustParseAddr("10.20.0.1")},
+		Address:   netip.MustParsePrefix("10.20.0.5/24"),
+		Gateway:   netip.MustParseAddr("10.20.0.1"),
+		DNS:       []netip.Addr{netip.MustParseAddr("10.20.0.1")},
 	}}
 	if err := cfg.WriteRoot(root); err != nil {
 		t.Fatal(err)
@@ -129,6 +129,33 @@ func TestWriteRoot(t *testing.T) {
 	}
 	if err := ValidHostname("Inte_OK"); err == nil {
 		t.Fatal("ogiltigt värdnamn godtogs")
+	}
+}
+
+func TestDirigentOchVard(t *testing.T) {
+	cfg := Config{Role: DirigentOchVard, Hostname: "server", Network: Network{Address: SuggestedAddress(DirigentOchVard)}}
+	if cfg.Network.Address.String() != "10.20.0.2/24" || SuggestedGateway(DirigentOchVard, cfg.Network.Address).IsValid() {
+		t.Fatal("maskinen är routern: .2 utan gateway")
+	}
+	root := t.TempDir()
+	if err := cfg.WriteRoot(root); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(root, "etc/emergencycompany/roll"))
+	if string(b) != "dirigent-och-vard\n" {
+		t.Fatalf("roll %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/systemd/network/05-br0.netdev")); err != nil {
+		t.Fatal("bryggan br0 saknas")
+	}
+	links := cfg.Links()
+	for _, svc := range []string{"ec-dirigent", "ec-vardagent", "ec-kiosk"} {
+		if _, ok := links["etc/systemd/system/multi-user.target.wants/"+svc+".service"]; !ok {
+			t.Errorf("%s slogs inte på: %v", svc, links)
+		}
+	}
+	if _, ok := links["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"]; ok {
+		t.Fatal("dirigentens brandvägg skulle stoppa värdens tjänster och routningen")
 	}
 }
 

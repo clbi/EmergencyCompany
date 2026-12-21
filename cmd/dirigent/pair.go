@@ -20,6 +20,9 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, fmt.Sprintf("parad med %s. Fler värdar läggs till på sidan Datorer.", h.Name))
 		return nil
 	}
+	if env.SammaMaskin != nil {
+		return env.pairLocal(ctx, sc)
+	}
 	sc.Progress(0, "letar efter värdar på nätet… starta en maskin från USB-minnet i rollen värd")
 	var found []pairing.Found
 	for len(found) == 0 {
@@ -74,9 +77,13 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 
-	// Vänta tills värdagentens API svarar.
+	return env.waitForAgent(ctx, sc, target.Hostname)
+}
+
+// waitForAgent väntar tills den nyss parade värdagentens API svarar.
+func (env *Env) waitForAgent(ctx context.Context, sc *plan.StepContext, name string) error {
 	sc.Progress(0.8, "väntar på att värdagenten startar")
-	c, err := env.Hosts.Client(target.Hostname)
+	c, err := env.Hosts.Client(name)
 	if err != nil {
 		return err
 	}

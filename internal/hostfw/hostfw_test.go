@@ -89,14 +89,33 @@ func TestRulesetParses(t *testing.T) {
 	if _, err := exec.LookPath("nft"); err != nil || os.Geteuid() != 0 {
 		t.Skip("kräver nft och root")
 	}
-	rules, _ := Ruleset(map[string]entry{
+	rules, _ := ruleset(map[string]entry{
 		"ad":  {HostNetwork: true, Inbound: &agentapi.Inbound{Ports: append(agentapi.TCP(53, 88), agentapi.InboundPort{Protocol: "tcp", Port: 49152, To: 65535})}},
 		"dns": {HostNetwork: true, Inbound: &agentapi.Inbound{Ports: append(agentapi.TCP(53), agentapi.UDP(53, 389)...)}},
-	})
+	}, true)
 	cmd := exec.Command("nft", "-c", "-f", "-")
 	cmd.Stdin = strings.NewReader(rules)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("nft -c: %v: %s\n%s", err, out, rules)
+	}
+}
+
+// På en maskin som också är dirigent släpps GUI:t och parningsannonserna in
+// från företagets nät, men inte från internet (ADR 0023).
+func TestDirigentOnSameMachine(t *testing.T) {
+	entries := map[string]entry{"dns": {HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(53)}}}
+	plain, _ := Ruleset(entries)
+	if strings.Contains(plain, "8080") {
+		t.Fatalf("en vanlig värd ska inte släppa in GUI-porten:\n%s", plain)
+	}
+	rules, _ := ruleset(entries, true)
+	for _, want := range []string{`iifname "br0" tcp dport 8080 accept`, `iifname "br0" udp dport 7445 accept`} {
+		if !strings.Contains(rules, want) {
+			t.Errorf("saknar %q:\n%s", want, rules)
+		}
+	}
+	if strings.Index(rules, "8080") > strings.Index(rules, "limit rate") {
+		t.Fatal("öppningen måste komma före loggraden")
 	}
 }
 

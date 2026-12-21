@@ -3,6 +3,8 @@ name: Hela återställningen
 # Startar USB-imagen i QEMU som dirigent och värd, kör hela planen och
 # kontrollerar resultatet från en klient (image/e2e/e2e.py). Tar runt en
 # timme, så det körs varje natt, manuellt och på PR:er som rör testet.
+# Testet körs två gånger: med dirigent och värd på var sin maskin, och på
+# samma maskin (ADR 0023).
 on:
   schedule:
     - cron: "17 1 * * *"
@@ -20,6 +22,15 @@ jobs:
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lage: tva-maskiner
+            flagga: ""
+          - lage: samma-maskin
+            flagga: "--samma-maskin"
+    name: e2e (${{ matrix.lage }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -39,14 +50,14 @@ jobs:
       - name: Bygg imagen
         run: sudo env "PATH=$PATH" make image
       - name: Kör hela återställningen
-        run: sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers EC_E2E_DIR=/tmp/ec-e2e python3 image/e2e/e2e.py
+        run: sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers EC_E2E_DIR=/tmp/ec-e2e python3 image/e2e/e2e.py ${{ matrix.flagga }}
       - name: Spara loggar och skärmbilder
         if: always()
         run: sudo chmod -R a+rX /tmp/ec-e2e || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-loggar
+          name: e2e-loggar-${{ matrix.lage }}
           path: |
             /tmp/ec-e2e/*.log
             /tmp/ec-e2e/*.txt

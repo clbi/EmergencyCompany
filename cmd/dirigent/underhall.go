@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -70,6 +71,9 @@ type maintenance struct {
 	// (issue #146); dirigenten startar sedan om. Nil betyder att kärnan inte
 	// uppdateras på dirigenten.
 	installSelfKernel func(context.Context, programuppdatering.Bundle) (string, error)
+	// localHost är värden som kör på samma maskin som dirigenten (ADR
+	// 0023), eller tom. Den startas om tillsammans med dirigenten, sist.
+	localHost string
 	// poll är hur ofta en värd frågas under omstarten, och down/up hur
 	// länge den får vara på väg ner och upp; backupWait hur länge en
 	// pågående backup får hålla tillbaka omstarten.
@@ -82,7 +86,12 @@ type maintenance struct {
 }
 
 func newMaintenance(env *Env, log *slog.Logger) *maintenance {
+	localHost := ""
+	if env.SammaMaskin != nil {
+		localHost, _ = os.Hostname()
+	}
 	return &maintenance{
+		localHost: localHost,
 		log: log,
 		hosts: func() []namedHost {
 			var out []namedHost
@@ -221,7 +230,14 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		}
 		kver = v
 	}
+	// local är värden på samma maskin som dirigenten, och localDone att
+	// den redan har lagt releasens program (även dirigentens) på plats.
+	var local *namedHost
+	localDone := false
 	for _, h := range ordered {
+		if h.Name == m.localHost {
+			local = &h
+		}
 		ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		info, err := h.C.Info(ictx)
 		cancel()
@@ -240,6 +256,9 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 				info = ni
 			}
 			cancel()
+		}
+		if h.Name == m.localHost && haveProgram && !release.Newer(rel.Version, info.Version) {
+			localDone = true
 		}
 		newKernel := false
 		if kver != "" && needsKernel(info.Updates, kver) {
@@ -262,6 +281,10 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		if info.Updates == nil || !info.Updates.RebootRequired {
 			continue
 		}
+		if h.Name == m.localHost {
+			m.log.Info("värden startas om sist, tillsammans med dirigenten på samma maskin", "värd", h.Name)
+			continue
+		}
 		if err := m.rebootHost(ctx, h, info.Updates.RebootPackages); err != nil {
 			m.log.Error("omstart misslyckades", "värd", h.Name, "fel", err)
 			return fmt.Errorf("%s: %w", h.Name, err)
@@ -280,7 +303,15 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			m.log.Info("värden kör den nya kärnan", "värd", h.Name, "kärna", kver)
 		}
 	}
-	if haveProgram && m.installSelf != nil {
+	if haveProgram && localDone {
+		// Värdagenten på samma maskin har redan installerat programmen och
+		// kärnan; dirigenten behöver bara starta om med dem.
+		m.log.Warn("nya program installerade på dirigenten", "version", rel.Version, "via", m.localHost)
+		if s := m.local(); !s.RebootRequired && m.restartSelf != nil {
+			m.restartSelf()
+			return nil
+		}
+	} else if haveProgram && m.installSelf != nil {
 		if err := m.installSelf(ctx, bundle); err != nil && !errors.Is(err, programuppdatering.ErrNotNewer) {
 			m.log.Error("uppdatering misslyckades", "värd", "dirigent", "arbetslast", "dirigent", "version", rel.Version, "fel", err)
 			return err
@@ -301,6 +332,13 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		}
 	}
 	if s := m.local(); s.RebootRequired {
+		if local != nil {
+			// Omstarten tar också med värden på samma maskin.
+			if err := m.waitBackup(ctx, *local); err != nil {
+				m.log.Error("omstart misslyckades", "värd", local.Name, "fel", err)
+				return err
+			}
+		}
 		m.log.Warn("dirigenten startar om efter säkerhetsuppdateringar", "paket", strings.Join(s.RebootPackages, " "))
 		if err := m.rebootSelf(ctx); err != nil {
 			m.log.Error("omstart misslyckades", "värd", "dirigent", "fel", err)
@@ -377,16 +415,15 @@ func (m *maintenance) installProgram(ctx context.Context, h namedHost, b program
 	return fmt.Errorf("värdagenten svarade inte med version %s", want)
 }
 
-// rebootHost väntar ut en pågående backup, startar om värden och väntar
-// tills den svarar igen.
-func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string) error {
+// waitBackup väntar ut en pågående backup på värden, högst backupWait.
+func (m *maintenance) waitBackup(ctx context.Context, h namedHost) error {
 	deadline := m.now().Add(m.backupWait)
 	for {
 		bctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		b, err := h.C.Backup(bctx)
 		cancel()
 		if err != nil || b.State != agentapi.BackupRunning {
-			break
+			return nil
 		}
 		if m.now().After(deadline) {
 			return errors.New("backupen blev inte klar; värden startas om nästa söndag")
@@ -395,7 +432,14 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 			return err
 		}
 	}
-	m.log.Warn("startar om värden efter säkerhetsuppdateringar", "värd", h.Name, "paket", strings.Join(pkgs, " "))
+}
+
+// rebootHost väntar ut en pågående backup, startar om värden och väntar
+// tills den svarar igen.
+func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string) error {
+	if err := m.waitBackup(ctx, h); err != nil {
+		return err
+	}
 	before, _ := h.C.Info(ctx)
 	if err := h.C.Reboot(ctx); err != nil {
 		return err

@@ -38,6 +38,9 @@ type Env struct {
 	StepDone func(id string) bool
 	// hostNotes är vad som hänt med värdar som parats från sidan Datorer.
 	hostNotes hostNotes
+	// SammaMaskin är satt när dirigenten kör på samma maskin som värden
+	// (ADR 0023). Nil annars.
+	SammaMaskin *sammaMaskin
 	// LocalAddrs ger dirigentens egna adresser i företagets nät. Nil i tester
 	// betyder att dirigentens adress inte kontrolleras.
 	LocalAddrs func() []netip.Prefix

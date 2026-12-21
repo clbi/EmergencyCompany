@@ -33,6 +33,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/programuppdatering"
+	"github.com/clbi/emergencycompany/internal/roll"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/vardagent"
 	"github.com/clbi/emergencycompany/internal/vardbackup"
@@ -48,19 +49,26 @@ func main() {
 		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "rotkatalog med ec-svc för inbyggda tjänster")
 		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där parningskoden visas, till exempel /dev/tty1,/dev/ttyS0")
 		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "CCCP-verktyget (zip) för värdens egen granskning")
+		rollFil     = flag.String("roll", roll.Path, "filen med maskinens roll")
+		kodFil      = flag.String("lokal-kod", roll.CodePath, "där parningskoden läggs åt dirigenten när den kör på samma maskin")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *cccpTool, strings.Split(*ttys, ",")); err != nil {
+	// Kör dirigenten på samma maskin (ADR 0023) får den parningskoden i en
+	// fil i stället för från skärmen.
+	if !roll.IsSammaMaskin(*rollFil) {
+		*kodFil = ""
+	}
+	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *cccpTool, *kodFil, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "vardagent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []string) error {
+func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -107,7 +115,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 
 	tlsDir := filepath.Join(stateDir, "tls")
 	if !pairing.Paired(tlsDir) {
-		if err := pair(ctx, tlsDir, log, ttys); err != nil {
+		if err := pair(ctx, tlsDir, log, ttys, localCode); err != nil {
 			return err
 		}
 	}
@@ -138,7 +146,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 
 	// Värdens egen brandvägg (ADR 0016). Den laddas efter parningen, så att
 	// parningsporten är öppen tills dess.
-	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json")}
+	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json"), Dirigent: localCode != ""}
 	if _, err := exec.LookPath("nft"); err == nil {
 		if c, ok := rt[agentapi.Container]; ok {
 			if list, err := c.List(ctx); err == nil {
@@ -197,8 +205,9 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 }
 
 // pair väntar på att en dirigent parar ihop sig med värden. Koden skrivs ut
-// på konsolen så att teknikern kan läsa av den.
-func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string) error {
+// på konsolen så att teknikern kan läsa av den. Kör dirigenten på samma
+// maskin läggs koden i stället i filen localCode, där dirigenten hämtar den.
+func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string, localCode string) error {
 	hostname, _ := os.Hostname()
 	actx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -209,7 +218,20 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string) erro
 			log.Warn("kunde inte annonsera värden", "fel", err)
 		}
 	}()
+	if localCode != "" {
+		defer func() { _ = os.Remove(localCode) }()
+	}
 	h := &pairing.Host{Dir: dir, Hostname: hostname, Log: log, OnCode: func(code string) {
+		if localCode != "" {
+			if err := roll.WriteCode(localCode, code); err != nil {
+				log.Warn("kan inte lämna parningskoden till dirigenten", "fel", err)
+			}
+			banner.Write(os.Stderr, ttys, banner.Box(
+				fmt.Sprintf("Värd %s väntar på dirigenten på samma maskin.", hostname),
+				"Ingen kod behövs: de paras ihop av sig själva.",
+			))
+			return
+		}
 		banner.Write(os.Stderr, ttys, banner.Box(
 			fmt.Sprintf("Värd %s (%s) väntar på att paras ihop.", hostname, strings.Join(banner.Addresses(), ", ")),
 			"Ange den här koden i dirigentens webbgränssnitt:",

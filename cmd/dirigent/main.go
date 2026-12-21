@@ -27,6 +27,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/osupdate"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/roll"
 	"github.com/clbi/emergencycompany/internal/useradmin"
 	"github.com/clbi/emergencycompany/internal/version"
 )
@@ -38,19 +39,20 @@ func main() {
 		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/dirigent", "katalog för tillstånd och loggbuffert")
 		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där adressen till GUI:t visas")
 		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "CCCP-verktyget (zip) för dirigentens egen granskning")
+		rollFil     = flag.String("roll", roll.Path, "filen med maskinens roll")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version.Version)
 		return
 	}
-	if err := run(*listen, *stateDir, *cccpTool, strings.Split(*ttys, ",")); err != nil {
+	if err := run(*listen, *stateDir, *cccpTool, *rollFil, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "dirigent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, cccpTool string, ttys []string) error {
+func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -60,8 +62,11 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	}
 	go exp.Run(ctx, 10*time.Second)
 	log := logging.New(logging.Options{Component: "dirigent", Output: os.Stderr, Exporter: exp})
-	// Dirigentmaskinens systemlogg (inloggningar, kärnan) följer med till socd.
-	if _, err := os.Stat("/run/systemd/journal/socket"); err == nil {
+	// Dirigent och värd på samma maskin (ADR 0023).
+	sm := newSammaMaskin(rollFil)
+	// Dirigentmaskinens systemlogg (inloggningar, kärnan) följer med till
+	// socd. Kör värdagenten på samma maskin skickar den systemloggen.
+	if _, err := os.Stat("/run/systemd/journal/socket"); err == nil && sm == nil {
 		go (&logfwd.Forwarder{Exporter: exp, Journal: true, StateDir: filepath.Join(stateDir, "logg"), Log: log}).Run(ctx)
 	}
 	log.Info("dirigent startar", "version", version.Version, "listen", listen)
@@ -98,8 +103,15 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	}
 	go bs.Watch(ctx)
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
-		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs,
-		CCCP: cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)}
+		GUIURLs: func() []string { return guiURLs(listen) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
+	if sm != nil {
+		log.Info("dirigenten kör på samma maskin som värden")
+		env.SammaMaskin = sm
+		env.LocalAddrs = sm.Addrs
+	} else {
+		// Värdagenten granskar maskinen när den också är värd.
+		env.CCCP = cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)
+	}
 
 	env.LocalUpdates = func() agentapi.UpdateStatus { return osupdate.Read("/") }
 	env.Restart = func() {

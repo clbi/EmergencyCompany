@@ -1,5 +1,5 @@
 // Command ec-install är installationsprogrammet som visas när en maskin startar
-// från USB-minnet. Teknikern väljer roll (dirigent eller värd), disk,
+// från USB-minnet. Teknikern väljer roll (dirigent, värd eller båda), disk,
 // värdnamn och nätverk, och installationen kopierar systemet till disken.
 package main
 
@@ -125,11 +125,16 @@ func (u *ui) run(ctx context.Context) error {
 	r, err := u.choose("Vilken roll ska maskinen ha?", []string{
 		"Dirigent – visar gränssnittet och bygger upp miljön",
 		"Värd – kör företagets tjänster och virtuella maskiner",
+		"Dirigent och värd på samma maskin – för en liten miljö med en enda server",
 	})
 	if err != nil {
 		return err
 	}
-	cfg.Role = []installer.Role{installer.Dirigent, installer.Vard}[r]
+	cfg.Role = []installer.Role{installer.Dirigent, installer.Vard, installer.DirigentOchVard}[r]
+	if cfg.Role == installer.DirigentOchVard {
+		u.printf("\nMaskinen blir både dirigent och den första värden, alltså router. Den behöver två nätverkskort\n" +
+			"(ett mot det nya nätet och ett mot internet). Fler värdar kan läggas till senare.\n")
+	}
 
 	labels := make([]string, len(disks))
 	for i, d := range disks {
@@ -146,7 +151,7 @@ func (u *ui) run(ctx context.Context) error {
 	}
 
 	def := "dirigent"
-	if cfg.Role == installer.Vard {
+	if cfg.Role.RunsHost() {
 		def = "vard1"
 	}
 	for {
@@ -336,8 +341,13 @@ func (u *ui) network(role installer.Role) (installer.Network, error) {
 		n.DHCP = true
 		return n, nil
 	}
-	u.printf("\nFörslaget följer handboken: värden .2 och dirigenten .3 i 10.20.0.0/24. Routern får .1 och tjänsterna .10–.19.\n" +
-		"Dirigent och värd måste ligga i samma nät, och samma nät ska väljas i planen.\n")
+	if role == installer.DirigentOchVard {
+		u.printf("\nFörslaget följer handboken: maskinen får .2 i 10.20.0.0/24. Routern får .1 och tjänsterna .10–.19.\n" +
+			"Samma nät ska väljas i planen.\n")
+	} else {
+		u.printf("\nFörslaget följer handboken: värden .2 och dirigenten .3 i 10.20.0.0/24. Routern får .1 och tjänsterna .10–.19.\n" +
+			"Dirigent och värd måste ligga i samma nät, och samma nät ska väljas i planen.\n")
+	}
 	for {
 		s, err := u.ask("Adress med prefix", installer.SuggestedAddress(role).String())
 		if err != nil {

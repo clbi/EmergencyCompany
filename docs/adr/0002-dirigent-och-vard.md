@@ -20,3 +20,5 @@ We chose HTTP/JSON over gRPC to avoid code generation and extra dependencies; th
 ## Consequences
 
 One image to build and test. The conductor can be turned off or taken away when the build is done without affecting the services.
+
+Addendum: both roles can also run on the same machine, see [ADR 0023](0023-dirigent-och-vard-pa-samma-maskin.md).
