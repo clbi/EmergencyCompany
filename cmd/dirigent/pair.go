@@ -20,7 +20,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, fmt.Sprintf("paired with %s. More hosts are added on the Computers page.", h.Name))
 		return nil
 	}
-	if env.SammaMaskin != nil {
+	if env.SameMachine != nil {
 		return env.pairLocal(ctx, sc)
 	}
 	sc.Progress(0, "looking for hosts on the network… boot a machine from the USB stick in the host role")

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/clbi/emergencycompany/internal/klientagent"
+	"github.com/clbi/emergencycompany/internal/clientagent"
 )
 
 // The service on Mac (launchd) and Linux (systemd).
@@ -31,14 +31,14 @@ func installService() error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(klientagent.BinPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(clientagent.BinPath), 0o755); err != nil {
 		return err
 	}
-	if err := copyFile(src, klientagent.BinPath); err != nil {
+	if err := copyFile(src, clientagent.BinPath); err != nil {
 		return err
 	}
 	if runtime.GOOS == "darwin" {
-		_ = exec.Command("xattr", "-d", "com.apple.quarantine", klientagent.BinPath).Run()
+		_ = exec.Command("xattr", "-d", "com.apple.quarantine", clientagent.BinPath).Run()
 		plist := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -47,7 +47,7 @@ func installService() error {
 	<string>` + launchdLabel + `</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>` + klientagent.BinPath + `</string>
+		<string>` + clientagent.BinPath + `</string>
 		<string>run</string>
 	</array>
 	<key>RunAtLoad</key>
@@ -72,7 +72,7 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-ExecStart=` + klientagent.BinPath + ` run
+ExecStart=` + clientagent.BinPath + ` run
 Restart=always
 RestartSec=10
 

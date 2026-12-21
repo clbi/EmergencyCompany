@@ -34,9 +34,9 @@ type Bundle struct {
 	Domains []Domain `json:"domains"`
 	// Licenses are the licences in the M365 tenant.
 	Licenses []License `json:"licenses"`
-	// Foretaget is a foretaget.yaml (ADR 0022) that the conductor reads in as
+	// Company is a foretaget.yaml (ADR 0022) that the conductor reads in as
 	// the desired environment, for example from an earlier environment's environment repo.
-	Foretaget string `json:"foretaget,omitempty"`
+	Company string `json:"foretaget,omitempty"`
 }
 
 // Manifest beskriver paketet.

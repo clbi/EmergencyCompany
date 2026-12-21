@@ -45,7 +45,7 @@ Client management gets a built-in hardening that applies to all Windows clients 
 - The Windows firewall in all profiles with inbound denied, Defender (cloud protection, PUA, network protection, scripts and downloads) and removed features (SMBv1, PowerShell 2.0, Telnet and TFTP).
 - Remote registry is turned off, and TLS 1.0 and 1.1 are turned off in Schannel.
 
-The scripts live in `internal/services/klient/harda`. The result (when the script last ran and any error) is reported at check-in and shown in the column *Härdad* (Hardened) on the Computers page.
+The scripts live in `internal/services/clientmgmt/hardening`. The result (when the script last ran and any error) is reported at check-in and shown in the column *Härdad* (Hardened) on the Computers page.
 
 ### Administrator account and BitLocker on Windows
 
@@ -57,7 +57,7 @@ Client management acts as LAPS and as storage for BitLocker keys, since Samba AD
 
 ### Mac and Linux clients
 
-The same mechanism as for Windows, with an `sh` script per platform. On Linux the same settings as for the conductor and hosts (a test in `internal/services/klient/harda` makes sure the kernel settings are the same), plus `ufw` or `firewalld` with inbound denied, screen lock in GNOME, no automatic sign-in and SSH settings if the SSH server exists. The script works on the Debian and Ubuntu family and Fedora/RHEL. On Mac: firewall with stealth mode, Gatekeeper, automatic updates, screen lock, no password hints, a sign-in message, password policy with `pwpolicy` and file sharing and remote management turned off. FileVault is not turned on by the script since it requires the user's password; that is done with the profile ([ADR 0015](0015-mac-och-linux-klienter.md)) and is shown as a deviation until then.
+The same mechanism as for Windows, with an `sh` script per platform. On Linux the same settings as for the conductor and hosts (a test in `internal/services/clientmgmt/hardening` makes sure the kernel settings are the same), plus `ufw` or `firewalld` with inbound denied, screen lock in GNOME, no automatic sign-in and SSH settings if the SSH server exists. The script works on the Debian and Ubuntu family and Fedora/RHEL. On Mac: firewall with stealth mode, Gatekeeper, automatic updates, screen lock, no password hints, a sign-in message, password policy with `pwpolicy` and file sharing and remote management turned off. FileVault is not turned on by the script since it requires the user's password; that is done with the profile ([ADR 0015](0015-mac-och-linux-klienter.md)) and is shown as a deviation until then.
 
 ### Known deviations from baseline
 

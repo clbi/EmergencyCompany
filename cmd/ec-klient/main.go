@@ -16,7 +16,7 @@ import (
 	goruntime "runtime"
 	"syscall"
 
-	"github.com/clbi/emergencycompany/internal/klientagent"
+	"github.com/clbi/emergencycompany/internal/clientagent"
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
@@ -37,7 +37,7 @@ func main() {
 		usage()
 	}
 	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
-	dir := fs.String("dir", klientagent.DefaultDir(), "the agent's directory")
+	dir := fs.String("dir", clientagent.DefaultDir(), "the agent's directory")
 	server := fs.String("server", "", "client management's address (install)")
 	token := fs.String("token", "", "installation token (install)")
 	caFile := fs.String("ca", "", "the company CA (install)")
@@ -51,11 +51,11 @@ func main() {
 		if *server == "" || *token == "" {
 			usage()
 		}
-		err = klientagent.SaveConfig(*dir, klientagent.Config{Server: *server, Token: *token})
+		err = clientagent.SaveConfig(*dir, clientagent.Config{Server: *server, Token: *token})
 		if err == nil && *caFile != "" {
 			var b []byte
 			if b, err = os.ReadFile(*caFile); err == nil {
-				err = os.WriteFile(filepath.Join(*dir, klientagent.CAFile), b, 0o600)
+				err = os.WriteFile(filepath.Join(*dir, clientagent.CAFile), b, 0o600)
 			}
 		}
 		if err == nil && *sim == "" {
@@ -80,7 +80,7 @@ func main() {
 		_, err = newAgent(*dir).Checkin(ctx)
 	case "user", "anvandare": // anvandare: the name in older versions
 		home, _ := os.UserHomeDir()
-		err = (&klientagent.User{OS: goruntime.GOOS, Home: home}).Apply(context.Background())
+		err = (&clientagent.User{OS: goruntime.GOOS, Home: home}).Apply(context.Background())
 	case "version":
 		fmt.Println(version.Version)
 	default:
@@ -94,17 +94,17 @@ func main() {
 
 var sim *string
 
-func newAgent(dir string) *klientagent.Agent {
+func newAgent(dir string) *clientagent.Agent {
 	var out io.Writer = os.Stderr
 	if f, err := os.OpenFile(filepath.Join(dir, "agent.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 		out = io.MultiWriter(os.Stderr, f)
 	}
 	log := slog.New(slog.NewTextHandler(out, nil))
-	sys := klientagent.NewSystem(dir)
-	tunnel := klientagent.NewTunnel(sys)
+	sys := clientagent.NewSystem(dir)
+	tunnel := clientagent.NewTunnel(sys)
 	if *sim != "" {
-		s := &klientagent.Simulated{Dir: dir, Platform: *sim}
-		sys, tunnel = s, klientagent.SimulatedTunnel{Sim: s}
+		s := &clientagent.Simulated{Dir: dir, Platform: *sim}
+		sys, tunnel = s, clientagent.SimulatedTunnel{Sim: s}
 	}
-	return &klientagent.Agent{Dir: dir, Sys: sys, Tunnel: tunnel, Log: log, Version: version.Version}
+	return &clientagent.Agent{Dir: dir, Sys: sys, Tunnel: tunnel, Log: log, Version: version.Version}
 }

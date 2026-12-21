@@ -39,8 +39,8 @@ type Config struct {
 	IP string `json:"ip"`
 	// DNSForwarder gets queries outside the AD zone, for example the company DNS.
 	DNSForwarder string `json:"dnsForwarder,omitempty"`
-	// Katalog is the directory's admin API, for example https://10.20.0.2:7389.
-	Katalog string `json:"katalog"`
+	// Directory is the directory's admin API, for example https://10.20.0.2:7389.
+	Directory string `json:"katalog"`
 	// SyncInterval is the time between syncs in seconds, default 60.
 	SyncInterval int `json:"syncInterval,omitempty"`
 	// FileServer creates the shares gemensam and hem.
@@ -62,7 +62,7 @@ func (c *Config) validate() error {
 		return errors.New("netbios is missing or longer than 15 characters")
 	case c.IP == "":
 		return errors.New("ip is missing")
-	case c.Katalog == "":
+	case c.Directory == "":
 		return errors.New("katalog is missing")
 	}
 	if c.HostName == "" {
@@ -90,7 +90,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	if err != nil {
 		return fmt.Errorf("join-password is missing: %w", err)
 	}
-	client, err := katalogClient(env)
+	client, err := directoryClient(env)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	tick := time.NewTicker(time.Duration(cfg.SyncInterval) * time.Second)
 	defer tick.Stop()
 	for {
-		if err := syncOnce(ctx, client, cfg.Katalog, s, st, statePath, env.Log); err != nil {
+		if err := syncOnce(ctx, client, cfg.Directory, s, st, statePath, env.Log); err != nil {
 			env.Log.Warn("the sync from the directory failed", "error", err)
 		}
 		f.ensure(ctx, st)
@@ -259,7 +259,7 @@ func (f *fileServer) ensure(ctx context.Context, st *State) {
 	}
 }
 
-func katalogClient(env *svc.Env) (*http.Client, error) {
+func directoryClient(env *svc.Env) (*http.Client, error) {
 	crt, err1 := env.File("tls.crt")
 	key, err2 := env.File("tls.key")
 	ca, err3 := env.File("ca.crt")
