@@ -6,12 +6,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/clbi/emergencycompany/internal/agentapi"
-	"github.com/clbi/emergencycompany/internal/conductor"
-	"github.com/clbi/emergencycompany/internal/hosts"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/hosts"
 
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/services/backuplager"

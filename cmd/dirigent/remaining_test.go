@@ -31,7 +31,7 @@ func remainingEnv(t *testing.T) (*Env, *fakeDirectory, map[string]string, map[st
 	answers := map[string]string{"foretag.namn": "Contoso AB", "foretag.doman": "contoso.se", "natverk.subnat": "10.20.0.0/24"}
 	done := map[string]bool{}
 	env := &Env{StateDir: stateDir, Hosts: reg, Katalog: &katalog{fake: dir}, M365: &m365tenant.Capability{Store: ms},
-		Answers: func() map[string]string { return answers }, StepDone: func(id string) bool { return done[id] }}
+		Plan: &fakePlan{answers: answers, done: done}}
 	return env, dir, answers, done
 }
 

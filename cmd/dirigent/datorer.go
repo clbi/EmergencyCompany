@@ -91,8 +91,6 @@ type computersView struct {
 	ClientsNote string             `json:"clientsNote,omitempty"`
 }
 
-func (env *Env) stepDone(id string) bool { return env.StepDone != nil && env.StepDone(id) }
-
 // computers gathers the Computers page. The hosts are asked in parallel with
 // a short time limit, so a switched-off host does not make the page slow.
 func (env *Env) computers(ctx context.Context) computersView {

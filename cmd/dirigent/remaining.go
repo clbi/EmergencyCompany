@@ -102,15 +102,12 @@ func (m *remainingMarks) set(id string, done bool) error {
 // remaining lists what is left to configure, the most important first. An
 // item is included once the step it follows from is done.
 func (env *Env) remaining(ctx context.Context) []remainingItem {
-	answers := map[string]string{}
-	if env.Answers != nil {
-		answers = env.Answers()
-	}
+	answers := env.answers()
 	// The names and addresses come from the answers, so that the list also
 	// works when a host does not respond.
-	s := &conductor.Site{Domain: strings.ToLower(strings.TrimSpace(answers["foretag.doman"]))}
+	s := &conductor.Site{Domain: strings.ToLower(strings.TrimSpace(answers[conductor.QDomain]))}
 	var err error
-	if s.Addr, err = conductor.PlanAddresses(answers["natverk.subnat"]); s.Domain == "" || err != nil {
+	if s.Addr, err = conductor.PlanAddresses(answers[conductor.QSubnet]); s.Domain == "" || err != nil {
 		return []remainingItem{}
 	}
 	web := func(text string, svc conductor.ServiceName) remainingLink {

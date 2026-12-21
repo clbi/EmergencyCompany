@@ -144,8 +144,7 @@ func TestAvvikelseKatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var reran []string
-	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	fp := env.Plan.(*fakePlan)
 	ms.checks = []kontroll{{"directory", ms.checkKatalog}}
 	ms.checkAvvikelser(ctx)
 	if len(ms.drift.lista) != 0 {
@@ -186,8 +185,8 @@ func TestAvvikelseKatalog(t *testing.T) {
 	if err := ms.ratta(ctx, "katalogen/anvandare.anna"); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(reran, ",") != "anvandare" {
-		t.Errorf("reran %v", reran)
+	if strings.Join(fp.reran, ",") != "anvandare" {
+		t.Errorf("fp.reran %v", fp.reran)
 	}
 }
 
@@ -211,8 +210,7 @@ func TestAvvikelseDNS(t *testing.T) {
 	go func() { _ = srv.ActivateAndServe() }()
 	t.Cleanup(func() { _ = srv.Shutdown() })
 	ms.dnsServer = pc.LocalAddr().String()
-	var reran []string
-	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	fp := env.Plan.(*fakePlan)
 	ms.checks = []kontroll{{"dns", ms.checkDNS}}
 	c1, _ := ms.Sync(ctx, dirigentenForfattare)
 	f, _ := ms.repo.Load(ctx, c1)
@@ -226,8 +224,8 @@ func TestAvvikelseDNS(t *testing.T) {
 		t.Fatalf("deviations = %v (error %v)", ms.drift.lista, ms.drift.fel)
 	}
 	_ = ms.ratta(ctx, "dns/wiki A")
-	if strings.Join(reran, ",") != "dns" {
-		t.Errorf("reran %v", reran)
+	if strings.Join(fp.reran, ",") != "dns" {
+		t.Errorf("fp.reran %v", fp.reran)
 	}
 }
 
@@ -235,8 +233,7 @@ func TestAvvikelseDNS(t *testing.T) {
 // deviation, and Fix reruns the router step.
 func TestAvvikelseBrandvaggOppning(t *testing.T) {
 	env, ms, _, _ := miljoEnv(t)
-	var reran []string
-	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	fp := env.Plan.(*fakePlan)
 	f := &miljo.Foretaget{Brandvagg: miljo.Brandvagg{Oppna: []miljo.Port{{Proto: "udp", Port: 51820}, {Proto: "tcp", Port: 443}, {Proto: "tcp", Port: 25}}}}
 	fw := agentapi.Firewall{Tables: []agentapi.FirewallTable{{Family: "inet", Name: "ec_firewall", Rules: "table inet ec_firewall {\n\tchain input {\n" +
 		"\t\tiifname \"wan0\" meta l4proto udp udp dport 51820 accept\n" +
@@ -249,8 +246,8 @@ func TestAvvikelseBrandvaggOppning(t *testing.T) {
 	if err := got[0].ratta(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(reran, []string{"router"}) {
-		t.Errorf("reran = %v", reran)
+	if !slices.Equal(fp.reran, []string{"router"}) {
+		t.Errorf("fp.reran = %v", fp.reran)
 	}
 	if n := len(ms.missingOpenings("router", fw, nil)); n != 0 {
 		t.Errorf("deviations without a file: %d", n)
