@@ -164,8 +164,10 @@ func TestRunScansAfterConfigure(t *testing.T) {
 	r := &Runner{StateDir: t.TempDir()}
 	out := fakeTool(t, r, 0)
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go r.Run(ctx)
+	done := make(chan struct{})
+	go func() { r.Run(ctx); close(done) }()
+	// Run kan skriva i StateDir; vänta in den innan katalogen tas bort.
+	defer func() { cancel(); <-done }()
 	if err := r.Configure(Settings{Server: "https://cccp.exempel.se", Token: token}); err != nil {
 		t.Fatal(err)
 	}
