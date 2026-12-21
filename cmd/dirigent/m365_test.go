@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/m365"
 	"github.com/clbi/emergencycompany/internal/m365/m365test"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -38,15 +39,17 @@ func m365TestEnv(t *testing.T, tenant *m365test.Tenant, dir *fakeDir) *Env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ms, err := openM365(state)
+	ms, err := m365tenant.OpenStore(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Env{StateDir: state, Secrets: sec, M365: &m365Env{
+	env := &Env{StateDir: state, Secrets: sec, M365: &m365tenant.Capability{
 		Store: ms, Login: tenant.URL(), Graph: tenant.URL() + "/v1.0", HTTP: tenant.HTTP(),
 		Sleep:     func(context.Context, time.Duration) error { return nil },
 		Directory: func() (useradmin.Directory, error) { return dir, nil },
 	}}
+	env.M365.Deps = capabilityDeps{env}
+	return env
 }
 
 // pickSteps picks out the steps ids and removes dependencies on steps that were not
@@ -103,14 +106,14 @@ func TestM365SetupStep(t *testing.T) {
 	if err := e.Run(ctx); err != nil {
 		t.Fatal(err, e.Snapshot())
 	}
-	st := env.M365.Store.get()
+	st := env.M365.Store.Get()
 	if st.Tenant != "contoso.onmicrosoft.com" || st.ClientID == "" || st.AdminID != "admin-id" || st.Login != nil || !st.Enabled {
 		t.Fatalf("state %+v", st)
 	}
-	if env.Secrets.value(m365Secret) == "" {
+	if env.Secrets.value(m365tenant.SecretName) == "" {
 		t.Fatal("the client secret was not saved")
 	}
-	if c, err := env.m365Client(); err != nil {
+	if c, err := env.M365.Client(); err != nil {
 		t.Fatal(err)
 	} else if err := m365.WaitReady(ctx, c, time.Second); err != nil {
 		t.Fatal(err)
@@ -129,7 +132,7 @@ func TestM365NotChosen(t *testing.T) {
 	if err := e.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if env.M365.Store.get().Enabled || env.m365Records() != nil {
+	if env.M365.Store.Get().Enabled || env.M365.DNSRecords() != nil {
 		t.Fatal("M365 is switched on although the technician answered no")
 	}
 }
@@ -166,32 +169,32 @@ func TestM365SyncAndAPI(t *testing.T) {
 
 	// As after the m365 and domain steps.
 	admin := tenant.Client()
-	setup, err := m365.CreateApp(ctx, admin, m365AppName)
+	setup, err := m365.CreateApp(ctx, admin, m365tenant.AppName)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.Secrets.set(m365Secret, setup.App.Secret); err != nil {
+	if _, err := env.Secrets.set(m365tenant.SecretName, setup.App.Secret); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.M365.Store.update(func(s *m365State) {
-		*s = m365State{Enabled: true, Tenant: "contoso.onmicrosoft.com", TenantID: setup.App.TenantID, ClientID: setup.App.ClientID,
+	if err := env.M365.Store.Update(func(s *m365tenant.State) {
+		*s = m365tenant.State{Enabled: true, Tenant: "contoso.onmicrosoft.com", TenantID: setup.App.TenantID, ClientID: setup.App.ClientID,
 			AdminID: setup.AdminID, Company: "Contoso", Domain: "contoso.se", Verified: true, SKU: "sku-bp", UsageLocation: "SE",
 			Records: []m365.DNSRecord{{Name: "contoso.se", Type: "MX", Value: "0 contoso-se.mail.protection.outlook.com."}}}
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if recs := env.m365Records(); len(recs) != 1 {
+	if recs := env.M365.DNSRecords(); len(recs) != 1 {
 		t.Fatalf("DNS-poster %v", recs)
 	}
 
-	h := env.m365API()
+	h := env.M365.API()
 	post := httptest.NewRecorder()
 	h.ServeHTTP(post, httptest.NewRequest("POST", "/api/m365/synk", nil))
 	if post.Code != http.StatusAccepted {
 		t.Fatalf("synk: %d %s", post.Code, post.Body)
 	}
 	deadline := time.Now().Add(10 * time.Second)
-	for env.M365.Store.get().Syncing {
+	for env.M365.Store.Get().Syncing {
 		if time.Now().After(deadline) {
 			t.Fatal("the sync never finished")
 		}
@@ -230,12 +233,12 @@ func TestM365SyncAndAPI(t *testing.T) {
 
 	// A user disappears from the directory: the account is left, but visible.
 	dir.users = dir.users[:2]
-	if _, err := env.m365SyncUsers(ctx, func(float64, string) {}); err != nil {
+	if _, err := env.M365.SyncUsers(ctx, func(float64, string) {}); err != nil {
 		t.Fatal(err)
 	}
 	// A user disappears from the directory: the account is blocked and signed out,
 	// but not removed until someone presses the button.
-	us := env.M365.Store.get().Users
+	us := env.M365.Store.Get().Users
 	if len(us) != 3 || us[2].UID != "admin" || us[2].Action != m365.Blocked {
 		t.Fatalf("users %+v", us)
 	}
@@ -250,14 +253,14 @@ func TestM365SyncAndAPI(t *testing.T) {
 	}
 	del = httptest.NewRecorder()
 	h.ServeHTTP(del, httptest.NewRequest("POST", "/api/m365/anvandare/admin/ta-bort", nil))
-	if del.Code != http.StatusOK || tenant.Users["admin@contoso.se"] != nil || env.M365.Store.get().Users[2].Action != m365.Deleted {
+	if del.Code != http.StatusOK || tenant.Users["admin@contoso.se"] != nil || env.M365.Store.Get().Users[2].Action != m365.Deleted {
 		t.Fatalf("ta bort: %d %s", del.Code, del.Body)
 	}
 	// Synced again: the removed one stays removed and is not blocked again.
-	if _, err := env.m365SyncUsers(ctx, func(float64, string) {}); err != nil {
+	if _, err := env.M365.SyncUsers(ctx, func(float64, string) {}); err != nil {
 		t.Fatal(err)
 	}
-	if us := env.M365.Store.get().Users; us[2].Action != m365.Deleted || us[2].Error != "" {
+	if us := env.M365.Store.Get().Users; us[2].Action != m365.Deleted || us[2].Error != "" {
 		t.Fatalf("after a new sync: %+v", us[2])
 	}
 }
@@ -284,17 +287,17 @@ func TestM365PasskeyFederation(t *testing.T) {
 	env.M365.IdP = func() (string, *http.Client, error) { return ts.URL, ts.Client(), nil }
 
 	ctx := context.Background()
-	setup, err := m365.CreateApp(ctx, tenant.Client(), m365AppName)
+	setup, err := m365.CreateApp(ctx, tenant.Client(), m365tenant.AppName)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.Secrets.set(m365Secret, setup.App.Secret); err != nil {
+	if _, err := env.Secrets.set(m365tenant.SecretName, setup.App.Secret); err != nil {
 		t.Fatal(err)
 	}
 	run := func(passkey bool) {
 		t.Helper()
-		if err := env.M365.Store.update(func(s *m365State) {
-			*s = m365State{Enabled: true, TenantID: setup.App.TenantID, ClientID: setup.App.ClientID, Company: "Contoso",
+		if err := env.M365.Store.Update(func(s *m365tenant.State) {
+			*s = m365tenant.State{Enabled: true, TenantID: setup.App.TenantID, ClientID: setup.App.ClientID, Company: "Contoso",
 				Domain: "contoso.se", Verified: true, Passkey: passkey}
 		}); err != nil {
 			t.Fatal(err)
@@ -328,13 +331,13 @@ func TestM365PasskeyFederation(t *testing.T) {
 	if _, err := x509.ParseCertificate(der); err != nil {
 		t.Fatalf("certifikat: %v", err)
 	}
-	if st := env.M365.Store.get(); !st.Federated || st.IdP != ts.URL {
+	if st := env.M365.Store.Get(); !st.Federated || st.IdP != ts.URL {
 		t.Fatalf("state %+v", st)
 	}
 
 	// Svarar teknikern nej tas federationen bort.
 	run(false)
-	if tenant.Federation["contoso.se"] != nil || env.M365.Store.get().Federated {
+	if tenant.Federation["contoso.se"] != nil || env.M365.Store.Get().Federated {
 		t.Fatal("the federation was not removed")
 	}
 }
@@ -354,9 +357,9 @@ func TestM365WaitsForInternet(t *testing.T) {
 	env := m365TestEnv(t, tenant, &fakeDir{})
 	// No way out: the sign-in at Microsoft does not answer.
 	env.M365.Login = "http://127.0.0.1:1"
-	old := m365Wait
-	m365Wait = 0
-	t.Cleanup(func() { m365Wait = old })
+	old := m365tenant.InternetWait
+	m365tenant.InternetWait = 0
+	t.Cleanup(func() { m365tenant.InternetWait = old })
 	e, err := plan.New(pickSteps(Steps(env), "foretag", "m365val", "m365"), nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -379,7 +382,7 @@ func TestM365WaitsForInternet(t *testing.T) {
 			}
 		}
 	}
-	if !env.M365.Store.get().Enabled {
+	if !env.M365.Store.Get().Enabled {
 		t.Error("the choice was not saved")
 	}
 }

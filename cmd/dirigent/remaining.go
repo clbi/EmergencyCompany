@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
@@ -292,13 +293,13 @@ func publicAddr(a netip.Addr) bool {
 }
 
 func (env *Env) remainingM365(answers map[string]string, environment remainingLink) []remainingItem {
-	st := env.M365.Store.get()
+	st := env.M365.Store.Get()
 	if !st.Enabled {
 		return nil
 	}
 	page := remainingLink{"Microsoft 365", "m365.html"}
 	var out []remainingItem
-	if env.stepDone("m365doman") && answers["m365.dnsposter"] == m365DNSLater {
+	if env.stepDone("m365doman") && answers["m365.dnsposter"] == m365tenant.DNSLater {
 		out = append(out, remainingItem{ID: "m365-dns", Title: "Add Microsoft's DNS records at the DNS provider",
 			Help:  "Email does not arrive until the records are in the domain's public DNS. Old MX and SPF records must be replaced.",
 			Links: []remainingLink{page}})

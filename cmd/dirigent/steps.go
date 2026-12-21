@@ -9,6 +9,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/cccpscan"
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
@@ -29,7 +30,7 @@ type Env struct {
 	// Logs is the conductor's own log export; the socd step connects it.
 	Logs *logging.Exporter
 	// M365 is the Microsoft 365 option.
-	M365 *m365Env
+	M365 *m365tenant.Capability
 	// Export is the read-in export package from ec-export, if any.
 	Export *exportStore
 	// Answers gives the plan's saved answers and StepDone says whether a step is
@@ -163,7 +164,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, append(append(append(phase3Steps(env), m365Steps(env)...), filserverSteps(env)...), backupSteps(env)...)...)
+	}, append(append(append(phase3Steps(env), env.M365.Steps()...), filserverSteps(env)...), backupSteps(env)...)...)
 	return addPlacementReads(withWindows(env, steps))
 }
 

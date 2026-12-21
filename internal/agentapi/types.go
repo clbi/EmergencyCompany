@@ -177,13 +177,24 @@ type HostInfo struct {
 	Version  string `json:"version"`
 	CPUs     int    `json:"cpus"`
 	MemoryMB int    `json:"memoryMB"`
-	Kinds    []Kind `json:"kinds"` // which types of workload the host can run
+	// Usage is the load right now. Nil from an older host agent and during the
+	// first seconds after the host agent starts.
+	Usage *Usage `json:"usage,omitempty"`
+	Kinds []Kind `json:"kinds"` // which types of workload the host can run
 	// Interfaces are physical cards and bridges.
 	Interfaces []Interface `json:"interfaces,omitempty"`
 	// Nameservers are the host's DNS servers (for example from the internet provider).
 	Nameservers []string `json:"nameservers,omitempty"`
 	// Updates are the host's security updates (ADR 0021).
 	Updates *UpdateStatus `json:"updates,omitempty"`
+}
+
+// Usage is how much of a host's CPU and memory is in use.
+type Usage struct {
+	// CPUPercent is the load over all CPUs in the last seconds, 0–100.
+	CPUPercent float64 `json:"cpuPercent"`
+	// MemoryUsedMB is the memory held by programs and VMs, without file cache.
+	MemoryUsedMB int `json:"memoryUsedMB"`
 }
 
 // UpdateStatus is a machine's security updates (ADR 0021).

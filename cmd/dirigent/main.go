@@ -19,6 +19,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/banner"
 	"github.com/clbi/emergencycompany/internal/cccpscan"
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/gui"
 	"github.com/clbi/emergencycompany/internal/guiauth"
 	"github.com/clbi/emergencycompany/internal/hosts"
@@ -89,7 +90,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	if err != nil {
 		return err
 	}
-	ms, err := openM365(stateDir)
+	ms, err := m365tenant.OpenStore(stateDir)
 	if err != nil {
 		return err
 	}
@@ -103,7 +104,8 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	}
 	go bs.Watch(ctx)
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
-		GUIURLs: func() []string { return guiURLs(listen, guiAddrs(sm)) }, M365: &m365Env{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
+		GUIURLs: func() []string { return guiURLs(listen, guiAddrs(sm)) }, M365: &m365tenant.Capability{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
+	env.M365.Deps = capabilityDeps{env}
 	if sm != nil {
 		log.Info("the conductor runs on the same machine as the host")
 		env.SammaMaskin = sm
@@ -184,8 +186,8 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		w.Header().Set("Content-Disposition", `attachment; filename="foretags-ca.crt"`)
 		_, _ = w.Write(b)
 	})
-	mux.Handle("/api/m365", auth.Wrap(env.m365API()))
-	mux.Handle("/api/m365/", auth.Wrap(env.m365API()))
+	mux.Handle("/api/m365", auth.Wrap(env.M365.API()))
+	mux.Handle("/api/m365/", auth.Wrap(env.M365.API()))
 	exportAPI := auth.Wrap(env.exportAPI(func() string { return eng.Answers()["foretag.doman"] }, auth.User))
 	mux.Handle("/api/export", exportAPI)
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))

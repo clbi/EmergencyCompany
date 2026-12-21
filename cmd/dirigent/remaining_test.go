@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
@@ -23,13 +24,13 @@ func remainingEnv(t *testing.T) (*Env, *fakeDirectory, map[string]string, map[st
 	if err != nil {
 		t.Fatal(err)
 	}
-	ms, err := openM365(stateDir)
+	ms, err := m365tenant.OpenStore(stateDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	answers := map[string]string{"foretag.namn": "Contoso AB", "foretag.doman": "contoso.se", "natverk.subnat": "10.20.0.0/24"}
 	done := map[string]bool{}
-	env := &Env{StateDir: stateDir, Hosts: reg, Katalog: &katalog{fake: dir}, M365: &m365Env{Store: ms},
+	env := &Env{StateDir: stateDir, Hosts: reg, Katalog: &katalog{fake: dir}, M365: &m365tenant.Capability{Store: ms},
 		Answers: func() map[string]string { return answers }, StepDone: func(id string) bool { return done[id] }}
 	return env, dir, answers, done
 }
@@ -137,12 +138,12 @@ func TestRemainingMarks(t *testing.T) {
 func TestRemainingM365(t *testing.T) {
 	env, _, answers, done := remainingEnv(t)
 	done["m365doman"], done["m365anvandare"] = true, true
-	answers["m365.dnsposter"] = m365DNSLater
+	answers["m365.dnsposter"] = m365tenant.DNSLater
 	h := env.remainingAPI()
 	if got := getRemaining(t, h); len(got) != 0 {
 		t.Fatalf("M365 is not used: %+v", got)
 	}
-	_ = env.M365.Store.update(func(s *m365State) { s.Enabled = true })
+	_ = env.M365.Store.Update(func(s *m365tenant.State) { s.Enabled = true })
 	got := getRemaining(t, h)
 	for _, id := range []string{"m365-dns", "m365-licence", "m365-passwords"} {
 		if _, ok := got[id]; !ok {
@@ -150,7 +151,7 @@ func TestRemainingM365(t *testing.T) {
 		}
 	}
 	answers["m365.dnsposter"] = "The records are added"
-	_ = env.M365.Store.update(func(s *m365State) { s.SKU, s.Passkey = "sku", true })
+	_ = env.M365.Store.Update(func(s *m365tenant.State) { s.SKU, s.Passkey = "sku", true })
 	if got := getRemaining(t, h); len(got) != 0 {
 		t.Fatalf("everything is done: %+v", got)
 	}

@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -16,7 +15,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	goruntime "runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -26,6 +24,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/cccpscan"
 	"github.com/clbi/emergencycompany/internal/hostfw"
 	"github.com/clbi/emergencycompany/internal/hostnet"
+	"github.com/clbi/emergencycompany/internal/hostusage"
 	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/media"
@@ -99,17 +98,23 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 		rt[agentapi.VM] = &runtime.VMs{}
 		kinds = append(kinds, agentapi.VM)
 	}
+	usage := &hostusage.Sampler{}
+	go usage.Run(ctx)
 	info := func() agentapi.HostInfo {
 		h, _ := os.Hostname()
 		ifs, err := hostnet.Default.Interfaces()
 		if err != nil {
 			log.Warn("cannot list network cards", "error", err)
 		}
+		mem, err := hostusage.ReadMemory()
+		if err != nil {
+			log.Warn("cannot read the memory size", "error", err)
+		}
 		upd := osupdate.Read("/")
 		if images != nil {
 			upd.PendingWorkloads = images.Pending(ctx)
 		}
-		return agentapi.HostInfo{Hostname: h, Version: version.Version, CPUs: goruntime.NumCPU(), MemoryMB: memoryMB(), Kinds: kinds,
+		return agentapi.HostInfo{Hostname: h, Version: version.Version, CPUs: goruntime.NumCPU(), MemoryMB: mem.TotalMB, Usage: usage.Usage(), Kinds: kinds,
 			Interfaces: ifs, Nameservers: hostnet.Default.Nameservers(), Updates: &upd}
 	}
 
@@ -265,20 +270,4 @@ func serverTLS(dir string) (*tls.Config, error) {
 		ClientAuth:   tls.RequireAndVerifyClientCert,
 		MinVersion:   tls.VersionTLS13,
 	}, nil
-}
-
-func memoryMB() int {
-	f, err := os.Open("/proc/meminfo")
-	if err != nil {
-		return 0
-	}
-	defer func() { _ = f.Close() }()
-	s := bufio.NewScanner(f)
-	for s.Scan() {
-		if v, ok := strings.CutPrefix(s.Text(), "MemTotal:"); ok {
-			kb, _ := strconv.Atoi(strings.Fields(v)[0])
-			return kb / 1024
-		}
-	}
-	return 0
 }
