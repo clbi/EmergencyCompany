@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/ecdsa"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -246,7 +245,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		HostNetwork: true, IPForward: true, Capabilities: []string{"NET_ADMIN"},
 		// The router does not accept anything itself; the VPN opens its port.
 		Inbound: &agentapi.Inbound{},
-		Files:   map[string]string{"config.json": mustJSON(cfg)},
+		Files:   map[string]string{"config.json": conductor.MustJSON(cfg)},
 	})
 }
 
@@ -304,7 +303,7 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dns", Service: "dns", HostNetwork: true,
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(53), agentapi.UDP(53))},
-		Files:   map[string]string{"config.json": mustJSON(cfg)},
+		Files:   map[string]string{"config.json": conductor.MustJSON(cfg)},
 	})
 }
 
@@ -317,7 +316,7 @@ func (env *Env) ntp(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, "starting the time server on "+s.Addr.Router.String())
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "ntp", Service: "ntp", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(123)},
-		Files: map[string]string{"config.json": mustJSON(cfg)},
+		Files: map[string]string{"config.json": conductor.MustJSON(cfg)},
 	})
 }
 
@@ -343,7 +342,7 @@ func (env *Env) dhcp(ctx context.Context, sc *plan.StepContext) error {
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dhcp", Service: "dhcp", HostNetwork: true, Data: true, Capabilities: []string{"NET_RAW"},
 		Inbound: &agentapi.Inbound{Ports: agentapi.UDP(67)},
-		Files:   map[string]string{"config.json": mustJSON(cfg)},
+		Files:   map[string]string{"config.json": conductor.MustJSON(cfg)},
 	})
 }
 
@@ -381,7 +380,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conduct
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "ldap", Service: "ldap", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(389, 636, 7389)},
-		Files:   withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, env.hostsCAPEM()),
+		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
@@ -530,16 +529,6 @@ func withLog(ctx context.Context, c *agentapi.Client, name string, err error) er
 	return fmt.Errorf("%w. Last lines of the log for %s:\n%s", err, name, text)
 }
 
-// withTLS adds a service's certificate (tls.crt, tls.key) and, when ca is
-// not empty, the CA it trusts (ca.crt) to its files.
-func withTLS(files map[string]string, crt, key, ca string) map[string]string {
-	files["tls.crt"], files["tls.key"] = crt, key
-	if ca != "" {
-		files["ca.crt"] = ca
-	}
-	return files
-}
-
 // hostsCAPEM is the CA the conductor and the host agents use among themselves,
 // which the services trust for the conductor's calls.
 func (env *Env) hostsCAPEM() string { return string(pki.EncodeCert(env.Hosts.CA().Cert)) }
@@ -566,12 +555,4 @@ func (env *Env) waitHealthy(ctx context.Context, s *conductor.Site, workload, wh
 		return nil, withLog(ctx, s.Client, workload, fmt.Errorf("%s is not responding: %w", what, err))
 	}
 	return hc, nil
-}
-
-func mustJSON(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		panic(err)
-	}
-	return string(b)
 }

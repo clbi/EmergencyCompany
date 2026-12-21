@@ -5,12 +5,21 @@
 package conductor
 
 import (
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/services/vault"
 )
+
+// AdminGroup is the directory group that may sign in to the conductor and
+// administer the services.
+const AdminGroup = "admins"
+
+// RandomSecret makes a secret for Secrets.
+func RandomSecret() (string, error) { return vault.RandomSecret(), nil }
 
 // AddressPlan is the addresses in the new network.
 type AddressPlan struct {
@@ -127,4 +136,23 @@ func (s *Site) Hosts(names ...ServiceName) map[string]string {
 		m[s.Name(n)] = s.Svc(n)
 	}
 	return m
+}
+
+// WithTLS adds a service's certificate (tls.crt, tls.key) and, when ca is
+// not empty, the CA it trusts (ca.crt) to its files.
+func WithTLS(files map[string]string, crt, key, ca string) map[string]string {
+	files["tls.crt"], files["tls.key"] = crt, key
+	if ca != "" {
+		files["ca.crt"] = ca
+	}
+	return files
+}
+
+// MustJSON is v as JSON, for a service's config.json.
+func MustJSON(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }

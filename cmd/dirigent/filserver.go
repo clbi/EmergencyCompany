@@ -42,7 +42,7 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "filserver", Image: env.sambaImage(), Service: "filserver", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(445)},
-		Files:   withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, env.hostsCAPEM()),
+		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}

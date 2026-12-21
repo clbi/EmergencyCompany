@@ -216,11 +216,11 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	if err != nil {
 		return err
 	}
-	adminPw, err := env.Secrets.get("sambaad.administrator", randomSecret)
+	adminPw, err := env.Secrets.get("sambaad.administrator", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
-	joinPw, err := env.Secrets.get("sambaad.ec-join", randomSecret)
+	joinPw, err := env.Secrets.get("sambaad.ec-join", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
@@ -248,7 +248,7 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "sambaad", Image: env.sambaImage(), Service: "sambaad", HostNetwork: true, Data: true, Inbound: sambaADPorts,
 		Capabilities: []string{"SYS_ADMIN"},
-		Files:        withTLS(map[string]string{"config.json": mustJSON(cfg), "admin-password": adminPw, "join-password": joinPw}, crt, key, env.hostsCAPEM()),
+		Files:        conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "admin-password": adminPw, "join-password": joinPw}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
@@ -302,11 +302,11 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	token, err := env.Secrets.get("klient.token", randomSecret)
+	token, err := env.Secrets.get("klient.token", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
-	cccpToken, err := env.cccpToken()
+	cccpToken, err := env.cccpCap().Token()
 	if err != nil {
 		return err
 	}
@@ -323,7 +323,7 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcPKI, conductor.SvcSOC, conductor.SvcVPN),
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
-		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
+		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
 			"admin.crt": adminCrt, "admin.key": adminKey}, crt, key, ""),
 	}); err != nil {
 		return err
@@ -500,7 +500,7 @@ func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *condu
 	if err != nil {
 		return winunattend.Options{}, err
 	}
-	adminPw, err := env.Secrets.get("windows.administrator", randomSecret)
+	adminPw, err := env.Secrets.get("windows.administrator", conductor.RandomSecret)
 	if err != nil {
 		return winunattend.Options{}, err
 	}
@@ -534,7 +534,7 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sharePw, err := env.Secrets.get("windeploy.installera", randomSecret)
+	sharePw, err := env.Secrets.get("windeploy.installera", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
@@ -550,7 +550,7 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 			{Host: hostIPXEDir, Container: "/ipxe", ReadOnly: true},
 			{Host: hostWimboot, Container: "/wimboot", ReadOnly: true},
 		},
-		Files: map[string]string{"config.json": mustJSON(cfg), "share-password": sharePw,
+		Files: map[string]string{"config.json": conductor.MustJSON(cfg), "share-password": sharePw,
 			"admin-password": o.AdminPassword, "join-password": o.JoinPassword},
 	}); err != nil {
 		return err

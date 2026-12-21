@@ -268,7 +268,7 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 	// The CCCP audit is connected if the CCCP server exists (ADR 0017).
 	extra := ""
 	if env.stepDone("cccp") {
-		if err := env.hostCCCP(ctx, s, host); err != nil {
+		if err := env.cccpCap().ConnectHost(ctx, s, host); err != nil {
 			extra = "the CCCP audit could not be connected: " + err.Error() + ". Run the step Compliance and vulnerabilities again."
 		} else {
 			extra = "It audits itself and sends the report to the CCCP server."

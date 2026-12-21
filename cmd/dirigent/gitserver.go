@@ -426,11 +426,11 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	pw, err := env.Secrets.get("git.dirigenten", randomSecret)
+	pw, err := env.Secrets.get("git.dirigenten", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
-	hookSecret, err := env.Secrets.get("git.webhook", randomSecret)
+	hookSecret, err := env.Secrets.get("git.webhook", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
@@ -439,7 +439,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	cfg := gitserver.Config{Name: s.Company, Domain: s.Name(conductor.SvcGit), Issuer: s.Issuer(), ClientID: "git",
-		AdminGroup: adminGroup, Org: gitOrg, DirigentEmail: gitserver.DirigentUser + "@" + s.Domain,
+		AdminGroup: conductor.AdminGroup, Org: gitOrg, DirigentEmail: gitserver.DirigentUser + "@" + s.Domain,
 		WebhookHosts: []string{dirigentIP}}
 	img := env.Images["forgejo"]
 	if img == "" {
@@ -449,7 +449,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "git", Kind: agentapi.Container, Image: img, Service: "git", Network: "ec", Data: true, Hosts: s.Hosts(conductor.SvcID),
 		Ports: []agentapi.Port{{HostIP: ip, Host: 443, Container: gitserver.Port}},
-		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "client-secret": sec, "dirigent-password": pw}, crt, key, string(caPEM)),
+		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "client-secret": sec, "dirigent-password": pw}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}
@@ -461,7 +461,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	api := &forgejoAPI{base: web + "/api/v1", user: gitserver.DirigentUser, pw: pw, hc: hc}
 	sc.Progress(0.6, "creating the environment repo and the webhook to the conductor")
-	if err := setupForgejo(ctx, api, s.Company, adminGroup, hookURL, hookSecret); err != nil {
+	if err := setupForgejo(ctx, api, s.Company, conductor.AdminGroup, hookURL, hookSecret); err != nil {
 		return err
 	}
 	if err := env.Miljo.saveFjarr(fjarrFil{URL: "https://" + ip + "/" + gitOrg + "/" + gitRepo + ".git", API: "https://" + ip + "/api/v1", Web: web}); err != nil {
@@ -478,11 +478,11 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if err := env.vaultPut(ctx, s, "delat/git", vault.Entry{Title: "Git server (the conductor's account)", Username: gitserver.DirigentUser, Value: pw,
-		URL: web, Note: "Sign in with a passkey via the sign-in service. The group " + adminGroup + " may write in the environment repo. The conductor's account is used by the conductor and is a fallback if the sign-in service does not work.",
+		URL: web, Note: "Sign in with a passkey via the sign-in service. The group " + conductor.AdminGroup + " may write in the environment repo. The conductor's account is used by the conductor and is a fallback if the sign-in service does not work.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err
 	}
 	sc.Progress(1, fmt.Sprintf("the Git server is running at %s. The environment repo is at %s/%s/%s; change it with a pull request (the group %s), and the conductor reconciles when it is merged.",
-		web, web, gitOrg, gitRepo, adminGroup))
+		web, web, gitOrg, gitRepo, conductor.AdminGroup))
 	return nil
 }

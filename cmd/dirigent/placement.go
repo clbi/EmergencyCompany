@@ -206,7 +206,7 @@ func (env *Env) syncAddresses(ctx context.Context, sc *plan.StepContext, s *cond
 		sc.Log.Info("service addresses", "host", h.Name, "card", card, "addresses", add)
 		if _, err := c.Apply(ctx, agentapi.Workload{Name: addressesWorkload, Kind: agentapi.Container, Service: "addresses",
 			HostNetwork: true, Capabilities: []string{"NET_ADMIN"}, Inbound: &agentapi.Inbound{},
-			Files: map[string]string{"config.json": mustJSON(cfg)}}); err != nil {
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg)}}); err != nil {
 			errs = append(errs, fmt.Errorf("the service addresses on %s: %w", h.Name, err))
 		}
 	}

@@ -64,7 +64,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 		return err
 	}
 	cfg := backuplager.Config{Listen: net.JoinHostPort(ip, "443"), Clients: env.backupClients()}
-	files := withTLS(map[string]string{"restic-password": pw + "\n"}, crt, key, string(caPEM))
+	files := conductor.WithTLS(map[string]string{"restic-password": pw + "\n"}, crt, key, string(caPEM))
 	cloud, err := env.askBackupCloud(ctx, sc)
 	if err != nil {
 		return err
@@ -73,7 +73,7 @@ func (env *Env) backuplagerStep(ctx context.Context, sc *plan.StepContext) error
 		cfg.Cloud = &cloud.Cloud
 		files["s3-access-key"], files["s3-secret-key"] = cloud.AccessKey+"\n", cloud.SecretKey+"\n"
 	}
-	files["config.json"] = mustJSON(cfg)
+	files["config.json"] = conductor.MustJSON(cfg)
 	sc.Progress(0.2, "starting the backup store on "+ip)
 	w := agentapi.Workload{
 		Name: "backuplager", Service: "backuplager", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
@@ -312,7 +312,7 @@ func (env *Env) admitBackupHost(ctx context.Context, s *conductor.Site) error {
 		return nil
 	}
 	cfg.Clients = clients
-	w.Files["config.json"] = mustJSON(cfg)
+	w.Files["config.json"] = conductor.MustJSON(cfg)
 	w.Kind = agentapi.Container
 	if _, err := s.Client.Apply(ctx, w); err != nil {
 		return err

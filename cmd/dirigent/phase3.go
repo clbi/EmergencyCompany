@@ -29,6 +29,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/apps/mattermost"
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/cccp"
 	"github.com/clbi/emergencycompany/internal/dirclient"
 	"github.com/clbi/emergencycompany/internal/guiauth"
 	"github.com/clbi/emergencycompany/internal/oidcclient"
@@ -48,8 +49,6 @@ const (
 	// vpnComputersPort is the VPN service's API where client management adds the
 	// company's computers (ADR 0018).
 	vpnComputersPort = "7444"
-	// adminGroup may sign in to the conductor via the identity service.
-	adminGroup = "admins"
 	// companyCAFile is the company's CA certificate in the conductor's state.
 	companyCAFile = "foretags-ca.crt"
 )
@@ -63,13 +62,11 @@ func phase3Steps(env *Env) []plan.Step {
 		{ID: "vpn", Title: "VPN (WireGuard)", DependsOn: []string{"idp"}, Run: env.vpnStep},
 		{ID: "chatt", Title: "Chat (Mattermost)", DependsOn: []string{"valv"}, Run: env.chatStep},
 		{ID: "socd", Title: "Logging and alerts (socd)", DependsOn: []string{"valv"}, Run: env.socdStep},
-		{ID: "cccp", Title: "Compliance and vulnerabilities (CCCP)", DependsOn: []string{"valv"}, Run: env.cccpStep},
+		{ID: "cccp", Title: "Compliance and vulnerabilities (CCCP)", DependsOn: []string{"valv"}, Run: env.cccpCap().Step},
 		{ID: "git", Title: "Git server for the environment repo (Forgejo)", DependsOn: []string{"valv"}, Run: env.gitStep},
 		{ID: "fas3klar", Title: "Sign-in and services are ready", DependsOn: []string{"klart", "radius", "vpn", "chatt", "socd", "cccp"}, Run: env.phase3Summary},
 	}
 }
-
-func randomSecret() (string, error) { return vault.RandomSecret(), nil }
 
 // companyCA is the company's CA, which the PKI step has fetched.
 func (env *Env) companyCA() ([]byte, *x509.CertPool, error) {
@@ -177,7 +174,7 @@ func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.2, "starting the company certificate authority on "+s.Name(conductor.SvcPKI))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "pki", Service: "pki", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
-		Files: map[string]string{"config.json": mustJSON(cfg), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
+		Files: map[string]string{"config.json": conductor.MustJSON(cfg), "admin-ca.crt": string(pki.EncodeCert(env.Hosts.CA().Cert))},
 	}); err != nil {
 		return err
 	}
@@ -235,7 +232,7 @@ func (env *Env) pkiStep(ctx context.Context, sc *plan.StepContext) error {
 
 // clientSecret gives the client secret for an app in the identity service.
 func (env *Env) clientSecret(app string) (string, error) {
-	return env.Secrets.get("oidc."+app, randomSecret)
+	return env.Secrets.get("oidc."+app, conductor.RandomSecret)
 }
 
 func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
@@ -244,7 +241,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	// Service account in the directory for lookups when someone signs in with a passkey.
-	pw, err := env.Secrets.get("ldap.idp", randomSecret)
+	pw, err := env.Secrets.get("ldap.idp", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
@@ -281,11 +278,11 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		gitlab    bool
 		groups    []string
 	}{
-		{"dirigent", "the conductor", dirigentRedirects, false, []string{adminGroup}},
+		{"dirigent", "the conductor", dirigentRedirects, false, []string{conductor.AdminGroup}},
 		{"valv", "the vault", []string{"https://" + s.Name(conductor.SvcVault) + "/oidc/callback"}, false, nil},
 		{"vpn", "VPN", []string{"https://" + s.Name(conductor.SvcVPN) + "/oidc/callback"}, false, nil},
 		{"mattermost", "the chat", []string{mattermost.RedirectURI("https://" + s.Name(conductor.SvcChat))}, true, nil},
-		{"cccp", "CCCP (compliance and vulnerabilities)", []string{cccpRedirect(s)}, false, []string{adminGroup}},
+		{"cccp", "CCCP (compliance and vulnerabilities)", []string{cccp.Redirect(s)}, false, []string{conductor.AdminGroup}},
 		{"git", "the git server (environment repo)", []string{gitRedirect(s)}, false, nil},
 	}
 	for _, a := range apps {
@@ -302,7 +299,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.4, "starting the sign-in service on "+s.Issuer())
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "idp", Service: "idp", HostNetwork: true, Data: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
-		Files: withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, env.hostsCAPEM()),
+		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
@@ -315,12 +312,12 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		sec, _ := env.clientSecret("dirigent")
 		if err := guiauth.SaveOIDC(env.StateDir, guiauth.OIDCSettings{
 			Config:     oidcclient.Config{Issuer: s.Issuer(), ClientID: "dirigent", ClientSecret: sec, RedirectURL: dirigentRedirects[0], Scopes: []string{"profile", "groups"}},
-			AdminGroup: adminGroup, CAPEM: string(caPEM), Hosts: s.Hosts(conductor.SvcID),
+			AdminGroup: conductor.AdminGroup, CAPEM: string(caPEM), Hosts: s.Hosts(conductor.SvcID),
 		}); err != nil {
 			return err
 		}
 	}
-	sc.Progress(1, fmt.Sprintf("the sign-in service is running on %s. Add yourself to the group %s under Users to be able to sign in to the conductor with your account and your passkey.", s.Issuer(), adminGroup))
+	sc.Progress(1, fmt.Sprintf("the sign-in service is running on %s. Add yourself to the group %s under Users to be able to sign in to the conductor with your account and your passkey.", s.Issuer(), conductor.AdminGroup))
 	return nil
 }
 
@@ -336,11 +333,11 @@ func (env *Env) ensureAdminGroup(ctx context.Context) error {
 		return err
 	}
 	for _, g := range gs {
-		if g.CN == adminGroup {
+		if g.CN == conductor.AdminGroup {
 			return nil
 		}
 	}
-	_, err = c.PutGroup(ctx, ldap.Group{CN: adminGroup, Description: "May use the conductor", Members: []string{}})
+	_, err = c.PutGroup(ctx, ldap.Group{CN: conductor.AdminGroup, Description: "May use the conductor", Members: []string{}})
 	return err
 }
 
@@ -394,13 +391,13 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 			RedirectURL: "https://" + s.Name(conductor.SvcVault) + "/oidc/callback", Scopes: []string{"profile", "groups"}},
 		// The administrators need the services' passwords (the Windows local
 		// administrator, the Samba AD Administrator) and see them on the page.
-		AdminGroups: []string{adminGroup},
+		AdminGroups: []string{conductor.AdminGroup},
 	}
 	sc.Progress(0.3, "starting the vault on https://"+s.Name(conductor.SvcVault))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
-		Files:   withTLS(map[string]string{"config.json": mustJSON(cfg), "vault.key": vkey, "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
+		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "vault.key": vkey, "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}
@@ -436,7 +433,7 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sec, err := env.Secrets.get("radius.accesspunkter", randomSecret)
+	sec, err := env.Secrets.get("radius.accesspunkter", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
@@ -453,7 +450,7 @@ func (env *Env) radiusStep(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, "starting RADIUS on "+r)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "radius", Service: "radius", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(1812)},
-		Files: withTLS(map[string]string{"config.json": mustJSON(cfg)}, crt, key, env.hostsCAPEM()),
+		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
@@ -539,7 +536,7 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 		Name: "vpn", Service: "vpn", HostNetwork: true, Data: true, Capabilities: []string{"NET_ADMIN"},
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(vpnPort), agentapi.TCP(443, 7444))},
 		Devices: []string{"/dev/net/tun"}, Hosts: s.Hosts(conductor.SvcID),
-		Files: withTLS(map[string]string{"config.json": mustJSON(cfg), "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
+		Files: conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg), "admin-ca.crt": env.hostsCAPEM()}, crt, key, string(caPEM)),
 	}); err != nil {
 		return err
 	}
@@ -557,7 +554,7 @@ func (env *Env) chatStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	dbpw, err := env.Secrets.get("mattermost.databas", randomSecret)
+	dbpw, err := env.Secrets.get("mattermost.databas", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}

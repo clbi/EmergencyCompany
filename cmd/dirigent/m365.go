@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/m365"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/idp"
@@ -846,7 +847,7 @@ func (env *Env) m365SyncTeams(ctx context.Context, progress func(float64, string
 	}
 	teams := []m365.Team{{Name: company, MailNickname: "alla", Description: "Everyone at " + company, MemberIDs: everyone}}
 	for _, g := range groups {
-		if g.CN == adminGroup {
+		if g.CN == conductor.AdminGroup {
 			continue
 		}
 		t := m365.Team{Name: g.CN, Description: g.Description}
