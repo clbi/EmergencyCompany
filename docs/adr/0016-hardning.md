@@ -61,10 +61,11 @@ The same mechanism as for Windows, with an `sh` script per platform. On Linux th
 
 ### Known deviations from baseline
 
+WC-LNX-LOG-022 (central logging) used to be listed here. CCCP recognises the socd agent and the conductor's and host agent's own log sending since CCCP PR 18, so it passes now.
+
 | Check | Machine | Why | What applies |
 | --- | --- | --- | --- |
 | WC-LNX-NET-001 IPv4 forwarding | Hosts | The router host and hosts with containers or VMs must forward traffic | The boundary towards the internet is protected by the firewall service ([ADR 0006](0006-varden-ar-router.md)) |
-| WC-LNX-LOG-022 central logging | Conductor, hosts | The logs are sent to socd by the conductor and host agent themselves and by the socd agent ([ADR 0009](0009-socd-tar-emot-alla-loggar.md)), which CCCP doesn't recognise | CCCP should recognise the socd agent; raised with CCCP |
 | WC-LNX-MAL-002/003 EDR and file integrity | Conductor, hosts | No EDR is included. The programs' file integrity comes from the image being rebuilt from the USB stick | socd alerts on suspicious behaviour |
 | WC-LNX-KRN-012 Secure Boot | Conductor, hosts | The image is not signed | Known limitation in `image/README.md` |
 | WC-SYS-013 print spooler | Windows | Users may need to print, and a print service is not in the plan yet | The Point and Print protections are on |

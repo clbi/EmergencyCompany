@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -228,5 +229,31 @@ func TestAvvikelseDNS(t *testing.T) {
 	_ = ms.ratta(ctx, "dns/wiki A")
 	if strings.Join(reran, ",") != "dns" {
 		t.Errorf("reran %v", reran)
+	}
+}
+
+// An opening in foretaget.yaml that the firewall does not accept is a
+// deviation, and Fix reruns the router step.
+func TestAvvikelseBrandvaggOppning(t *testing.T) {
+	env, ms, _, _ := miljoEnv(t)
+	var reran []string
+	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	f := &miljo.Foretaget{Brandvagg: miljo.Brandvagg{Oppna: []miljo.Port{{Proto: "udp", Port: 51820}, {Proto: "tcp", Port: 443}, {Proto: "tcp", Port: 25}}}}
+	fw := agentapi.Firewall{Tables: []agentapi.FirewallTable{{Family: "inet", Name: "ec_firewall", Rules: "table inet ec_firewall {\n\tchain input {\n" +
+		"\t\tiifname \"wan0\" meta l4proto udp udp dport 51820 accept\n" +
+		"\t\tiifname \"wan0\" tcp dport 443 accept\n" +
+		"\t\tiifname \"wan0\" tcp dport 2525 accept\n\t}\n}"}}}
+	got := ms.missingOpenings("router", fw, f)
+	if len(got) != 1 || got[0].ID != "brandvaggen/router/tcp-25" {
+		t.Fatalf("deviations = %+v", got)
+	}
+	if err := got[0].ratta(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(reran, []string{"router"}) {
+		t.Errorf("reran = %v", reran)
+	}
+	if n := len(ms.missingOpenings("router", fw, nil)); n != 0 {
+		t.Errorf("deviations without a file: %d", n)
 	}
 }
