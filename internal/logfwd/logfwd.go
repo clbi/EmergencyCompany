@@ -1,7 +1,7 @@
-// Package logfwd läser loggarna från värdens containrar och från systemets
-// journal och lägger dem i en logging.Exporter, som skickar dem till socd.
-// Så hamnar även loggar från program vi inte byggt själva (Mattermost,
-// Postgres, sshd, kärnan) i socd (ADR 0004).
+// Package logfwd reads the logs from the host's containers and from the system
+// journal and puts them in a logging.Exporter, which sends them to socd.
+// That way logs from programs we did not build ourselves (Mattermost,
+// Postgres, sshd, the kernel) also end up in socd (ADR 0004).
 package logfwd
 
 import (
@@ -21,20 +21,20 @@ import (
 	"github.com/clbi/emergencycompany/internal/logging"
 )
 
-// Forwarder följer loggar och skriver dem till Exporter.
+// Forwarder follows logs and writes them to Exporter.
 type Forwarder struct {
 	Exporter *logging.Exporter
-	// Podman är containerprogrammet; tomt stänger av containerloggarna.
+	// Podman is the container program; empty turns off the container logs.
 	Podman string
-	// Prefix väljer vilka containrar som följs (standard "ec-").
+	// Prefix picks which containers are followed (by default "ec-").
 	Prefix string
-	// Journal slår på systemjournalen (journalctl).
+	// Journal turns on the system journal (journalctl).
 	Journal bool
-	// StateDir håller var läsningen kom till, så att inget skickas två gånger
-	// efter omstart.
+	// StateDir keeps where reading got to, so that nothing is sent twice
+	// after a restart.
 	StateDir string
 	Log      *slog.Logger
-	// Interval är hur ofta containerlistan läses (standard 5 s).
+	// Interval is how often the container list is read (by default 5 s).
 	Interval time.Duration
 
 	mu        sync.Mutex
@@ -45,7 +45,7 @@ type Forwarder struct {
 
 const stateFile = "loggpositioner.json"
 
-// Run följer loggarna tills ctx avbryts.
+// Run follows the logs until ctx is cancelled.
 func (f *Forwarder) Run(ctx context.Context) {
 	if f.Log == nil {
 		f.Log = slog.New(slog.DiscardHandler)
@@ -93,7 +93,7 @@ func (f *Forwarder) save() {
 	}
 }
 
-// scan startar en läsare för varje körande container som inte redan följs.
+// scan starts a reader for each running container not already followed.
 func (f *Forwarder) scan(ctx context.Context) {
 	out, err := exec.CommandContext(ctx, f.Podman, "ps", "--format", "{{.Names}}").Output()
 	if err != nil {
@@ -115,7 +115,7 @@ func (f *Forwarder) scan(ctx context.Context) {
 	}
 }
 
-// follow läser en containers logg tills containern stannar.
+// follow reads a container's log until the container stops.
 func (f *Forwarder) follow(ctx context.Context, name string, since time.Time) {
 	defer func() {
 		f.mu.Lock()
@@ -131,7 +131,7 @@ func (f *Forwarder) follow(ctx context.Context, name string, since time.Time) {
 	if err != nil {
 		return
 	}
-	cmd.Stderr = cmd.Stdout // podman skriver containerns stderr till stderr
+	cmd.Stderr = cmd.Stdout // podman writes the container's stderr to stderr
 	if err := cmd.Start(); err != nil {
 		f.Log.Warn("cannot read the container's log", "container", name, "error", err)
 		return
@@ -160,9 +160,9 @@ func (f *Forwarder) read(name string, since time.Time, r io.Reader) {
 	}
 }
 
-// ParseContainerLine tolkar en rad från `podman logs -t`: tidsstämpel och
-// sedan raden. JSON-rader (våra tjänster, Mattermost) ger nivå, meddelande
-// och fält; annan text blir meddelandet, med nivå gissad ur texten.
+// ParseContainerLine parses a line from `podman logs -t`: timestamp and
+// then the line. JSON lines (our services, Mattermost) give level, message
+// and fields; other text becomes the message, with the level guessed from the text.
 func ParseContainerLine(line string) (logging.Record, bool) {
 	ts, rest, ok := strings.Cut(line, " ")
 	if !ok {
@@ -217,14 +217,14 @@ func normLevel(l string) string {
 	return l
 }
 
-// guessLevel känner igen vanliga nivåord i början av rader, till exempel
-// Postgres "ERROR:" och "FATAL:".
+// guessLevel recognises common level words at the start of lines, for example
+// Postgres "ERROR:" and "FATAL:".
 func guessLevel(s string) string {
 	head := s
 	if len(head) > 80 {
 		head = head[:80]
 	}
-	// logfmt, till exempel Go:s slog-textformat (socd).
+	// logfmt, for example Go's slog text format (socd).
 	if i := strings.Index(head, "level="); i >= 0 {
 		l, _, _ := strings.Cut(head[i+len("level="):], " ")
 		return normLevel(strings.ToUpper(strings.Trim(l, `"`)))
@@ -239,7 +239,7 @@ func guessLevel(s string) string {
 	return "INFO"
 }
 
-// journal följer systemjournalen. journalctl sparar själv var den kom till.
+// journal follows the system journal. journalctl itself saves where it got to.
 func (f *Forwarder) journal(ctx context.Context) {
 	for {
 		args := []string{"-f", "-o", "json", "--no-tail"}
@@ -271,9 +271,9 @@ func (f *Forwarder) journal(ctx context.Context) {
 	}
 }
 
-// ParseJournal tolkar en post från `journalctl -o json`. Poster från
-// containrar (som följs via podman) och från det egna programmet (som
-// skickar sina loggar själv) hoppas över.
+// ParseJournal parses an entry from `journalctl -o json`. Entries from
+// containers (followed via podman) and from our own program (which
+// sends its logs itself) are skipped.
 func ParseJournal(b []byte, ownPID int) (logging.Record, bool) {
 	var m map[string]any
 	if json.Unmarshal(b, &m) != nil {
@@ -283,7 +283,7 @@ func ParseJournal(b []byte, ownPID int) (logging.Record, bool) {
 		switch v := m[k].(type) {
 		case string:
 			return v
-		case []any: // binära fält kommer som en lista med byte
+		case []any: // binary fields come as a list of bytes
 			bs := make([]byte, 0, len(v))
 			for _, x := range v {
 				if n, ok := x.(float64); ok {

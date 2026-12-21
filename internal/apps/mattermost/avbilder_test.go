@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Standardavbilderna ska följa med på USB-minnet (image/avbilder.txt).
+// The default images must be on the USB stick (image/avbilder.txt).
 func TestDefaultImagesOnUSB(t *testing.T) {
 	b, err := os.ReadFile("../../../image/avbilder.txt")
 	if err != nil {
@@ -20,7 +20,7 @@ func TestDefaultImagesOnUSB(t *testing.T) {
 	}
 	for _, img := range []string{DefaultImage, DefaultDBImage} {
 		if !refs[img] {
-			t.Errorf("%s saknas i image/avbilder.txt", img)
+			t.Errorf("%s missing in image/avbilder.txt", img)
 		}
 	}
 }
