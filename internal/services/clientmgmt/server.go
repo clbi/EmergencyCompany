@@ -178,9 +178,10 @@ Stop-Transcript | Out-Null
 `))
 
 // PublicHandler is what is reachable without a client certificate, also over HTTP:
-// setup.ps1, the company CA and the client agent.
+// the start page for users' own devices, setup.ps1, the company CA and the client agent.
 func (s *Server) PublicHandler() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.startPage)
 	mux.HandleFunc("GET /setup.ps1", func(w http.ResponseWriter, _ *http.Request) {
 		b, err := s.SetupScript()
 		if err != nil {

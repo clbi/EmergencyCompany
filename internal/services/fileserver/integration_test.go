@@ -59,7 +59,7 @@ func TestRealSamba(t *testing.T) {
 	}
 	logs := &syncBuffer{}
 	log := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	cfg := Config{IP: "127.0.0.1", Katalog: "-", Workgroup: "EXEMPEL", NetBIOSName: "FILER"}
+	cfg := Config{IP: "127.0.0.1", Directory: "-", Workgroup: "EXEMPEL", NetBIOSName: "FILER"}
 	s, err := newServer(cfg, l, log)
 	if err != nil {
 		t.Fatal(err)
