@@ -1,11 +1,11 @@
-// Webbläsardelen av demo-fas3.py: körs i klientens namnrymd.
+// The browser part of demo-fas3.py: runs in the client's namespace.
 //
-//   node demo-fas3-webblasare.js <användare> <lösenord> <katalog för skärmbilder> <fil för VPN-konfigurationen> [socd-lösenord]
+//   node demo-fas3-webblasare.js <user> <password> <screenshot directory> <file for the VPN configuration> [socd password]
 //
-// Öppnar chatten, loggar in med lösenord via inloggningstjänsten, skapar en
-// passkey i en virtuell autentiserare och loggar sedan in igen med bara
-// passkeyn. Till sist lägger användaren till en enhet på VPN-sidan, som
-// släpper in via samma inloggning, och konfigurationen sparas. Webbläsaren litar på företagets CA via NSS-databasen i $HOME.
+// Opens the chat, signs in with a password via the sign-in service, creates a
+// passkey in a virtual authenticator and then signs in again with only the
+// passkey. Finally the user adds a device on the VPN page, which
+// lets in via the same sign-in, and the configuration is saved. The browser trusts the company's CA via the NSS database in $HOME.
 const { chromium } = require('playwright');
 
 const fs = require('fs');
@@ -15,12 +15,12 @@ const chat = 'https://chatt.exempel.se';
 
 async function shot(page, name) {
   await page.screenshot({ path: `${shots}/${name}.png` });
-  console.log(`   skärmbild ${name}.png`);
+  console.log(`   screenshot ${name}.png`);
 }
 
 async function viaIdp(page) {
   await page.goto(`${chat}/login`);
-  // Första besöket visar Mattermosts "öppna i appen"-sida.
+  // The first visit shows Mattermost's "open in the app" page (the browser is Swedish).
   const browserLink = page.getByText('Visa i webbläsare');
   const gitlab = page.locator('a[href*="/oauth/gitlab/login"]');
   await browserLink.or(gitlab).first().waitFor();
@@ -33,7 +33,7 @@ async function inChat(page) {
   await page.waitForURL((u) => u.hostname === 'chatt.exempel.se' && !/^\/(login|signup|oauth|error|landing)/.test(u.pathname), { timeout: 60000 });
   await page.waitForLoadState('networkidle').catch(() => {});
   const me = await page.evaluate(async () => (await fetch('/api/v4/users/me', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })).json());
-  if (me.username !== user) throw new Error(`inte inloggad i chatten: ${page.url()} ${JSON.stringify(me)}`);
+  if (me.username !== user) throw new Error(`not signed in to the chat: ${page.url()} ${JSON.stringify(me)}`);
   return me;
 }
 
@@ -47,7 +47,7 @@ async function inChat(page) {
     options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
   });
 
-  console.log('   öppnar chatten och väljer att logga in via företagets inloggning');
+  console.log('   opening the chat and choosing to sign in via the company sign-in');
   await viaIdp(page);
   await page.fill('input[name=username]', user);
   await page.fill('input[name=password]', password);
@@ -57,23 +57,23 @@ async function inChat(page) {
   await shot(page, 'idp-skapa-passkey');
   await page.click('#passkey-register');
   let me = await inChat(page);
-  console.log(`   inloggad i chatten som ${me.username} (${me.email}), auth_service=${me.auth_service}, roller ${me.roles}`);
+  console.log(`   signed in to the chat as ${me.username} (${me.email}), auth_service=${me.auth_service}, roles ${me.roles}`);
   await shot(page, 'chatt-forsta-inloggning');
   const creds = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-  console.log(`   passkeys i autentiseraren: ${creds.credentials.length}`);
-  if (creds.credentials.length !== 1) throw new Error('ingen passkey skapades');
+  console.log(`   passkeys in the authenticator: ${creds.credentials.length}`);
+  if (creds.credentials.length !== 1) throw new Error('no passkey was created');
 
-  console.log('   loggar ut (rensar alla kakor) och loggar in igen med bara passkeyn');
+  console.log('   signing out (clearing all cookies) and signing in again with only the passkey');
   await ctx.clearCookies();
   await viaIdp(page);
   await page.waitForSelector('#passkey-login', { state: 'visible' });
   await shot(page, 'idp-passkey');
   await page.click('#passkey-login');
   me = await inChat(page);
-  console.log(`   inloggad igen som ${me.username} utan lösenord`);
+  console.log(`   signed in again as ${me.username} without a password`);
   await shot(page, 'chatt-passkey-inloggning');
 
-  console.log('   öppnar VPN-sidan, som släpper in med samma inloggning');
+  console.log('   opening the VPN page, which lets in with the same sign-in');
   await page.goto('https://vpn.exempel.se/');
   await page.waitForSelector('#add');
   await page.fill('#name', 'Annas laptop');
@@ -84,10 +84,10 @@ async function inChat(page) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')]);
   await download.saveAs(vpnFile);
   fs.chmodSync(vpnFile, 0o600);
-  console.log(`   VPN-konfigurationen hämtad som ${download.suggestedFilename()}`);
+  console.log(`   the VPN configuration downloaded as ${download.suggestedFilename()}`);
 
   if (socdPassword) {
-    console.log('   loggar in i socd med lösenordet från valvet');
+    console.log('   signing in to socd with the password from the vault');
     await page.goto('https://soc.exempel.se/login');
     await page.fill('#pw', socdPassword);
     await page.click('form[action="/login"] button');
