@@ -1,12 +1,12 @@
-// Package cccp kör CCCP-servern (github.com/clbi/CCCP-Server) som en inbyggd
-// tjänst: den tar emot rapporter och SBOM:er från CCCP-skanningen på alla
-// företagets maskiner och visar poäng, sårbarheter och vad som ska patchas
-// först (ADR 0017).
+// Package cccp runs the CCCP server (github.com/clbi/CCCP-Server) as a built-in
+// service: it receives reports and SBOMs from the CCCP scan on all the
+// company's machines and shows scores, vulnerabilities and what to patch
+// first (ADR 0017).
 //
-// cccp-server byggs separat och ligger som /cccp-server i tjänsternas
-// rotkatalog. Den talar bara http, så tjänsten startar den på loopback och
-// lägger TLS med företagets certifikat framför. Databasen är en egen
-// PostgreSQL-container på samma podman-nät.
+// cccp-server is built separately and sits as /cccp-server in the services'
+// root directory. It only speaks http, so the service starts it on loopback and
+// puts TLS with the company's certificate in front. The database is a separate
+// PostgreSQL container on the same podman network.
 package cccp
 
 import (
@@ -28,32 +28,32 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens konfiguration (/etc/ec/config.json). Certifikaten
-// ligger bredvid: tls.crt och tls.key (serverns) och ca.crt (företagets CA,
-// som cccp-server litar på när den pratar med identitetstjänsten).
+// Config is the service's configuration (/etc/ec/config.json). The certificates
+// are next to it: tls.crt and tls.key (the server's) and ca.crt (the company's CA,
+// which cccp-server trusts when it talks to the identity service).
 type Config struct {
-	// Listen är adressen för https, till exempel :8443 i containern.
+	// Listen is the address for https, for example :8443 in the container.
 	Listen string `json:"listen"`
-	// BaseURL är adressen användarna surfar till, https://cccp.<domän>.
+	// BaseURL is the address users browse to, https://cccp.<domain>.
 	BaseURL string `json:"baseURL"`
-	// Database är PostgreSQL-adressen.
+	// Database is the PostgreSQL address.
 	Database string `json:"database"`
-	// EnrollmentToken är registreringstoken som maskinerna använder första
-	// gången de skickar en rapport.
+	// EnrollmentToken is the enrolment token the machines use the first
+	// time they send a report.
 	EnrollmentToken string `json:"enrollmentToken"`
-	// AdminPassword är lösenordet för det lokala kontot admin, reserv när
-	// inloggningstjänsten inte fungerar.
+	// AdminPassword is the password for the local account admin, a fallback when
+	// the sign-in service does not work.
 	AdminPassword string `json:"adminPassword"`
-	// OIDC är inloggning via identitetstjänsten, eller nil.
+	// OIDC is sign-in via the identity service, or nil.
 	OIDC *OIDC `json:"oidc,omitempty"`
-	// VulnOffline stänger av nattlig hämtning av sårbarhetsdata.
+	// VulnOffline turns off the nightly download of vulnerability data.
 	VulnOffline bool `json:"vulnOffline,omitempty"`
-	// Backend är där cccp-server lyssnar i containern, standard
+	// Backend is where cccp-server listens in the container, by default
 	// 127.0.0.1:8080.
 	Backend string `json:"backend,omitempty"`
 }
 
-// OIDC är cccp-servers klient i identitetstjänsten.
+// OIDC is cccp-server's client in the identity service.
 type OIDC struct {
 	Issuer       string   `json:"issuer"`
 	ClientID     string   `json:"clientID"`
@@ -62,10 +62,10 @@ type OIDC struct {
 	ReaderGroups []string `json:"readerGroups,omitempty"`
 }
 
-// Binary är cccp-server. EC_CCCP_BIN skriver över det, för tester.
+// Binary is cccp-server. EC_CCCP_BIN overrides it, for tests.
 const Binary = "/cccp-server"
 
-// defaultBackend är där cccp-server lyssnar i containern.
+// defaultBackend is where cccp-server listens in the container.
 const defaultBackend = "127.0.0.1:8080"
 
 func (c Config) backend() string {
@@ -75,10 +75,10 @@ func (c Config) backend() string {
 	return defaultBackend
 }
 
-// Service är CCCP-servern som inbyggd tjänst.
+// Service is the CCCP server as a built-in service.
 var Service = svc.Service{
 	Name:        "cccp",
-	Description: "CCCP-server: efterlevnad, sårbarheter och patchprioritet",
+	Description: "CCCP server: compliance, vulnerabilities and patch priority",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -145,7 +145,7 @@ var Service = svc.Service{
 	},
 }
 
-// Proxy skickar vidare till cccp-server på backend.
+// Proxy forwards to cccp-server on backend.
 func Proxy(backend string) http.Handler {
 	u := &url.URL{Scheme: "http", Host: backend}
 	return &httputil.ReverseProxy{
@@ -158,24 +158,24 @@ func Proxy(backend string) http.Handler {
 	}
 }
 
-// Env ger miljövariablerna till cccp-server.
+// Env returns the environment variables for cccp-server.
 func Env(cfg Config, configDir, dataDir string) ([]string, error) {
 	for _, a := range []string{cfg.Listen, cfg.backend()} {
 		if _, _, err := net.SplitHostPort(a); err != nil {
-			return nil, fmt.Errorf("ogiltig adress %q", a)
+			return nil, fmt.Errorf("invalid address %q", a)
 		}
 	}
 	if u, err := url.Parse(cfg.BaseURL); err != nil || u.Scheme != "https" || u.Host == "" || strings.Trim(u.Path, "/") != "" {
-		return nil, fmt.Errorf("ogiltig adress %q, ange till exempel https://cccp.exempel.se", cfg.BaseURL)
+		return nil, fmt.Errorf("invalid address %q, give for example https://cccp.example.com", cfg.BaseURL)
 	}
 	if u, err := url.Parse(cfg.Database); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
-		return nil, errors.New("databasen måste vara en postgres://-adress")
+		return nil, errors.New("the database must be a postgres:// address")
 	}
 	if len(cfg.EnrollmentToken) < 24 {
-		return nil, errors.New("registreringstoken måste vara minst 24 tecken")
+		return nil, errors.New("the enrolment token must be at least 24 characters")
 	}
 	if cfg.AdminPassword == "" && cfg.OIDC == nil {
-		return nil, errors.New("ange ett adminlösenord eller inloggning via identitetstjänsten")
+		return nil, errors.New("give an admin password or sign-in via the identity service")
 	}
 	e := []string{
 		"CCCP_LISTEN=" + cfg.backend(),
@@ -188,13 +188,13 @@ func Env(cfg Config, configDir, dataDir string) ([]string, error) {
 		"CCCP_VULN_OFFLINE=" + fmt.Sprint(cfg.VulnOffline),
 		"TMPDIR=" + filepath.Join(dataDir, "tmp"),
 		"HOME=" + dataDir,
-		// Systemets CA:er och företagets (ca.crt i /etc/ec), så att
-		// cccp-server når både identitetstjänsten och internet.
+		// The system's CAs and the company's (ca.crt in /etc/ec), so that
+		// cccp-server reaches both the identity service and the internet.
 		"SSL_CERT_DIR=/etc/ssl/certs:" + configDir,
 	}
 	if o := cfg.OIDC; o != nil {
 		if o.Issuer == "" || o.ClientID == "" || o.ClientSecret == "" || len(o.AdminGroups) == 0 {
-			return nil, errors.New("OIDC kräver issuer, klient, hemlighet och minst en admingrupp")
+			return nil, errors.New("OIDC needs issuer, client, secret and at least one admin group")
 		}
 		e = append(e,
 			"CCCP_OIDC_ISSUER="+o.Issuer,

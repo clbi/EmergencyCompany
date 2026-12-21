@@ -1,6 +1,6 @@
-// Package dns är företagets DNS-server: auktoritativ för företagets zoner
-// (med automatiska PTR-poster för A-poster) och vidarebefordrar övriga frågor
-// till uppströms DNS.
+// Package dns is the company's DNS server: authoritative for the company's zones
+// (with automatic PTR records for A records) and forwards other queries
+// to upstream DNS.
 package dns
 
 import (
@@ -17,34 +17,34 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens konfiguration.
+// Config is the service's configuration.
 type Config struct {
-	// Listen är adressen för både UDP och TCP, standard ":53".
+	// Listen is the address for both UDP and TCP, by default ":53".
 	Listen string `json:"listen,omitempty"`
 	Zones  []Zone `json:"zones"`
-	// Forwarders är uppströms DNS-servrar (host:port). Tom lista betyder att
-	// bara de egna zonerna besvaras.
+	// Forwarders are upstream DNS servers (host:port). An empty list means that
+	// only the own zones are answered.
 	Forwarders []string `json:"forwarders,omitempty"`
-	// ForwardZones skickas till egna servrar i stället för att besvaras här,
-	// till exempel AD-zonen till Samba AD (se ADR 0008).
+	// ForwardZones are sent to other servers instead of being answered here,
+	// for example the AD zone to Samba AD (see ADR 0008).
 	ForwardZones []ForwardZone `json:"forwardZones,omitempty"`
 }
 
-// ForwardZone är en zon som vidarebefordras till andra servrar.
+// ForwardZone is a zone forwarded to other servers.
 type ForwardZone struct {
 	Name    string   `json:"name"`
 	Servers []string `json:"servers"` // host:port
 }
 
-// Zone är en zon som servern är auktoritativ för.
+// Zone is a zone the server is authoritative for.
 type Zone struct {
-	Name    string   `json:"name"` // till exempel "exempel.se"
+	Name    string   `json:"name"` // for example "example.com"
 	Records []Record `json:"records"`
 }
 
-// Record är en post. Name är relativt zonen ("@" för zonens topp) eller
-// fullständigt med avslutande punkt. Value skrivs som i en zonfil, till exempel
-// "10.20.0.2", "10 mail.exempel.se." eller "0 5 389 ldap.exempel.se.".
+// Record is a record. Name is relative to the zone ("@" for the zone apex) or
+// fully qualified with a trailing dot. Value is written as in a zone file, for example
+// "10.20.0.2", "10 mail.example.com." or "0 5 389 ldap.example.com.".
 type Record struct {
 	Name  string `json:"name"`
 	Type  string `json:"type"`
@@ -52,10 +52,10 @@ type Record struct {
 	TTL   uint32 `json:"ttl,omitempty"`
 }
 
-// Service är DNS-tjänsten.
+// Service is the DNS service.
 var Service = svc.Service{
 	Name:        "dns",
-	Description: "DNS för företagets domän och vidarebefordran till internet",
+	Description: "DNS for the company's domain and forwarding to the internet",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -73,9 +73,9 @@ var Service = svc.Service{
 	},
 }
 
-// Server besvarar DNS-frågor.
+// Server answers DNS queries.
 type Server struct {
-	zones      map[string]*zone // nyckel: kanoniskt zonnamn med punkt
+	zones      map[string]*zone // key: canonical zone name with dot
 	ptr        map[string][]mdns.RR
 	forwarders []string
 	fwdZones   map[string][]string // kanoniskt zonnamn -> servrar
@@ -89,7 +89,7 @@ type zone struct {
 	names map[string][]mdns.RR // kanoniskt namn -> poster
 }
 
-// New bygger en server från konfigurationen.
+// New builds a server from the configuration.
 func New(cfg Config) (*Server, error) {
 	s := &Server{
 		zones:      map[string]*zone{},
@@ -101,14 +101,14 @@ func New(cfg Config) (*Server, error) {
 	for _, fz := range cfg.ForwardZones {
 		name := mdns.CanonicalName(fz.Name)
 		if _, ok := mdns.IsDomainName(name); !ok || len(fz.Servers) == 0 {
-			return nil, fmt.Errorf("ogiltig vidarebefordrad zon %q", fz.Name)
+			return nil, fmt.Errorf("invalid forwarded zone %q", fz.Name)
 		}
 		s.fwdZones[name] = fz.Servers
 	}
 	for _, zc := range cfg.Zones {
 		origin := mdns.CanonicalName(zc.Name)
 		if _, ok := mdns.IsDomainName(origin); !ok {
-			return nil, fmt.Errorf("ogiltigt zonnamn %q", zc.Name)
+			return nil, fmt.Errorf("invalid zone name %q", zc.Name)
 		}
 		z := &zone{name: origin, names: map[string][]mdns.RR{}}
 		z.soa = &mdns.SOA{
@@ -125,7 +125,7 @@ func New(cfg Config) (*Server, error) {
 			}
 			name := rr.Header().Name
 			if !mdns.IsSubDomain(origin, name) {
-				return nil, fmt.Errorf("zon %s: %s ligger utanför zonen", zc.Name, name)
+				return nil, fmt.Errorf("zone %s: %s is outside the zone", zc.Name, name)
 			}
 			if rr.Header().Rrtype == mdns.TypeNS && name == origin {
 				z.ns = append(z.ns, rr)
@@ -141,7 +141,7 @@ func New(cfg Config) (*Server, error) {
 		}
 		for name, rrs := range z.names {
 			if hasType(rrs, mdns.TypeCNAME) && len(rrs) > 1 {
-				return nil, fmt.Errorf("zon %s: %s har en CNAME och andra poster", zc.Name, name)
+				return nil, fmt.Errorf("zone %s: %s has a CNAME and other records", zc.Name, name)
 			}
 		}
 		s.zones[origin] = z
@@ -163,7 +163,7 @@ func (r Record) parse(origin string) (mdns.RR, error) {
 	}
 	typ := strings.ToUpper(strings.TrimSpace(r.Type))
 	if _, ok := mdns.StringToType[typ]; !ok {
-		return nil, fmt.Errorf("okänd posttyp %q", r.Type)
+		return nil, fmt.Errorf("unknown record type %q", r.Type)
 	}
 	value := r.Value
 	if typ == "TXT" && !strings.HasPrefix(value, `"`) {
@@ -174,7 +174,7 @@ func (r Record) parse(origin string) (mdns.RR, error) {
 		return nil, fmt.Errorf("post %s %s %q: %w", r.Name, typ, r.Value, err)
 	}
 	if rr == nil {
-		return nil, fmt.Errorf("post %s %s saknar värde", r.Name, typ)
+		return nil, fmt.Errorf("record %s %s has no value", r.Name, typ)
 	}
 	rr.Header().Name = mdns.CanonicalName(rr.Header().Name)
 	return rr, nil
@@ -189,7 +189,7 @@ func hasType(rrs []mdns.RR, t uint16) bool {
 	return false
 }
 
-// ListenAndServe lyssnar på UDP och TCP tills ctx avbryts.
+// ListenAndServe listens on UDP and TCP until ctx is cancelled.
 func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
 	servers := []*mdns.Server{
 		{Addr: addr, Net: "udp", Handler: s},
@@ -233,7 +233,7 @@ func (s *Server) ServeDNS(w mdns.ResponseWriter, req *mdns.Msg) {
 	_ = w.WriteMsg(resp)
 }
 
-// Answer besvarar en fråga.
+// Answer answers a query.
 func (s *Server) Answer(ctx context.Context, req *mdns.Msg) *mdns.Msg {
 	resp := new(mdns.Msg)
 	resp.SetReply(req)
@@ -275,8 +275,8 @@ func (s *Server) Answer(ctx context.Context, req *mdns.Msg) *mdns.Msg {
 	return out
 }
 
-// findForwardZone ger servrarna för den vidarebefordrade zon som namnet
-// ligger i, eller nil.
+// findForwardZone returns the servers for the forwarded zone the name
+// is in, or nil.
 func (s *Server) findForwardZone(name string) []string {
 	if len(s.fwdZones) == 0 {
 		return nil
@@ -309,7 +309,7 @@ func (s *Server) findZone(name string) *zone {
 func (s *Server) authoritative(z *zone, q mdns.Question, resp *mdns.Msg) {
 	resp.Authoritative = true
 	name := q.Name
-	// Följ CNAME inom zonen.
+	// Follow CNAME within the zone.
 	for range 8 {
 		rrs, ok := z.names[name]
 		if !ok {
@@ -365,7 +365,7 @@ func (s *Server) forward(ctx context.Context, req *mdns.Msg, upstream []string) 
 		lastErr = err
 	}
 	if lastErr == nil {
-		lastErr = errors.New("inga uppströms svar")
+		lastErr = errors.New("no upstream answers")
 	}
 	return nil, lastErr
 }
