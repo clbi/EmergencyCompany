@@ -136,7 +136,7 @@ def main():
         return
     c = Console(qemu(vars_file, disk), log)
     try:
-        m = c.expect(r"Ange den här koden i dirigentens webbgränssnitt:\s+(\d{3} \d{3})")
+        m = c.expect(r"Enter this code in the conductor's web interface:\s+(\d{3} \d{3})")
         print(f"OK: värden startade och visar parningskoden {m.group(1)}", flush=True)
     finally:
         c.stop()

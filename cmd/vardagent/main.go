@@ -1,4 +1,4 @@
-// Command vardagent kör tjänstecontainrar och VM:ar på uppdrag av dirigenten.
+// Command vardagent runs service containers and VMs on behalf of the conductor.
 package main
 
 import (
@@ -41,13 +41,13 @@ import (
 
 func main() {
 	var (
-		showVersion = flag.Bool("version", false, "skriv ut version och avsluta")
-		listen      = flag.String("listen", ":7443", "adress för API:t")
-		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/vardagent", "katalog för certifikat, tillstånd och loggbuffert")
-		ctrBinary   = flag.String("container-binary", "podman", "podman eller docker")
-		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "rotkatalog med ec-svc för inbyggda tjänster")
-		ttys        = flag.String("banner-tty", "", "kommaseparerade terminaler där parningskoden visas, till exempel /dev/tty1,/dev/ttyS0")
-		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "CCCP-verktyget (zip) för värdens egen granskning")
+		showVersion = flag.Bool("version", false, "print the version and exit")
+		listen      = flag.String("listen", ":7443", "address for the API")
+		stateDir    = flag.String("state-dir", "/var/lib/emergencycompany/vardagent", "directory for certificates, state and log buffer")
+		ctrBinary   = flag.String("container-binary", "podman", "podman or docker")
+		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "root directory with ec-svc for built-in services")
+		ttys        = flag.String("banner-tty", "", "comma-separated terminals where the pairing code is shown, for example /dev/tty1,/dev/ttyS0")
+		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "the CCCP tool (zip) for the host's own audit")
 	)
 	flag.Parse()
 	if *showVersion {
@@ -83,7 +83,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 		}
 		rt[agentapi.Container] = ctrs
 		kinds = append(kinds, agentapi.Container)
-		// Avbilderna hämtas på nytt varje natt (ADR 0021).
+		// The images are fetched again every night (ADR 0021).
 		images = &vardagent.ImageUpdater{C: ctrs, Log: log, Hour: 4}
 		go images.Run(ctx)
 	}
@@ -111,7 +111,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 			return err
 		}
 	}
-	// Loggar från containrarna och systemjournalen följer med till socd.
+	// Logs from the containers and the system journal go along to socd.
 	fwd := &logfwd.Forwarder{Exporter: exp, StateDir: filepath.Join(stateDir, "logg"), Log: log}
 	if _, ok := rt[agentapi.Container]; ok {
 		fwd.Podman = ctrBinary
@@ -120,8 +120,8 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 		fwd.Journal = true
 	}
 	go fwd.Run(ctx)
-	// Värden granskar sig själv med CCCP när dirigenten talat om var
-	// CCCP-servern finns (ADR 0017).
+	// The host audits itself with CCCP once the conductor has said where
+	// the CCCP server is (ADR 0017).
 	cccp := cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)
 
 	backup := &vardbackup.Backup{
@@ -133,11 +133,11 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 		Log:       log,
 	}
 	if _, err := os.Stat(backup.Restic); err != nil {
-		backup.Restic = "" // restic i PATH
+		backup.Restic = "" // restic in PATH
 	}
 
-	// Värdens egen brandvägg (ADR 0016). Den laddas efter parningen, så att
-	// parningsporten är öppen tills dess.
+	// The host's own firewall (ADR 0016). It is loaded after pairing, so that
+	// the pairing port is open until then.
 	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json")}
 	if _, err := exec.LookPath("nft"); err == nil {
 		if c, ok := rt[agentapi.Container]; ok {
@@ -160,13 +160,13 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 
 	tlsConf, err := serverTLS(tlsDir)
 	if err != nil {
-		return fmt.Errorf("värden är inte parad med en dirigent (%w)", err)
+		return fmt.Errorf("the host is not paired with a conductor (%w)", err)
 	}
 	srv := &http.Server{
 		Addr: listen,
 		Handler: vardagent.Handler(apiRT, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithReboot(osupdate.Reboot),
 			vardagent.WithProgram(&programuppdatering.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
-				// systemd startar värdagenten igen med de nya programmen (Restart=always).
+				// systemd starts the host agent again with the new programs (Restart=always).
 				os.Exit(0)
 			}), vardagent.WithBackup(backup), vardagent.WithFirewall(hostfw.List), vardagent.WithLogging(func(l agentapi.Logging) error {
 				err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
@@ -196,8 +196,8 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 	return srv.Shutdown(shutdown)
 }
 
-// pair väntar på att en dirigent parar ihop sig med värden. Koden skrivs ut
-// på konsolen så att teknikern kan läsa av den.
+// pair waits for a conductor to pair with the host. The code is printed
+// on the console so that the technician can read it.
 func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string) error {
 	hostname, _ := os.Hostname()
 	actx, cancel := context.WithCancel(ctx)
@@ -211,8 +211,8 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string) erro
 	}()
 	h := &pairing.Host{Dir: dir, Hostname: hostname, Log: log, OnCode: func(code string) {
 		banner.Write(os.Stderr, ttys, banner.Box(
-			fmt.Sprintf("Värd %s (%s) väntar på att paras ihop.", hostname, strings.Join(banner.Addresses(), ", ")),
-			"Ange den här koden i dirigentens webbgränssnitt:",
+			fmt.Sprintf("Host %s (%s) is waiting to be paired.", hostname, strings.Join(banner.Addresses(), ", ")),
+			"Enter this code in the conductor's web interface:",
 			"",
 			"         "+code[:3]+" "+code[3:],
 		))
@@ -220,8 +220,8 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string) erro
 	return h.Run(ctx, fmt.Sprintf(":%d", pairing.PairPort))
 }
 
-// serverTLS läser värdens certifikat och dirigentens CA. Bara klienter med
-// certifikat från den CA:n släpps in.
+// serverTLS reads the host's certificate and the conductor's CA. Only clients with
+// certificates from that CA are let in.
 func serverTLS(dir string) (*tls.Config, error) {
 	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "vard.crt"), filepath.Join(dir, "vard.key"))
 	if err != nil {

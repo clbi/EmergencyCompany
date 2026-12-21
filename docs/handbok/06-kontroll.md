@@ -19,7 +19,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 - [ ] You can sign in at `https://id.<domain>` with an initial password and create a passkey.
 - [ ] `https://chatt.<domain>`: sign-in with passkey works. You are administrator there (first to sign in).
 - [ ] A computer with the client agent has got the Mattermost program within a few minutes. It opens `https://chatt.<domain>` directly, without anyone typing the address.
-- [ ] `https://valv.<domain>`: the entries for RADIUS and socd exist, and a member of `admins` sees *Tjänsternas lösenord* (The services' passwords).
+- [ ] `https://valv.<domain>`: the entries for RADIUS and socd exist, and a member of `admins` sees *The services' passwords*.
 - [ ] The **Computers** page in the conductor: all hosts answer and no services are red.
 - [ ] Wi-Fi: a phone connects with username and password (EAP-TTLS, PAP).
 - [ ] `https://vpn.<domain>`: a phone adds a device, scans the QR code and reaches `https://chatt.<domain>` over 4G.

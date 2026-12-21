@@ -485,7 +485,7 @@ def main():
     step("startar de installerade maskinerna från disk")
     vms["vard1"] = boot["vard1"]()
     vms["dirigent"] = boot["dirigent"]()
-    m = vms["vard1"].expect(r"Ange den här koden i dirigentens webbgränssnitt:\s+(\d{3}) (\d{3})", timeout=600)
+    m = vms["vard1"].expect(r"Enter this code in the conductor's web interface:\s+(\d{3}) (\d{3})", timeout=600)
     code = m.group(1) + m.group(2)
     info(f"värden visar parningskoden {m.group(1)} {m.group(2)}")
     m = vms["dirigent"].expect(r"Code to sign in:\s+(\d{4}) (\d{4})", timeout=600)

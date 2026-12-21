@@ -1,5 +1,5 @@
-// Command ec-svc innehåller alla EmergencyCompanys egna tjänster. Kör
-// `ec-svc <tjänst>`; värdagenten startar den i en container (se ADR 0005).
+// Command ec-svc contains all of EmergencyCompany's own services. Run
+// `ec-svc <service>`; the host agent starts it in a container (see ADR 0005).
 package main
 
 import (
@@ -24,7 +24,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// services är alla inbyggda tjänster. Nya tjänster läggs till här.
+// services are all built-in services. New services are added here.
 var services = []svc.Service{
 	backuplager.Service,
 	cccp.Service,

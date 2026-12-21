@@ -508,7 +508,7 @@ func (u *Unix) userEnv(in klientapi.Instructions) error {
 	<key>ProgramArguments</key>
 	<array>
 		<string>` + BinPath + `</string>
-		<string>anvandare</string>
+		<string>user</string>
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
@@ -518,7 +518,7 @@ func (u *Unix) userEnv(in klientapi.Instructions) error {
 		_, err := u.writeIfChanged("/Library/LaunchAgents/se.emergencycompany.ec-klient-anvandare.plist", []byte(plist), 0o644)
 		return err
 	}
-	desktop := "[Desktop Entry]\nType=Application\nName=Company shares and certificates\nExec=" + BinPath + " anvandare\nNoDisplay=true\nX-GNOME-Autostart-Phase=Applications\n"
+	desktop := "[Desktop Entry]\nType=Application\nName=Company shares and certificates\nExec=" + BinPath + " user\nNoDisplay=true\nX-GNOME-Autostart-Phase=Applications\n"
 	_, err := u.writeIfChanged("/etc/xdg/autostart/ec-klient-anvandare.desktop", []byte(desktop), 0o644)
 	return err
 }

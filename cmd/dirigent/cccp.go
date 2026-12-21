@@ -104,7 +104,7 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	}); err != nil {
 		return withLog(ctx, s.Client, "cccp", fmt.Errorf("the CCCP server is not responding: %w", err))
 	}
-	if err := env.vaultPut(ctx, s, "delat/cccp", vault.Entry{Title: "CCCP-servern (reservkonto)", Username: "admin", Value: adminpw,
+	if err := env.vaultPut(ctx, s, "delat/cccp", vault.Entry{Title: "CCCP server (fallback account)", Username: "admin", Value: adminpw,
 		URL: "https://" + s.name("cccp"), Note: "Sign in with a passkey via the sign-in service (group " + adminGroup + "). The account admin is a fallback if the sign-in service does not work.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err

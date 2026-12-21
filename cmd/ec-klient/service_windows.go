@@ -16,8 +16,8 @@ import (
 
 const serviceName = "ec-klient"
 
-// installService kopierar programmet till Program Files och registrerar
-// det som en tjänst som startar automatiskt och startas om om den kraschar.
+// installService copies the program to Program Files and registers
+// it as a service that starts automatically and is restarted if it crashes.
 func installService() error {
 	src, err := os.Executable()
 	if err != nil {
@@ -38,13 +38,13 @@ func installService() error {
 	defer func() { _ = m.Disconnect() }()
 	s, err := m.OpenService(serviceName)
 	if err == nil {
-		// Uppdatering: tjänsten finns redan.
+		// Update: the service already exists.
 		_, _ = s.Control(svc.Stop)
 		time.Sleep(2 * time.Second)
 	} else {
 		s, err = m.CreateService(serviceName, dst, mgr.Config{
 			DisplayName: "EmergencyCompany klientagent",
-			Description: "Checkar in hos företagets klienthantering och ställer in datorn.",
+			Description: "Checks in with the company's client management and configures the computer.",
 			StartType:   mgr.StartAutomatic,
 		}, "run")
 		if err != nil {
@@ -54,15 +54,15 @@ func installService() error {
 	defer func() { _ = s.Close() }()
 	setRecovery(s)
 	if err := s.Start(); err != nil {
-		// I Windows-installationens specialize-steg kan tjänsten inte alltid
-		// startas; den startar vid nästa uppstart.
-		fmt.Fprintln(os.Stderr, "tjänsten startar vid nästa uppstart:", err)
+		// In the Windows installation's specialize pass the service cannot always
+		// be started; it starts at the next boot.
+		fmt.Fprintln(os.Stderr, "the service starts at the next boot:", err)
 	}
 	return nil
 }
 
-// setRecovery startar om tjänsten när den kraschar, och när den avslutas
-// med fel, som den gör efter att ha bytt ut sig själv (ADR 0021).
+// setRecovery restarts the service when it crashes, and when it exits
+// with an error, as it does after replacing itself (ADR 0021).
 func setRecovery(s *mgr.Service) {
 	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
 		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
@@ -72,8 +72,8 @@ func setRecovery(s *mgr.Service) {
 	_ = s.SetRecoveryActionsOnNonCrashFailures(true)
 }
 
-// ensureRecovery ställer in omstarten för en tjänst som installerats av en
-// äldre agent.
+// ensureRecovery sets up the restart for a service that was installed by an
+// older agent.
 func ensureRecovery() {
 	m, err := mgr.Connect()
 	if err != nil {
@@ -137,7 +137,7 @@ func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<-
 	}
 }
 
-// runService kör agenten som Windows-tjänst, eller i förgrunden.
+// runService runs the agent as a Windows service, or in the foreground.
 func runService(run func(context.Context) error) error {
 	if is, err := svc.IsWindowsService(); err == nil && is {
 		ensureRecovery()

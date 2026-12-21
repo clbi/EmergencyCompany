@@ -75,7 +75,7 @@ func TestLinuxConfigure(t *testing.T) {
 	if !strings.Contains(read(t, root, "/etc/opt/chrome/policies/managed/emergencycompany.json"), "https://id.exempel.se") {
 		t.Error("Chrome bookmarks")
 	}
-	if !strings.Contains(read(t, root, "/etc/xdg/autostart/ec-klient-anvandare.desktop"), BinPath+" anvandare") {
+	if !strings.Contains(read(t, root, "/etc/xdg/autostart/ec-klient-anvandare.desktop"), BinPath+" user") {
 		t.Error("autostart")
 	}
 	want := []string{"update-ca-certificates", "systemctl daemon-reload", "nmcli connection reload"}

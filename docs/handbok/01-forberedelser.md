@@ -74,7 +74,7 @@ A new release is built every night when the code has changed and otherwise every
 On a domain-joined Windows computer, signed in as an ordinary domain user:
 
 ```powershell
-.\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -entra -krypterat
+.\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -entra -encrypt
 ```
 
 All flags and what is included are in [docs/export.md](../export.md).

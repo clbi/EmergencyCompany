@@ -51,7 +51,7 @@ func Export(s Searcher, opt Options) (*export.Bundle, error) {
 		if err != nil {
 			return nil, fmt.Errorf("läs RootDSE: %w", err)
 		}
-		return nil, errors.New("hittar inte domänens DN; ange den med -ad-bas")
+		return nil, errors.New("cannot find the domain's DN; give it with -ad-base")
 	}
 	if root == "" {
 		root = base

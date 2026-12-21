@@ -9,5 +9,5 @@ import (
 )
 
 func sspiBind(*ldap.Conn, string) error {
-	return errors.New("bara på Windows")
+	return errors.New("only on Windows")
 }
