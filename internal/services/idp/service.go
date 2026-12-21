@@ -12,12 +12,12 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Service är identitetstjänsten. Den läser config.json, tls.crt, tls.key och
-// ca.crt (för LDAPS) från konfigurationskatalogen och sparar sin
-// signeringsnyckel i datakatalogen.
+// Service is the identity service. It reads config.json, tls.crt, tls.key and
+// ca.crt (for LDAPS) from the configuration directory and stores its
+// signing key in the data directory.
 var Service = svc.Service{
 	Name:        "idp",
-	Description: "identitetstjänst (OpenID Connect) med inloggning mot katalogen",
+	Description: "identity service (OpenID Connect) with sign-in against the directory",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -30,7 +30,7 @@ var Service = svc.Service{
 		if caPEM, err := env.File("ca.crt"); err == nil {
 			pool := x509.NewCertPool()
 			if !pool.AppendCertsFromPEM(caPEM) {
-				return errors.New("ca.crt innehåller inget certifikat")
+				return errors.New("ca.crt contains no certificate")
 			}
 			dir.TLS = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 		}
@@ -50,7 +50,7 @@ var Service = svc.Service{
 		}
 		errc := make(chan error, 1)
 		go func() { errc <- hs.ListenAndServeTLS("", "") }()
-		env.Log.Info("lyssnar", "adress", cfg.Listen, "issuer", cfg.Issuer, "appar", len(cfg.Clients))
+		env.Log.Info("listening", "address", cfg.Listen, "issuer", cfg.Issuer, "apps", len(cfg.Clients))
 		select {
 		case <-ctx.Done():
 			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

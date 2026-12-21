@@ -143,7 +143,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	if err := Setup(ctx, f, cfg, strings.TrimSpace(string(secret)), strings.TrimSpace(string(pw)), env.Log); err != nil {
 		return err
 	}
-	env.Log.Info("git-servern startar", "adress", "https://"+cfg.Domain)
+	env.Log.Info("the git server is starting", "address", "https://"+cfg.Domain)
 	cmd := exec.CommandContext(ctx, f.Bin, "--config", f.Config, "--work-path", f.Work, "web")
 	cmd.Env = append([]string{"PATH=/usr/local/bin:/usr/bin:/bin"}, f.env()...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: gitUID, Gid: gitGID}}
@@ -236,7 +236,7 @@ func Setup(ctx context.Context, f *Forgejo, cfg Config, clientSecret, dirigentPa
 			return err
 		}
 	} else {
-		log.Info("skapar dirigentens konto på git-servern")
+		log.Info("creating the conductor's account on the git server")
 		if _, err := f.Cmd(ctx, "admin", "user", "create", "--username", DirigentUser, "--password", dirigentPassword,
 			"--email", cfg.DirigentEmail, "--admin", "--must-change-password=false"); err != nil {
 			return err
@@ -255,7 +255,7 @@ func Setup(ctx context.Context, f *Forgejo, cfg Config, clientSecret, dirigentPa
 	if id := rowID(sources, "id"); id != "" {
 		_, err = f.Cmd(ctx, append([]string{"admin", "auth", "update-oauth", "--id", id}, oauth...)...)
 	} else {
-		log.Info("kopplar inloggningen till identitetstjänsten", "issuer", cfg.Issuer)
+		log.Info("connecting the sign-in to the identity service", "issuer", cfg.Issuer)
 		_, err = f.Cmd(ctx, append([]string{"admin", "auth", "add-oauth"}, oauth...)...)
 	}
 	return err

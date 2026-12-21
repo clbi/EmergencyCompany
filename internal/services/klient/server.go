@@ -261,7 +261,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Token == "" || req.Token != s.Token {
-		s.log().Warn("registrering med fel token", "namn", req.Hostname, "från", r.RemoteAddr)
+		s.log().Warn("registration with wrong token", "name", req.Hostname, "from", r.RemoteAddr)
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "fel installationstoken"})
 		return
 	}
@@ -284,7 +284,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.log().Info("ny dator registrerad", "namn", req.Hostname, "id", id, "från", r.RemoteAddr)
+	s.log().Info("new computer registered", "name", req.Hostname, "id", id, "from", r.RemoteAddr)
 	writeJSON(w, http.StatusOK, klientapi.EnrollResponse{ID: id, Certificate: string(pki.EncodeCert(cert)), CA: string(pki.EncodeCert(s.CA.Cert))})
 }
 
@@ -337,10 +337,10 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 		return
 	}
 	for _, e := range rep.Errors {
-		s.log().Warn("fel på dator", "namn", c.Hostname, "fel", e)
+		s.log().Warn("error on computer", "name", c.Hostname, "error", e)
 	}
 	if h := rep.Hardening; h != nil && h.Error != "" {
-		s.log().Warn("härdningen misslyckades på dator", "namn", c.Hostname, "fel", h.Error)
+		s.log().Warn("hardening failed on computer", "name", c.Hostname, "error", h.Error)
 	}
 	platform := klientapi.PlatformOf(rep)
 	var in klientapi.Instructions
@@ -378,10 +378,10 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c klientapi.Cli
 	}
 	in.Agent = s.agentFor(platform, rep.Arch)
 	if in.Agent != nil && rep.AgentVersion != "" && rep.AgentVersion != in.Agent.Version {
-		s.log().Info("datorn får en ny klientagent", "namn", c.Hostname, "version", rep.AgentVersion, "ny_version", in.Agent.Version)
+		s.log().Info("the computer gets a new client agent", "name", c.Hostname, "version", rep.AgentVersion, "new_version", in.Agent.Version)
 	}
 	if rep.RebootRequired {
-		s.log().Info("datorn väntar på omstart efter uppdateringar", "namn", c.Hostname)
+		s.log().Info("the computer is waiting for a restart after updates", "name", c.Hostname)
 	}
 	writeJSON(w, http.StatusOK, in)
 }
@@ -466,11 +466,11 @@ func (s *Server) socdCert(w http.ResponseWriter, r *http.Request, c klientapi.Cl
 	name := "klient-" + strings.ToLower(c.Hostname)
 	resp, err := s.SignSocd(r.Context(), req.CSR, name)
 	if err != nil {
-		s.log().Error("kunde inte utfärda certifikat för socd", "namn", name, "fel", err)
+		s.log().Error("could not issue a certificate for socd", "name", name, "error", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	s.log().Info("certifikat för socd utfärdat", "namn", name)
+	s.log().Info("certificate for socd issued", "name", name)
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -495,7 +495,7 @@ func (s *Server) escrow(w http.ResponseWriter, r *http.Request, c klientapi.Clie
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.log().Info("hemlighet sparad", "dator", c.Hostname, "typ", e.Kind, "namn", e.Name)
+	s.log().Info("secret saved", "computer", c.Hostname, "kind", e.Kind, "name", e.Name)
 	writeJSON(w, http.StatusOK, map[string]string{})
 }
 
@@ -508,7 +508,7 @@ func (s *Server) AdminHandler() http.Handler {
 			return
 		}
 		// Varje visning loggas, så att den syns i socd.
-		s.log().Warn("hemligheter visade", "dator", r.PathValue("id"))
+		s.log().Warn("secrets shown", "computer", r.PathValue("id"))
 		writeJSON(w, http.StatusOK, sec)
 	})
 	mux.HandleFunc("GET /v1/klienter", func(w http.ResponseWriter, _ *http.Request) {
@@ -519,10 +519,10 @@ func (s *Server) AdminHandler() http.Handler {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
-		s.log().Warn("dator spärrad", "id", r.PathValue("id"))
+		s.log().Warn("computer blocked", "id", r.PathValue("id"))
 		if s.VPN != nil {
 			if err := s.VPN.Delete(r.Context(), r.PathValue("id")); err != nil {
-				s.log().Error("kunde inte ta bort den spärrade datorn ur VPN:et", "id", r.PathValue("id"), "fel", err)
+				s.log().Error("could not remove the blocked computer from the VPN", "id", r.PathValue("id"), "error", err)
 			}
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -543,7 +543,7 @@ func (s *Server) AdminHandler() http.Handler {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
-		s.log().Info("ny policy för klienterna", "paket", len(p.Packages), "registervärden", len(p.Registry))
+		s.log().Info("new policy for the clients", "packages", len(p.Packages), "registry_values", len(p.Registry))
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /v1/miljo", func(w http.ResponseWriter, _ *http.Request) {
@@ -562,7 +562,7 @@ func (s *Server) AdminHandler() http.Handler {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
-		s.log().Info("nätet för Mac och Linux ändrat", "wifi", e.Wifi != nil, "utdelningar", len(e.Shares), "länkar", len(e.Links))
+		s.log().Info("the network for Mac and Linux changed", "wifi", e.Wifi != nil, "shares", len(e.Shares), "links", len(e.Links))
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("PUT /v1/paket/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -592,7 +592,7 @@ func (s *Server) AdminHandler() http.Handler {
 			return
 		}
 		sum, _ := s.fileHash(filepath.Join(s.PackageDir, name))
-		s.log().Info("paket uppladdat", "namn", name, "sha256", sum)
+		s.log().Info("package uploaded", "name", name, "sha256", sum)
 		writeJSON(w, http.StatusOK, map[string]string{"name": name, "sha256": sum})
 	})
 	return mux

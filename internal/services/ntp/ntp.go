@@ -37,7 +37,7 @@ var Service = svc.Service{
 		if err != nil {
 			return err
 		}
-		env.Log.Info("lyssnar", "adress", pc.LocalAddr().String())
+		env.Log.Info("listening", "address", pc.LocalAddr().String())
 		return Serve(ctx, pc, cfg, time.Now)
 	},
 }

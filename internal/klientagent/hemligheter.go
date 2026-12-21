@@ -97,7 +97,7 @@ func (a *Agent) localAdmin(ctx context.Context, la *klientapi.LocalAdmin) {
 		if err := a.saveSecretsState(st); err != nil {
 			a.fail("administratörskonto: %v", err)
 		}
-		a.log().Info("lokalt administratörskonto klart", "konto", la.Name)
+		a.log().Info("local administrator account ready", "account", la.Name)
 	}
 	if err := m.DisableBuiltinAdmin(ctx); err != nil {
 		a.fail("stäng av den inbyggda administratören: %v", err)
@@ -133,7 +133,7 @@ func (a *Agent) bitLocker(ctx context.Context, on bool) {
 			a.fail("BitLocker: %v", err)
 			return
 		}
-		a.log().Info("BitLockers återställningsnyckel lämnad", "volym", vol)
+		a.log().Info("BitLocker recovery key handed in", "volume", vol)
 	}
 	status, err := m.EnableBitLocker(ctx)
 	if err != nil {

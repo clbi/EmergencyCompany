@@ -26,10 +26,10 @@ func auditLine(log *slog.Logger, line string) {
 		return
 	}
 	if m := deniedRE.FindStringSubmatch(line); m != nil {
-		log.Warn("nekad åtkomst till utdelning", "uid", strings.ToLower(m[1]), "utdelning", m[2])
+		log.Warn("denied access to share", "uid", strings.ToLower(m[1]), "share", m[2])
 		return
 	}
-	log.Debug(line, "källa", "smbd")
+	log.Debug(line, "source", "smbd")
 }
 
 // deniedRE känner igen när valid users nekar en användare.
@@ -57,13 +57,13 @@ func authLine(log *slog.Logger, line string) bool {
 	if a.ClientAccount == "" {
 		return true
 	}
-	attrs := []any{"uid", strings.ToLower(a.ClientAccount), "klient", clientIP(a.RemoteAddress),
-		"domän", a.ClientDomain, "dator", a.Workstation, "metod", a.PasswordType}
+	attrs := []any{"uid", strings.ToLower(a.ClientAccount), "client", clientIP(a.RemoteAddress),
+		"domain", a.ClientDomain, "computer", a.Workstation, "method", a.PasswordType}
 	if a.Status == "NT_STATUS_OK" {
-		log.Info("inloggning", attrs...)
+		log.Info("sign-in", attrs...)
 		return true
 	}
-	log.Warn("misslyckad inloggning", append(attrs, "orsak", a.Status)...)
+	log.Warn("failed sign-in", append(attrs, "reason", a.Status)...)
 	return true
 }
 
@@ -78,7 +78,7 @@ func clientIP(s string) string {
 
 func fileLine(log *slog.Logger, f []string) {
 	user, client, share, op, ok := f[0], f[1], f[2], f[3], f[4] == "ok"
-	attrs := []any{"uid", user, "klient", client, "utdelning", share}
+	attrs := []any{"uid", user, "client", client, "share", share}
 	path := ""
 	if len(f) > 5 {
 		path = f[5]
@@ -87,20 +87,20 @@ func fileLine(log *slog.Logger, f []string) {
 	case op == "connect" && (share == "IPC_" || share == "IPC$"):
 		// Varje anslutning börjar med IPC$; den säger inget.
 	case op == "connect" && ok:
-		log.Info("ansluten till utdelning", attrs...)
+		log.Info("connected to share", attrs...)
 	case op == "connect":
-		log.Warn("nekad åtkomst till utdelning", attrs...)
+		log.Warn("denied access to share", attrs...)
 	case op == "unlinkat" && ok:
-		log.Info("fil borttagen", append(attrs, "sökväg", path)...)
+		log.Info("file deleted", append(attrs, "path", path)...)
 	case op == "renameat" && ok:
 		to := ""
 		if len(f) > 6 {
 			to = f[6]
 		}
-		log.Info("fil omdöpt", append(attrs, "sökväg", path, "ny_sökväg", to)...)
+		log.Info("file renamed", append(attrs, "path", path, "new_path", to)...)
 	case op == "mkdirat" && ok:
-		log.Info("mapp skapad", append(attrs, "sökväg", path)...)
+		log.Info("folder created", append(attrs, "path", path)...)
 	default:
-		log.Debug("filåtgärd", append(attrs, "åtgärd", op, "ok", ok, "sökväg", path)...)
+		log.Debug("file operation", append(attrs, "operation", op, "ok", ok, "path", path)...)
 	}
 }

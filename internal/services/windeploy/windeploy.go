@@ -205,7 +205,7 @@ var macPath = regexp.MustCompile(`^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$`)
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /boot.ipxe", func(w http.ResponseWriter, r *http.Request) {
-		s.log().Info("dator startar via nätverket", "från", r.RemoteAddr)
+		s.log().Info("computer booting via the network", "from", r.RemoteAddr)
 		w.Header().Set("Content-Type", "text/plain")
 		_ = ipxeTmpl.Execute(w, map[string]string{"Base": s.base()})
 	})
@@ -235,11 +235,11 @@ func (s *Server) Handler() http.Handler {
 		o.ComputerName = name
 		b, err := winunattend.Generate(o)
 		if err != nil {
-			s.log().Error("svarsfilen kunde inte skapas", "fel", err)
+			s.log().Error("the answer file could not be created", "error", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		s.log().Info("svarsfil utdelad", "mac", mac, "namn", name, "från", r.RemoteAddr)
+		s.log().Info("answer file handed out", "mac", mac, "name", name, "from", r.RemoteAddr)
 		w.Header().Set("Content-Type", "application/xml")
 		_, _ = w.Write(b)
 	})

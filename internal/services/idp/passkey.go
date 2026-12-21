@@ -15,7 +15,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
-// Passkey är en registrerad passkey.
+// Passkey is a registered passkey.
 type Passkey struct {
 	Credential webauthn.Credential `json:"credential"`
 	Name       string              `json:"name"`
@@ -23,17 +23,17 @@ type Passkey struct {
 	LastUsed   time.Time           `json:"lastUsed,omitempty"`
 }
 
-// ID är passkeyns id som base64url, för GUI:t.
+// ID is the passkey's id as base64url, for the GUI.
 func (p Passkey) ID() string { return base64.RawURLEncoding.EncodeToString(p.Credential.ID) }
 
 type passkeyUser struct {
-	// Handle är WebAuthn:s user handle: slumpat, inte användarnamnet, så att
-	// det inte avslöjar något om användaren.
+	// Handle is WebAuthn's user handle: random, not the username, so that it
+	// reveals nothing about the user.
 	Handle   []byte    `json:"handle"`
 	Passkeys []Passkey `json:"passkeys"`
 }
 
-// passkeyStore sparar passkeys per användare i en JSON-fil.
+// passkeyStore stores passkeys per user in a JSON file.
 type passkeyStore struct {
 	path  string
 	mu    sync.Mutex
@@ -64,7 +64,7 @@ func (s *passkeyStore) saveLocked() error {
 	return os.Rename(tmp, s.path)
 }
 
-// user returnerar användarens post, och skapar den (med nytt handle) om den saknas.
+// user returns the user's entry, and creates it (with a new handle) if missing.
 func (s *passkeyStore) userLocked(uid string) *passkeyUser {
 	u, ok := s.users[uid]
 	if !ok {
@@ -90,7 +90,7 @@ func (s *passkeyStore) list(uid string) []Passkey {
 	return out
 }
 
-// webauthnUser ger en WebAuthn-användare för registrering.
+// webauthnUser gives a WebAuthn user for registration.
 func (s *passkeyStore) webauthnUser(id Identity) *waUser {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -106,7 +106,7 @@ func credentials(u *passkeyUser) []webauthn.Credential {
 	return out
 }
 
-// byHandle hittar användaren bakom ett user handle vid inloggning.
+// byHandle finds the user behind a user handle at sign-in.
 func (s *passkeyStore) byHandle(handle []byte) (string, *waUser, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -126,7 +126,7 @@ func (s *passkeyStore) add(uid string, c webauthn.Credential, name string, now t
 	return s.saveLocked()
 }
 
-// used uppdaterar signaturräknaren efter en inloggning.
+// used updates the signature counter after a sign-in.
 func (s *passkeyStore) used(uid string, c webauthn.Credential, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

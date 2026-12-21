@@ -64,7 +64,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	if _, err := os.Stat("/run/systemd/journal/socket"); err == nil {
 		go (&logfwd.Forwarder{Exporter: exp, Journal: true, StateDir: filepath.Join(stateDir, "logg"), Log: log}).Run(ctx)
 	}
-	log.Info("dirigent startar", "version", version.Version, "listen", listen)
+	log.Info("conductor starting", "version", version.Version, "listen", listen)
 
 	reg, err := hosts.Open(stateDir)
 	if err != nil {
@@ -73,7 +73,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	disc := &pairing.Discovery{}
 	go func() {
 		if err := disc.Listen(ctx, fmt.Sprintf(":%d", pairing.AnnouncePort)); err != nil {
-			log.Warn("kan inte lyssna efter värdar", "fel", err)
+			log.Warn("cannot listen for hosts", "error", err)
 		}
 	}()
 	kat, err := openKatalog(stateDir, reg)
@@ -104,7 +104,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	env.LocalUpdates = func() agentapi.UpdateStatus { return osupdate.Read("/") }
 	env.Restart = func() {
 		// systemd startar dirigenten igen (Restart=always).
-		log.Info("dirigenten startar om efter återställning från backup")
+		log.Info("the conductor restarts after restore from backup")
 		os.Exit(0)
 	}
 	go env.watchBackuplager(ctx)
@@ -136,7 +136,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	// Utan git (till exempel i en utvecklingsmiljö) går dirigenten ändå.
 	mstore, err := openMiljo(env, log)
 	if err != nil {
-		log.Error("miljörepot kan inte öppnas; ändringar sparas inte som commits", "fel", err)
+		log.Error("the environment repo cannot be opened; changes are not saved as commits", "error", err)
 	} else {
 		env.Miljo = mstore
 		mstore.eng = eng
@@ -205,9 +205,9 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	go func() {
 		for {
 			if err := eng.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				log.Error("planen stannade", "fel", err)
+				log.Error("the plan stopped", "error", err)
 			} else if err == nil {
-				log.Info("planen är klar")
+				log.Info("the plan is done")
 			}
 			// Ett ändrat svar kan göra om klara steg till väntande.
 			select {
@@ -226,7 +226,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = exp.Flush(shutdown)
-	log.Info("dirigent stängs")
+	log.Info("conductor shutting down")
 	return srv.Shutdown(shutdown)
 }
 

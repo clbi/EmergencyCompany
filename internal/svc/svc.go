@@ -95,14 +95,14 @@ func run(args []string, services []Service, stderr io.Writer) int {
 	// Tjänsterna loggar JSON till stderr. Värdagenten läser containerns
 	// logg och skickar den vidare till socd (ADR 0004).
 	env.Log = logging.New(logging.Options{Component: s.Name, Output: stderr})
-	env.Log.Info("tjänsten startar", "version", version.Version)
+	env.Log.Info("the service is starting", "version", version.Version)
 
 	err := s.Run(ctx, env)
 	if err != nil && !errors.Is(err, context.Canceled) {
-		env.Log.Error("tjänsten avslutades med fel", "fel", err)
+		env.Log.Error("the service ended with an error", "error", err)
 		return 1
 	}
-	env.Log.Info("tjänsten stoppad")
+	env.Log.Info("the service stopped")
 	return 0
 }
 

@@ -248,8 +248,8 @@ func (st *Store) RecordBackup(b Backup) error {
 		return st.saveLocked()
 	}
 	if normal, ok := unusual(w.History, b.Files, b.Time); ok {
-		st.log.Error("ovanligt många ändrade filer i backup", "arbetslast", b.Workload, "värd", b.Host,
-			"filer_andrade", b.Files, "normalt", normal)
+		st.log.Error("unusually many changed files in backup", "host", b.Host, "workload", b.Workload,
+			"files_changed", b.Files, "normal", normal)
 	}
 	w.LastOK, w.LastFiles, w.LastBytes = b.Time, b.Files, b.Bytes
 	w.History = append(prune(w.History, b.Time), Sample{Time: b.Time, Files: b.Files})
@@ -388,20 +388,20 @@ func (st *Store) Check() {
 		if !once("backup/" + w.Host + "/" + w.Workload) {
 			continue
 		}
-		args := []any{"arbetslast", w.Workload, "värd", w.Host}
+		args := []any{"host", w.Host, "workload", w.Workload}
 		if w.LastOK.IsZero() {
-			args = append(args, "senast", "aldrig")
+			args = append(args, "last", "never")
 		} else {
-			args = append(args, "senast", w.LastOK.UTC().Format(time.RFC3339), "timmar", int(now.Sub(w.LastOK).Hours()))
+			args = append(args, "last", w.LastOK.UTC().Format(time.RFC3339), "hours", int(now.Sub(w.LastOK).Hours()))
 		}
 		if w.LastError != "" && w.LastFailure.After(w.LastOK) {
-			args = append(args, "fel", w.LastError)
+			args = append(args, "error", w.LastError)
 		}
-		st.log.Error("ingen lyckad backup", args...)
+		st.log.Error("no successful backup", args...)
 	}
 	if s.DiskOverdue && once("disk") {
-		st.log.Warn("samma backupdisk har suttit i länge", "disk", s.Disk.Label,
-			"dagar", int(now.Sub(s.Disk.Inserted).Hours()/24))
+		st.log.Warn("the same backup disk has been in for a long time", "disk", s.Disk.Label,
+			"days", int(now.Sub(s.Disk.Inserted).Hours()/24))
 	}
 }
 

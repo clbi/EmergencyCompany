@@ -278,7 +278,7 @@ func (a *Auth) loginPage(w http.ResponseWriter, r *http.Request) {
 func (a *Auth) render(w http.ResponseWriter, code int, next, errMsg string) {
 	client, _, err := a.oidc()
 	if err != nil {
-		a.log.Warn("kan inte läsa inställningar för identitetstjänsten", "fel", err)
+		a.log.Warn("cannot read the settings for the identity service", "error", err)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -320,12 +320,12 @@ func (a *Auth) loginCode(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		a.failures = append(a.failures, a.now())
 		a.mu.Unlock()
-		a.log.Warn("fel inloggningskod till GUI:t", "från", r.RemoteAddr)
+		a.log.Warn("wrong sign-in code for the GUI", "from", r.RemoteAddr)
 		a.render(w, http.StatusUnauthorized, next, "Wrong code. The code is shown on the conductor's screen.")
 		return
 	}
 	a.startSession(w, "technician at the conductor")
-	a.log.Info("inloggad i GUI:t med kod", "från", r.RemoteAddr)
+	a.log.Info("signed in to the GUI with a code", "from", r.RemoteAddr)
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
@@ -339,7 +339,7 @@ func (a *Auth) loginKiosk(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		a.failures = append(a.failures, a.now())
 		a.mu.Unlock()
-		a.log.Warn("nekad kioskinloggning", "från", r.RemoteAddr)
+		a.log.Warn("denied kiosk sign-in", "from", r.RemoteAddr)
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
@@ -367,7 +367,7 @@ func (a *Auth) oidcStart(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	target, f, err := client.Start(ctx)
 	if err != nil {
-		a.log.Warn("identitetstjänsten svarar inte", "fel", err)
+		a.log.Warn("the identity service is not responding", "error", err)
 		http.Redirect(w, r, "/login?fel="+url.QueryEscape("The identity service is not responding. Sign in with the code."), http.StatusSeeOther)
 		return
 	}
@@ -413,7 +413,7 @@ func (a *Auth) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	claims, err := client.Finish(ctx, f.Flow, r.URL.Query())
 	if err != nil {
-		a.log.Warn("inloggning via identitetstjänsten misslyckades", "fel", err)
+		a.log.Warn("sign-in via the identity service failed", "error", err)
 		fail("The sign-in failed: " + err.Error())
 		return
 	}
@@ -428,12 +428,12 @@ func (a *Auth) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !member {
-		a.log.Warn("inloggning nekad, inte administratör", "användare", user)
+		a.log.Warn("sign-in denied, not an administrator", "user", user)
 		fail(fmt.Sprintf("The account %s is not in the group %s and may not use the conductor.", user, group))
 		return
 	}
 	a.startSession(w, user)
-	a.log.Info("inloggad i GUI:t via identitetstjänsten", "användare", user)
+	a.log.Info("signed in to the GUI via the identity service", "user", user)
 	http.Redirect(w, r, f.next, http.StatusSeeOther)
 }
 

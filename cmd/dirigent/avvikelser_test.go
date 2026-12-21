@@ -104,12 +104,12 @@ func TestAvvikelseBrandvagg(t *testing.T) {
 	if a == nil || len(ms.drift.lista) != 1 {
 		t.Fatalf("avvikelser = %v", ms.drift.lista)
 	}
-	if !strings.Contains(logs.String(), `msg=avvikelse kontroll=firewall id=brandvaggen/router`) {
+	if !strings.Contains(logs.String(), `msg=deviation check=firewall id=brandvaggen/router`) {
 		t.Errorf("larmades inte:\n%s", logs.String())
 	}
 	// Samma avvikelse larmas inte igen vid nästa kontroll.
 	ms.checkAvvikelser(ctx)
-	if strings.Count(logs.String(), "msg=avvikelse ") != 1 {
+	if strings.Count(logs.String(), "msg=deviation ") != 1 {
 		t.Errorf("larmades två gånger:\n%s", logs.String())
 	}
 	if _, err := ms.taIn(ctx, "brandvaggen/router", dirigentenForfattare); err == nil {

@@ -13,12 +13,12 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
-// jsonPost kontrollerar att en begäran är JSON. Webbläsare kan inte skicka
-// JSON till en annan sajt utan CORS, så det skyddar mot CSRF.
+// jsonPost checks that a request is JSON. Browsers cannot send JSON to
+// another site without CORS, so this protects against CSRF.
 func jsonPost(w http.ResponseWriter, r *http.Request) bool {
 	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if mt != "application/json" {
-		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "Content-Type måste vara application/json"})
+		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "Content-Type must be application/json"})
 		return false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
@@ -45,7 +45,7 @@ func (s *Server) passkeyLoginBegin(w http.ResponseWriter, r *http.Request) {
 		Req string `json:"req"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !s.store.hasRequest(body.Req, s.now()) {
-		fail(w, http.StatusBadRequest, "Inloggningen har gått ut. Gå tillbaka till appen och försök igen.")
+		fail(w, http.StatusBadRequest, "The sign-in has expired. Go back to the app and try again.")
 		return
 	}
 	opts, data, err := s.wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
@@ -64,58 +64,58 @@ func (s *Server) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	cer, ok := s.store.takeCeremony(r.URL.Query().Get("ceremony"), now)
 	if !ok {
-		fail(w, http.StatusBadRequest, "Inloggningen har gått ut, försök igen.")
+		fail(w, http.StatusBadRequest, "The sign-in has expired, try again.")
 		return
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBody(r.Body)
 	if err != nil {
-		fail(w, http.StatusBadRequest, "Ogiltigt svar från passkeyn.")
+		fail(w, http.StatusBadRequest, "Invalid response from the passkey.")
 		return
 	}
 	var uid string
 	cred, err := s.wa.ValidateDiscoverableLogin(func(_, handle []byte) (webauthn.User, error) {
 		u, wu, ok := s.passkeys.byHandle(handle)
 		if !ok {
-			return nil, errors.New("okänd passkey")
+			return nil, errors.New("unknown passkey")
 		}
 		uid = u
 		return wu, nil
 	}, cer.data, parsed)
 	if err != nil {
-		s.log.Warn("misslyckad inloggning med passkey", "fel", err)
-		fail(w, http.StatusUnauthorized, "Passkeyn känns inte igen. Logga in med lösenord och skapa en ny.")
+		s.log.Warn("failed sign-in with passkey", "error", err)
+		fail(w, http.StatusUnauthorized, "The passkey is not recognised. Sign in with your password and create a new one.")
 		return
 	}
 	if cred.Authenticator.CloneWarning {
-		s.log.Error("passkeyns räknare gick bakåt, möjlig kopia", "användare", uid)
-		fail(w, http.StatusUnauthorized, "Passkeyn kunde inte godkännas. Kontakta IT.")
+		s.log.Error("passkey counter went backwards, possible copy", "user", uid)
+		fail(w, http.StatusUnauthorized, "The passkey could not be approved. Contact IT.")
 		return
 	}
 	id, err := s.dir.Lookup(uid)
 	if errors.Is(err, ErrNoUser) {
-		fail(w, http.StatusForbidden, "Kontot är avstängt.")
+		fail(w, http.StatusForbidden, "The account is disabled.")
 		return
 	}
 	if err != nil {
-		s.log.Error("katalogen svarar inte", "fel", err)
-		fail(w, http.StatusServiceUnavailable, "Katalogen svarar inte just nu. Försök igen om en stund.")
+		s.log.Error("the directory is not responding", "error", err)
+		fail(w, http.StatusServiceUnavailable, "The directory is not responding right now. Try again in a while.")
 		return
 	}
 	if err := s.passkeys.used(uid, *cred, now); err != nil {
-		s.log.Warn("kunde inte spara passkey", "fel", err)
+		s.log.Warn("could not save passkey", "error", err)
 	}
 	req, ok := s.store.takeRequest(cer.req, now)
 	if !ok {
-		fail(w, http.StatusBadRequest, "Inloggningen har gått ut. Gå tillbaka till appen och försök igen.")
+		fail(w, http.StatusBadRequest, "The sign-in has expired. Go back to the app and try again.")
 		return
 	}
 	loc, err := s.codeLocation(req, id, now)
 	if err != nil {
-		fail(w, http.StatusForbidden, "Ditt konto har inte tillgång till "+s.appFor(req).Name+".")
+		fail(w, http.StatusForbidden, "Your account does not have access to "+s.appFor(req).Name+".")
 		return
 	}
 	s.startSession(w, id, now, true)
-	s.log.Info("inloggad med passkey", "användare", uid, "app", req.ClientID)
+	s.log.Info("signed in with passkey", "user", uid, "app", req.ClientID)
 	writeJSON(w, http.StatusOK, map[string]string{"redirect": loc})
 }
 
@@ -125,7 +125,7 @@ func (s *Server) passkeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	ss, ok := s.currentSession(r)
 	if !ok {
-		fail(w, http.StatusUnauthorized, "Du är inte inloggad.")
+		fail(w, http.StatusUnauthorized, "You are not signed in.")
 		return
 	}
 	user := s.passkeys.webauthnUser(ss.Identity)
@@ -155,30 +155,30 @@ func (s *Server) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	ss, ok := s.currentSession(r)
 	if !ok {
-		fail(w, http.StatusUnauthorized, "Du är inte inloggad.")
+		fail(w, http.StatusUnauthorized, "You are not signed in.")
 		return
 	}
 	cer, ok := s.store.takeCeremony(r.URL.Query().Get("ceremony"), now)
 	if !ok || cer.uid != ss.Identity.UID {
-		fail(w, http.StatusBadRequest, "Registreringen har gått ut, försök igen.")
+		fail(w, http.StatusBadRequest, "The registration has expired, try again.")
 		return
 	}
 	parsed, err := protocol.ParseCredentialCreationResponseBody(r.Body)
 	if err != nil {
-		fail(w, http.StatusBadRequest, "Ogiltigt svar från passkeyn.")
+		fail(w, http.StatusBadRequest, "Invalid response from the passkey.")
 		return
 	}
 	cred, err := s.wa.CreateCredential(s.passkeys.webauthnUser(ss.Identity), cer.data, parsed)
 	if err != nil {
-		s.log.Warn("passkey kunde inte registreras", "användare", ss.Identity.UID, "fel", err)
-		fail(w, http.StatusBadRequest, "Passkeyn kunde inte registreras.")
+		s.log.Warn("passkey could not be registered", "user", ss.Identity.UID, "error", err)
+		fail(w, http.StatusBadRequest, "The passkey could not be registered.")
 		return
 	}
 	if err := s.passkeys.add(ss.Identity.UID, *cred, deviceName(r.URL.Query().Get("name"), now), now); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.log.Info("passkey registrerad", "användare", ss.Identity.UID)
+	s.log.Info("passkey registered", "user", ss.Identity.UID)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -199,18 +199,18 @@ func (s *Server) passkeyDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	ss, ok := s.currentSession(r)
 	if !ok {
-		fail(w, http.StatusUnauthorized, "Du är inte inloggad.")
+		fail(w, http.StatusUnauthorized, "You are not signed in.")
 		return
 	}
 	var body struct {
 		ID string `json:"id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		fail(w, http.StatusBadRequest, "Ogiltig begäran.")
+		fail(w, http.StatusBadRequest, "Invalid request.")
 		return
 	}
 	if s.cfg.RequirePasskeys && len(s.passkeys.list(ss.Identity.UID)) <= 1 {
-		fail(w, http.StatusConflict, "Du måste ha minst en passkey. Lägg till en ny innan du tar bort den här.")
+		fail(w, http.StatusConflict, "You must have at least one passkey. Add a new one before removing this one.")
 		return
 	}
 	removed, err := s.passkeys.remove(ss.Identity.UID, body.ID)
@@ -219,14 +219,14 @@ func (s *Server) passkeyDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !removed {
-		fail(w, http.StatusNotFound, "Passkeyn finns inte.")
+		fail(w, http.StatusNotFound, "The passkey does not exist.")
 		return
 	}
-	s.log.Info("passkey borttagen", "användare", ss.Identity.UID)
+	s.log.Info("passkey removed", "user", ss.Identity.UID)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// account är sidan där användaren ser och hanterar sina passkeys.
+// account is the page where the user sees and manages their passkeys.
 func (s *Server) account(w http.ResponseWriter, r *http.Request) {
 	ss, ok := s.currentSession(r)
 	if !ok {

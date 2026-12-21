@@ -53,10 +53,10 @@ func (u *ImageUpdater) PullOnce(ctx context.Context) {
 	changed, err := u.C.Pull(ctx)
 	if err != nil {
 		// Utan internet är det väntat; dirigenten visar det inte som fel.
-		u.Log.Warn("kan inte hämta nya containeravbilder", "fel", err)
+		u.Log.Warn("cannot download new container images", "error", err)
 	}
 	if len(changed) > 0 {
-		u.Log.Info("nya containeravbilder hämtade, tjänsterna startas om i underhållsfönstret", "avbilder", strings.Join(changed, " "))
+		u.Log.Info("new container images downloaded, the services restart in the maintenance window", "images", strings.Join(changed, " "))
 	}
 	u.mu.Lock()
 	u.checked = time.Time{}
@@ -73,7 +73,7 @@ func (u *ImageUpdater) Pending(ctx context.Context) []string {
 	}
 	p, err := u.C.Pending(ctx)
 	if err != nil {
-		u.Log.Warn("kan inte se vilka tjänster som väntar på omstart", "fel", err)
+		u.Log.Warn("cannot see which services are waiting for a restart", "error", err)
 	}
 	u.pending, u.checked = p, time.Now()
 	return p

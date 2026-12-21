@@ -41,29 +41,29 @@ func TestStoreAllocation(t *testing.T) {
 		}
 		got = append(got, peer.Address.String())
 	}
-	// .0 är nätet, .1 servern och .7 broadcast.
+	// .0 is the network, .1 the server and .7 broadcast.
 	if strings.Join(got, " ") != "10.99.0.2 10.99.0.3 10.99.0.4 10.99.0.5 10.99.0.6" {
 		t.Fatalf("adresser: %v", got)
 	}
-	if _, err := s.Add("anna", "en till", newKey(t).PublicKey(), 0); err != ErrNoAddress {
-		t.Fatalf("fullt nät: %v", err)
+	if _, err := s.Add("anna", "one more", newKey(t).PublicKey(), 0); err != ErrNoAddress {
+		t.Fatalf("full network: %v", err)
 	}
 	first := s.List("anna")[0]
 	if err := s.Remove(first.ID, "bertil"); err == nil {
-		t.Fatal("bertil kunde ta bort annas enhet")
+		t.Fatal("bertil could remove anna's device")
 	}
 	if err := s.Remove(first.ID, "anna"); err != nil {
 		t.Fatal(err)
 	}
 	s2, _ := OpenStore(p, netip.MustParsePrefix("10.99.0.1/29"))
 	if len(s2.List("")) != 4 || len(s2.PeerConfigs()) != 4 {
-		t.Fatal("enheterna sparades inte")
+		t.Fatal("the devices were not saved")
 	}
 	if peer, _ := s2.Add("bertil", "mobil", newKey(t).PublicKey(), 0); peer.Address.String() != "10.99.0.2" {
-		t.Fatalf("ledig adress återanvändes inte: %v", peer.Address)
+		t.Fatalf("a free address was not reused: %v", peer.Address)
 	}
-	if _, err := s2.Add("anna", "x", newKey(t).PublicKey(), 4); err == nil || !strings.Contains(err.Error(), "4 enheter") {
-		t.Fatalf("max per användare: %v", err)
+	if _, err := s2.Add("anna", "x", newKey(t).PublicKey(), 4); err == nil || !strings.Contains(err.Error(), "4 devices") {
+		t.Fatalf("max per user: %v", err)
 	}
 }
 
@@ -82,12 +82,12 @@ func TestClientConfig(t *testing.T) {
 		"AllowedIPs = 10.99.0.0/24, 10.20.0.0/24", "PersistentKeepalive = 25",
 	} {
 		if !strings.Contains(out, want+"\n") {
-			t.Errorf("saknar %q i\n%s", want, out)
+			t.Errorf("missing %q in\n%s", want, out)
 		}
 	}
-	for _, bad := range []Config{{Address: "x", Endpoint: "a:1"}, {Address: "10.99.0.1/24", Endpoint: "utan-port"}, {Address: "10.99.0.1/24", Endpoint: "a:1", Routes: []string{"nej"}}} {
+	for _, bad := range []Config{{Address: "x", Endpoint: "a:1"}, {Address: "10.99.0.1/24", Endpoint: "no-port"}, {Address: "10.99.0.1/24", Endpoint: "a:1", Routes: []string{"no"}}} {
 		if _, _, err := bad.Settings(); err == nil {
-			t.Errorf("%+v godtogs", bad)
+			t.Errorf("%+v accepted", bad)
 		}
 	}
 	if fileName("Annas mobil (jobb)") != "annas-mobil--jo" || fileName("!!!") != "vpn" {
@@ -131,7 +131,7 @@ func TestWebDevices(t *testing.T) {
 		t.Fatalf("svar: %+v", c)
 	}
 	if applied != 1 {
-		t.Fatalf("gränssnittet uppdaterades %d gånger", applied)
+		t.Fatalf("the interface was updated %d times", applied)
 	}
 	if code, body := bertil("GET", "/api/enheter", ""); code != 200 || body != "[]\n" {
 		t.Fatalf("bertil ser: %s", body)
@@ -140,24 +140,24 @@ func TestWebDevices(t *testing.T) {
 		t.Fatalf("bertil tog bort annas enhet: %d", code)
 	}
 	if strings.Contains(mustRead(t, store), "PrivateKey") {
-		t.Fatal("klientens privata nyckel sparades")
+		t.Fatal("the client's private key was saved")
 	}
 	anna("POST", "/api/enheter", `{"name":"Dator"}`)
 	if code, body := anna("POST", "/api/enheter", `{"name":"Tredje"}`); code != 409 {
-		t.Fatalf("max två enheter: %d %s", code, body)
+		t.Fatalf("max two devices: %d %s", code, body)
 	}
 	if code, _ := anna("POST", "/api/enheter", `{"name":""}`); code != 400 {
 		t.Fatalf("tomt namn: %d", code)
 	}
 	if code, _ := anna("DELETE", "/api/enheter/"+c.ID, "", "Sec-Fetch-Site", "cross-site", "X-Requested-With", "vpn"); code != 403 {
-		t.Fatalf("anrop från annan sajt: %d", code)
+		t.Fatalf("call from another site: %d", code)
 	}
 	if code, _ := anna("DELETE", "/api/enheter/"+c.ID, "", "X-Requested-With", "vpn"); code != 204 {
 		t.Fatalf("ta bort: %d", code)
 	}
 	r, _ := http.Get(ts.URL + "/api/enheter")
 	if r.StatusCode != 401 {
-		t.Fatalf("utan inloggning: %d", r.StatusCode)
+		t.Fatalf("without sign-in: %d", r.StatusCode)
 	}
 }
 
@@ -169,16 +169,16 @@ func mustRead(t *testing.T, s *Store) string {
 	return string(b)
 }
 
-// Hela vägen: servern i ett nätverksnamnrymd, en klient med den
-// genererade konfigurationen i ett annat, och en TCP-anslutning genom tunneln. Kräver
-// root och /dev/net/tun; wireguard-go används så att testet inte beror på
-// kärnmodulen.
+// All the way: the server in one network namespace, a client with the
+// generated configuration in another, and a TCP connection through the tunnel. Requires
+// root and /dev/net/tun; wireguard-go is used so the test does not depend on
+// the kernel module.
 func TestTunnelEndToEnd(t *testing.T) {
 	if os.Geteuid() != 0 {
-		t.Skip("kräver root")
+		t.Skip("requires root")
 	}
 	if _, err := os.Stat("/dev/net/tun"); err != nil {
-		t.Skip("saknar /dev/net/tun")
+		t.Skip("no /dev/net/tun")
 	}
 	run := func(args ...string) {
 		if out, err := exec.Command("ip", args...).CombinedOutput(); err != nil {
@@ -230,7 +230,7 @@ func TestTunnelEndToEnd(t *testing.T) {
 	cl.Env = append(os.Environ(), "EC_VPN_HELPER=client", "EC_VPN_DIR="+dir)
 	out, err := cl.CombinedOutput()
 	if err != nil {
-		t.Fatalf("klienten: %v\n%s", err, out)
+		t.Fatalf("the client: %v\n%s", err, out)
 	}
 	t.Logf("%s", out)
 }
@@ -253,13 +253,13 @@ func helperServer(dir string) {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	tun, _, err := OpenTunnel(cfg, dir, log)
 	if err != nil {
-		log.Error("server", "fel", err)
+		log.Error("server", "error", err)
 		os.Exit(1)
 	}
 	defer func() { _ = tun.Close() }()
 	l, err := net.Listen("tcp", "10.99.0.1:7777")
 	if err != nil {
-		log.Error("listen", "fel", err)
+		log.Error("listen", "error", err)
 		os.Exit(1)
 	}
 	for {
@@ -267,13 +267,13 @@ func helperServer(dir string) {
 		if err != nil {
 			return
 		}
-		_, _ = io.WriteString(c, "hej från VPN-servern")
+		_, _ = io.WriteString(c, "hello from the VPN server")
 		_ = c.Close()
 	}
 }
 
-// helperClient läser klientens konfiguration som en WireGuard-app skulle,
-// sätter upp tunneln och ansluter till servern genom den.
+// helperClient reads the client's configuration as a WireGuard app would,
+// sets up the tunnel and connects to the server through it.
 func helperClient(dir string) {
 	fail := func(msg string, err error) {
 		println(msg, err.Error())
@@ -324,7 +324,7 @@ func helperClient(dir string) {
 		if err == nil {
 			b, _ := io.ReadAll(c)
 			_ = c.Close()
-			println("svar genom tunneln:", string(b))
+			println("answer through the tunnel:", string(b))
 			os.Exit(0)
 		}
 		lastErr = err
@@ -334,5 +334,5 @@ func helperClient(dir string) {
 		st, _ := ud.dev.IpcGet()
 		println(st)
 	}
-	fail("anslut genom tunneln", lastErr)
+	fail("connect through the tunnel", lastErr)
 }

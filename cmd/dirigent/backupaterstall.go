@@ -124,12 +124,12 @@ func (r *backupRunner) restore(ctx context.Context, rr restoreRequest) (agentapi
 	if breq.Cert, breq.Key, err = r.env.companyClientCertFor(ctx, rr.Host); err != nil {
 		return agentapi.RestoreResult{}, err
 	}
-	r.log.Info("återställning begärd", "värd", rr.Host, "arbetslast", rr.Workload, "ogonblicksbild", rr.Snapshot, "mapp", rr.Path)
+	r.log.Info("restore requested", "host", rr.Host, "workload", rr.Workload, "snapshot", rr.Snapshot, "folder", rr.Path)
 	res, err := c.Restore(ctx, agentapi.RestoreRequest{BackupRequest: breq, Workload: rr.Workload, Snapshot: rr.Snapshot, Path: rr.Path})
 	if err != nil {
-		r.log.Warn("återställning misslyckades", "värd", rr.Host, "arbetslast", rr.Workload, "fel", err)
+		r.log.Warn("restore failed", "host", rr.Host, "workload", rr.Workload, "error", err)
 		return res, err
 	}
-	r.log.Info("återställning klar", "värd", rr.Host, "arbetslast", rr.Workload, "mal", res.Target)
+	r.log.Info("restore done", "host", rr.Host, "workload", rr.Workload, "target", res.Target)
 	return res, nil
 }

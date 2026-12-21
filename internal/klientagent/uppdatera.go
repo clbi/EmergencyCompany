@@ -39,7 +39,7 @@ func (a *Agent) loadInstalled() installed {
 func (a *Agent) saveInstalled(in installed) {
 	b, _ := json.MarshalIndent(in, "", "  ")
 	if err := os.WriteFile(filepath.Join(a.Dir, installedFile), b, 0o600); err != nil {
-		a.log().Warn("kan inte spara vad som är installerat", "fel", err)
+		a.log().Warn("cannot save what is installed", "error", err)
 	}
 }
 
@@ -91,6 +91,6 @@ func (a *Agent) selfUpdate(ctx context.Context, u *klientapi.AgentUpdate) bool {
 		a.fail("ny klientagent %s: %v", u.Version, err)
 		return false
 	}
-	a.log().Info("klientagenten uppdaterad, startar om", "version", a.Version, "ny_version", u.Version)
+	a.log().Info("the client agent is updated, restarting", "version", a.Version, "new_version", u.Version)
 	return true
 }

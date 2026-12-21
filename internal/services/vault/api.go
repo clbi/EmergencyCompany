@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// Access ger ett klientcertifikat (identifierat med CN) rätt till sökvägar.
+// Access gives a client certificate (identified by CN) rights to paths.
 type Access struct {
 	CN string `json:"cn"`
-	// Prefixes är sökvägsprefix, t.ex. "tjanster/radius/". "" ger allt.
+	// Prefixes are path prefixes, e.g. "tjanster/radius/". "" gives everything.
 	Prefixes []string `json:"prefixes"`
 	Write    bool     `json:"write,omitempty"`
 }
@@ -30,14 +30,14 @@ func (a Access) allows(path string, write bool) bool {
 	return false
 }
 
-// secretBody är JSON-kroppen i API:t.
+// secretBody is the JSON body in the API.
 type secretBody struct {
 	Title    string `json:"title,omitempty"`
 	Value    string `json:"value"`
 	Username string `json:"username,omitempty"`
 	URL      string `json:"url,omitempty"`
 	Note     string `json:"note,omitempty"`
-	// Generate skapar ett slumpat värde om hemligheten saknas.
+	// Generate creates a random value if the secret is missing.
 	Generate bool `json:"generate,omitempty"`
 }
 
@@ -47,7 +47,7 @@ type api struct {
 	log    *slog.Logger
 }
 
-// caller returnerar klientcertifikatets behörighet.
+// caller returns the client certificate's access.
 func (a *api) caller(r *http.Request) (string, *Access) {
 	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 {
 		return "", nil
@@ -70,11 +70,11 @@ func (a *api) check(w http.ResponseWriter, r *http.Request, path string, write b
 	cn, acc := a.caller(r)
 	switch {
 	case cn == "":
-		http.Error(w, "klientcertifikat krävs", http.StatusUnauthorized)
+		http.Error(w, "client certificate required", http.StatusUnauthorized)
 		return "", false
 	case acc == nil || !acc.allows(path, write):
-		a.log.Warn("valvet nekade åtkomst", "klient", cn, "sökväg", path, "skriv", write)
-		http.Error(w, "ingen behörighet", http.StatusForbidden)
+		a.log.Warn("vault denied access", "client", cn, "path", path, "write", write)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return "", false
 	}
 	return cn, true
@@ -91,7 +91,7 @@ func (a *api) get(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	a.log.Info("hemlighet läst", "klient", cn, "sökväg", path)
+	a.log.Info("secret read", "client", cn, "path", path)
 	writeJSON(w, http.StatusOK, e)
 }
 
@@ -103,7 +103,7 @@ func (a *api) put(w http.ResponseWriter, r *http.Request) {
 	}
 	var b secretBody
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&b); err != nil {
-		http.Error(w, "ogiltig JSON", http.StatusBadRequest)
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
 	if b.Generate {
@@ -113,13 +113,13 @@ func (a *api) put(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if created {
-			a.log.Info("hemlighet skapad", "klient", cn, "sökväg", path)
+			a.log.Info("secret created", "client", cn, "path", path)
 		}
 		writeJSON(w, http.StatusOK, e)
 		return
 	}
 	if b.Value == "" {
-		http.Error(w, "value saknas", http.StatusBadRequest)
+		http.Error(w, "value missing", http.StatusBadRequest)
 		return
 	}
 	e := Entry{Title: b.Title, Value: b.Value, Username: b.Username, URL: b.URL, Note: b.Note, Updated: time.Now().UTC(), UpdatedBy: cn}
@@ -127,7 +127,7 @@ func (a *api) put(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	a.log.Info("hemlighet sparad", "klient", cn, "sökväg", path)
+	a.log.Info("secret saved", "client", cn, "path", path)
 	writeJSON(w, http.StatusOK, e)
 }
 
@@ -141,7 +141,7 @@ func (a *api) del(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	a.log.Info("hemlighet borttagen", "klient", cn, "sökväg", path)
+	a.log.Info("secret deleted", "client", cn, "path", path)
 	w.WriteHeader(http.StatusNoContent)
 }
 

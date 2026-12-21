@@ -94,7 +94,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	// Första synken görs innan smbd startar, så att användarna finns. Svarar
 	// inte katalogen startar filservern ändå, med det som synkats tidigare.
 	if err := fs.syncOnce(ctx, fetch); err != nil {
-		env.Log.Warn("synken från katalogen misslyckades", "fel", err)
+		env.Log.Warn("the sync from the directory failed", "error", err)
 	}
 	if _, err := os.Stat(fs.layout.conf()); err != nil {
 		if err := fs.writeConf(nil); err != nil {
@@ -104,7 +104,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	smbd := make(chan error, 1)
 	fs.started = true
 	go func() { smbd <- runSmbd(ctx, fs.layout.conf(), env.Log) }()
-	env.Log.Info("filservern är igång", "adress", cfg.IP)
+	env.Log.Info("the file server is running", "address", cfg.IP)
 
 	tick := time.NewTicker(time.Duration(cfg.SyncInterval) * time.Second)
 	defer tick.Stop()
@@ -117,7 +117,7 @@ func run(ctx context.Context, env *svc.Env) error {
 		case <-tick.C:
 		}
 		if err := fs.syncOnce(ctx, fetch); err != nil {
-			env.Log.Warn("synken från katalogen misslyckades", "fel", err)
+			env.Log.Warn("the sync from the directory failed", "error", err)
 		}
 	}
 }
@@ -270,13 +270,13 @@ func (s *server) writeConf(shares []Share) error {
 	for _, sh := range shares {
 		now[sh.Name] = true
 		if s.started && !s.shares[sh.Name] {
-			s.log.Info("utdelning skapad", "utdelning", sh.Name)
+			s.log.Info("share created", "share", sh.Name)
 		}
 	}
 	for n := range s.shares {
 		if s.started && !now[n] {
-			s.log.Info("utdelning borttagen, filerna finns kvar", "utdelning", n,
-				"katalog", filepath.Join(s.layout.shares(), n))
+			s.log.Info("share removed, the files remain", "share", n,
+				"directory", filepath.Join(s.layout.shares(), n))
 		}
 	}
 	s.shares = now
@@ -286,7 +286,7 @@ func (s *server) writeConf(shares []Share) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := s.reload(ctx); err != nil {
-		s.log.Warn("smbd kunde inte läsa om konfigurationen", "fel", err)
+		s.log.Warn("smbd could not reload the configuration", "error", err)
 	}
 	return nil
 }
@@ -306,7 +306,7 @@ func (s *server) ensureDir(path string, uid, gid int, mode os.FileMode) error {
 func (s *server) logSkipped(skipped map[string]string) {
 	for n, why := range skipped {
 		if s.skipped[n] != why {
-			s.log.Warn("hoppar över namn från katalogen", "namn", n, "orsak", why)
+			s.log.Warn("skipping a name from the directory", "name", n, "reason", why)
 		}
 	}
 	s.skipped = skipped
@@ -317,7 +317,7 @@ func (s *server) logMissing(missing []string) {
 	for _, uid := range missing {
 		now[uid] = true
 		if !s.missing[uid] {
-			s.log.Warn("användaren kan inte logga in på filservern förrän lösenordet satts igen i katalogen", "uid", uid)
+			s.log.Warn("the user cannot sign in to the file server until the password is set again in the directory", "uid", uid)
 		}
 	}
 	s.missing = now
@@ -388,7 +388,7 @@ func runSmbd(ctx context.Context, conf string, log *slog.Logger) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	log.Info("smbd startad", "pid", cmd.Process.Pid)
+	log.Info("smbd started", "pid", cmd.Process.Pid)
 	sc := bufio.NewScanner(out)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	for sc.Scan() {

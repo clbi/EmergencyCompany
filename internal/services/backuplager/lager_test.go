@@ -84,7 +84,7 @@ func TestAppendOnly(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "foretag", "data", blobID[:2], blobID)); err != nil {
 		t.Fatalf("filen raderades: %v", err)
 	}
-	if !strings.Contains(lb.String(), "nekad radering av backup") {
+	if !strings.Contains(lb.String(), "denied deletion of backup") {
 		t.Fatalf("raderingsförsöket loggades inte:\n%s", lb.String())
 	}
 }
@@ -102,14 +102,14 @@ func TestNoDisk(t *testing.T) {
 	if code := do(t, c, http.MethodPost, srv.URL+"/foretag/?create=true", ""); code != http.StatusOK {
 		t.Fatalf("med disk: %d", code)
 	}
-	if !strings.Contains(lb.String(), "backupdisk isatt") {
+	if !strings.Contains(lb.String(), "backup disk inserted") {
 		t.Fatalf("isatt disk loggades inte:\n%s", lb.String())
 	}
 	_ = os.Remove(filepath.Join(dir, MarkerFile))
 	if code := do(t, c, http.MethodGet, srv.URL+"/foretag/config", ""); code != http.StatusServiceUnavailable {
 		t.Fatalf("urtagen disk: %d", code)
 	}
-	if !strings.Contains(lb.String(), "backupdisk urtagen") {
+	if !strings.Contains(lb.String(), "backup disk removed") {
 		t.Fatalf("urtagen disk loggades inte:\n%s", lb.String())
 	}
 }

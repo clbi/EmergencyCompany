@@ -95,7 +95,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 		h, _ := os.Hostname()
 		ifs, err := hostnet.Default.Interfaces()
 		if err != nil {
-			log.Warn("kan inte lista nätverkskort", "fel", err)
+			log.Warn("cannot list network cards", "error", err)
 		}
 		upd := osupdate.Read("/")
 		if images != nil {
@@ -150,12 +150,12 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 			}
 		}
 		if err := fw.Apply(ctx); err != nil {
-			log.Warn("värdens brandvägg kunde inte laddas", "fel", err)
+			log.Warn("the host firewall could not be loaded", "error", err)
 		}
-		log.Info("värdens brandvägg", "läge", fw.Status())
+		log.Info("the host firewall", "mode", fw.Status())
 		apiRT = runtime.Firewalled{Runtime: rt, FW: fw}
 	} else {
-		log.Warn("nft saknas, värden har ingen egen brandvägg")
+		log.Warn("nft is missing, the host has no firewall of its own")
 	}
 
 	tlsConf, err := serverTLS(tlsDir)
@@ -180,7 +180,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 		TLSConfig:         tlsConf,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	log.Info("vardagent startar", "version", version.Version, "listen", listen, "typer", kinds)
+	log.Info("vardagent starting", "version", version.Version, "listen", listen, "kinds", kinds)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServeTLS("", "") }()
 	select {
@@ -206,7 +206,7 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string) erro
 		err := pairing.Announce(actx, fmt.Sprintf("255.255.255.255:%d", pairing.AnnouncePort),
 			pairing.Announcement{Hostname: hostname, Port: pairing.PairPort}, 3*time.Second)
 		if err != nil {
-			log.Warn("kunde inte annonsera värden", "fel", err)
+			log.Warn("could not announce the host", "error", err)
 		}
 	}()
 	h := &pairing.Host{Dir: dir, Hostname: hostname, Log: log, OnCode: func(code string) {

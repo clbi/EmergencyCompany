@@ -114,13 +114,13 @@ func (l *Lager) marker() (Marker, bool) {
 	defer l.mu.Unlock()
 	if err != nil || m.Label == "" {
 		if l.disk != "" {
-			l.log.Warn("backupdisk urtagen", "disk", l.disk)
+			l.log.Warn("backup disk removed", "disk", l.disk)
 			l.disk, l.since = "", time.Time{}
 		}
 		return Marker{}, false
 	}
 	if m.Label != l.disk {
-		l.log.Info("backupdisk isatt", "disk", m.Label, "forberedd", m.Prepared.Format(time.DateOnly))
+		l.log.Info("backup disk inserted", "disk", m.Label, "prepared", m.Prepared.Format(time.DateOnly))
 		l.disk, l.since = m.Label, l.now()
 	}
 	return m, true
@@ -158,9 +158,9 @@ func (l *Lager) Maintain(ctx context.Context, u *Underhall) {
 	m, ok := l.marker()
 	if !ok {
 		err := errors.New("ingen backupdisk sitter i")
-		l.log.Warn("rensning misslyckades", "fel", err)
+		l.log.Warn("pruning failed", "error", err)
 		l.record(&l.prune, err)
-		l.log.Warn("återställningsprov misslyckades", "fel", err)
+		l.log.Warn("restore test failed", "error", err)
 		l.record(&l.restoreTest, err)
 		return
 	}
@@ -169,16 +169,16 @@ func (l *Lager) Maintain(ctx context.Context, u *Underhall) {
 		err = u.Check(ctx)
 	}
 	if err != nil {
-		l.log.Warn("rensning misslyckades", "disk", m.Label, "fel", err)
+		l.log.Warn("pruning failed", "disk", m.Label, "error", err)
 	} else {
-		l.log.Info("rensning klar", "disk", m.Label, "ogonblicksbilder", u.snapshotCount(ctx, u.Repo, nil))
+		l.log.Info("pruning done", "disk", m.Label, "snapshots", u.snapshotCount(ctx, u.Repo, nil))
 	}
 	l.record(&l.prune, err)
 	n, err := u.ProveRestore(ctx)
 	if err != nil {
-		l.log.Warn("återställningsprov misslyckades", "disk", m.Label, "arbetslast", u.ProveWorkload, "fel", err)
+		l.log.Warn("restore test failed", "disk", m.Label, "workload", u.ProveWorkload, "error", err)
 	} else {
-		l.log.Info("återställningsprov klart", "disk", m.Label, "arbetslast", u.ProveWorkload, "filer", n)
+		l.log.Info("restore test done", "disk", m.Label, "workload", u.ProveWorkload, "files", n)
 	}
 	l.record(&l.restoreTest, err)
 }
@@ -191,9 +191,9 @@ func (l *Lager) CopyToCloud(ctx context.Context, u *Underhall) {
 		err = u.CopyToCloud(ctx)
 	}
 	if err != nil {
-		l.log.Warn("molnkopia misslyckades", "hink", u.Cloud.Bucket, "fel", err)
+		l.log.Warn("cloud copy failed", "bucket", u.Cloud.Bucket, "error", err)
 	} else {
-		l.log.Info("molnkopia klar", "hink", u.Cloud.Bucket, "disk", m.Label)
+		l.log.Info("cloud copy done", "bucket", u.Cloud.Bucket, "disk", m.Label)
 	}
 	l.record(&l.cloud, err)
 }
@@ -233,7 +233,7 @@ func (w *statusWriter) WriteHeader(code int) {
 func (l *Lager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	cn := clientName(r)
 	if !slices.Contains(l.clients, cn) {
-		l.log.Warn("nekad klient", "klient", cn, "fran", r.RemoteAddr)
+		l.log.Warn("denied client", "client", cn, "from", r.RemoteAddr)
 		http.Error(w, "klientcertifikatet får inte skicka backuper hit", http.StatusForbidden)
 		return
 	}
@@ -244,7 +244,7 @@ func (l *Lager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	m, ok := l.marker()
 	if !ok {
-		l.log.Warn("ingen backupdisk", "klient", cn)
+		l.log.Warn("no backup disk", "client", cn)
 		http.Error(w, "ingen backupdisk sitter i backupvärden", http.StatusServiceUnavailable)
 		return
 	}
@@ -253,7 +253,7 @@ func (l *Lager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if sw.code == http.StatusForbidden && (r.Method == http.MethodDelete || r.Method == http.MethodPost) {
 		// Bara tillägg är tillåtna. Den som försöker radera eller skriva över
 		// en backup ska synas i socd (ADR 0014).
-		l.log.Warn("nekad radering av backup", "klient", cn, "disk", m.Label, "metod", r.Method, "sokvag", r.URL.Path)
+		l.log.Warn("denied deletion of backup", "client", cn, "disk", m.Label, "method", r.Method, "path", r.URL.Path)
 	}
 }
 
@@ -290,11 +290,11 @@ var Service = svc.Service{
 			return err
 		}
 		if st := l.Status(); st.Disk == "" {
-			env.Log.Warn("ingen backupdisk sitter i; backuper misslyckas tills en förberedd disk sätts i")
+			env.Log.Warn("no backup disk is inserted; backups fail until a prepared disk is inserted")
 		}
 		pw := filepath.Join(env.ConfigDir, "restic-password")
 		if _, err := os.Stat(pw); err != nil {
-			env.Log.Warn("förrådets lösenord saknas; ingen rensning, inget återställningsprov och ingen molnkopia")
+			env.Log.Warn("the repository password is missing; no pruning, no restore test and no cloud copy")
 		} else {
 			u := &Underhall{Restic: "/restic", Repo: filepath.Join(DiskDir, RepoName), Password: pw, Tmp: "/tmp",
 				ProveWorkload: cfg.ProveWorkload, Cloud: cfg.Cloud}
@@ -333,7 +333,7 @@ var Service = svc.Service{
 			defer cancel()
 			_ = srv.Shutdown(sctx)
 		}()
-		env.Log.Info("backuplagret lyssnar", "adress", cfg.Listen, "klienter", strings.Join(cfg.Clients, ","))
+		env.Log.Info("the backup store is listening", "address", cfg.Listen, "clients", strings.Join(cfg.Clients, ","))
 		if err := srv.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}

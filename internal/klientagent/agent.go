@@ -193,7 +193,7 @@ func (a *Agent) enrolled(ctx context.Context) error {
 	if err := SaveConfig(a.Dir, a.cfg); err != nil {
 		return err
 	}
-	a.log().Info("registrerad hos klienthanteringen", "id", resp.ID)
+	a.log().Info("registered with client management", "id", resp.ID)
 	c, err := tls.X509KeyPair([]byte(resp.Certificate), kb)
 	if err != nil {
 		return err
@@ -329,9 +329,9 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 					installed[p.Name], changed = strings.ToLower(p.SHA256), true
 				}
 				if upgrade {
-					a.log().Info("paket uppdaterat", "paket", p.Name)
+					a.log().Info("package updated", "package", p.Name)
 				} else {
-					a.log().Info("paket installerat", "paket", p.Name)
+					a.log().Info("package installed", "package", p.Name)
 				}
 			}
 		}
@@ -363,7 +363,7 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 			a.fail("socd-agent: %v", err)
 		} else {
 			inst.Socd = strings.ToLower(in.Socd.AgentSHA256)
-			a.log().Info("socd-agent installerad", "server", in.Socd.Server, "sha256", in.Socd.AgentSHA256)
+			a.log().Info("socd agent installed", "server", in.Socd.Server, "sha256", in.Socd.AgentSHA256)
 		}
 	}
 	a.saveInstalled(inst)
@@ -535,7 +535,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			return err
 		}
 		if err != nil {
-			a.log().Warn("incheckningen misslyckades", "fel", err)
+			a.log().Warn("the check-in failed", "error", err)
 			next, wait = wait, min(2*wait, 5*time.Minute)
 		} else {
 			wait = 15 * time.Second

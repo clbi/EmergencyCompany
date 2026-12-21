@@ -340,7 +340,7 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	// utom de som pekade in i det gamla nätet.
 	carry, _ := exportDNS(env.Export.get(), s.Domain)
 	if n := addExportRecords(&cfg.Zones[0], carry); n > 0 {
-		sc.Log.Info("DNS-poster från exportpaketet", "antal", n)
+		sc.Log.Info("DNS records from the export package", "count", n)
 	}
 	// Egna poster från foretaget.yaml (ADR 0022).
 	if f := env.desired(ctx); f != nil {

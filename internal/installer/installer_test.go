@@ -23,7 +23,7 @@ func write(t *testing.T, p, s string) {
 
 func fakeSys(t *testing.T) string {
 	sys := t.TempDir()
-	// sda: USB-minnet med två partitioner, nvme0n1: måldisk, loop0: ska hoppas över.
+	// sda: the USB stick with two partitions, nvme0n1: target disk, loop0: to be skipped.
 	write(t, sys+"/block/sda/size", "15000000\n")
 	write(t, sys+"/block/sda/removable", "1\n")
 	write(t, sys+"/block/sda/sda1/partition", "1\n")
@@ -73,9 +73,9 @@ func TestWriteRoot(t *testing.T) {
 	root := t.TempDir()
 	cfg := Config{Role: Vard, Hostname: "vard1", Network: Network{
 		Interface: "enp1s0",
-		Address: netip.MustParsePrefix("10.20.0.5/24"),
-		Gateway: netip.MustParseAddr("10.20.0.1"),
-		DNS:     []netip.Addr{netip.MustParseAddr("10.20.0.1")},
+		Address:   netip.MustParsePrefix("10.20.0.5/24"),
+		Gateway:   netip.MustParseAddr("10.20.0.1"),
+		DNS:       []netip.Addr{netip.MustParseAddr("10.20.0.1")},
 	}}
 	if err := cfg.WriteRoot(root); err != nil {
 		t.Fatal(err)
@@ -88,47 +88,47 @@ func TestWriteRoot(t *testing.T) {
 		return string(b)
 	}
 	if read("etc/emergencycompany/roll") != "vard\n" || read("etc/hostname") != "vard1\n" {
-		t.Fatal("roll eller värdnamn")
+		t.Fatal("role or hostname")
 	}
 	net := read("etc/systemd/network/10-ec.network")
 	for _, want := range []string{"Name=br0", "Address=10.20.0.5/24", "Gateway=10.20.0.1", "DNS=10.20.0.1"} {
 		if !strings.Contains(net, want) {
-			t.Errorf("saknar %q i\n%s", want, net)
+			t.Errorf("missing %q in\n%s", want, net)
 		}
 	}
 	if up := read("etc/systemd/network/06-uplink.network"); !strings.Contains(up, "Name=enp1s0\n") || strings.Contains(up, "eth*") {
-		t.Errorf("bara valt kort ska bryggas:\n%s", up)
+		t.Errorf("only the chosen card should be bridged:\n%s", up)
 	}
 	link, err := os.Readlink(filepath.Join(root, "etc/systemd/system/multi-user.target.wants/ec-vardagent.service"))
 	if err != nil || link != "/usr/lib/systemd/system/ec-vardagent.service" {
-		t.Fatalf("tjänsten slogs inte på: %q %v", link, err)
+		t.Fatalf("the service was not enabled: %q %v", link, err)
 	}
 	if !strings.Contains(read("etc/fstab"), "/dev/shm tmpfs rw,nosuid,nodev,noexec") {
-		t.Fatal("fstab saknar härdad /dev/shm")
+		t.Fatal("fstab lacks a hardened /dev/shm")
 	}
 	if !strings.Contains(read("etc/fstab"), "x-systemd.growfs") {
 		t.Fatal("fstab")
 	}
 	if _, ok := cfg.Links()["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"]; ok {
-		t.Fatal("kiosken ska bara slås på för dirigenten")
+		t.Fatal("the kiosk should only be enabled for the conductor")
 	}
 	d := Config{Role: Dirigent, Hostname: "dirigent"}
 	if d.Links()["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"] != "/usr/lib/systemd/system/ec-brandvagg.service" {
-		t.Fatalf("brandväggen slogs inte på för dirigenten: %v", d.Links())
+		t.Fatalf("the firewall was not enabled for the conductor: %v", d.Links())
 	}
 	if _, ok := cfg.Links()["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"]; ok {
-		t.Fatal("dirigentens brandvägg ska inte slås på för värdar")
+		t.Fatal("the conductor's firewall should not be enabled for hosts")
 	}
 	if d.Links()["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"] != "/usr/lib/systemd/system/ec-kiosk.service" {
-		t.Fatalf("kiosken slogs inte på för dirigenten: %v", d.Links())
+		t.Fatalf("the kiosk was not enabled for the conductor: %v", d.Links())
 	}
 
 	bad := Config{Role: "annat", Hostname: "x"}
 	if err := bad.WriteRoot(t.TempDir()); err == nil {
-		t.Fatal("ogiltig roll godtogs")
+		t.Fatal("an invalid role was accepted")
 	}
 	if err := ValidHostname("Inte_OK"); err == nil {
-		t.Fatal("ogiltigt värdnamn godtogs")
+		t.Fatal("an invalid hostname was accepted")
 	}
 }
 
@@ -160,7 +160,7 @@ func TestListNICs(t *testing.T) {
 
 func TestSuggestedNetwork(t *testing.T) {
 	if a := SuggestedAddress(Vard); a.String() != "10.20.0.2/24" {
-		t.Errorf("värd: %s", a)
+		t.Errorf("host: %s", a)
 	}
 	d := SuggestedAddress(Dirigent)
 	if d.String() != "10.20.0.3/24" {
@@ -170,10 +170,10 @@ func TestSuggestedNetwork(t *testing.T) {
 		t.Errorf("gateway: %s", gw)
 	}
 	if gw := SuggestedGateway(Dirigent, netip.MustParsePrefix("192.168.5.7/24")); gw.String() != "192.168.5.1" {
-		t.Errorf("gateway i annat nät: %s", gw)
+		t.Errorf("gateway in another network: %s", gw)
 	}
 	if gw := SuggestedGateway(Vard, SuggestedAddress(Vard)); gw.IsValid() {
-		t.Errorf("värden ska inte ha gateway: %s", gw)
+		t.Errorf("the host should have no gateway: %s", gw)
 	}
 }
 
@@ -196,14 +196,14 @@ func TestCopyChecksSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(dst); string(b) != data {
-		t.Fatal("fel innehåll på måldisken")
+		t.Fatal("wrong content on the target disk")
 	}
-	src = Source{R: finishReader{Reader: strings.NewReader(data), err: errors.New("fel kontrollsumma")}, Size: 1000, Name: "test"}
+	src = Source{R: finishReader{Reader: strings.NewReader(data), err: errors.New("wrong checksum")}, Size: 1000, Name: "test"}
 	if err := in.copy(context.Background(), src, dst); !errors.Is(err, ErrSource) {
-		t.Fatalf("fel från Finish gav %v", err)
+		t.Fatalf("error from Finish gave %v", err)
 	}
 	src = Source{R: strings.NewReader(data[:10]), Size: 1000, Name: "test"}
 	if err := in.copy(context.Background(), src, dst); !errors.Is(err, ErrSource) {
-		t.Fatalf("för kort källa gav %v", err)
+		t.Fatalf("a too short source gave %v", err)
 	}
 }

@@ -139,7 +139,7 @@ func (s *LDAPServer) bind(w *gldap.ResponseWriter, r *gldap.Request) {
 	if name, ok := s.serviceFromBindName(m.UserName); ok {
 		hash, known := s.Services[name]
 		if ok, _ := VerifyPassword(hash, string(m.Password)); !known || !ok {
-			s.log.Warn("misslyckad inloggning för tjänstekonto", "namn", m.UserName)
+			s.log.Warn("failed sign-in for service account", "name", m.UserName)
 			return
 		}
 		s.mu.Lock()
@@ -150,7 +150,7 @@ func (s *LDAPServer) bind(w *gldap.ResponseWriter, r *gldap.Request) {
 	}
 	uid, ok := s.uidFromBindName(m.UserName)
 	if !ok || m.Password == "" || !s.dir.Authenticate(uid, string(m.Password)) {
-		s.log.Warn("misslyckad inloggning", "namn", m.UserName)
+		s.log.Warn("failed sign-in", "name", m.UserName)
 		return
 	}
 	s.mu.Lock()

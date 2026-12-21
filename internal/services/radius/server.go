@@ -166,7 +166,7 @@ func (s *Server) Handle(raw []byte, from net.Addr) []byte {
 	}
 	cl := s.client(ap.Addr())
 	if cl == nil {
-		s.log.Warn("paket från okänd klient ignoreras", "från", ap.Addr().String())
+		s.log.Warn("packet from unknown client ignored", "from", ap.Addr().String())
 		return nil
 	}
 	req, err := parsePacket(raw)
@@ -174,7 +174,7 @@ func (s *Server) Handle(raw []byte, from net.Addr) []byte {
 		return nil
 	}
 	if !messageAuthenticatorOK(raw, cl.secret) {
-		s.log.Warn("paket med fel eller saknad Message-Authenticator ignoreras (fel hemlighet?)", "klient", cl.name)
+		s.log.Warn("packet with wrong or missing Message-Authenticator ignored (wrong secret?)", "client", cl.name)
 		return nil
 	}
 	key := ap.String() + string(req.id) + string(req.auth[:])
@@ -194,7 +194,7 @@ func (s *Server) Handle(raw []byte, from net.Addr) []byte {
 }
 
 func (s *Server) reject(req *packet, cl *clientEntry, eapID byte, why string, args ...any) []byte {
-	s.log.Info("inloggning nekad", append([]any{"orsak", why, "klient", cl.name, "enhet", string(req.get(attrCallingStationID))}, args...)...)
+	s.log.Info("sign-in denied", append([]any{"reason", why, "client", cl.name, "device", string(req.get(attrCallingStationID))}, args...)...)
 	return response(req, codeAccessReject, []attr{{attrEAPMessage, (&eapPacket{code: eapFailure, id: eapID}).marshal()}}, cl.secret)
 }
 
@@ -208,16 +208,16 @@ func (s *Server) challenge(req *packet, cl *clientEntry, state string, e *eapPac
 func (s *Server) handleAccess(req *packet, cl *clientEntry) []byte {
 	raw := req.joined(attrEAPMessage)
 	if raw == nil {
-		return s.reject(req, cl, 0, "bara EAP stöds")
+		return s.reject(req, cl, 0, "only EAP is supported")
 	}
 	e, err := parseEAP(raw)
 	if err != nil || e.code != eapResponse {
-		return s.reject(req, cl, 0, "ogiltigt EAP-paket")
+		return s.reject(req, cl, 0, "invalid EAP packet")
 	}
 	state := string(req.get(attrState))
 	if state == "" {
 		if e.typ != eapTypeIdentity {
-			return s.reject(req, cl, e.id, "EAP utan identitet")
+			return s.reject(req, cl, e.id, "EAP without identity")
 		}
 		return s.start(req, cl, e)
 	}
@@ -225,27 +225,27 @@ func (s *Server) handleAccess(req *packet, cl *clientEntry) []byte {
 	ss := s.sessions[state]
 	s.mu.Unlock()
 	if ss == nil || ss.client != cl.name {
-		return s.reject(req, cl, e.id, "okänd eller utgången session")
+		return s.reject(req, cl, e.id, "unknown or expired session")
 	}
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	ss.lastSeen = s.now()
 	if e.id != ss.eapID {
-		return s.reject(req, cl, e.id, "fel EAP-id")
+		return s.reject(req, cl, e.id, "wrong EAP id")
 	}
 	if e.typ == eapTypeNak {
 		s.endSession(state)
-		return s.reject(req, cl, e.id, "enheten stöder inte EAP-TTLS; välj TTLS med PAP i Wi-Fi-inställningarna", "användare", ss.outer)
+		return s.reject(req, cl, e.id, "the device does not support EAP-TTLS; choose TTLS with PAP in the Wi-Fi settings", "user", ss.outer)
 	}
 	if e.typ != eapTypeTTLS || len(e.data) < 1 {
 		s.endSession(state)
-		return s.reject(req, cl, e.id, "oväntad EAP-typ")
+		return s.reject(req, cl, e.id, "unexpected EAP type")
 	}
 	flags, data := e.data[0], e.data[1:]
 	if flags&ttlsLength != 0 {
 		if len(data) < 4 {
 			s.endSession(state)
-			return s.reject(req, cl, e.id, "ogiltigt TTLS-paket")
+			return s.reject(req, cl, e.id, "invalid TTLS packet")
 		}
 		data = data[4:]
 	}
@@ -253,7 +253,7 @@ func (s *Server) handleAccess(req *packet, cl *clientEntry) []byte {
 		ss.inBuf = append(ss.inBuf, data...)
 		if len(ss.inBuf) > maxTLSMessage {
 			s.endSession(state)
-			return s.reject(req, cl, e.id, "för stort TLS-meddelande")
+			return s.reject(req, cl, e.id, "TLS message too large")
 		}
 		return s.next(req, cl, state, ss)
 	}
@@ -268,12 +268,12 @@ func (s *Server) handleAccess(req *packet, cl *clientEntry) []byte {
 			return s.finish(req, cl, state, ss, e.id)
 		}
 		s.endSession(state)
-		return s.reject(req, cl, e.id, "tomt TTLS-svar mitt i handskakningen")
+		return s.reject(req, cl, e.id, "empty TTLS response in the middle of the handshake")
 	}
 	out, res := ss.engine.step(full, stepTimeout)
 	if res != nil && res.err != nil {
 		s.endSession(state)
-		return s.reject(req, cl, e.id, "inloggningen misslyckades", "användare", res.user, "fel", res.err)
+		return s.reject(req, cl, e.id, "the sign-in failed", "user", res.user, "error", res.err)
 	}
 	if len(out) > 0 {
 		ss.out, ss.outSent = out, 0
@@ -292,7 +292,7 @@ func (s *Server) start(req *packet, cl *clientEntry, e *eapPacket) []byte {
 	if len(s.sessions) >= maxSessions {
 		s.mu.Unlock()
 		ss.engine.close()
-		return s.reject(req, cl, e.id, "för många pågående inloggningar")
+		return s.reject(req, cl, e.id, "too many ongoing sign-ins")
 	}
 	s.sessions[state] = ss
 	s.mu.Unlock()
@@ -329,7 +329,7 @@ func (s *Server) finish(req *packet, cl *clientEntry, state string, ss *session,
 	s.endSession(state)
 	r := ss.engine.finished
 	if r.err != nil {
-		return s.reject(req, cl, eapID, "inloggningen misslyckades", "användare", r.user, "fel", r.err)
+		return s.reject(req, cl, eapID, "the sign-in failed", "user", r.user, "error", r.err)
 	}
 	attrs := []attr{
 		{attrEAPMessage, (&eapPacket{code: eapSuccess, id: eapID}).marshal()},
@@ -337,7 +337,7 @@ func (s *Server) finish(req *packet, cl *clientEntry, state string, ss *session,
 		mppeKey(msMPPERecvKey, r.msk[:32], cl.secret, req.auth),
 		mppeKey(msMPPESendKey, r.msk[32:64], cl.secret, req.auth),
 	}
-	s.log.Info("inloggning godkänd", "användare", r.user, "klient", cl.name, "enhet", string(req.get(attrCallingStationID)))
+	s.log.Info("sign-in approved", "user", r.user, "client", cl.name, "device", string(req.get(attrCallingStationID)))
 	return response(req, codeAccessAccept, attrs, cl.secret)
 }
 

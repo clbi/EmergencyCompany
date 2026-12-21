@@ -126,7 +126,7 @@ func TestMaintenanceStopsWhenHostDoesNotReturn(t *testing.T) {
 	if got := strings.Join(order, ","); got != "vard2" {
 		t.Fatalf("ordning %s: routern och dirigenten ska inte startas om", got)
 	}
-	if !strings.Contains(buf.String(), `msg="omstart misslyckades" värd=vard2`) {
+	if !strings.Contains(buf.String(), `msg="restart failed" host=vard2`) {
 		t.Fatalf("loggen saknar raden som socd larmar på:\n%s", buf)
 	}
 }
@@ -153,15 +153,15 @@ func TestCheckStale(t *testing.T) {
 	m.now = func() time.Time { return now }
 	m.CheckStale(context.Background())
 	m.CheckStale(context.Background())
-	if n := strings.Count(buf.String(), `msg="ingen säkerhetsuppdatering"`); n != 1 {
+	if n := strings.Count(buf.String(), `msg="no security update"`); n != 1 {
 		t.Fatalf("%d larm, vill ha 1 (vard2, en gång per dygn):\n%s", n, buf)
 	}
-	if !strings.Contains(buf.String(), "värd=vard2") {
+	if !strings.Contains(buf.String(), "host=vard2") {
 		t.Fatalf("larmet gäller fel värd:\n%s", buf)
 	}
 	now = now.Add(25 * time.Hour)
 	m.CheckStale(context.Background())
-	if n := strings.Count(buf.String(), `msg="ingen säkerhetsuppdatering"`); n != 2 {
+	if n := strings.Count(buf.String(), `msg="no security update"`); n != 2 {
 		t.Fatalf("%d larm efter ett dygn, vill ha 2", n)
 	}
 }
@@ -231,7 +231,7 @@ func TestMaintenanceInstallsPrograms(t *testing.T) {
 	if len(router.installed) != 0 || len(self) != 0 {
 		t.Fatalf("routern %v eller dirigenten %v uppdaterades trots felet", router.installed, self)
 	}
-	if !strings.Contains(buf.String(), `msg="uppdatering misslyckades" värd=vard2 arbetslast=vardagent`) {
+	if !strings.Contains(buf.String(), `msg="update failed" host=vard2 workload=vardagent`) {
 		t.Fatalf("larmet saknas:\n%s", buf)
 	}
 }
@@ -265,7 +265,7 @@ func TestMaintenanceRestartsWorkloads(t *testing.T) {
 	if got := strings.Join(h.restarted, ","); got != "chatt-db,trasig,dns" {
 		t.Fatalf("omstartade %s", got)
 	}
-	if n := strings.Count(buf.String(), `msg="uppdatering misslyckades"`); n != 1 || !strings.Contains(buf.String(), "arbetslast=trasig") {
+	if n := strings.Count(buf.String(), `msg="update failed"`); n != 1 || !strings.Contains(buf.String(), "workload=trasig") {
 		t.Fatalf("larmet för tjänsten som inte startar:\n%s", buf)
 	}
 }
@@ -422,7 +422,7 @@ func TestMaintenanceInstallsKernel(t *testing.T) {
 	if router.installed != 0 || len(*self) != 0 {
 		t.Fatalf("routern (%d) eller dirigenten (%v) fick kärnan trots felet", router.installed, *self)
 	}
-	if !strings.Contains(buf.String(), `msg="uppdatering misslyckades" värd=vard2 arbetslast=kärna`) {
+	if !strings.Contains(buf.String(), `msg="update failed" host=vard2 workload=kernel`) {
 		t.Fatalf("larmet saknas:\n%s", buf)
 	}
 	// Den trasiga kärnan installeras inte igen, men larmas en gång per dygn.
@@ -430,7 +430,7 @@ func TestMaintenanceInstallsKernel(t *testing.T) {
 	*order = nil
 	m.CheckStale(context.Background())
 	m.CheckStale(context.Background())
-	if n := strings.Count(buf.String(), `arbetslast=kärna`); n != 1 {
+	if n := strings.Count(buf.String(), `workload=kernel`); n != 1 {
 		t.Fatalf("%d larm om kärnan, vill ha 1:\n%s", n, buf)
 	}
 }

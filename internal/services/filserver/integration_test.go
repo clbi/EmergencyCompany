@@ -151,14 +151,14 @@ func TestRealSamba(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	out := logs.String()
 	for _, want := range []string{
-		`"msg":"inloggning","uid":"anna","klient":"127.0.0.1","domän":"AD"`,
-		`"msg":"misslyckad inloggning","uid":"anna"`,
-		`"msg":"misslyckad inloggning","uid":"bo"`,
-		`"msg":"fil borttagen","uid":"anna","klient":"127.0.0.1","utdelning":"ekonomi"`,
+		`"msg":"sign-in","uid":"anna","client":"127.0.0.1","domain":"AD"`,
+		`"msg":"failed sign-in","uid":"anna"`,
+		`"msg":"failed sign-in","uid":"bo"`,
+		`"msg":"file deleted","uid":"anna","client":"127.0.0.1","share":"ekonomi"`,
 		`"msg":"fil omdöpt","uid":"anna"`,
 		`"msg":"mapp skapad","uid":"anna"`,
-		`"msg":"utdelning skapad","utdelning":"salj"`,
-		`"msg":"nekad åtkomst till utdelning","uid":"dag","utdelning":"ekonomi"`,
+		`"msg":"share created","share":"salj"`,
+		`"msg":"denied access to share","uid":"dag","share":"ekonomi"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("loggen saknar %s", want)

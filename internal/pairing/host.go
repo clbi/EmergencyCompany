@@ -103,14 +103,14 @@ func (h *Host) Run(ctx context.Context, addr string) error {
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(ln, "", "") }()
-	h.Log.Info("väntar på parning", "adress", ln.Addr().String())
+	h.Log.Info("waiting for pairing", "address", ln.Addr().String())
 
 	var runErr error
 	select {
 	case <-ctx.Done():
 		runErr = ctx.Err()
 	case <-h.done:
-		h.Log.Info("värden är parad")
+		h.Log.Info("the host is paired")
 	case err := <-errc:
 		runErr = err
 	}
@@ -146,16 +146,16 @@ func (h *Host) complete(w http.ResponseWriter, r *http.Request) {
 	if h.nonce == "" || c.Nonce != h.nonce || !macEqual(c.MAC, mac(h.code, "dirigent", h.nonce, h.csrPEM, c.CA, c.Cert)) {
 		h.nonce = "" // varje nonce får bara användas en gång
 		h.attempts++
-		h.Log.Warn("felaktig parningskod", "från", r.RemoteAddr, "försök", h.attempts)
+		h.Log.Warn("wrong pairing code", "from", r.RemoteAddr, "attempts", h.attempts)
 		if h.attempts >= MaxAttempts {
 			h.newCode()
-			h.Log.Warn("för många felaktiga försök, ny kod visas")
+			h.Log.Warn("too many wrong attempts, a new code is shown")
 		}
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "wrong code"})
 		return
 	}
 	if err := h.save(c); err != nil {
-		h.Log.Error("kunde inte spara certifikat", "fel", err)
+		h.Log.Error("could not save the certificate", "error", err)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}

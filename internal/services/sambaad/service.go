@@ -97,7 +97,7 @@ func run(ctx context.Context, env *svc.Env) error {
 
 	s := &Samba{Dir: filepath.Join(env.DataDir, "samba"), Realm: cfg.Realm, Run: ExecRunner}
 	if file := RestoreFile(filepath.Join(env.DataDir, RestoreDir)); file != "" && !s.Provisioned() {
-		env.Log.Info("återställer domänen från backup", "fil", filepath.Base(file))
+		env.Log.Info("restoring the domain from backup", "file", filepath.Base(file))
 		name, err := s.Restore(ctx, file, cfg.HostName, cfg.IP)
 		if err != nil {
 			return err
@@ -110,10 +110,10 @@ func run(ctx context.Context, env *svc.Env) error {
 		if err := os.RemoveAll(filepath.Join(env.DataDir, RestoreDir)); err != nil {
 			return err
 		}
-		env.Log.Info("domänen återställd", "domankontrollant", name)
+		env.Log.Info("the domain is restored", "domain_controller", name)
 	}
 	if !s.Provisioned() {
-		env.Log.Info("skapar domänen", "realm", strings.ToUpper(cfg.Realm), "netbios", cfg.NetBIOS)
+		env.Log.Info("creating the domain", "realm", strings.ToUpper(cfg.Realm), "netbios", cfg.NetBIOS)
 		if err := s.Provision(ctx, ProvisionOptions{NetBIOS: cfg.NetBIOS, HostName: cfg.HostName, IP: cfg.IP,
 			DNSForwarder: cfg.DNSForwarder, AdminPassword: strings.TrimSpace(string(adminPw))}); err != nil {
 			_ = os.RemoveAll(s.Dir) // försök igen från början vid nästa start
@@ -156,7 +156,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	defer tick.Stop()
 	for {
 		if err := syncOnce(ctx, client, cfg.Katalog, s, st, statePath, env.Log); err != nil {
-			env.Log.Warn("synken från katalogen misslyckades", "fel", err)
+			env.Log.Warn("the sync from the directory failed", "error", err)
 		}
 		f.ensure(ctx, st)
 		select {
@@ -191,13 +191,13 @@ func syncOnce(ctx context.Context, client *http.Client, base string, s *Samba, s
 	var firstErr error
 	for _, op := range Plan(data, st) {
 		if err := s.Do(ctx, op); err != nil {
-			log.Warn("ändringen misslyckades", "ändring", string(op.Kind), "namn", op.Name, "fel", err)
+			log.Warn("the change failed", "change", string(op.Kind), "name", op.Name, "error", err)
 			if firstErr == nil {
 				firstErr = err
 			}
 			continue
 		}
-		log.Info("synkat", "ändring", string(op.Kind), "namn", op.Name, "medlemmar", op.Members)
+		log.Info("synced", "change", string(op.Kind), "name", op.Name, "members", op.Members)
 		st.Apply(op)
 		if err := st.Save(statePath); err != nil {
 			return err
@@ -232,7 +232,7 @@ func (f *fileServer) ensure(ctx context.Context, st *State) {
 			continue
 		}
 		if err := f.s.SetACL(ctx, path, sddl); err != nil {
-			f.log.Warn("kan inte sätta rättigheter", "katalog", path, "fel", err)
+			f.log.Warn("cannot set permissions", "directory", path, "error", err)
 			continue
 		}
 		f.done[path] = true
@@ -247,12 +247,12 @@ func (f *fileServer) ensure(ctx context.Context, st *State) {
 			continue
 		}
 		if err := os.MkdirAll(home, 0o770); err != nil {
-			f.log.Warn("kan inte skapa hemkatalog", "uid", uid, "fel", err)
+			f.log.Warn("cannot create a home directory", "uid", uid, "error", err)
 			continue
 		}
 		sddl := fmt.Sprintf("O:%sG:DUD:P(A;OICI;FA;;;%s)(A;OICI;FA;;;DA)(A;OICI;FA;;;SY)", sid, sid)
 		if err := f.s.SetACL(ctx, home, sddl); err != nil {
-			f.log.Warn("kan inte sätta rättigheter på hemkatalog", "uid", uid, "fel", err)
+			f.log.Warn("cannot set permissions on a home directory", "uid", uid, "error", err)
 			continue
 		}
 		f.done[home] = true
@@ -291,7 +291,7 @@ func runSamba(ctx context.Context, s *Samba, log *slog.Logger) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	log.Info("samba startad", "pid", cmd.Process.Pid)
+	log.Info("samba started", "pid", cmd.Process.Pid)
 	// De sista raderna följer med felet om samba avslutas.
 	var last []string
 	sc := bufio.NewScanner(out)

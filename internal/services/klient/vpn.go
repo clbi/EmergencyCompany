@@ -54,7 +54,7 @@ func (s *Server) vpnFor(ctx context.Context, c klientapi.Client, rep klientapi.R
 	defer cancel()
 	resp, err := s.VPN.Put(ctx, c.ID, vpn.ComputerRequest{Name: c.Hostname, PublicKey: key})
 	if err != nil {
-		s.log().Warn("kunde inte lägga in datorn i VPN:et", "namn", c.Hostname, "fel", err)
+		s.log().Warn("could not add the computer to the VPN", "name", c.Hostname, "error", err)
 		if cached {
 			in := c.VPN.Settings
 			return &in
@@ -63,10 +63,10 @@ func (s *Server) vpnFor(ctx context.Context, c klientapi.Client, rep klientapi.R
 	}
 	in := s.vpnSettings(resp)
 	if err := s.Store.SetVPN(c.ID, &klientapi.ClientVPN{PublicKey: key, Settings: in, Updated: time.Now().UTC()}); err != nil {
-		s.log().Warn("kunde inte spara datorns VPN", "namn", c.Hostname, "fel", err)
+		s.log().Warn("could not save the computer's VPN", "name", c.Hostname, "error", err)
 	}
 	if !cached {
-		s.log().Info("datorn har fått en VPN-tunnel", "namn", c.Hostname, "adress", in.Address)
+		s.log().Info("the computer has a VPN tunnel", "name", c.Hostname, "address", in.Address)
 	}
 	return &in
 }

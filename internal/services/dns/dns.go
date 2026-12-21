@@ -68,7 +68,7 @@ var Service = svc.Service{
 		if cfg.Listen == "" {
 			cfg.Listen = ":53"
 		}
-		env.Log.Info("lyssnar", "adress", cfg.Listen, "zoner", len(cfg.Zones), "uppströms", cfg.Forwarders)
+		env.Log.Info("listening", "address", cfg.Listen, "zones", len(cfg.Zones), "upstream", cfg.Forwarders)
 		return srv.ListenAndServe(ctx, cfg.Listen)
 	},
 }

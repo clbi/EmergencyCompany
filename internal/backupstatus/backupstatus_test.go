@@ -39,8 +39,8 @@ func TestOverdue(t *testing.T) {
 	c.t = c.t.Add(2 * time.Hour)
 	st.Check()
 	out := buf.String()
-	if !strings.Contains(out, "ingen lyckad backup") || !strings.Contains(out, "arbetslast=ldap") ||
-		!strings.Contains(out, "arbetslast=idp") || !strings.Contains(out, "senast=aldrig") || !strings.Contains(out, `fel="lagret saknas"`) {
+	if !strings.Contains(out, "no successful backup") || !strings.Contains(out, "workload=ldap") ||
+		!strings.Contains(out, "workload=idp") || !strings.Contains(out, "last=never") || !strings.Contains(out, `error="lagret saknas"`) {
 		t.Fatalf("fel loggrader:\n%s", out)
 	}
 	buf.Reset()
@@ -87,7 +87,7 @@ func TestDisk(t *testing.T) {
 	}
 	c.t = c.t.Add(7 * 24 * time.Hour)
 	st.Check()
-	if !strings.Contains(buf.String(), "samma backupdisk har suttit i länge") || !strings.Contains(buf.String(), "disk=EC-BACKUP-1") {
+	if !strings.Contains(buf.String(), "the same backup disk has been in for a long time") || !strings.Contains(buf.String(), "disk=EC-BACKUP-1") {
 		t.Fatalf("inget larm efter 15 dagar: %s", buf)
 	}
 	_ = st.DiskRemoved(time.Time{})
@@ -108,7 +108,7 @@ func TestUnusual(t *testing.T) {
 		t.Fatalf("larm för vanliga backuper: %s", buf)
 	}
 	_ = st.RecordBackup(Backup{Host: "vard1", Workload: "filserver", OK: true, Files: 40000})
-	if !strings.Contains(buf.String(), "ovanligt många ändrade filer i backup") || !strings.Contains(buf.String(), "filer_andrade=40000") {
+	if !strings.Contains(buf.String(), "unusually many changed files in backup") || !strings.Contains(buf.String(), "files_changed=40000") {
 		t.Fatalf("inget larm: %s", buf)
 	}
 	if !st.Get().Workloads[0].Unusual {

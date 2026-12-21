@@ -103,7 +103,7 @@ func (m *miljoStore) KickRemote() {
 func (m *miljoStore) RunRemote(ctx context.Context) {
 	for {
 		if err := m.remoteSync(ctx); err != nil && ctx.Err() == nil {
-			m.log.Warn("miljörepot är inte i takt med git-servern", "fel", err)
+			m.log.Warn("the environment repo is out of step with the git server", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -175,7 +175,7 @@ func (m *miljoStore) remoteSyncLocked(ctx context.Context, fj *miljo.Fjarr) erro
 		var names []string
 		for _, c := range skipped {
 			names = append(names, c.Rubrik)
-			m.log.Error("ändringen i GUI:t krockade med en ändring på git-servern", "commit", c.Hash[:12], "ändring", c.Rubrik, "av", c.Forfattare)
+			m.log.Error("the change in the GUI collided with a change on the git server", "commit", c.Hash[:12], "change", c.Rubrik, "by", c.Forfattare)
 		}
 		m.remote.mu.Lock()
 		m.remote.Krockar = append(m.remote.Krockar, names...)
@@ -208,7 +208,7 @@ func (m *miljoStore) webhook() http.Handler {
 		mac := hmac.New(sha256.New, []byte(secret))
 		mac.Write(body)
 		if secret == "" || !hmac.Equal([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(strings.ToLower(sig))) {
-			m.log.Warn("webhook med fel signatur", "från", r.RemoteAddr)
+			m.log.Warn("webhook with wrong signature", "from", r.RemoteAddr)
 			http.Error(w, "wrong signature", http.StatusUnauthorized)
 			return
 		}
@@ -235,21 +235,21 @@ func (m *miljoStore) webhook() http.Handler {
 			if p.Ref == "refs/heads/"+miljo.Gren && p.Pusher.Login != gitserver.DirigentUser && len(p.After) >= 12 {
 				// Bara pull requests kan mergas till main (och dirigenten
 				// skriver dit). Varje sådan ändring loggas i socd.
-				m.log.Info("miljön ändrad på git-servern", "av", p.Pusher.Login, "commit", p.After[:12],
-					"ändring", strings.SplitN(strings.TrimSpace(p.HeadCommit.Message), "\n", 2)[0])
+				m.log.Info("environment changed on the git server", "by", p.Pusher.Login, "commit", p.After[:12],
+					"change", strings.SplitN(strings.TrimSpace(p.HeadCommit.Message), "\n", 2)[0])
 			}
 			if p.Ref != "refs/heads/"+miljo.Gren && strings.HasPrefix(p.Ref, "refs/heads/") && commitRE.MatchString(p.After) &&
 				strings.Trim(p.After, "0") != "" {
 				go func() {
 					if err := m.reviewBranch(context.WithoutCancel(r.Context()), p.After); err != nil {
-						m.log.Warn("grenen kunde inte provas", "gren", p.Ref, "fel", err)
+						m.log.Warn("the branch could not be tried", "branch", p.Ref, "error", err)
 					}
 				}()
 			}
 		case "pull_request":
 			go func() {
 				if err := m.reviewPR(context.WithoutCancel(r.Context()), body); err != nil {
-					m.log.Warn("pull requesten kunde inte provas", "fel", err)
+					m.log.Warn("the pull request could not be tried", "error", err)
 				}
 			}()
 		}

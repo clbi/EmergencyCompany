@@ -357,7 +357,7 @@ func (s *ACME) newAccount(req *request) (int, any, string, error) {
 	if err := s.accounts.add(a); err != nil {
 		return 0, nil, "", err
 	}
-	s.log.Info("nytt ACME-konto", "konto", a.ID, "kontakt", a.Contact)
+	s.log.Info("new ACME account", "account", a.ID, "contact", a.Contact)
 	return http.StatusCreated, s.accountJSON(a), s.url("account", a.ID), nil
 }
 
@@ -527,7 +527,7 @@ func (s *ACME) validate(id string, ident identifier, token, thumb string) {
 	a := s.authzs[id]
 	if err == nil && got == want {
 		a.ChalStatus, a.Status, a.Validated = "valid", "valid", s.now()
-		s.log.Info("ACME-utmaning godkänd", "namn", ident.Value)
+		s.log.Info("ACME challenge approved", "name", ident.Value)
 		return
 	}
 	if err == nil {
@@ -535,7 +535,7 @@ func (s *ACME) validate(id string, ident identifier, token, thumb string) {
 	}
 	a.ChalStatus, a.Status = "invalid", "invalid"
 	a.Error = acmeErr("connection", 0, "%v", err)
-	s.log.Warn("ACME-utmaning misslyckades", "namn", ident.Value, "fel", err)
+	s.log.Warn("ACME challenge failed", "name", ident.Value, "error", err)
 }
 
 func (s *ACME) finalize(req *request) (int, any, string, error) {
@@ -575,7 +575,7 @@ func (s *ACME) finalize(req *request) (int, any, string, error) {
 	o.CertID = randomID()[:22]
 	s.certs[o.CertID] = chain
 	o.Status = "valid"
-	s.log.Info("certifikat utfärdat via ACME", "namn", names, "giltigt till", cert.NotAfter.Format("2006-01-02"))
+	s.log.Info("certificate issued via ACME", "name", names, "valid_until", cert.NotAfter.Format("2006-01-02"))
 	return http.StatusOK, s.orderJSON(o), s.url("order", o.ID), nil
 }
 

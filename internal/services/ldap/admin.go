@@ -31,14 +31,14 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 		u.PasswordHash = ""
 		out, err := d.PutUser(u)
 		if err == nil {
-			log.Info("användare sparad", "uid", out.UID)
+			log.Info("user saved", "uid", out.UID)
 		}
 		reply(w, out, err)
 	})
 	mux.HandleFunc("DELETE /v1/users/{uid}", func(w http.ResponseWriter, r *http.Request) {
 		err := d.DeleteUser(r.PathValue("uid"))
 		if err == nil {
-			log.Info("användare borttagen", "uid", r.PathValue("uid"))
+			log.Info("user deleted", "uid", r.PathValue("uid"))
 		}
 		reply(w, nil, err)
 	})
@@ -51,7 +51,7 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 		}
 		err := d.SetPassword(r.PathValue("uid"), body.Password)
 		if err == nil {
-			log.Info("lösenord satt", "uid", r.PathValue("uid"))
+			log.Info("password set", "uid", r.PathValue("uid"))
 		}
 		reply(w, nil, err)
 	})
@@ -94,12 +94,12 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 			for _, m := range out.Members {
 				after[m] = true
 				if !before[m] {
-					log.Info("lagd till i grupp", "grupp", out.CN, "uid", m, "av", caller(r))
+					log.Info("added to group", "group", out.CN, "uid", m, "by", caller(r))
 				}
 			}
 			for m := range before {
 				if !after[m] {
-					log.Info("borttagen ur grupp", "grupp", out.CN, "uid", m, "av", caller(r))
+					log.Info("removed from group", "group", out.CN, "uid", m, "by", caller(r))
 				}
 			}
 		}
@@ -108,7 +108,7 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 	mux.HandleFunc("DELETE /v1/groups/{cn}", func(w http.ResponseWriter, r *http.Request) {
 		err := d.DeleteGroup(r.PathValue("cn"))
 		if err == nil {
-			log.Info("grupp borttagen", "grupp", r.PathValue("cn"), "av", caller(r))
+			log.Info("group deleted", "group", r.PathValue("cn"), "by", caller(r))
 		}
 		reply(w, nil, err)
 	})

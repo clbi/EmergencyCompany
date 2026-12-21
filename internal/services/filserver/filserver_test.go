@@ -163,7 +163,7 @@ func TestSyncOnce(t *testing.T) {
 	if err := s.syncOnce(ctx, fetch); err != nil {
 		t.Fatal(err)
 	}
-	if reloads != 1 || !strings.Contains(logs.String(), "utdelning skapad") {
+	if reloads != 1 || !strings.Contains(logs.String(), "share created") {
 		t.Errorf("omläsningar %d, logg:\n%s", reloads, logs.String())
 	}
 	// Oförändrat: ingen omläsning.
@@ -175,10 +175,10 @@ func TestSyncOnce(t *testing.T) {
 	if err := s.syncOnce(ctx, fetch); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(l.shares(), "salj")); err != nil || !strings.Contains(logs.String(), "filerna finns kvar") {
+	if _, err := os.Stat(filepath.Join(l.shares(), "salj")); err != nil || !strings.Contains(logs.String(), "the files remain") {
 		t.Errorf("borttagen grupp: %v", err)
 	}
-	if strings.Count(logs.String(), "kan inte logga in på filservern") != 1 {
+	if strings.Count(logs.String(), "cannot sign in to the file server") != 1 {
 		t.Errorf("saknad hash ska loggas en gång:\n%s", logs.String())
 	}
 
@@ -219,13 +219,13 @@ func TestAuditLine(t *testing.T) {
 	}
 	out := buf.String()
 	for _, want := range []string{
-		`"msg":"misslyckad inloggning","uid":"anna","klient":"10.20.0.100","domän":"AD","dator":"PC-1","metod":"NTLMv2","orsak":"NT_STATUS_WRONG_PASSWORD"`,
-		`"level":"INFO","msg":"inloggning","uid":"anna"`,
-		`"level":"WARN","msg":"nekad åtkomst till utdelning","uid":"bo"`,
-		`"msg":"fil borttagen","uid":"anna","klient":"10.20.0.100","utdelning":"ekonomi","sökväg":"/data/utdelningar/ekonomi/a.xlsx"`,
-		`"ny_sökväg":"/data/utdelningar/ekonomi/a.xlsx.locked"`,
+		`"msg":"failed sign-in","uid":"anna","client":"10.20.0.100","domain":"AD","computer":"PC-1","method":"NTLMv2","reason":"NT_STATUS_WRONG_PASSWORD"`,
+		`"level":"INFO","msg":"sign-in","uid":"anna"`,
+		`"level":"WARN","msg":"denied access to share","uid":"bo"`,
+		`"msg":"file deleted","uid":"anna","client":"10.20.0.100","share":"ekonomi","path":"/data/utdelningar/ekonomi/a.xlsx"`,
+		`"new_path":"/data/utdelningar/ekonomi/a.xlsx.locked"`,
 		`"level":"DEBUG","msg":"smbd version 4.19.5-Ubuntu started."`,
-		`"level":"WARN","msg":"nekad åtkomst till utdelning","uid":"dag","utdelning":"ekonomi"`,
+		`"level":"WARN","msg":"denied access to share","uid":"dag","share":"ekonomi"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("saknar %s i\n%s", want, out)
@@ -234,7 +234,7 @@ func TestAuditLine(t *testing.T) {
 	if strings.Contains(out, "IPC") {
 		t.Errorf("IPC$ ska inte loggas:\n%s", out)
 	}
-	if strings.Count(out, `"msg":"inloggning"`) != 1 {
+	if strings.Count(out, `"msg":"sign-in"`) != 1 {
 		t.Errorf("anonyma anrop ska inte loggas som inloggningar:\n%s", out)
 	}
 }

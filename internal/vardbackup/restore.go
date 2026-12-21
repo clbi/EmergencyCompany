@@ -103,7 +103,7 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 	}
 	dir := b.dataDir(req.Workload)
 	stamp := time.Now().Format("2006-01-02-1504")
-	log := b.log().With("arbetslast", req.Workload, "ogonblicksbild", req.Snapshot)
+	log := b.log().With("workload", req.Workload, "snapshot", req.Snapshot)
 
 	if method == agentapi.BackupPgDump {
 		if req.Path != "" {
@@ -125,10 +125,10 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 		out, perr := psql.CombinedOutput()
 		derr := dump.Wait()
 		if err := errors.Join(derr, perr); err != nil {
-			log.Warn("återställning misslyckades", "fel", err, "utdata", lastLines(string(out), 5))
+			log.Warn("restore failed", "error", err, "output", lastLines(string(out), 5))
 			return agentapi.RestoreResult{}, fmt.Errorf("återställ databasen: %v: %s", err, lastLines(string(out), 5))
 		}
-		log.Info("återställning klar", "mal", "databasen")
+		log.Info("restore done", "target", "the database")
 		return agentapi.RestoreResult{Target: "databasen i " + runtime.Prefix + req.Workload}, nil
 	}
 
@@ -146,7 +146,7 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 			}
 			return agentapi.RestoreResult{}, fmt.Errorf("restic restore: %s", msg)
 		}
-		log.Info("återställning klar", "mapp", sub, "mal", target)
+		log.Info("restore done", "folder", sub, "target", target)
 		return agentapi.RestoreResult{Target: target}, nil
 	}
 
@@ -182,7 +182,7 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
 		if msg, err := b.exec(sctx, b.container(), "start", ctr); err != nil {
-			log.Error("kunde inte starta arbetslasten efter återställning", "fel", msg)
+			log.Error("could not start the workload after the restore", "error", msg)
 		}
 	}
 	prev := live + ".fore-aterstallning-" + stamp
@@ -214,7 +214,7 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 		return agentapi.RestoreResult{}, err
 	}
 	start()
-	log.Info("återställning klar", "mal", dir, "tidigare", prev)
+	log.Info("restore done", "target", dir, "previous", prev)
 	return agentapi.RestoreResult{Target: dir, Previous: prev}, nil
 }
 

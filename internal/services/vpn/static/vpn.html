@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VPN – mina enheter</title>
+<title>VPN – my devices</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/vpn.js" defer></script>
 </head>
@@ -11,28 +11,28 @@
 <header>
   <h1>VPN</h1>
   <span id="me"></span>
-  <button id="logout" class="ghost" type="button">Logga ut</button>
+  <button id="logout" class="ghost" type="button">Sign out</button>
 </header>
 <main>
-  <p>Med VPN når du företagets nät hemifrån. Installera appen <b>WireGuard</b> på datorn eller telefonen,
-    lägg till en enhet här och skanna QR-koden eller läs in filen i appen. På Mac finns WireGuard i App Store.
-    På Linux läser du in filen med <code>nmcli connection import type wireguard file &lt;filen&gt;.conf</code>.</p>
+  <p>With VPN you reach the company network from home. Install the <b>WireGuard</b> app on the computer or phone,
+    add a device here and scan the QR code or import the file in the app. On a Mac, WireGuard is in the App Store.
+    On Linux, import the file with <code>nmcli connection import type wireguard file &lt;file&gt;.conf</code>.</p>
   <form id="add" class="bar">
-    <input id="name" placeholder="Enhetens namn, t.ex. Annas mobil" maxlength="40" required aria-label="Enhetens namn">
-    <button type="submit">Lägg till enhet</button>
+    <input id="name" placeholder="Device name, e.g. Anna's phone" maxlength="40" required aria-label="Device name">
+    <button type="submit">Add device</button>
   </form>
   <p id="msg" class="err" role="alert"></p>
   <ul id="list" class="entries"></ul>
-  <p id="empty" hidden>Du har inga enheter än.</p>
+  <p id="empty" hidden>You have no devices yet.</p>
 
   <dialog id="new">
     <h2 id="new-title"></h2>
-    <p>Skanna koden med WireGuard-appen, eller ladda ner filen och importera den. <b>Koden visas bara nu</b>;
-      tappar du bort den tar du bort enheten och lägger till den igen.</p>
-    <p class="center"><img id="qr" alt="QR-kod med VPN-konfigurationen" width="300" height="300"></p>
+    <p>Scan the code with the WireGuard app, or download the file and import it. <b>The code is only shown now</b>;
+      if you lose it, remove the device and add it again.</p>
+    <p class="center"><img id="qr" alt="QR code with the VPN configuration" width="300" height="300"></p>
     <div class="row end">
-      <a id="download" class="button ghost" download>Ladda ner fil</a>
-      <button id="close" type="button">Klar</button>
+      <a id="download" class="button ghost" download>Download file</a>
+      <button id="close" type="button">Done</button>
     </div>
   </dialog>
 </main>

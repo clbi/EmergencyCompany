@@ -132,7 +132,7 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog 
 						Grupper: member[u.UID]})
 				}
 			} else {
-				m.log.Warn("katalogen kunde inte läsas till miljörepot", "fel", errors.Join(uerr, gerr))
+				m.log.Warn("the directory could not be read into the environment repo", "error", errors.Join(uerr, gerr))
 			}
 		}
 	}
@@ -203,7 +203,7 @@ func (m *miljoStore) sync(ctx context.Context, who miljo.Forfattare, katalog boo
 		}
 	}
 	m.KickRemote()
-	m.log.Info("miljörepot", "commit", c[:12], "författare", who.Namn, "ändring", strings.SplitN(msg, "\n", 2)[0])
+	m.log.Info("environment repo", "commit", c[:12], "author", who.Namn, "change", strings.SplitN(msg, "\n", 2)[0])
 	return c, nil
 }
 
@@ -252,7 +252,7 @@ func (m *miljoStore) middleware(user func(*http.Request) string, h http.Handler)
 			return
 		}
 		if _, err := m.Sync(context.WithoutCancel(r.Context()), m.author(user(r))); err != nil {
-			m.log.Error("ändringen kunde inte skrivas till miljörepot", "fel", err)
+			m.log.Error("the change could not be written to the environment repo", "error", err)
 		}
 	})
 }
@@ -298,7 +298,7 @@ func (m *miljoStore) Watch(ctx context.Context, eng *plan.Engine) {
 
 func (m *miljoStore) syncNow(ctx context.Context) {
 	if _, err := m.SyncPlan(ctx); err != nil && ctx.Err() == nil {
-		m.log.Error("miljörepot kunde inte uppdateras", "fel", err)
+		m.log.Error("the environment repo could not be updated", "error", err)
 	}
 }
 

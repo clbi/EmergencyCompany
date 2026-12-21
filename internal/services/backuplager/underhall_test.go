@@ -118,7 +118,7 @@ func TestProveFailsWithoutBackup(t *testing.T) {
 	if st := l.Status(); st.RestoreTest == nil || st.RestoreTest.OK {
 		t.Fatalf("provet borde misslyckas: %+v", st.RestoreTest)
 	}
-	if !strings.Contains(lb.String(), "återställningsprov misslyckades") {
+	if !strings.Contains(lb.String(), "restore test failed") {
 		t.Fatal(lb.String())
 	}
 }

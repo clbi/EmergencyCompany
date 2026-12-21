@@ -65,7 +65,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		Validate: func(code string) error {
 			name, err := env.pairWith(ctx, target.Addr, code)
 			if err == nil {
-				sc.Log.Info("värd parad", "värd", name)
+				sc.Log.Info("host paired", "host", name)
 			}
 			return err
 		},

@@ -51,7 +51,7 @@ func TFTPHandler(dir string, log *slog.Logger) func(string, io.ReaderFrom) error
 			ra := t.RemoteAddr()
 			from = ra.String()
 		}
-		log.Info("iPXE hämtas över TFTP", "fil", name, "från", from)
+		log.Info("iPXE fetched over TFTP", "file", name, "from", from)
 		_, err = rf.ReadFrom(f)
 		return err
 	}
@@ -73,7 +73,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	cfg.Unattend.AdminPassword = read("admin-password")
 	cfg.Unattend.JoinPassword = read("join-password")
 	if _, err := os.Stat(filepath.Join(cfg.MediaDir, "setup.exe")); err != nil {
-		env.Log.Warn("Windows-mediet saknas än", "katalog", cfg.MediaDir)
+		env.Log.Warn("the Windows media is missing so far", "directory", cfg.MediaDir)
 	}
 	machines, err := OpenMachines(filepath.Join(env.DataDir, "datorer.json"), cfg.NamePrefix)
 	if err != nil {
@@ -95,7 +95,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	hs := &http.Server{Addr: net.JoinHostPort(cfg.IP, "80"), Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { errc <- hs.ListenAndServe() }()
 
-	env.Log.Info("lyssnar", "ip", cfg.IP, "media", cfg.MediaDir, "join", cfg.Unattend.Join)
+	env.Log.Info("listening", "ip", cfg.IP, "media", cfg.MediaDir, "join", cfg.Unattend.Join)
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()

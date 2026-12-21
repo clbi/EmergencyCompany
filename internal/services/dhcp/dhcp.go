@@ -79,7 +79,7 @@ var Service = svc.Service{
 		if err != nil {
 			return fmt.Errorf("lyssna på %s: %w", cfg.Interface, err)
 		}
-		env.Log.Info("lyssnar", "kort", cfg.Interface, "pool", cfg.RangeStart+"–"+cfg.RangeEnd)
+		env.Log.Info("listening", "interface", cfg.Interface, "pool", cfg.RangeStart+"–"+cfg.RangeEnd)
 		go func() { <-ctx.Done(); _ = srv.Close() }()
 		err = srv.Serve()
 		if ctx.Err() != nil {
@@ -248,7 +248,7 @@ func (p *Pool) saveLocked() {
 			return
 		}
 	}
-	p.log.Error("kunde inte spara leases", "fil", p.path)
+	p.log.Error("could not save leases", "file", p.path)
 }
 
 // Leases returnerar alla giltiga leases.
@@ -334,7 +334,7 @@ func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 		requested, _ := netip.AddrFromSlice(req.RequestedIPAddress().To4())
 		ip, ok := p.chooseLocked(mac, requested)
 		if !ok {
-			p.log.Warn("adresspoolen är slut", "mac", mac)
+			p.log.Warn("the address pool is exhausted", "mac", mac)
 			return nil
 		}
 		p.bindLocked(mac, ip, req.HostName(), offerHold)
@@ -355,7 +355,7 @@ func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 		}
 		ip, ok := netip.AddrFromSlice(want.To4())
 		if !ok || !p.freeLocked(ip, mac) || (!p.inRange(ip) && p.resIPs[ip] != mac) {
-			p.log.Info("nekar adress", "mac", mac, "ip", want.String())
+			p.log.Info("declining address", "mac", mac, "ip", want.String())
 			return p.reply(req, dhcpv4.MessageTypeNak, netip.Addr{})
 		}
 		if r, reserved := p.reserved[mac]; reserved && r.IP != ip.String() {
@@ -370,7 +370,7 @@ func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 		}
 		p.bindLocked(mac, ip, host, p.lease)
 		p.saveLocked()
-		p.log.Info("adress utdelad", "mac", mac, "ip", ip.String(), "namn", host)
+		p.log.Info("address handed out", "mac", mac, "ip", ip.String(), "name", host)
 		return p.reply(req, dhcpv4.MessageTypeAck, ip)
 
 	case dhcpv4.MessageTypeRelease:
@@ -386,7 +386,7 @@ func (p *Pool) Handle(req *dhcpv4.DHCPv4) *dhcpv4.DHCPv4 {
 			p.declined[ip] = p.now().Add(10 * time.Minute)
 			delete(p.byIP, ip)
 			delete(p.leases, mac)
-			p.log.Warn("klienten avböjde adressen, den används redan", "ip", ip.String(), "mac", mac)
+			p.log.Warn("the client declined the address, it is already in use", "ip", ip.String(), "mac", mac)
 		}
 		return nil
 
@@ -469,7 +469,7 @@ func (p *Pool) handler(conn net.PacketConn, peer net.Addr, req *dhcpv4.DHCPv4) {
 	}
 	dst := replyAddr(req, peer)
 	if _, err := conn.WriteTo(resp.ToBytes(), dst); err != nil {
-		p.log.Warn("kunde inte skicka svar", "till", dst.String(), "fel", err)
+		p.log.Warn("could not send a reply", "to", dst.String(), "error", err)
 	}
 }
 

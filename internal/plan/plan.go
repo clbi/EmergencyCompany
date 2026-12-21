@@ -315,8 +315,8 @@ func (e *Engine) depsDone(s *Step) bool {
 }
 
 func (e *Engine) runStep(ctx context.Context, s *Step, done chan<- string) {
-	sc := &StepContext{e: e, id: s.ID, Log: e.log.With("steg", s.ID)}
-	sc.Log.Info("steg startar")
+	sc := &StepContext{e: e, id: s.ID, Log: e.log.With("step", s.ID)}
+	sc.Log.Info("step starting")
 	sctx, cancel := context.WithCancel(ctx)
 	e.mu.Lock()
 	e.cancels[s.ID] = cancel
@@ -342,20 +342,20 @@ func (e *Engine) runStep(ctx context.Context, s *Step, done chan<- string) {
 		// Ett svar som steget använder har ändrats. Steget körs om.
 		st.State = Pending
 		st.Message, st.Error, st.Progress = "running again with the changed answer", "", 0
-		sc.Log.Info("steg körs om efter ändrat svar")
+		sc.Log.Info("step runs again after a changed answer")
 	case err != nil && ctx.Err() != nil:
 		// Planen avbröts, till exempel vid avstängning. Steget körs om nästa gång.
 		st.State = Pending
 		st.Message = "avbrutet"
-		sc.Log.Warn("steg avbrutet")
+		sc.Log.Warn("step cancelled")
 	case err != nil:
 		st.State = Failed
 		st.Error = err.Error()
-		sc.Log.Error("steg misslyckades", "fel", err)
+		sc.Log.Error("step failed", "error", err)
 	default:
 		st.State = Done
 		st.Progress = 1
-		sc.Log.Info("steg klart")
+		sc.Log.Info("step done")
 	}
 	e.changedLocked(s.ID)
 	e.mu.Unlock()
@@ -496,7 +496,7 @@ func (e *Engine) saveLocked() {
 		}
 	}
 	if err := e.store.Save(snap); err != nil {
-		e.log.Error("kunde inte spara planens tillstånd", "fel", err)
+		e.log.Error("could not save the plan's state", "error", err)
 	}
 }
 
@@ -713,7 +713,7 @@ func (e *Engine) ChangeAnswer(questionID string) error {
 			e.changedLocked(id)
 		}
 	}
-	e.log.Info("svar ändras", "fråga", questionID, "steg", ids)
+	e.log.Info("answer changing", "question", questionID, "steps", ids)
 	e.saveLocked()
 	for _, ch := range []chan struct{}{e.retry, e.reopened} {
 		select {

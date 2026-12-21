@@ -98,7 +98,7 @@ func (r *backupRunner) Run(ctx context.Context) {
 		}
 		if r.enabled() {
 			if err := r.RunOnce(ctx); err != nil {
-				r.log.Warn("nattens backup kunde inte starta", "fel", err)
+				r.log.Warn("the nightly backup could not start", "error", err)
 			}
 		}
 	}
@@ -116,7 +116,7 @@ func (r *backupRunner) RunOnce(ctx context.Context) error {
 	}
 	// Företaget kör igen; kopian av molnkopian behövs inte längre.
 	if err := env.finishRestore(r.log); err != nil {
-		r.log.Warn("kunde inte ta bort kopian av molnkopian", "fel", err)
+		r.log.Warn("could not remove the copy of the cloud copy", "error", err)
 	}
 	req, err := r.request()
 	if err != nil {
@@ -128,7 +128,7 @@ func (r *backupRunner) RunOnce(ctx context.Context) error {
 			return err
 		}
 	}
-	r.log.Info("backup startar", "värdar", len(clients))
+	r.log.Info("backup starting", "hosts", len(clients))
 	var wg sync.WaitGroup
 	for host, c := range clients {
 		wg.Add(1)
@@ -161,12 +161,12 @@ func (env *Env) backupPlan(ctx context.Context, log *slog.Logger) (map[string][]
 	for _, h := range env.Hosts.List() {
 		c, err := env.Hosts.Client(h.Name)
 		if err != nil {
-			log.Warn("värden kan inte nås för backup", "värd", h.Name, "fel", err)
+			log.Warn("the host cannot be reached for backup", "host", h.Name, "error", err)
 			continue
 		}
 		list, err := c.List(ctx)
 		if err != nil {
-			log.Warn("värden kan inte nås för backup", "värd", h.Name, "fel", err)
+			log.Warn("the host cannot be reached for backup", "host", h.Name, "error", err)
 			continue
 		}
 		var names []string
@@ -214,13 +214,13 @@ func (r *backupRunner) request() (agentapi.BackupRequest, error) {
 func (r *backupRunner) record(b backupstatus.Backup) {
 	if r.env.Backup != nil {
 		if err := r.env.Backup.RecordBackup(b); err != nil {
-			r.log.Warn("backupens resultat kunde inte sparas", "fel", err)
+			r.log.Warn("the backup result could not be saved", "error", err)
 		}
 	}
 }
 
 func (r *backupRunner) failHost(host string, names []string, err error) {
-	r.log.Warn("backup misslyckades", "värd", host, "fel", err)
+	r.log.Warn("backup failed", "host", host, "error", err)
 	for _, n := range names {
 		r.record(backupstatus.Backup{Host: host, Workload: n, Time: time.Now().UTC(), Error: err.Error()})
 	}
@@ -304,10 +304,10 @@ func (r *backupRunner) backupSelf(ctx context.Context) backupstatus.Backup {
 	b.Time = time.Now().UTC()
 	if err != nil {
 		b.Error = err.Error()
-		r.log.Warn("backup misslyckades", "arbetslast", dirigentWorkload, "fel", err)
+		r.log.Warn("backup failed", "workload", dirigentWorkload, "error", err)
 	} else {
 		b.OK = true
-		r.log.Info("backup klar", "arbetslast", dirigentWorkload, "filer_andrade", b.Files, "byte", b.Bytes)
+		r.log.Info("backup done", "workload", dirigentWorkload, "files_changed", b.Files, "bytes", b.Bytes)
 	}
 	return b
 }
@@ -377,7 +377,7 @@ func (r *backupRunner) backupNowAPI() http.Handler {
 		r.mu.Unlock()
 		go func() {
 			if err := r.RunOnce(context.WithoutCancel(context.Background())); err != nil {
-				r.log.Warn("backupen kunde inte starta", "fel", err)
+				r.log.Warn("the backup could not start", "error", err)
 			}
 		}()
 		writeJSONResponse(w, http.StatusAccepted, map[string]string{"state": "startad"})
@@ -403,7 +403,7 @@ func (r *backupRunner) scheduleAPI() http.Handler {
 		default:
 		}
 		at := r.schedule()
-		r.log.Info("backupens klockslag ändrat", "klockslag", at)
+		r.log.Info("backup time changed", "time", at)
 		writeJSONResponse(w, http.StatusOK, map[string]string{"time": at})
 	})
 }

@@ -124,7 +124,7 @@ func (e *Engine) Reconcile(c Change) ([]string, error) {
 			e.changedLocked(id)
 		}
 	}
-	e.log.Info("avstämning", "steg", ids, "sökvägar", c.Paths)
+	e.log.Info("reconciliation", "steps", ids, "paths", c.Paths)
 	e.saveLocked()
 	for _, ch := range []chan struct{}{e.retry, e.reopened} {
 		select {

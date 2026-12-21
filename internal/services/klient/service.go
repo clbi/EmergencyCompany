@@ -147,7 +147,7 @@ func run(ctx context.Context, env *svc.Env) error {
 			}
 		}()
 	}
-	env.Log.Info("lyssnar", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil, "cccp", cfg.CCCP != nil, "vpn", cfg.VPN != nil)
+	env.Log.Info("listening", "url", cfg.URL, "ip", cfg.IP, "admin", cfg.AdminPort, "socd", cfg.Socd != nil, "cccp", cfg.CCCP != nil, "vpn", cfg.VPN != nil)
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()

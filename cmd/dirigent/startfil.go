@@ -87,7 +87,7 @@ func (m *miljoStore) lasIn(ctx context.Context, data []byte, kalla string, who m
 	if p, ok := m.eng.(interface{ Preset(map[string]string) }); ok {
 		p.Preset(next.SvarIFilen())
 	}
-	m.log.Info("foretaget.yaml inläst", "källa", kalla, "commit", c[:12], "författare", who.Namn)
+	m.log.Info("foretaget.yaml read in", "source", kalla, "commit", c[:12], "author", who.Namn)
 	m.Kick()
 	m.KickRemote()
 	return c, nil
@@ -105,7 +105,7 @@ func (m *miljoStore) importStartfil(ctx context.Context) {
 		return
 	}
 	if err != nil {
-		m.log.Warn("foretaget.yaml på USB-minnet kunde inte läsas", "fel", err)
+		m.log.Warn("foretaget.yaml on the USB stick could not be read", "error", err)
 		return
 	}
 	sum := sha256.Sum256(data)
@@ -119,12 +119,12 @@ func (m *miljoStore) importStartfil(ctx context.Context) {
 	}
 	if _, err := m.lasIn(ctx, data, "the USB stick", dirigentenForfattare); err != nil {
 		// Felet larmas i socd; filen läses inte in igen förrän den ändrats.
-		m.log.Error("foretaget.yaml på USB-minnet kunde inte läsas in", "fel", err)
+		m.log.Error("foretaget.yaml on the USB stick could not be read in", "error", err)
 	}
 	k.SHA256 = id
 	b, _ := json.Marshal(k)
 	if err := os.WriteFile(kvitto, b, 0o600); err != nil {
-		m.log.Warn("startfilens kvitto kunde inte sparas", "fel", err)
+		m.log.Warn("the start file's receipt could not be saved", "error", err)
 	}
 }
 

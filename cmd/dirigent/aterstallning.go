@@ -429,7 +429,7 @@ func (env *Env) restoreWorkload(ctx context.Context, sc *plan.StepContext, s *si
 	if err != nil {
 		return fmt.Errorf("restore %s: %w", name, err)
 	}
-	sc.Log.Info("återställd från backup", "arbetslast", name, "ogonblicksbild", id, "mal", res.Target)
+	sc.Log.Info("restored from backup", "workload", name, "snapshot", id, "target", res.Target)
 	st.Done[name] = true
 	if err := writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), st); err != nil {
 		return err
@@ -458,7 +458,7 @@ func (env *Env) finishRestore(log *slog.Logger) error {
 		return err
 	}
 	if log != nil {
-		log.Info("kopian av molnkopian är borttagen från dirigenten", "katalog", st.Dir)
+		log.Info("the copy of the cloud copy is removed from the conductor", "directory", st.Dir)
 	}
 	st.Dir = ""
 	return writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), st)

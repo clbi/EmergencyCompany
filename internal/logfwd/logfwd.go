@@ -97,7 +97,7 @@ func (f *Forwarder) save() {
 func (f *Forwarder) scan(ctx context.Context) {
 	out, err := exec.CommandContext(ctx, f.Podman, "ps", "--format", "{{.Names}}").Output()
 	if err != nil {
-		f.Log.Warn("kan inte lista containrar för loggning", "fel", err)
+		f.Log.Warn("cannot list containers for logging", "error", err)
 		return
 	}
 	for _, name := range strings.Fields(string(out)) {
@@ -133,7 +133,7 @@ func (f *Forwarder) follow(ctx context.Context, name string, since time.Time) {
 	}
 	cmd.Stderr = cmd.Stdout // podman skriver containerns stderr till stderr
 	if err := cmd.Start(); err != nil {
-		f.Log.Warn("kan inte läsa containerns logg", "container", name, "fel", err)
+		f.Log.Warn("cannot read the container's log", "container", name, "error", err)
 		return
 	}
 	f.read(name, since, stdout)
@@ -151,7 +151,7 @@ func (f *Forwarder) read(name string, since time.Time, r io.Reader) {
 		since = rec.Time
 		rec.App = name
 		if err := f.Exporter.Write(rec); err != nil {
-			f.Log.Warn("kan inte buffra logg", "fel", err)
+			f.Log.Warn("cannot buffer log", "error", err)
 		}
 		f.mu.Lock()
 		f.since[name] = since
@@ -252,7 +252,7 @@ func (f *Forwarder) journal(ctx context.Context) {
 			err = cmd.Start()
 		}
 		if err != nil {
-			f.Log.Warn("kan inte läsa journalen", "fel", err)
+			f.Log.Warn("cannot read the journal", "error", err)
 		} else {
 			s := bufio.NewScanner(stdout)
 			s.Buffer(make([]byte, 64*1024), 4*1024*1024)

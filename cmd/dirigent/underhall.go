@@ -89,7 +89,7 @@ func newMaintenance(env *Env, log *slog.Logger) *maintenance {
 			for i, h := range env.Hosts.List() {
 				c, err := env.Hosts.Client(h.Name)
 				if err != nil {
-					log.Warn("underhåll: kan inte nå värden", "värd", h.Name, "fel", err)
+					log.Warn("maintenance: cannot reach the host", "host", h.Name, "error", err)
 					continue
 				}
 				out = append(out, namedHost{Name: h.Name, Router: i == 0, C: c})
@@ -137,7 +137,7 @@ func (m *maintenance) Run(ctx context.Context) {
 			m.CheckStale(ctx)
 		case <-t.C:
 			if err := m.RunOnce(ctx); err != nil {
-				m.log.Error("underhållet avbröts", "fel", err)
+				m.log.Error("the maintenance was stopped", "error", err)
 			}
 		}
 	}
@@ -165,8 +165,8 @@ func (m *maintenance) CheckStale(ctx context.Context) {
 	}
 	check := func(name string, s agentapi.UpdateStatus) {
 		if s.KernelFailed() && once(name+"/kärna") {
-			m.log.Error("uppdatering misslyckades", "värd", name, "arbetslast", "kärna",
-				"fel", fmt.Sprintf("kärnan %s startade inte, kör %s", s.KernelInstalled, s.Kernel))
+			m.log.Error("update failed", "host", name, "workload", "kernel",
+				"error", fmt.Sprintf("the kernel %s did not start, running %s", s.KernelInstalled, s.Kernel))
 		}
 		if !osupdate.Stale(s, now, updatesStaleAfter) || !once(name) {
 			return
@@ -175,7 +175,7 @@ func (m *maintenance) CheckStale(ctx context.Context) {
 		if !s.LastUpgrade.IsZero() {
 			senast = s.LastUpgrade.Local().Format("2006-01-02 15:04")
 		}
-		m.log.Warn("ingen säkerhetsuppdatering", "värd", name, "senast", senast)
+		m.log.Warn("no security update", "host", name, "last", senast)
 	}
 	check("dirigent", m.local())
 	for _, h := range m.hosts() {
@@ -217,7 +217,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 	if haveProgram && bundle.Kernel != "" {
 		v, err := programuppdatering.KernelVersion(bundle.Kernel)
 		if err != nil {
-			m.log.Error("uppdatering misslyckades", "värd", "dirigent", "arbetslast", "kärna", "version", rel.Version, "fel", err)
+			m.log.Error("update failed", "host", "dirigent", "workload", "kernel", "version", rel.Version, "error", err)
 		}
 		kver = v
 	}
@@ -226,12 +226,12 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		info, err := h.C.Info(ictx)
 		cancel()
 		if err != nil {
-			m.log.Warn("underhåll: värden svarar inte, hoppar över den", "värd", h.Name, "fel", err)
+			m.log.Warn("maintenance: the host is not responding, skipping it", "host", h.Name, "error", err)
 			continue
 		}
 		if haveProgram && release.Newer(rel.Version, info.Version) {
 			if err := m.installProgram(ctx, h, bundle, rel.Version); err != nil {
-				m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", "vardagent", "version", rel.Version, "fel", err)
+				m.log.Error("update failed", "host", h.Name, "workload", "vardagent", "version", rel.Version, "error", err)
 				return fmt.Errorf("%s: %w", h.Name, err)
 			}
 			// Tjänsterna med ec-svc väntar nu på omstart.
@@ -244,7 +244,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		newKernel := false
 		if kver != "" && needsKernel(info.Updates, kver) {
 			if err := m.installKernel(ctx, h, bundle, kver); err != nil {
-				m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", "kärna", "version", rel.Version, "fel", err)
+				m.log.Error("update failed", "host", h.Name, "workload", "kernel", "version", rel.Version, "error", err)
 				return fmt.Errorf("%s: %w", h.Name, err)
 			}
 			newKernel = true
@@ -263,7 +263,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			continue
 		}
 		if err := m.rebootHost(ctx, h, info.Updates.RebootPackages); err != nil {
-			m.log.Error("omstart misslyckades", "värd", h.Name, "fel", err)
+			m.log.Error("restart failed", "host", h.Name, "error", err)
 			return fmt.Errorf("%s: %w", h.Name, err)
 		}
 		if newKernel {
@@ -274,25 +274,25 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			cancel()
 			if err == nil && ni.Updates != nil && ni.Updates.Kernel != kver {
 				err := fmt.Errorf("the kernel %s did not boot, the host is running %s", kver, ni.Updates.Kernel)
-				m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", "kärna", "version", rel.Version, "fel", err)
+				m.log.Error("update failed", "host", h.Name, "workload", "kernel", "version", rel.Version, "error", err)
 				return fmt.Errorf("%s: %w", h.Name, err)
 			}
-			m.log.Info("värden kör den nya kärnan", "värd", h.Name, "kärna", kver)
+			m.log.Info("the host runs the new kernel", "host", h.Name, "kernel", kver)
 		}
 	}
 	if haveProgram && m.installSelf != nil {
 		if err := m.installSelf(ctx, bundle); err != nil && !errors.Is(err, programuppdatering.ErrNotNewer) {
-			m.log.Error("uppdatering misslyckades", "värd", "dirigent", "arbetslast", "dirigent", "version", rel.Version, "fel", err)
+			m.log.Error("update failed", "host", "dirigent", "workload", "dirigent", "version", rel.Version, "error", err)
 			return err
 		}
-		m.log.Warn("nya program installerade på dirigenten", "version", rel.Version)
+		m.log.Warn("new programs installed on the conductor", "version", rel.Version)
 		if kver != "" && m.installSelfKernel != nil && needsKernel(ptr(m.local()), kver) {
 			// En kärna som inte går att installera stoppar inte dirigentens
 			// nya program; den förra kärnan används och felet larmas.
 			if v, err := m.installSelfKernel(ctx, bundle); err != nil {
-				m.log.Error("uppdatering misslyckades", "värd", "dirigent", "arbetslast", "kärna", "version", rel.Version, "fel", err)
+				m.log.Error("update failed", "host", "dirigent", "workload", "kernel", "version", rel.Version, "error", err)
 			} else {
-				m.log.Warn("ny kärna installerad på dirigenten", "kärna", v)
+				m.log.Warn("new kernel installed on the conductor", "kernel", v)
 			}
 		}
 		if s := m.local(); !s.RebootRequired && m.restartSelf != nil {
@@ -301,9 +301,9 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		}
 	}
 	if s := m.local(); s.RebootRequired {
-		m.log.Warn("dirigenten startar om efter säkerhetsuppdateringar", "paket", strings.Join(s.RebootPackages, " "))
+		m.log.Warn("the conductor restarts after security updates", "packages", strings.Join(s.RebootPackages, " "))
 		if err := m.rebootSelf(ctx); err != nil {
-			m.log.Error("omstart misslyckades", "värd", "dirigent", "fel", err)
+			m.log.Error("restart failed", "host", "dirigent", "error", err)
 			return err
 		}
 	}
@@ -322,7 +322,7 @@ func ptr[T any](v T) *T { return &v }
 // installKernel skickar kärnan till värden, som lägger den på plats och
 // sedan väntar på omstart.
 func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programuppdatering.Bundle, kver string) error {
-	m.log.Info("installerar ny kärna på värden", "värd", h.Name, "kärna", kver)
+	m.log.Info("installing a new kernel on the host", "host", h.Name, "kernel", kver)
 	res, err := h.C.InstallKernel(ctx, b.Manifest, b.Signature, b.Kernel)
 	if err != nil {
 		return err
@@ -337,7 +337,7 @@ func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programu
 // väntar tills den kör. En tjänst som inte startar loggas och socd larmar;
 // underhållet fortsätter med nästa.
 func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name string) {
-	m.log.Info("startar om tjänsten med ny version", "värd", h.Name, "arbetslast", name)
+	m.log.Info("restarting the service with a new version", "host", h.Name, "workload", name)
 	st, err := h.C.Restart(ctx, name)
 	end := m.now().Add(m.up)
 	for err == nil && st.State != agentapi.Running && m.now().Before(end) {
@@ -350,14 +350,14 @@ func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name str
 		err = fmt.Errorf("the service is not running: %s", st.Detail)
 	}
 	if err != nil {
-		m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", name, "fel", err)
+		m.log.Error("update failed", "host", h.Name, "workload", name, "error", err)
 	}
 }
 
 // installProgram skickar programmen till värden och väntar tills
 // värdagenten svarar med den nya versionen.
 func (m *maintenance) installProgram(ctx context.Context, h namedHost, b programuppdatering.Bundle, want string) error {
-	m.log.Info("uppdaterar programmen på värden", "värd", h.Name, "version", want)
+	m.log.Info("updating the programs on the host", "host", h.Name, "version", want)
 	if _, err := h.C.InstallProgram(ctx, b.Manifest, b.Signature, b.Programs); err != nil {
 		return err
 	}
@@ -370,7 +370,7 @@ func (m *maintenance) installProgram(ctx context.Context, h namedHost, b program
 		info, err := h.C.Info(ictx)
 		cancel()
 		if err == nil && info.Version == want {
-			m.log.Info("värdagenten kör den nya versionen", "värd", h.Name, "version", want)
+			m.log.Info("the host agent runs the new version", "host", h.Name, "version", want)
 			return nil
 		}
 	}
@@ -395,7 +395,7 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 			return err
 		}
 	}
-	m.log.Warn("startar om värden efter säkerhetsuppdateringar", "värd", h.Name, "paket", strings.Join(pkgs, " "))
+	m.log.Warn("restarting the host after security updates", "host", h.Name, "packages", strings.Join(pkgs, " "))
 	before, _ := h.C.Info(ctx)
 	if err := h.C.Reboot(ctx); err != nil {
 		return err
@@ -424,7 +424,7 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 		info, err := h.C.Info(ictx)
 		cancel()
 		if err == nil && (info.Updates == nil || !info.Updates.RebootRequired) {
-			m.log.Info("värden är igång efter omstarten", "värd", h.Name, "version", info.Version, "förut", before.Version)
+			m.log.Info("the host is up after the restart", "host", h.Name, "version", info.Version, "before", before.Version)
 			return nil
 		}
 		if err := sleep(ctx, m.poll); err != nil {

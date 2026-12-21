@@ -80,7 +80,7 @@ func (m *miljoStore) loadAvvikelser() {
 func (m *miljoStore) saveAvvikelserLocked() {
 	b, _ := json.MarshalIndent(avvikelseFile{Brandvagg: m.drift.baseFW}, "", "  ")
 	if err := os.WriteFile(filepath.Join(m.env.StateDir, avvikelserFil), b, 0o600); err != nil {
-		m.log.Warn("kontrollernas läge kunde inte sparas", "fel", err)
+		m.log.Warn("the checks' state could not be saved", "error", err)
 	}
 }
 
@@ -139,7 +139,7 @@ func (m *miljoStore) checkAvvikelser(ctx context.Context) {
 	m.drift.lista, m.drift.senast, m.drift.fel = next, now, fel
 	m.drift.mu.Unlock()
 	for _, a := range nya {
-		m.log.Warn("avvikelse", "kontroll", a.Kontroll, "id", a.ID, "beskrivning", a.Titel)
+		m.log.Warn("deviation", "check", a.Kontroll, "id", a.ID, "description", a.Titel)
 	}
 }
 
@@ -456,7 +456,7 @@ func (m *miljoStore) ratta(ctx context.Context, id string) error {
 	if err := a.ratta(ctx); err != nil {
 		return err
 	}
-	m.log.Info("avvikelse rättad", "id", id)
+	m.log.Info("deviation fixed", "id", id)
 	m.drift.mu.Lock()
 	delete(m.drift.lista, id)
 	m.drift.mu.Unlock()
@@ -509,7 +509,7 @@ func (m *miljoStore) taIn(ctx context.Context, id string, who miljo.Forfattare) 
 	delete(m.drift.lista, id)
 	m.drift.mu.Unlock()
 	m.KickRemote()
-	m.log.Info("avvikelse intagen i repot", "id", id, "commit", c[:12])
+	m.log.Info("deviation taken into the repo", "id", id, "commit", c[:12])
 	return c, nil
 }
 

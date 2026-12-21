@@ -1,16 +1,16 @@
-# Grundregler för EmergencyCompany: filservern (ec-filserver, ADR 0013).
+# Base rules for EmergencyCompany: the file server (ec-filserver, ADR 0013).
 id: ec-filserver-gissar-losenord
-title: "Många misslyckade inloggningar på filservern för {{user}}"
+title: "Many failed sign-ins on the file server for {{user}}"
 description: >-
-  Någon har angett fel lösenord för samma konto många gånger mot filservern.
-  Ett gammalt sparat lösenord i Windows ger också det här; annars kan någon
-  försöka gissa lösenordet.
+  Someone has given the wrong password for the same account many times
+  against the file server. An old saved password in Windows also gives this;
+  otherwise someone may be trying to guess the password.
 severity: high
-tags: [inloggning, bruteforce, filserver]
+tags: [sign-in, bruteforce, file-server]
 where:
   app: ec-filserver
 regex:
-  message: '^misslyckad inloggning(?: .*)? uid=(?P<user>\S+)'
+  message: '^(?:failed sign-in|misslyckad inloggning)(?: .*)? uid=(?P<user>\S+)'
 threshold:
   count: 10
   window: 10m
@@ -18,18 +18,18 @@ threshold:
 suppress: 1h
 ---
 id: ec-filserver-massandring
-title: "{{user}} döper om eller tar bort väldigt många filer på filservern"
+title: "{{user}} is renaming or deleting very many files on the file server"
 description: >-
-  Ett konto har döpt om eller tagit bort hundratals filer på några minuter.
-  Det är så ransomware ser ut när den krypterar en utdelning. Stäng av kontot i
-  katalogen och koppla bort datorn som anges i larmets loggrader (klient) från
-  nätet tills det är utrett.
+  An account has renamed or deleted hundreds of files in a few minutes. This
+  is what ransomware looks like when it encrypts a share. Disable the account
+  in the directory and disconnect the computer given in the alert's log lines
+  (client) from the network until it has been investigated.
 severity: critical
-tags: [filserver, ransomware]
+tags: [file-server, ransomware]
 where:
   app: ec-filserver
 regex:
-  message: '^fil (?:omdöpt|borttagen)(?: .*)? uid=(?P<user>\S+)'
+  message: '^(?:file (?:renamed|deleted)|fil (?:omdöpt|borttagen))(?: .*)? uid=(?P<user>\S+)'
 threshold:
   count: 200
   window: 5m

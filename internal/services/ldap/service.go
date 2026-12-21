@@ -123,7 +123,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	go func() { errc <- admin.ListenAndServeTLS("", "") }()
 	stops = append(stops, func() { _ = admin.Close() })
 
-	env.Log.Info("lyssnar", "ldap", cfg.Listen, "ldaps", cfg.ListenTLS, "admin", cfg.AdminListen, "bas", BaseDN(cfg.Domain))
+	env.Log.Info("listening", "ldap", cfg.Listen, "ldaps", cfg.ListenTLS, "admin", cfg.AdminListen, "base", BaseDN(cfg.Domain))
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()

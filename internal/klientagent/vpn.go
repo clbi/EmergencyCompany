@@ -178,7 +178,7 @@ func (a *Agent) vpnStep(ctx context.Context) {
 	if cfg == nil {
 		if st.up || st.applied != "" {
 			if err := a.Tunnel.Down(ctx); err != nil {
-				a.log().Warn("kunde inte ta ner VPN-tunneln", "fel", err)
+				a.log().Warn("could not take down the VPN tunnel", "error", err)
 			}
 			st.up, st.applied, st.fingerprint = false, "", ""
 		}
@@ -195,21 +195,21 @@ func (a *Agent) vpnStep(ctx context.Context) {
 			// Frågan ska gå direkt på nätet och inte genom tunneln.
 			if st.up {
 				if err := a.Tunnel.Down(ctx); err != nil {
-					a.log().Warn("kunde inte ta ner VPN-tunneln", "fel", err)
+					a.log().Warn("could not take down the VPN tunnel", "error", err)
 				}
 				st.up = false
 			}
 			err := a.probeOffice(ctx, cfg.Probe, cfg.ProbeName)
 			office = err == nil
 			if err != nil && st.fingerprint != fp {
-				a.log().Info("adress i kontorets nät men klienthanteringen svarar inte där, VPN-tunneln behövs", "fel", err)
+				a.log().Info("address in the office network but client management does not answer there, the VPN tunnel is needed", "error", err)
 			}
 		}
 		if office != st.office || st.fingerprint == "" {
 			if office {
-				a.log().Info("på kontorets nät, VPN-tunneln behövs inte")
+				a.log().Info("on the office network, the VPN tunnel is not needed")
 			} else {
-				a.log().Info("utanför kontoret, VPN-tunneln ska vara uppe")
+				a.log().Info("outside the office, the VPN tunnel should be up")
 			}
 		}
 		st.fingerprint, st.office, st.checked = fp, office, now
@@ -217,7 +217,7 @@ func (a *Agent) vpnStep(ctx context.Context) {
 	if st.office {
 		if st.up {
 			if err := a.Tunnel.Down(ctx); err != nil {
-				a.log().Warn("kunde inte ta ner VPN-tunneln", "fel", err)
+				a.log().Warn("could not take down the VPN tunnel", "error", err)
 			}
 			st.up = false
 		}
@@ -238,7 +238,7 @@ func (a *Agent) vpnStep(ctx context.Context) {
 		return
 	}
 	st.up, st.applied = true, want
-	a.log().Info("VPN-tunneln är uppe", "adress", cfg.Address, "server", cfg.Endpoint)
+	a.log().Info("the VPN tunnel is up", "address", cfg.Address, "server", cfg.Endpoint)
 	a.setVPNStatus(klientapi.VPNUp, cfg.Address, nil)
 }
 
@@ -254,7 +254,7 @@ func (a *Agent) setVPNStatus(state, addr string, err error) {
 		return
 	}
 	if err != nil && st.status.Error != msg {
-		a.log().Warn("VPN-tunneln kom inte upp", "fel", err)
+		a.log().Warn("the VPN tunnel did not come up", "error", err)
 	}
 	st.status = klientapi.VPNStatus{State: state, Address: addr, Error: msg, Since: a.now().UTC().Truncate(time.Second)}
 }

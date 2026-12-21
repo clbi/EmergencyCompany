@@ -82,11 +82,11 @@ func (p *programUpdates) Check(ctx context.Context) {
 		p.err = "this build has no release key and does not update itself"
 	case err != nil:
 		p.err = err.Error()
-		p.log.Warn("kan inte hämta ny version av programmen", "fel", err)
+		p.log.Warn("cannot download a new version of the programs", "error", err)
 	default:
 		p.err = ""
 		if m != nil && (p.staged == nil || p.staged.Version != m.Version) {
-			p.log.Info("ny version av programmen hämtad, installeras i underhållsfönstret", "version", m.Version, "nu", p.current)
+			p.log.Info("new version of the programs downloaded, installed in the maintenance window", "version", m.Version, "now", p.current)
 		}
 		p.staged = m
 		p.kernel = ""

@@ -1,12 +1,12 @@
-// Package vault är företagets hemlighetsvalv. Det har två delar:
+// Package vault is the company's secrets vault. It has two parts:
 //
-//   - Ett API över ömsesidig TLS (/v1/) där dirigenten och tjänsterna läser
-//     och skriver hemligheter, t.ex. RADIUS-hemligheter och databaslösenord.
-//   - En webbsida där personalen delar lösenord (allt under "delat/"),
-//     bakom inloggning via identitetstjänsten.
+//   - An API over mutual TLS (/v1/) where the conductor and the services read
+//     and write secrets, e.g. RADIUS secrets and database passwords.
+//   - A web page where the staff share passwords (everything under "delat/"),
+//     behind sign-in via the identity service.
 //
-// Allt sparas krypterat (AES-256-GCM) med en nyckel som dirigenten lägger i
-// konfigurationskatalogen; datakatalogen ensam räcker inte för att läsa valvet.
+// Everything is stored encrypted (AES-256-GCM) with a key the conductor puts in
+// the configuration directory; the data directory alone is not enough to read the vault.
 package vault
 
 import (
@@ -27,7 +27,7 @@ import (
 	"time"
 )
 
-// Entry är en hemlighet.
+// Entry is a secret.
 type Entry struct {
 	Title     string    `json:"title,omitempty"`
 	Value     string    `json:"value"`
@@ -38,15 +38,15 @@ type Entry struct {
 	UpdatedBy string    `json:"updatedBy"`
 }
 
-// ErrNotFound betyder att hemligheten inte finns.
-var ErrNotFound = errors.New("hemligheten finns inte")
+// ErrNotFound means the secret does not exist.
+var ErrNotFound = errors.New("the secret does not exist")
 
 var pathRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}(/[a-z0-9][a-z0-9._-]{0,62}){0,7}$`)
 
-// ValidPath kontrollerar en sökväg som "tjanster/radius/ap1".
+// ValidPath checks a path such as "tjanster/radius/ap1".
 func ValidPath(p string) bool { return len(p) <= 256 && pathRE.MatchString(p) }
 
-// Store är det krypterade lagret.
+// Store is the encrypted store.
 type Store struct {
 	path string
 	aead cipher.AEAD
@@ -55,16 +55,16 @@ type Store struct {
 	entries map[string]Entry
 }
 
-// ParseKey läser en base64-kodad nyckel på 32 byte.
+// ParseKey reads a base64-encoded key of 32 bytes.
 func ParseKey(s string) ([]byte, error) {
 	k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
 	if err != nil || len(k) != 32 {
-		return nil, errors.New("valvnyckeln måste vara 32 byte i base64")
+		return nil, errors.New("the vault key must be 32 bytes in base64")
 	}
 	return k, nil
 }
 
-// NewKey skapar en ny nyckel i base64.
+// NewKey creates a new key in base64.
 func NewKey() string {
 	k := make([]byte, 32)
 	if _, err := rand.Read(k); err != nil {
@@ -73,7 +73,7 @@ func NewKey() string {
 	return base64.StdEncoding.EncodeToString(k)
 }
 
-// Open öppnar (eller skapar) valvet i path.
+// Open opens (or creates) the vault in path.
 func Open(path string, key []byte) (*Store, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -93,14 +93,14 @@ func Open(path string, key []byte) (*Store, error) {
 	}
 	ns := aead.NonceSize()
 	if len(b) < ns {
-		return nil, errors.New("valvfilen är skadad")
+		return nil, errors.New("the vault file is damaged")
 	}
 	plain, err := aead.Open(nil, b[:ns], b[ns:], []byte("ec-valv-v1"))
 	if err != nil {
-		return nil, errors.New("valvet kan inte låsas upp: fel nyckel eller skadad fil")
+		return nil, errors.New("the vault cannot be unlocked: wrong key or damaged file")
 	}
 	if err := json.Unmarshal(plain, &s.entries); err != nil {
-		return nil, fmt.Errorf("valvfilen är skadad: %w", err)
+		return nil, fmt.Errorf("the vault file is damaged: %w", err)
 	}
 	return s, nil
 }
@@ -134,7 +134,7 @@ func (s *Store) saveLocked() error {
 	return os.Rename(tmp.Name(), s.path)
 }
 
-// Get hämtar en hemlighet.
+// Get fetches a secret.
 func (s *Store) Get(path string) (Entry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -145,10 +145,10 @@ func (s *Store) Get(path string) (Entry, error) {
 	return e, nil
 }
 
-// Put sparar en hemlighet.
+// Put saves a secret.
 func (s *Store) Put(path string, e Entry) error {
 	if !ValidPath(path) {
-		return fmt.Errorf("ogiltig sökväg %q", path)
+		return fmt.Errorf("invalid path %q", path)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -165,11 +165,11 @@ func (s *Store) Put(path string, e Entry) error {
 	return nil
 }
 
-// Generate skapar en slumpad hemlighet om den inte redan finns och
-// returnerar den som gäller.
+// Generate creates a random secret if it does not exist yet and
+// returns the one in effect.
 func (s *Store) Generate(path, by string) (Entry, bool, error) {
 	if !ValidPath(path) {
-		return Entry{}, false, fmt.Errorf("ogiltig sökväg %q", path)
+		return Entry{}, false, fmt.Errorf("invalid path %q", path)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -185,7 +185,7 @@ func (s *Store) Generate(path, by string) (Entry, bool, error) {
 	return e, true, nil
 }
 
-// Delete tar bort en hemlighet.
+// Delete removes a secret.
 func (s *Store) Delete(path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -201,7 +201,7 @@ func (s *Store) Delete(path string) error {
 	return nil
 }
 
-// List returnerar sökvägarna under prefix, sorterade.
+// List returns the paths under prefix, sorted.
 func (s *Store) List(prefix string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -215,7 +215,7 @@ func (s *Store) List(prefix string) []string {
 	return out
 }
 
-// RandomSecret är 32 slumpade tecken (192 bitar).
+// RandomSecret is 32 random characters (192 bits).
 func RandomSecret() string {
 	b := make([]byte, 24)
 	if _, err := rand.Read(b); err != nil {

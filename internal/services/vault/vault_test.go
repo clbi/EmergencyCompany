@@ -39,27 +39,27 @@ func openTemp(t *testing.T) (*Store, string, []byte) {
 
 func TestStoreEncryptedAndPersistent(t *testing.T) {
 	s, p, key := openTemp(t)
-	if err := s.Put("tjanster/radius/ap1", Entry{Value: "superhemligt-värde"}); err != nil {
+	if err := s.Put("tjanster/radius/ap1", Entry{Value: "super-secret-value"}); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(p)
 	if bytes.Contains(raw, []byte("superhemligt")) || bytes.Contains(raw, []byte("radius")) {
-		t.Fatal("valvfilen innehåller klartext")
+		t.Fatal("the vault file contains plain text")
 	}
 	s2, err := Open(p, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e, _ := s2.Get("tjanster/radius/ap1"); e.Value != "superhemligt-värde" {
+	if e, _ := s2.Get("tjanster/radius/ap1"); e.Value != "super-secret-value" {
 		t.Fatalf("fick %q", e.Value)
 	}
 	other, _ := ParseKey(NewKey())
 	if _, err := Open(p, other); err == nil {
-		t.Fatal("fel nyckel låste upp valvet")
+		t.Fatal("the wrong key unlocked the vault")
 	}
 	for _, bad := range []string{"", "/a", "a/", "../x", "A/b", "a//b", "a/b c"} {
 		if s.Put(bad, Entry{Value: "x"}) == nil {
-			t.Errorf("sökvägen %q godtogs", bad)
+			t.Errorf("the path %q was accepted", bad)
 		}
 	}
 	e1, created, err := s.Generate("tjanster/db/losen", "dirigent")
@@ -68,17 +68,17 @@ func TestStoreEncryptedAndPersistent(t *testing.T) {
 	}
 	e2, created, _ := s.Generate("tjanster/db/losen", "dirigent")
 	if created || e2.Value != e1.Value {
-		t.Fatal("generate skrev över en befintlig hemlighet")
+		t.Fatal("generate overwrote an existing secret")
 	}
 	if got := s.List("tjanster/"); len(got) != 2 {
 		t.Fatalf("list: %v", got)
 	}
 	if _, err := ParseKey("kort"); err == nil {
-		t.Fatal("kort nyckel godtogs")
+		t.Fatal("a short key was accepted")
 	}
 }
 
-// pkiFor skapar en CA och klientcertifikat för API-testerna.
+// pkiFor creates a CA and client certificates for the API tests.
 type testCA struct {
 	cert *x509.Certificate
 	key  *ecdsa.PrivateKey
@@ -147,7 +147,7 @@ func TestAPIAccessControl(t *testing.T) {
 		t.Fatalf("dirigent put: %d", code)
 	}
 	if code, body := do(rad, "GET", "/v1/secrets/tjanster/radius/ap1", ""); code != 200 || !strings.Contains(body, `"updatedBy":"dirigent"`) {
-		t.Fatalf("radius läser sin: %d %s", code, body)
+		t.Fatalf("radius reads its own: %d %s", code, body)
 	}
 	cases := []struct {
 		c            *http.Client
@@ -170,9 +170,9 @@ func TestAPIAccessControl(t *testing.T) {
 	if code, body := do(dir, "GET", "/v1/list?prefix=tjanster/", ""); code != 200 || body != "[\"tjanster/radius/ap1\"]\n" {
 		t.Fatalf("list: %d %s", code, body)
 	}
-	// Personalens sida kräver inloggning.
+	// The staff page requires sign-in.
 	if code, _ := do(anon, "GET", "/api/delat", ""); code != 401 {
-		t.Fatalf("api/delat utan inloggning: %d", code)
+		t.Fatalf("api/delat without sign-in: %d", code)
 	}
 }
 
@@ -207,7 +207,7 @@ func TestStaffPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	idpTS.Config.Handler = srv.Handler()
-	// Båda testservrarna använder samma httptest-certifikat.
+	// Both test servers use the same httptest certificate.
 	oc := oidcclient.New(oidcclient.Config{Issuer: idpTS.URL, ClientID: "valv", ClientSecret: "s3cret",
 		RedirectURL: vaultTS.URL + "/oidc/callback", Scopes: []string{"profile", "groups"}}, idpTS.Client())
 	vaultTS.Config.Handler = Handler(store, nil, oc, []string{"personal"}, []string{"admins"}, nil)
@@ -218,7 +218,7 @@ func TestStaffPage(t *testing.T) {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		r, _ := c.Get(vaultTS.URL + "/")
 		if r.Header.Get("Location") != "/login" {
-			t.Fatalf("startsidan utan inloggning: %d %s", r.StatusCode, r.Header.Get("Location"))
+			t.Fatalf("start page without sign-in: %d %s", r.StatusCode, r.Header.Get("Location"))
 		}
 		r, _ = c.Get(vaultTS.URL + "/login")
 		r, _ = c.Get(r.Header.Get("Location"))
@@ -227,7 +227,7 @@ func TestStaffPage(t *testing.T) {
 		req := page[i+18:]
 		req = req[:strings.IndexByte(req, '"')]
 		r, _ = c.PostForm(idpTS.URL+"/login", url.Values{"req": {req}, "username": {user}, "password": {user}})
-		if r.StatusCode == http.StatusOK { // erbjudande om passkey: hoppa över
+		if r.StatusCode == http.StatusOK { // passkey offer: skip
 			page := read(r)
 			i := strings.Index(page, `<a href="`)
 			href := page[i+9:]
@@ -239,7 +239,7 @@ func TestStaffPage(t *testing.T) {
 
 	_, r := login("gast")
 	if r.StatusCode != http.StatusForbidden {
-		t.Fatalf("gäst borde nekas: %d", r.StatusCode)
+		t.Fatalf("guest should be denied: %d", r.StatusCode)
 	}
 
 	c, r := login("anna")
@@ -248,7 +248,7 @@ func TestStaffPage(t *testing.T) {
 	}
 	_ = r.Body.Close()
 	r, _ = c.Get(vaultTS.URL + "/")
-	if body := read(r); r.StatusCode != 200 || !strings.Contains(body, "Delade lösenord") {
+	if body := read(r); r.StatusCode != 200 || !strings.Contains(body, "Shared passwords") {
 		t.Fatalf("startsidan: %d", r.StatusCode)
 	}
 	jsonReq := func(method, path, body string, hdr map[string]string) (int, string) {
@@ -263,34 +263,34 @@ func TestStaffPage(t *testing.T) {
 		}
 		return r.StatusCode, read(r)
 	}
-	if code, body := jsonReq("PUT", "/api/delat/wifi-gaster", `{"title":"Wi-Fi för gäster","value":"kaffe123","note":"Sitter på kylskåpet"}`, nil); code != 200 {
+	if code, body := jsonReq("PUT", "/api/delat/wifi-gaster", `{"title":"Guest Wi-Fi","value":"kaffe123","note":"On the fridge"}`, nil); code != 200 {
 		t.Fatalf("spara: %d %s", code, body)
 	}
 	code, body := jsonReq("GET", "/api/delat", "", nil)
-	if code != 200 || !strings.Contains(body, "Wi-Fi för gäster") || strings.Contains(body, "kaffe123") {
-		t.Fatalf("listan ska ha titeln men inte lösenordet: %s", body)
+	if code != 200 || !strings.Contains(body, "Guest Wi-Fi") || strings.Contains(body, "kaffe123") {
+		t.Fatalf("the list should have the title but not the password: %s", body)
 	}
 	if _, body := jsonReq("GET", "/api/delat/wifi-gaster", "", nil); !strings.Contains(body, "kaffe123") {
 		t.Fatalf("visa: %s", body)
 	}
-	// Redigering utan nytt lösenord behåller det gamla.
-	jsonReq("PUT", "/api/delat/wifi-gaster", `{"title":"Wi-Fi gäster","value":""}`, nil)
-	if e, _ := store.Get("delat/wifi-gaster"); e.Value != "kaffe123" || e.Title != "Wi-Fi gäster" || e.UpdatedBy != "anna" {
-		t.Fatalf("efter redigering: %+v", e)
+	// Editing without a new password keeps the old one.
+	jsonReq("PUT", "/api/delat/wifi-gaster", `{"title":"Wi-Fi guests","value":""}`, nil)
+	if e, _ := store.Get("delat/wifi-gaster"); e.Value != "kaffe123" || e.Title != "Wi-Fi guests" || e.UpdatedBy != "anna" {
+		t.Fatalf("after editing: %+v", e)
 	}
 	if code, _ := jsonReq("PUT", "/api/delat/x", `{"value":"y"}`, map[string]string{"Sec-Fetch-Site": "cross-site"}); code != 403 {
-		t.Fatalf("anrop från annan sajt: %d", code)
+		t.Fatalf("call from another site: %d", code)
 	}
 	if code, _ := jsonReq("PUT", "/api/delat/a%2Fb", `{"value":"y"}`, nil); code != 400 {
-		t.Fatalf("namn med snedstreck: %d", code)
+		t.Fatalf("name with slash: %d", code)
 	}
 	if code, _ := jsonReq("DELETE", "/api/delat/wifi-gaster", "", map[string]string{"Content-Type": "text/plain"}); code != 403 {
-		t.Fatalf("radering utan X-Requested-With: %d", code)
+		t.Fatalf("delete without X-Requested-With: %d", code)
 	}
 	if code, _ := jsonReq("DELETE", "/api/delat/wifi-gaster", "", map[string]string{"X-Requested-With": "valv"}); code != 204 {
 		t.Fatalf("radering: %d", code)
 	}
-	// Tjänsternas hemligheter syns inte på personalens sida.
+	// The services' secrets are not visible on the staff page.
 	_ = store.Put("tjanster/radius/ap1", Entry{Value: "hemlig"})
 	if _, body := jsonReq("GET", "/api/delat", "", nil); body != "[]\n" {
 		t.Fatalf("listan: %s", body)
@@ -301,32 +301,32 @@ func TestStaffPage(t *testing.T) {
 		t.Fatalf("generera: %s", body)
 	}
 
-	// Tjänsternas lösenord: bara för administratörer, och bara läsning.
-	_ = store.Put("tjanster/windows-administrator", Entry{Title: "Windows: lokal administratör", Username: "Administrator", Value: "Losen1"})
+	// The services' passwords: administrators only, and read only.
+	_ = store.Put("tjanster/windows-administrator", Entry{Title: "Windows: local administrator", Username: "Administrator", Value: "Losen1"})
 	_ = store.Put("tjanster/dirigent/kontroll", Entry{Value: "ok"})
 	if _, body := jsonReq("GET", "/api/behorighet", "", nil); !strings.Contains(body, `"admin":false`) {
-		t.Fatalf("behörighet för anna: %s", body)
+		t.Fatalf("access for anna: %s", body)
 	}
 	if code, _ := jsonReq("GET", "/api/tjanster", "", nil); code != 403 {
-		t.Fatalf("anna ska inte se tjänsternas lösenord: %d", code)
+		t.Fatalf("anna should not see the services' passwords: %d", code)
 	}
 	if code, _ := jsonReq("GET", "/api/tjanster/windows-administrator", "", nil); code != 403 {
-		t.Fatalf("anna ska inte kunna visa tjänstelösenord: %d", code)
+		t.Fatalf("anna should not be able to show service passwords: %d", code)
 	}
 	c, _ = login("berit")
 	if _, body := jsonReq("GET", "/api/behorighet", "", nil); !strings.Contains(body, `"admin":true`) {
-		t.Fatalf("behörighet för berit: %s", body)
+		t.Fatalf("access for berit: %s", body)
 	}
 	code, body = jsonReq("GET", "/api/tjanster", "", nil)
-	if code != 200 || !strings.Contains(body, "Windows: lokal administratör") || !strings.Contains(body, "radius/ap1") ||
+	if code != 200 || !strings.Contains(body, "Windows: local administrator") || !strings.Contains(body, "radius/ap1") ||
 		strings.Contains(body, "Losen1") || strings.Contains(body, "kontroll") {
-		t.Fatalf("tjänstelistan: %d %s", code, body)
+		t.Fatalf("the service list: %d %s", code, body)
 	}
 	if _, body := jsonReq("GET", "/api/tjanster/radius/ap1", "", nil); !strings.Contains(body, "hemlig") {
-		t.Fatalf("visa tjänstelösenord: %s", body)
+		t.Fatalf("show service password: %s", body)
 	}
 	if code, _ := jsonReq("PUT", "/api/tjanster/radius/ap1", `{"value":"x"}`, nil); code != 405 {
-		t.Fatalf("tjänstelösenord ska inte gå att ändra: %d", code)
+		t.Fatalf("service passwords should not be changeable: %d", code)
 	}
 }
 

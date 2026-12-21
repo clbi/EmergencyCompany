@@ -18,13 +18,13 @@ import (
 	"time"
 )
 
-// signer signerar JWT med en RSA-nyckel som sparas på disk.
+// signer signs JWTs with an RSA key stored on disk.
 type signer struct {
 	key *rsa.PrivateKey
 	kid string
 }
 
-// loadOrCreateKey läser signeringsnyckeln från path, eller skapar en.
+// loadOrCreateKey reads the signing key from path, or creates one.
 func loadOrCreateKey(path string) (*signer, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -46,7 +46,7 @@ func loadOrCreateKey(path string) (*signer, error) {
 	}
 	blk, _ := pem.Decode(b)
 	if blk == nil {
-		return nil, fmt.Errorf("%s: ingen PEM-nyckel", path)
+		return nil, fmt.Errorf("%s: no PEM key", path)
 	}
 	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
 	if err != nil {
@@ -54,7 +54,7 @@ func loadOrCreateKey(path string) (*signer, error) {
 	}
 	rk, ok := k.(*rsa.PrivateKey)
 	if !ok {
-		return nil, fmt.Errorf("%s: inte en RSA-nyckel", path)
+		return nil, fmt.Errorf("%s: not an RSA key", path)
 	}
 	return newSigner(rk), nil
 }
@@ -67,7 +67,7 @@ func newSigner(k *rsa.PrivateKey) *signer {
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
-// sign skapar en JWT med claims.
+// sign creates a JWT with claims.
 func (s *signer) sign(claims map[string]any) (string, error) {
 	header, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": s.kid})
 	payload, err := json.Marshal(claims)
@@ -83,11 +83,11 @@ func (s *signer) sign(claims map[string]any) (string, error) {
 	return input + "." + b64(sig), nil
 }
 
-// verify kontrollerar signatur och giltighetstid och returnerar claims.
+// verify checks the signature and validity and returns the claims.
 func (s *signer) verify(token string, now time.Time) (map[string]any, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return nil, errors.New("ogiltig token")
+		return nil, errors.New("invalid token")
 	}
 	var header struct {
 		Alg string `json:"alg"`
@@ -95,32 +95,32 @@ func (s *signer) verify(token string, now time.Time) (map[string]any, error) {
 	}
 	hb, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil || json.Unmarshal(hb, &header) != nil || header.Alg != "RS256" || header.Kid != s.kid {
-		return nil, errors.New("ogiltig token")
+		return nil, errors.New("invalid token")
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
-		return nil, errors.New("ogiltig token")
+		return nil, errors.New("invalid token")
 	}
 	h := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	if err := rsa.VerifyPKCS1v15(&s.key.PublicKey, crypto.SHA256, h[:], sig); err != nil {
-		return nil, errors.New("ogiltig signatur")
+		return nil, errors.New("invalid signature")
 	}
 	pb, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return nil, errors.New("ogiltig token")
+		return nil, errors.New("invalid token")
 	}
 	var claims map[string]any
 	if err := json.Unmarshal(pb, &claims); err != nil {
-		return nil, errors.New("ogiltig token")
+		return nil, errors.New("invalid token")
 	}
 	exp, _ := claims["exp"].(float64)
 	if int64(exp) < now.Unix() {
-		return nil, errors.New("token har gått ut")
+		return nil, errors.New("the token has expired")
 	}
 	return claims, nil
 }
 
-// jwks är den publika nyckeln i JWK-format.
+// jwks is the public key in JWK format.
 func (s *signer) jwks() map[string]any {
 	return map[string]any{"keys": []map[string]string{{
 		"kty": "RSA", "use": "sig", "alg": "RS256", "kid": s.kid,

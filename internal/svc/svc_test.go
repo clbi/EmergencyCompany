@@ -44,7 +44,7 @@ func TestRunAndConfig(t *testing.T) {
 	if Exists(filepath.Join(dataDir, "logg")) {
 		t.Fatal("tjänsten ska inte buffra loggar själv")
 	}
-	if !strings.Contains(out.String(), `"msg":"tjänsten startar"`) {
+	if !strings.Contains(out.String(), `"msg":"the service is starting"`) {
 		t.Fatalf("ingen JSON-logg på stderr: %s", out.String())
 	}
 }

@@ -32,7 +32,7 @@ func samlSetup(t *testing.T, groups ...string) (*env, *saml.ServiceProvider) {
 	t.Cleanup(ts.Close)
 	srv, err := NewServer(Config{Issuer: ts.URL, Company: "Exempel AB", SAML: []SAMLServiceProvider{
 		{EntityID: spEntity, Name: "Wikin", ACSURLs: []string{spACS}, NameID: "email", Groups: groups},
-	}}, fakeDir{"anna": "rätt-lösenord"}, t.TempDir(), nil)
+	}}, fakeDir{"anna": "right-password"}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func samlSetup(t *testing.T, groups ...string) (*env, *saml.ServiceProvider) {
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	e := &env{t: t, srv: srv, ts: ts, client: c}
 
-	// Appen läser in identitetstjänstens metadata, som en riktig SAML-app.
+	// The app reads in the identity service's metadata, like a real SAML app.
 	var md saml.EntityDescriptor
 	if err := xml.Unmarshal([]byte(body(e.get("/saml/metadata"))), &md); err != nil {
 		t.Fatal(err)
@@ -58,8 +58,8 @@ func samlSetup(t *testing.T, groups ...string) (*env, *saml.ServiceProvider) {
 	return e, sp
 }
 
-// samlLogin startar inloggning från appen och returnerar sidan som ska
-// skickas till appen, eller annat svar.
+// samlLogin starts a sign-in from the app and returns the page to send to
+// the app, or another response.
 func samlLogin(t *testing.T, e *env, sp *saml.ServiceProvider, post bool) (*saml.AuthnRequest, *http.Response) {
 	t.Helper()
 	binding := saml.HTTPRedirectBinding
@@ -84,10 +84,10 @@ func samlLogin(t *testing.T, e *env, sp *saml.ServiceProvider, post bool) (*saml
 	page := body(r)
 	if req := reqRE(page); req != "" {
 		if !strings.Contains(page, "Wikin") {
-			t.Fatal("inloggningssidan säger inte vilken app det gäller")
+			t.Fatal("the sign-in page does not say which app it is for")
 		}
-		r, _ = e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"rätt-lösenord"}})
-		if r.StatusCode == http.StatusOK { // erbjudande om passkey
+		r, _ = e.client.PostForm(e.ts.URL+"/login", url.Values{"req": {req}, "username": {"anna"}, "password": {"right-password"}})
+		if r.StatusCode == http.StatusOK { // passkey offer
 			p := body(r)
 			i := strings.Index(p, `<a href="`)
 			href := p[i+len(`<a href="`):]
@@ -125,7 +125,7 @@ func TestSAMLLoginValidatedByServiceProvider(t *testing.T) {
 		ar, r := samlLogin(t, e, sp, post)
 		page := body(r)
 		if !strings.Contains(page, `action="`+spACS+`"`) {
-			t.Fatalf("post=%v: inget formulär till appen: %d %s", post, r.StatusCode, page)
+			t.Fatalf("post=%v: no form to the app: %d %s", post, r.StatusCode, page)
 		}
 		if formValue(page, "RelayState") != "/sida" {
 			t.Fatalf("RelayState: %q", formValue(page, "RelayState"))
@@ -136,7 +136,7 @@ func TestSAMLLoginValidatedByServiceProvider(t *testing.T) {
 		a, err := sp.ParseResponse(req, []string{ar.ID})
 		if err != nil {
 			if ie, ok := err.(*saml.InvalidResponseError); ok {
-				t.Fatalf("post=%v: appen godtog inte svaret: %v", post, ie.PrivateErr)
+				t.Fatalf("post=%v: the app did not accept the response: %v", post, ie.PrivateErr)
 			}
 			t.Fatal(err)
 		}
@@ -155,7 +155,7 @@ func TestSAMLLoginValidatedByServiceProvider(t *testing.T) {
 			t.Fatalf("attribut: %v", got)
 		}
 	}
-	// Svaret till en annan app (fel audience) godtas inte.
+	// The response to another app (wrong audience) is not accepted.
 	ar, r := samlLogin(t, e, sp, false)
 	page := body(r)
 	other := *sp
@@ -164,9 +164,9 @@ func TestSAMLLoginValidatedByServiceProvider(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	_ = req.ParseForm()
 	if _, err := other.ParseResponse(req, []string{ar.ID}); err == nil {
-		t.Fatal("svaret godtogs av fel app")
+		t.Fatal("the response was accepted by the wrong app")
 	}
-	// Ett manipulerat svar godtas inte.
+	// A tampered response is not accepted.
 	raw, _ := base64.StdEncoding.DecodeString(formValue(page, "SAMLResponse"))
 	tampered := bytes.Replace(raw, []byte(">anna<"), []byte(">admin<"), 1)
 	req = httptest.NewRequest("POST", spACS, strings.NewReader(url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(tampered)}}.Encode()))
@@ -190,16 +190,16 @@ func TestSAMLRejectsUnknownAppAndACS(t *testing.T) {
 		return r.StatusCode
 	}
 	if code := send("https://okand.se", spACS); code != 400 {
-		t.Fatalf("okänd app: %d", code)
+		t.Fatalf("unknown app: %d", code)
 	}
 	if code := send(spEntity, "https://elak.se/acs"); code != 400 {
-		t.Fatalf("främmande ACS: %d", code)
+		t.Fatalf("foreign ACS: %d", code)
 	}
 	if code := send(spEntity, spACS); code != 200 {
-		t.Fatalf("rätt begäran: %d", code)
+		t.Fatalf("right request: %d", code)
 	}
-	if r := e.get("/saml/sso?SAMLRequest=inte-base64!"); r.StatusCode != 400 {
-		t.Fatalf("trasig begäran: %d", r.StatusCode)
+	if r := e.get("/saml/sso?SAMLRequest=not-base64!"); r.StatusCode != 400 {
+		t.Fatalf("broken request: %d", r.StatusCode)
 	}
 	_ = sp
 }

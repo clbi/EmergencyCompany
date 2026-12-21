@@ -40,7 +40,7 @@ func WithLogging(set func(agentapi.Logging) error) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("skickar loggar till socd", "adress", l.Address, "namn", l.ServerName)
+			log.Info("sending logs to socd", "address", l.Address, "name", l.ServerName)
 			w.WriteHeader(http.StatusNoContent)
 		})
 	}
@@ -51,7 +51,7 @@ func WithLogging(set func(agentapi.Logging) error) Option {
 func WithReboot(reboot func(context.Context) error) Option {
 	return func(mux *http.ServeMux, log *slog.Logger) {
 		mux.HandleFunc("POST /v1/reboot", func(w http.ResponseWriter, r *http.Request) {
-			log.Warn("startar om på begäran av dirigenten")
+			log.Warn("restarting at the conductor's request")
 			if err := reboot(r.Context()); err != nil {
 				writeJSON(w, http.StatusInternalServerError, agentapi.Error{Message: "cannot restart: " + err.Error()})
 				return
@@ -119,11 +119,11 @@ func WithProgram(inst *programuppdatering.Installer, dir string, restart func())
 				return
 			}
 			if err != nil {
-				log.Error("uppdatering misslyckades", "arbetslast", "vardagent", "fel", err)
+				log.Error("update failed", "workload", "vardagent", "error", err)
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Warn("nya program installerade, värdagenten startar om", "version", m.Version)
+			log.Warn("new programs installed, the host agent restarts", "version", m.Version)
 			writeJSON(w, http.StatusOK, agentapi.ProgramResult{Version: m.Version})
 			if fl, ok := w.(http.Flusher); ok {
 				fl.Flush()
@@ -150,11 +150,11 @@ func WithProgram(inst *programuppdatering.Installer, dir string, restart func())
 				return
 			}
 			if err != nil {
-				log.Error("uppdatering misslyckades", "arbetslast", "kärna", "fel", err)
+				log.Error("update failed", "workload", "kernel", "error", err)
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Warn("ny kärna installerad, startas i underhållsfönstret", "kärna", kver)
+			log.Warn("new kernel installed, started in the maintenance window", "kernel", kver)
 			writeJSON(w, http.StatusOK, agentapi.KernelResult{Kernel: kver})
 		})
 	}
@@ -173,7 +173,7 @@ func WithCCCP(set func(agentapi.CCCP) error) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("skickar CCCP-rapporter", "server", c.Server)
+			log.Info("sending CCCP reports", "server", c.Server)
 			w.WriteHeader(http.StatusNoContent)
 		})
 	}
@@ -194,7 +194,7 @@ func WithMedia(m *media.Store) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("förbereder medium", "namn", st.Name, "källa", st.Source)
+			log.Info("preparing media", "name", st.Name, "source", st.Source)
 			writeJSON(w, http.StatusAccepted, st)
 		})
 		mux.HandleFunc("GET /v1/media/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -230,13 +230,13 @@ func WithDisks(run backupdisk.Runner) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: " + err.Error()})
 				return
 			}
-			log.Warn("förbereder backupdisk, disken raderas", "enhet", p.Device, "etikett", p.Label)
+			log.Warn("preparing backup disk, the disk is erased", "device", p.Device, "label", p.Label)
 			if err := backupdisk.Prepare(r.Context(), run, p.Device, p.Label); err != nil {
-				log.Warn("backupdisken kunde inte förberedas", "enhet", p.Device, "fel", err)
+				log.Warn("the backup disk could not be prepared", "device", p.Device, "error", err)
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("backupdisk förberedd", "enhet", p.Device, "disk", p.Label)
+			log.Info("backup disk prepared", "device", p.Device, "disk", p.Label)
 			w.WriteHeader(http.StatusNoContent)
 		})
 	}
@@ -268,7 +268,7 @@ func WithBackup(b Backuper) Option {
 				writeJSON(w, code, agentapi.Error{Message: err.Error()})
 				return
 			}
-			log.Info("backup startar", "förråd", req.Repository, "planversion", req.PlanVersion, "arbetslaster", len(req.Workloads))
+			log.Info("backup starting", "repository", req.Repository, "plan_version", req.PlanVersion, "workloads", len(req.Workloads))
 			writeJSON(w, http.StatusAccepted, st)
 		})
 		mux.HandleFunc("GET /v1/backup", func(w http.ResponseWriter, _ *http.Request) {
@@ -284,7 +284,7 @@ func WithBackup(b Backuper) Option {
 				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: " + err.Error()})
 				return
 			}
-			log.Info("återställning startar", "arbetslast", req.Workload, "ogonblicksbild", req.Snapshot, "mapp", req.Path)
+			log.Info("restore starting", "workload", req.Workload, "snapshot", req.Snapshot, "folder", req.Path)
 			res, err := rs.Restore(r.Context(), req)
 			if err != nil {
 				code := http.StatusBadRequest
@@ -340,11 +340,11 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 		}
 		st, err := rs.Restart(r.Context(), r.PathValue("name"))
 		if err != nil {
-			log.Error("uppdatering misslyckades", "arbetslast", r.PathValue("name"), "fel", err)
+			log.Error("update failed", "workload", r.PathValue("name"), "error", err)
 			writeErr(w, err)
 			return
 		}
-		log.Info("arbetslasten omstartad med ny version", "arbetslast", r.PathValue("name"), "avbild", st.Image)
+		log.Info("the workload restarted with a new version", "workload", r.PathValue("name"), "image", st.Image)
 		writeJSON(w, http.StatusOK, st)
 	})
 	mux.HandleFunc("GET /v1/workloads/{name}/logs", func(w http.ResponseWriter, r *http.Request) {
@@ -390,17 +390,17 @@ func Handler(rt runtime.Runtime, info func() agentapi.HostInfo, log *slog.Logger
 		// lämnas halvvägs.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
 		defer cancel()
-		log.Info("tillämpar arbetslast", "namn", wl.Name, "typ", wl.Kind, "image", wl.Image)
+		log.Info("applying workload", "name", wl.Name, "kind", wl.Kind, "image", wl.Image)
 		s, err := rt.Apply(ctx, wl)
 		if err != nil {
-			log.Error("arbetslast misslyckades", "namn", wl.Name, "fel", err)
+			log.Error("workload failed", "name", wl.Name, "error", err)
 			writeErr(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, s)
 	})
 	mux.HandleFunc("DELETE /v1/workloads/{name}", func(w http.ResponseWriter, r *http.Request) {
-		log.Info("tar bort arbetslast", "namn", r.PathValue("name"))
+		log.Info("removing workload", "name", r.PathValue("name"))
 		if err := rt.Remove(r.Context(), r.PathValue("name")); err != nil {
 			writeErr(w, err)
 			return

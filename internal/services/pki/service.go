@@ -149,8 +149,8 @@ func (s *Server) sign(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
-	s.log.Info("certifikat utfärdat", "namn", append(append([]string{cert.Subject.CommonName}, cert.DNSNames...), ipStrings(cert.IPAddresses)...),
-		"beställare", r.TLS.VerifiedChains[0][0].Subject.CommonName, "giltigt_till", cert.NotAfter)
+	s.log.Info("certificate issued", "name", append(append([]string{cert.Subject.CommonName}, cert.DNSNames...), ipStrings(cert.IPAddresses)...),
+		"requester", r.TLS.VerifiedChains[0][0].Subject.CommonName, "valid_until", cert.NotAfter)
 	writeJSON(w, http.StatusOK, SignResponse{
 		Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})),
 		CA:          string(s.CA.PEM()),
@@ -253,7 +253,7 @@ var Service = svc.Service{
 				return errors.New("admin-ca.crt innehåller inget certifikat")
 			}
 		} else {
-			env.Log.Warn("admin-ca.crt saknas; admin-API:t är avstängt")
+			env.Log.Warn("admin-ca.crt missing; the admin API is off")
 		}
 		tc, err := srv.TLSConfig(names, pool)
 		if err != nil {
@@ -262,7 +262,7 @@ var Service = svc.Service{
 		hs := &http.Server{Addr: cfg.Listen, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second, TLSConfig: tc}
 		errc := make(chan error, 1)
 		go func() { errc <- hs.ListenAndServeTLS("", "") }()
-		env.Log.Info("lyssnar", "adress", cfg.Listen, "ca", srv.CA.Cert.Subject.CommonName, "domän", cfg.Domain)
+		env.Log.Info("listening", "address", cfg.Listen, "ca", srv.CA.Cert.Subject.CommonName, "domain", cfg.Domain)
 		select {
 		case <-ctx.Done():
 			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

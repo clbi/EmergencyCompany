@@ -181,7 +181,7 @@ func (m *miljoStore) reviewPR(ctx context.Context, body []byte) error {
 			return api.do(ctx, http.MethodPatch, fmt.Sprintf("%s/issues/comments/%d", repo, c.ID), text, nil)
 		}
 	}
-	m.log.Info("pull request provad", "nummer", ev.Number, "läge", g.State, "beskrivning", g.Description)
+	m.log.Info("pull request tried", "number", ev.Number, "state", g.State, "description", g.Description)
 	return api.do(ctx, http.MethodPost, issue, text, nil)
 }
 

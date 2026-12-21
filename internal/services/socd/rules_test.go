@@ -90,46 +90,47 @@ func TestRulesWithRealSocd(t *testing.T) {
 		}
 	}
 	for range 5 {
-		rec("ec-idp", "WARN", "misslyckad inloggning", map[string]any{"användare": "anna", "app": "mattermost", "component": "idp"})
-		rec("dirigent", "WARN", "fel inloggningskod till GUI:t", map[string]any{"från": "10.20.0.100:5555", "component": "dirigent"})
+		rec("ec-idp", "WARN", "failed sign-in", map[string]any{"user": "anna", "app": "mattermost", "component": "idp"})
+		rec("dirigent", "WARN", "wrong sign-in code for the GUI", map[string]any{"from": "10.20.0.100:5555", "component": "dirigent"})
 		rec("sshd", "INFO", "Failed password for root from 203.0.113.9 port 4242 ssh2", nil)
 	}
 	for i := range 10 {
+		// A file server on an older version still logs in Swedish.
 		rec("ec-filserver", "WARN", "misslyckad inloggning", map[string]any{"uid": "frida", "klient": "10.20.0.101", "orsak": "NT_STATUS_WRONG_PASSWORD", "component": "filserver"})
-		rec("ec-filserver", "INFO", "fil omdöpt", map[string]any{"uid": "gustav", "klient": "10.20.0.102", "utdelning": "ekonomi",
-			"sökväg": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "component": "filserver"})
+		rec("ec-filserver", "INFO", "file renamed", map[string]any{"uid": "gustav", "client": "10.20.0.102", "share": "ekonomi",
+			"path": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "component": "filserver"})
 	}
 	for i := range 200 {
-		rec("ec-filserver", "INFO", "fil omdöpt", map[string]any{"uid": "hanna", "klient": "10.20.0.103", "utdelning": "ekonomi",
-			"sökväg": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "ny_sökväg": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx.locked", i), "component": "filserver"})
+		rec("ec-filserver", "INFO", "file renamed", map[string]any{"uid": "hanna", "client": "10.20.0.103", "share": "ekonomi",
+			"path": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "new_path": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx.locked", i), "component": "filserver"})
 	}
-	rec("ec-idp", "INFO", "inloggad med lösenord", map[string]any{"användare": "david", "app": "valv", "component": "idp"})
-	rec("ec-ldap", "INFO", "lagd till i grupp", map[string]any{"grupp": "admins", "uid": "bertil", "av": "dirigent", "component": "ldap"})
-	rec("ec-ldap", "INFO", "lagd till i grupp", map[string]any{"grupp": "ekonomi", "uid": "cecilia", "av": "dirigent", "component": "ldap"})
-	rec("ec-valv", "WARN", "valvet nekade åtkomst", map[string]any{"klient": "vpn", "sökväg": "tjanster/ldap/idp", "skriv": false, "component": "vault"})
-	rec("ec-valv", "WARN", "tjänstelösenord visat", map[string]any{"användare": "bertil", "post": "tjanster/windows-administrator", "component": "vault"})
-	rec("ec-vpn", "INFO", "VPN-enhet skapad", map[string]any{"användare": "anna", "enhet": "Annas laptop", "adress": "10.99.0.2", "component": "vpn"})
-	rec("ec-idp", "ERROR", "passkeyns räknare gick bakåt, möjlig kopia", map[string]any{"användare": "erik", "component": "idp"})
-	rec("ec-ldap", "WARN", "misslyckad inloggning för tjänstekonto", map[string]any{"namn": "uid=idp,ou=services,dc=exempel,dc=se", "component": "ldap"})
-	rec("vardagent", "ERROR", "backup misslyckades", map[string]any{"arbetslast": "ldap", "fel": "lagret saknas", "component": "vardagent"})
-	rec("vardagent", "INFO", "backup klar", map[string]any{"arbetslast": "idp", "filer_andrade": 4, "byte": 1024, "component": "vardagent"})
-	rec("dirigent", "ERROR", "ingen lyckad backup", map[string]any{"arbetslast": "valv", "värd": "vard1", "senast": "aldrig", "component": "dirigent"})
-	rec("dirigent", "ERROR", "ingen lyckad backup", map[string]any{"arbetslast": "vpn", "värd": "vard1", "senast": "aldrig", "component": "dirigent"})
-	rec("dirigent", "ERROR", "ovanligt många ändrade filer i backup", map[string]any{"arbetslast": "filserver", "värd": "vard1", "filer_andrade": 40000, "normalt": 300, "component": "dirigent"})
-	rec("dirigent", "WARN", "samma backupdisk har suttit i länge", map[string]any{"disk": "EC-BACKUP-1", "dagar": 15, "component": "dirigent"})
-	rec("ec-backuplager", "ERROR", "nekad radering av backup", map[string]any{"klient": "vard1", "sökväg": "/data/keys/abc", "component": "backuplager"})
-	rec("ec-backuplager", "WARN", "ingen backupdisk", map[string]any{"component": "backuplager"})
-	rec("ec-backuplager", "INFO", "backupdisk isatt", map[string]any{"disk": "EC-BACKUP-2", "component": "backuplager"})
-	rec("dirigent", "WARN", "ingen säkerhetsuppdatering", map[string]any{"värd": "vard2", "senast": "2026-12-15 04:12", "component": "dirigent"})
-	rec("dirigent", "ERROR", "omstart misslyckades", map[string]any{"värd": "router", "fel": "värden svarade inte inom 15m0s efter omstarten", "component": "dirigent"})
-	rec("dirigent", "ERROR", "uppdatering misslyckades", map[string]any{"värd": "router", "arbetslast": "chatt", "fel": "tjänsten kör inte: exited", "component": "dirigent"})
-	rec("dirigent", "INFO", "miljön ändrad på git-servern", map[string]any{"av": "eva", "commit": "abcdef012345", "ändring": "Lägg till bo", "component": "dirigent"})
-	rec("dirigent", "ERROR", "ändringen i GUI:t krockade med en ändring på git-servern", map[string]any{"commit": "abcdef012345", "ändring": "x", "av": "anna", "component": "dirigent"})
-	rec("dirigent", "WARN", "avvikelse", map[string]any{"kontroll": "brandväggen", "id": "brandvaggen/router", "beskrivning": "Brandväggen på router har ändrats förbi dirigenten", "component": "dirigent"})
-	rec("dirigent", "ERROR", "avstämningen misslyckades", map[string]any{"commit": "0123456789ab", "fel": "foretag.doman kan inte ändras", "component": "dirigent"})
-	rec("dirigent", "ERROR", "foretaget.yaml på USB-minnet kunde inte läsas in", map[string]any{"fel": "ogiltig fil", "component": "dirigent"})
+	rec("ec-idp", "INFO", "signed in with password", map[string]any{"user": "david", "app": "valv", "component": "idp"})
+	rec("ec-ldap", "INFO", "added to group", map[string]any{"group": "admins", "uid": "bertil", "by": "dirigent", "component": "ldap"})
+	rec("ec-ldap", "INFO", "added to group", map[string]any{"group": "ekonomi", "uid": "cecilia", "by": "dirigent", "component": "ldap"})
+	rec("ec-valv", "WARN", "vault denied access", map[string]any{"client": "vpn", "path": "tjanster/ldap/idp", "write": false, "component": "vault"})
+	rec("ec-valv", "WARN", "service password shown", map[string]any{"user": "bertil", "entry": "tjanster/windows-administrator", "component": "vault"})
+	rec("ec-vpn", "INFO", "VPN device created", map[string]any{"user": "anna", "device": "Anna's laptop", "address": "10.99.0.2", "component": "vpn"})
+	rec("ec-idp", "ERROR", "passkey counter went backwards, possible copy", map[string]any{"user": "erik", "component": "idp"})
+	rec("ec-ldap", "WARN", "failed sign-in for service account", map[string]any{"name": "uid=idp,ou=services,dc=exempel,dc=se", "component": "ldap"})
+	rec("vardagent", "ERROR", "backup failed", map[string]any{"workload": "ldap", "error": "the store is missing", "component": "vardagent"})
+	rec("vardagent", "INFO", "backup done", map[string]any{"workload": "idp", "files_changed": 4, "bytes": 1024, "component": "vardagent"})
+	rec("dirigent", "ERROR", "no successful backup", map[string]any{"workload": "valv", "host": "vard1", "last": "never", "component": "dirigent"})
+	rec("dirigent", "ERROR", "no successful backup", map[string]any{"workload": "vpn", "host": "vard1", "last": "never", "component": "dirigent"})
+	rec("dirigent", "ERROR", "unusually many changed files in backup", map[string]any{"workload": "filserver", "host": "vard1", "files_changed": 40000, "normal": 300, "component": "dirigent"})
+	rec("dirigent", "WARN", "the same backup disk has been in for a long time", map[string]any{"disk": "EC-BACKUP-1", "days": 15, "component": "dirigent"})
+	rec("ec-backuplager", "ERROR", "denied deletion of backup", map[string]any{"client": "vard1", "path": "/data/keys/abc", "component": "backuplager"})
+	rec("ec-backuplager", "WARN", "no backup disk", map[string]any{"component": "backuplager"})
+	rec("ec-backuplager", "INFO", "backup disk inserted", map[string]any{"disk": "EC-BACKUP-2", "component": "backuplager"})
+	rec("dirigent", "WARN", "no security update", map[string]any{"host": "vard2", "last": "2026-12-15 04:12", "component": "dirigent"})
+	rec("dirigent", "ERROR", "restart failed", map[string]any{"host": "router", "error": "the host did not answer within 15m0s after the restart", "component": "dirigent"})
+	rec("dirigent", "ERROR", "update failed", map[string]any{"host": "router", "workload": "chatt", "error": "the service is not running: exited", "component": "dirigent"})
+	rec("dirigent", "INFO", "environment changed on the git server", map[string]any{"by": "eva", "commit": "abcdef012345", "change": "Add bo", "component": "dirigent"})
+	rec("dirigent", "ERROR", "the change in the GUI collided with a change on the git server", map[string]any{"commit": "abcdef012345", "change": "x", "by": "anna", "component": "dirigent"})
+	rec("dirigent", "WARN", "deviation", map[string]any{"check": "firewall", "id": "brandvaggen/router", "description": "The firewall on router has been changed past the conductor", "component": "dirigent"})
+	rec("dirigent", "ERROR", "reconciliation failed", map[string]any{"commit": "0123456789ab", "error": "foretag.doman cannot be changed", "component": "dirigent"})
+	rec("dirigent", "ERROR", "foretaget.yaml on the USB stick could not be read in", map[string]any{"error": "invalid file", "component": "dirigent"})
 	for range 3 {
-		rec("ec-backuplager", "WARN", "nekad klient", map[string]any{"från": "10.20.0.66:4444", "component": "backuplager"})
+		rec("ec-backuplager", "WARN", "denied client", map[string]any{"from": "10.20.0.66:4444", "component": "backuplager"})
 	}
 	// socd behöver en stund för att starta.
 	for i := 0; ; i++ {
@@ -144,34 +145,34 @@ func TestRulesWithRealSocd(t *testing.T) {
 	}
 
 	want := []string{
-		"Många misslyckade inloggningar för anna",
-		"Många fel inloggningskoder till dirigenten",
-		"SSH-bruteforce mot vm från 203.0.113.9",
-		"bertil har blivit administratör",
-		"Valvet nekade vpn åtkomst till tjanster/ldap/idp",
-		"bertil visade tjänstelösenordet tjanster/windows-administrator",
-		`anna lade till VPN-enheten "Annas laptop"`,
-		"Passkey för erik kan vara kopierad",
-		"Fel lösenord för tjänstekontot uid=idp,ou=services,dc=exempel,dc=se",
-		"Många misslyckade inloggningar på filservern för frida",
-		"hanna döper om eller tar bort väldigt många filer på filservern",
-		"Backupen av ldap på vm misslyckades",
-		"Ingen lyckad backup av valv på vard1 det senaste dygnet",
-		"Ingen lyckad backup av vpn på vard1 det senaste dygnet",
-		"Backupen av filserver har ovanligt många ändrade filer",
-		"Backupdisken EC-BACKUP-1 har inte bytts på över två veckor",
-		"Någon försökte radera eller skriva över backup",
-		"Ingen backupdisk sitter i backupvärden",
-		"Backupdisken EC-BACKUP-2 sattes i",
-		"Backuplagret nekade en okänd klient",
-		"vard2 har inte fått säkerhetsuppdateringar på tre dygn",
-		"Omstarten av router i underhållsfönstret misslyckades",
-		"Uppdateringen av chatt på router misslyckades",
-		"Avstämningen mot foretaget.yaml (0123456789ab) misslyckades",
-		"eva ändrade miljön på git-servern (abcdef012345)",
-		"En ändring i dirigentens GUI krockade med en ändring på git-servern",
-		"Avvikelse från foretaget.yaml: brandvaggen/router",
-		"foretaget.yaml på USB-minnet kunde inte läsas in",
+		"Many failed sign-ins for anna",
+		"Many wrong sign-in codes for the conductor",
+		"SSH brute force against vm from 203.0.113.9",
+		"bertil has become an administrator",
+		"The vault denied vpn access to tjanster/ldap/idp",
+		"bertil viewed the service password tjanster/windows-administrator",
+		`anna added the VPN device "Anna's laptop"`,
+		"The passkey for erik may have been copied",
+		"Wrong password for the service account uid=idp,ou=services,dc=exempel,dc=se",
+		"Many failed sign-ins on the file server for frida",
+		"hanna is renaming or deleting very many files on the file server",
+		"The backup of ldap on vm failed",
+		"No successful backup of valv on vard1 in the last day",
+		"No successful backup of vpn on vard1 in the last day",
+		"The backup of filserver has unusually many changed files",
+		"The backup disk EC-BACKUP-1 has not been swapped in over two weeks",
+		"Someone tried to delete or overwrite backup",
+		"No backup disk is inserted in the backup host",
+		"The backup disk EC-BACKUP-2 was inserted",
+		"The backup store denied an unknown client",
+		"vard2 has not had security updates in three days",
+		"The restart of router in the maintenance window failed",
+		"The update of chatt on router failed",
+		"The reconciliation against foretaget.yaml (0123456789ab) failed",
+		"eva changed the environment on the git server (abcdef012345)",
+		"A change in the conductor's GUI collided with a change on the git server",
+		"Deviation from foretaget.yaml: brandvaggen/router",
+		"foretaget.yaml on the USB stick could not be read in",
 	}
 	var alerts string
 	deadline := time.Now().Add(15 * time.Second)
@@ -192,7 +193,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	for _, bad := range []string{"cecilia", "david", "gustav", "Lösenordsspray", "idp på", "Backupen av idp"} {
+	for _, bad := range []string{"cecilia", "david", "gustav", "Password spray", "idp on", "The backup of idp"} {
 		if strings.Contains(alerts, bad) {
 			t.Errorf("larm som inte borde komma (%s):\n%s", bad, alerts)
 		}

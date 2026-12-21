@@ -274,7 +274,7 @@ func (env *Env) waitInternet(ctx context.Context, sc *plan.StepContext) error {
 			return fmt.Errorf("the conductor cannot reach Microsoft (%v). Check that the conductor has the router's address (.1) as gateway and DNS and that the router reaches the internet through the WAN card, then try again", err)
 		}
 		if first {
-			sc.Log.Info("väntar på internet för Microsoft 365", "fel", err)
+			sc.Log.Info("waiting for internet for Microsoft 365", "error", err)
 		}
 		sc.Progress(0.05, "Microsoft 365 waits until the conductor reaches the internet through the router")
 		select {

@@ -1,66 +1,65 @@
-# Grundregler för EmergencyCompany: behörigheter och hemligheter.
+# Base rules for EmergencyCompany: permissions and secrets.
 id: ec-ny-administrator
-title: "{{user}} har blivit administratör"
+title: "{{user}} has become an administrator"
 description: >-
-  En användare har lagts till i gruppen admins, som får logga in i
-  dirigenten och valvets administration. Kontrollera att det var avsiktligt.
+  A user has been added to the group admins, which may sign in to the
+  conductor and the vault's administration. Check that it was intended.
 severity: high
-tags: [behörighet, ldap]
+tags: [permissions, ldap]
 where:
   app: ec-ldap
 regex:
-  message: '^lagd till i grupp(?: .*)? grupp=admins(?: .*)? uid=(?P<user>\S+)'
+  message: '^(?:added to group|lagd till i grupp)(?: .*)? (?:group|grupp)=admins(?: .*)? uid=(?P<user>\S+)'
 ---
 id: ec-grupp-borttagen
-title: "Gruppen {{group}} togs bort"
+title: "The group {{group}} was deleted"
 severity: medium
-tags: [behörighet, ldap]
+tags: [permissions, ldap]
 where:
   app: ec-ldap
 regex:
-  message: '^grupp borttagen(?: .*)? grupp=(?P<group>\S+)'
+  message: '^(?:group deleted|grupp borttagen)(?: .*)? (?:group|grupp)=(?P<group>\S+)'
 ---
 id: ec-anvandare-borttagen
-title: "Användaren {{user}} togs bort"
+title: "The user {{user}} was deleted"
 severity: low
-tags: [behörighet, ldap]
+tags: [permissions, ldap]
 where:
   app: ec-ldap
 regex:
-  message: '^användare borttagen(?: .*)? uid=(?P<user>\S+)'
+  message: '^(?:user deleted|användare borttagen)(?: .*)? uid=(?P<user>\S+)'
 ---
 id: ec-valv-nekad
-title: "Valvet nekade {{client}} åtkomst till {{path}}"
+title: "The vault denied {{client}} access to {{path}}"
 description: >-
-  En tjänst eller ett program försökte läsa eller skriva en hemlighet den
-  inte har rätt till. Det kan vara en felkonfiguration eller en angripare med
-  ett stulet certifikat.
+  A service or a program tried to read or write a secret it has no right to.
+  It may be a misconfiguration or an attacker with a stolen certificate.
 severity: high
-tags: [behörighet, valv]
+tags: [permissions, vault]
 where:
   app: ec-valv
 regex:
-  message: '^valvet nekade åtkomst(?: .*)? klient=(?P<client>\S+).*(?:^| )sökväg=(?P<path>\S+)'
+  message: '^(?:vault denied access|valvet nekade åtkomst)(?: .*)? (?:client|klient)=(?P<client>\S+).*(?:^| )(?:path|sökväg)=(?P<path>\S+)'
 suppress: 10m
 ---
 id: ec-valv-tjanstelosenord-visat
-title: "{{user}} visade tjänstelösenordet {{path}}"
+title: "{{user}} viewed the service password {{path}}"
 description: >-
-  En administratör har läst ett lösenord som installationen skapade (till
-  exempel Windows lokala administratör eller Samba AD:s Administrator) på
-  valvets sida. Kontrollera att det var avsiktligt.
+  An administrator has read a password the installation created (for example
+  the Windows local administrator or the Samba AD Administrator) on the
+  vault's page. Check that it was intended.
 severity: medium
-tags: [behörighet, valv]
+tags: [permissions, vault]
 where:
   app: ec-valv
 regex:
-  message: '^tjänstelösenord visat(?: .*)? användare=(?P<user>\S+).*(?:^| )post=(?P<path>\S+)'
+  message: '^service password shown(?: .*)? entry=(?P<path>\S+).*(?:^| )user=(?P<user>\S+)'
 ---
 id: ec-vpn-ny-enhet
-title: "{{user}} lade till VPN-enheten {{device}}"
+title: "{{user}} added the VPN device {{device}}"
 severity: low
 tags: [vpn]
 where:
   app: ec-vpn
 regex:
-  message: '^VPN-enhet skapad(?: .*)? användare=(?P<user>\S+)(?:.*(?:^| )enhet=(?P<device>"[^"]*"|\S+))?'
+  message: '^VPN device created(?: .*)? device=(?P<device>"[^"]*"|\S+).*(?:^| )user=(?P<user>\S+)'

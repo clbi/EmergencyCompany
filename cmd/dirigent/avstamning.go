@@ -157,7 +157,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 		m.avst.larmat = head
 		m.avst.mu.Unlock()
 		if first {
-			m.log.Error("avstämningen misslyckades", "commit", head[:12], "fel", msg)
+			m.log.Error("reconciliation failed", "commit", head[:12], "error", msg)
 		}
 	}
 	cur, err := m.repo.Load(ctx, head)
@@ -188,7 +188,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 		return
 	}
 	m.avst.add(rec)
-	m.log.Info("avstämning startar", "commit", head[:12], "ändringar", len(changes))
+	m.log.Info("reconciliation starting", "commit", head[:12], "changes", len(changes))
 
 	// Backupens klockslag läses av schemaläggningen och har inget steg.
 	if old.Backup.Klockslag != cur.Backup.Klockslag && m.env.Backup != nil && cur.Backup.Klockslag != "" {
@@ -245,7 +245,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 		return
 	}
 	m.avst.update(rec, func(a *avstamning) { a.Tillstand, a.Fel, a.Slut = avstKlar, "", m.now() })
-	m.log.Info("avstämning klar", "commit", head[:12], "steg", strings.Join(titles, ", "))
+	m.log.Info("reconciliation done", "commit", head[:12], "steps", strings.Join(titles, ", "))
 	// Brandväggens läge efter en omkörd router är det nya rätta.
 	for _, id := range ids {
 		if id == "router" {

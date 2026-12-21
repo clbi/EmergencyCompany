@@ -66,7 +66,7 @@ var Service = svc.Service{
 		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 		cmd.WaitDelay = 10 * time.Second
-		env.Log.Info("startar socd", "syslog", cfg.Syslog, "webb", cfg.Web, "udp", cfg.UDP)
+		env.Log.Info("starting socd", "syslog", cfg.Syslog, "web", cfg.Web, "udp", cfg.UDP)
 		err = cmd.Run()
 		if ctx.Err() != nil {
 			return ctx.Err()

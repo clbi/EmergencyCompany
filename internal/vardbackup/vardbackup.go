@@ -189,7 +189,7 @@ func (b *Backup) finish(results []agentapi.WorkloadBackup, err error) {
 func (b *Backup) run(ctx context.Context, req agentapi.BackupRequest) {
 	env, cleanup, err := b.environment(req)
 	if err != nil {
-		b.log().Error("backup misslyckades", "fel", err)
+		b.log().Error("backup failed", "error", err)
 		b.finish(nil, err)
 		return
 	}
@@ -197,7 +197,7 @@ func (b *Backup) run(ctx context.Context, req agentapi.BackupRequest) {
 	list := req.Workloads
 	if len(list) == 0 {
 		if list, err = b.all(ctx); err != nil {
-			b.log().Error("backup misslyckades", "fel", err)
+			b.log().Error("backup failed", "error", err)
 			b.finish(nil, err)
 			return
 		}
@@ -219,11 +219,11 @@ func (b *Backup) run(ctx context.Context, req agentapi.BackupRequest) {
 		r.Seconds = r.Finished.Sub(start).Round(time.Millisecond).Seconds()
 		if err != nil {
 			r.State, r.Detail = agentapi.BackupFailed, err.Error()
-			b.log().Error("backup misslyckades", "arbetslast", w.Name, "sätt", string(w.Method), "fel", err)
+			b.log().Error("backup failed", "workload", w.Name, "method", string(w.Method), "error", err)
 		} else {
 			r.State = agentapi.BackupDone
-			b.log().Info("backup klar", "arbetslast", w.Name, "sätt", string(w.Method), "filer_andrade", r.FilesChanged,
-				"byte", r.Bytes, "ögonblicksbild", r.Snapshot, "sekunder", r.Seconds)
+			b.log().Info("backup done", "workload", w.Name, "method", string(w.Method), "files_changed", r.FilesChanged,
+				"bytes", r.Bytes, "snapshot", r.Snapshot, "seconds", r.Seconds)
 		}
 		results = append(results, r)
 	}
@@ -377,7 +377,7 @@ func (b *Backup) pause(ctx context.Context, name string) (func(), error) {
 		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
 		if msg, err := b.exec(uctx, b.container(), "unpause", ctr); err != nil {
-			b.log().Error("kunde inte starta containern efter backup", "arbetslast", name, "fel", msg)
+			b.log().Error("could not start the container after the backup", "workload", name, "error", msg)
 		}
 	}, nil
 }

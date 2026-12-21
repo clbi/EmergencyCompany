@@ -59,7 +59,7 @@ var Service = svc.Service{
 		if err != nil {
 			return err
 		}
-		env.Log.Info("lyssnar", "adress", pc.LocalAddr().String(), "accesspunkter", len(cfg.Clients))
+		env.Log.Info("listening", "address", pc.LocalAddr().String(), "access_points", len(cfg.Clients))
 		go func() {
 			<-ctx.Done()
 			_ = pc.Close()

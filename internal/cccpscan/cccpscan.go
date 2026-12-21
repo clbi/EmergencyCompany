@@ -155,7 +155,7 @@ func (r *Runner) InstallTool(zipPath string) error {
 	if err := os.WriteFile(filepath.Join(r.StateDir, toolSumFile), []byte(sum+"\n"), 0o600); err != nil {
 		return err
 	}
-	r.log().Info("CCCP-verktyget uppackat", "sha256", sum)
+	r.log().Info("the CCCP tool unpacked", "sha256", sum)
 	return nil
 }
 
@@ -314,10 +314,10 @@ func (r *Runner) Scan(ctx context.Context) Status {
 	}
 	if err != nil {
 		st.Error = err.Error()
-		r.log().Warn("CCCP-skanningen misslyckades", "server", s.Server, "fel", err)
+		r.log().Warn("the CCCP scan failed", "server", s.Server, "error", err)
 	} else {
 		st.OK = true
-		r.log().Info("CCCP-rapporten skickad", "server", s.Server)
+		r.log().Info("the CCCP report sent", "server", s.Server)
 	}
 	r.mu.Lock()
 	r.status = st
@@ -519,11 +519,11 @@ const DefaultToolZip = "/usr/lib/emergencycompany/cccp/wincompliance-tool.zip"
 func StartLocal(ctx context.Context, stateDir, toolZip string, log *slog.Logger) *Runner {
 	r := &Runner{StateDir: stateDir, Log: log}
 	if _, err := os.Stat(toolZip); err != nil {
-		r.log().Info("CCCP-verktyget saknas, maskinen granskar inte sig själv", "verktyg", toolZip)
+		r.log().Info("the CCCP tool is missing, the machine does not audit itself", "tool", toolZip)
 		return r
 	}
 	if err := r.InstallTool(toolZip); err != nil {
-		r.log().Warn("CCCP-verktyget kunde inte packas upp", "fel", err)
+		r.log().Warn("the CCCP tool could not be unpacked", "error", err)
 		return r
 	}
 	r.HostsFile = "/etc/hosts"

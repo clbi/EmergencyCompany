@@ -19,7 +19,7 @@ import (
 //go:embed static
 var static embed.FS
 
-// web är sidan där användarna skapar och tar bort sina enheter.
+// web is the page where the users create and remove their devices.
 type web struct {
 	store    *Store
 	settings ClientSettings
@@ -29,8 +29,8 @@ type web struct {
 	log      *slog.Logger
 }
 
-// Handler bygger VPN-sidan. apply anropas efter varje ändring för att
-// uppdatera gränssnittet.
+// Handler builds the VPN page. apply is called after every change to
+// update the interface.
 func Handler(store *Store, settings ClientSettings, apply func() error, maxPerUser int, oidc *oidcclient.Client, groups []string, log *slog.Logger) (http.Handler, *weblogin.Auth) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -60,8 +60,8 @@ func (w *web) list(rw http.ResponseWriter, _ *http.Request, user string) {
 	weblogin.WriteJSON(rw, http.StatusOK, w.store.List(user))
 }
 
-// created är svaret när en enhet skapats. Den privata nyckeln finns bara
-// i det här svaret och sparas inte.
+// created is the response when a device has been created. The private key only
+// exists in this response and is not saved.
 type created struct {
 	Peer
 	Config   string `json:"config"`
@@ -74,12 +74,12 @@ func (w *web) create(rw http.ResponseWriter, r *http.Request, user string) {
 		Name string `json:"name"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
-		weblogin.WriteJSON(rw, http.StatusBadRequest, map[string]string{"error": "ogiltig JSON"})
+		weblogin.WriteJSON(rw, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" || utf8.RuneCountInString(name) > 40 {
-		weblogin.WriteJSON(rw, http.StatusBadRequest, map[string]string{"error": "ge enheten ett namn på högst 40 tecken"})
+		weblogin.WriteJSON(rw, http.StatusBadRequest, map[string]string{"error": "give the device a name of at most 40 characters"})
 		return
 	}
 	key, err := wgtypes.GeneratePrivateKey()
@@ -93,9 +93,9 @@ func (w *web) create(rw http.ResponseWriter, r *http.Request, user string) {
 		return
 	}
 	if err := w.apply(); err != nil {
-		w.log.Error("kunde inte uppdatera VPN-gränssnittet", "fel", err)
+		w.log.Error("could not update the VPN interface", "error", err)
 		_ = w.store.Remove(p.ID, "")
-		weblogin.WriteJSON(rw, http.StatusInternalServerError, map[string]string{"error": "kunde inte uppdatera VPN:et"})
+		weblogin.WriteJSON(rw, http.StatusInternalServerError, map[string]string{"error": "could not update the VPN"})
 		return
 	}
 	cfg := ClientConfig(key, p.Address, w.settings)
@@ -105,13 +105,13 @@ func (w *web) create(rw http.ResponseWriter, r *http.Request, user string) {
 		return
 	}
 	code.Scale = 6
-	w.log.Info("VPN-enhet skapad", "användare", user, "enhet", name, "adress", p.Address.String())
+	w.log.Info("VPN device created", "user", user, "device", name, "address", p.Address.String())
 	weblogin.WriteJSON(rw, http.StatusOK, created{Peer: p, Config: cfg,
 		QR:       "data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG()),
 		Filename: fileName(name) + ".conf"})
 }
 
-// fileName gör ett filnamn som WireGuard-apparna godtar som tunnelnamn.
+// fileName makes a file name the WireGuard apps accept as a tunnel name.
 func fileName(name string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(name) {
@@ -142,8 +142,8 @@ func (w *web) remove(rw http.ResponseWriter, r *http.Request, user string) {
 		return
 	}
 	if err := w.apply(); err != nil {
-		w.log.Error("kunde inte uppdatera VPN-gränssnittet", "fel", err)
+		w.log.Error("could not update the VPN interface", "error", err)
 	}
-	w.log.Info("VPN-enhet borttagen", "användare", user, "id", r.PathValue("id"))
+	w.log.Info("VPN device removed", "user", user, "id", r.PathValue("id"))
 	rw.WriteHeader(http.StatusNoContent)
 }

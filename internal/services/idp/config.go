@@ -1,9 +1,9 @@
-// Package idp är företagets identitetstjänst: en OpenID Connect-leverantör
-// som låter användarna logga in en gång och sedan komma åt alla appar.
-// Användare och grupper kommer från katalogen (LDAP).
+// Package idp is the company's identity service: an OpenID Connect provider
+// that lets the users sign in once and then reach all apps.
+// Users and groups come from the directory (LDAP).
 //
-// Flödet som stöds är authorization code med PKCE (RFC 7636). ID-token och
-// åtkomsttoken är JWT signerade med RS256, som alla OIDC-klienter klarar.
+// The supported flow is authorization code with PKCE (RFC 7636). ID tokens and
+// access tokens are JWTs signed with RS256, which all OIDC clients handle.
 package idp
 
 import (
@@ -15,54 +15,54 @@ import (
 	"strings"
 )
 
-// Config är tjänstens konfiguration.
+// Config is the service's configuration.
 type Config struct {
-	// Issuer är tjänstens publika adress, till exempel https://id.exempel.se.
+	// Issuer is the service's public address, for example https://id.exempel.se.
 	Issuer string `json:"issuer"`
-	// Listen är HTTPS-adressen, standard ":443". Certifikatet läses från
-	// tls.crt och tls.key.
+	// Listen is the HTTPS address, default ":443". The certificate is read from
+	// tls.crt and tls.key.
 	Listen string `json:"listen,omitempty"`
-	// Company visas på inloggningssidan.
+	// Company is shown on the sign-in page.
 	Company string `json:"company,omitempty"`
-	// MailDomain ger användare utan e-postadress i katalogen adressen
-	// användarnamn@MailDomain i appar som kräver en (GitLab-gränssnittet).
+	// MailDomain gives users without an e-mail address in the directory the
+	// address username@MailDomain in apps that require one (the GitLab interface).
 	MailDomain string `json:"mailDomain,omitempty"`
-	// LDAP är katalogen, till exempel ldaps://ldap.exempel.se:636. CA:n för
-	// LDAPS läses från ca.crt.
+	// LDAP is the directory, for example ldaps://ldap.exempel.se:636. The CA for
+	// LDAPS is read from ca.crt.
 	LDAP string `json:"ldap"`
-	// BaseDN är katalogens bas, till exempel dc=exempel,dc=se.
+	// BaseDN is the directory's base, for example dc=exempel,dc=se.
 	BaseDN string `json:"baseDN"`
-	// LDAPBindDN och LDAPBindPassword är tjänstekontot som används för att
-	// slå upp användare som loggar in med passkey.
+	// LDAPBindDN and LDAPBindPassword are the service account used to look up
+	// users who sign in with a passkey.
 	LDAPBindDN       string `json:"ldapBindDN,omitempty"`
 	LDAPBindPassword string `json:"ldapBindPassword,omitempty"`
-	// RequirePasskeys gör att lösenord bara kan användas för att skapa den
-	// första passkeyn. Därefter loggar användaren bara in med passkey.
+	// RequirePasskeys means passwords can only be used to create the first
+	// passkey. After that the user signs in with a passkey only.
 	RequirePasskeys bool `json:"requirePasskeys,omitempty"`
-	// Clients är apparna som får logga in användare.
+	// Clients are the apps that may sign users in.
 	Clients []Client `json:"clients,omitempty"`
-	// SAML är appar som loggar in med SAML 2.0.
+	// SAML are apps that sign in with SAML 2.0.
 	SAML []SAMLServiceProvider `json:"saml,omitempty"`
 }
 
-// Client är en app som använder identitetstjänsten.
+// Client is an app that uses the identity service.
 type Client struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// SecretSHA256 är hex-kodad SHA-256 av klienthemligheten. Tom betyder en
-	// publik klient (till exempel en app i webbläsaren), som måste använda PKCE.
+	// SecretSHA256 is the hex-encoded SHA-256 of the client secret. Empty means a
+	// public client (for example an app in the browser), which must use PKCE.
 	SecretSHA256 string   `json:"secretSHA256,omitempty"`
 	RedirectURIs []string `json:"redirectURIs"`
-	// Groups begränsar vilka användare som får logga in i appen. Tom lista
-	// betyder alla.
+	// Groups limits which users may sign in to the app. An empty list means
+	// everyone.
 	Groups []string `json:"groups,omitempty"`
-	// GitLab gör att appen kan logga in som mot GitLab (OAuth 2 utan
-	// openid, användaren från /api/v4/user). Mattermost Team Edition kan
-	// bara logga in så.
+	// GitLab lets the app sign in as against GitLab (OAuth 2 without
+	// openid, the user from /api/v4/user). Mattermost Team Edition can
+	// only sign in that way.
 	GitLab bool `json:"gitlab,omitempty"`
 }
 
-// HashSecret ger värdet för Client.SecretSHA256.
+// HashSecret gives the value for Client.SecretSHA256.
 func HashSecret(secret string) string {
 	h := sha256.Sum256([]byte(secret))
 	return fmt.Sprintf("%x", h)
@@ -104,27 +104,27 @@ func (c Config) validate() error {
 	var errs []error
 	u, err := url.Parse(c.Issuer)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(c.Issuer, "/") {
-		errs = append(errs, fmt.Errorf("issuer %q ska vara en https-adress utan avslutande snedstreck", c.Issuer))
+		errs = append(errs, fmt.Errorf("issuer %q must be an https address without a trailing slash", c.Issuer))
 	}
 	seen := map[string]bool{}
 	for _, cl := range c.Clients {
 		if cl.ID == "" || seen[cl.ID] {
-			errs = append(errs, fmt.Errorf("klient-id %q saknas eller finns två gånger", cl.ID))
+			errs = append(errs, fmt.Errorf("client id %q is missing or appears twice", cl.ID))
 		}
 		seen[cl.ID] = true
 		if len(cl.RedirectURIs) == 0 {
-			errs = append(errs, fmt.Errorf("klienten %s saknar redirectURIs", cl.ID))
+			errs = append(errs, fmt.Errorf("the client %s has no redirectURIs", cl.ID))
 		}
 		for _, r := range cl.RedirectURIs {
 			if ru, err := url.Parse(r); err != nil || ru.Scheme == "" || ru.Host == "" || ru.Fragment != "" {
-				errs = append(errs, fmt.Errorf("klienten %s har ogiltig redirect-adress %q", cl.ID, r))
+				errs = append(errs, fmt.Errorf("the client %s has an invalid redirect address %q", cl.ID, r))
 			}
 		}
 	}
 	seenSP := map[string]bool{}
 	for _, sp := range c.SAML {
 		if sp.EntityID == "" || seenSP[sp.EntityID] {
-			errs = append(errs, fmt.Errorf("SAML-appens entityID %q saknas eller finns två gånger", sp.EntityID))
+			errs = append(errs, fmt.Errorf("the SAML app's entityID %q is missing or appears twice", sp.EntityID))
 		}
 		seenSP[sp.EntityID] = true
 		if len(sp.ACSURLs) == 0 {
@@ -132,11 +132,11 @@ func (c Config) validate() error {
 		}
 		for _, a := range sp.ACSURLs {
 			if u, err := url.Parse(a); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-				errs = append(errs, fmt.Errorf("SAML-appen %s har ogiltig acs-adress %q", sp.EntityID, a))
+				errs = append(errs, fmt.Errorf("the SAML app %s has an invalid acs address %q", sp.EntityID, a))
 			}
 		}
 		if sp.NameID != "" && sp.NameID != "uid" && sp.NameID != "email" {
-			errs = append(errs, fmt.Errorf("SAML-appen %s: nameID måste vara uid eller email", sp.EntityID))
+			errs = append(errs, fmt.Errorf("the SAML app %s: nameID must be uid or email", sp.EntityID))
 		}
 	}
 	return errors.Join(errs...)

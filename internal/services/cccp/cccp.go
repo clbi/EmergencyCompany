@@ -108,7 +108,7 @@ var Service = svc.Service{
 		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 		cmd.WaitDelay = 10 * time.Second
-		env.Log.Info("startar cccp-server", "adress", cfg.BaseURL, "oidc", cfg.OIDC != nil)
+		env.Log.Info("starting the cccp server", "address", cfg.BaseURL, "oidc", cfg.OIDC != nil)
 		if err := cmd.Start(); err != nil {
 			return fmt.Errorf("cccp-server: %w", err)
 		}

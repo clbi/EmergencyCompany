@@ -169,8 +169,8 @@ var Service = svc.Service{
 		if err := apply(r); err != nil {
 			return fmt.Errorf("kunde inte lägga brandväggsregler: %w", err)
 		}
-		env.Log.Info("brandväggen är aktiv", "wan", r.wan, "lan", r.lan, "lanAdress", r.lanAddr.String(), "tjänsteadresser", len(r.extra),
-			"öppningar", len(r.open), "vidarebefordringar", len(r.forwards))
+		env.Log.Info("the firewall is active", "wan", r.wan, "lan", r.lan, "lanAddress", r.lanAddr.String(), "service_addresses", len(r.extra),
+			"openings", len(r.open), "forwards", len(r.forwards))
 		// systemd-networkd kan ta bort adresser den inte själv satt när den
 		// konfigurerar om kortet, så LAN-adressen kontrolleras regelbundet.
 		tick := time.NewTicker(30 * time.Second)
@@ -178,11 +178,11 @@ var Service = svc.Service{
 		for {
 			select {
 			case <-ctx.Done():
-				env.Log.Info("tjänsten stannar, reglerna ligger kvar")
+				env.Log.Info("the service is stopping, the rules remain")
 				return nil
 			case <-tick.C:
 				if err := ensureLANAddresses(r); err != nil {
-					env.Log.Warn("kunde inte sätta LAN-adress", "fel", err)
+					env.Log.Warn("could not set the LAN address", "error", err)
 				}
 			}
 		}

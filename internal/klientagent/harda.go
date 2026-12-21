@@ -84,7 +84,7 @@ func (a *Agent) harden(ctx context.Context, h *klientapi.Hardening) {
 		res.Error = err.Error()
 		a.fail("härdning: %v", err)
 	} else {
-		a.log().Info("datorn härdad", "skript", h.Name, "sha256", h.SHA256)
+		a.log().Info("the computer is hardened", "script", h.Name, "sha256", h.SHA256)
 	}
 	b, _ := json.Marshal(res)
 	if err := os.WriteFile(filepath.Join(a.Dir, hardenStateFile), b, 0o600); err != nil {
