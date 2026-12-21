@@ -242,3 +242,22 @@ if ($v.ProtectionStatus -eq 'Off' -and $v.VolumeStatus -eq 'FullyEncrypted') { R
 		return out, nil
 	}
 }
+
+// InstallApps implements AppInstaller. The script finds winget itself, since
+// SYSTEM does not have it on its PATH.
+func (Windows) InstallApps(ctx context.Context, script, apps, result string, noUpgrade bool) error {
+	args := []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
+		"-AppsPath", apps, "-ResultPath", result, "-LogPath", filepath.Join(filepath.Dir(script), "install-apps.log"), "-MachineWide"}
+	if noUpgrade {
+		args = append(args, "-NoUpgrade")
+	}
+	out, err := exec.CommandContext(ctx, "powershell.exe", args...).CombinedOutput()
+	if err != nil {
+		text := strings.TrimSpace(string(out))
+		if len(text) > 1000 {
+			text = text[len(text)-1000:]
+		}
+		return fmt.Errorf("%w: %s", err, text)
+	}
+	return nil
+}

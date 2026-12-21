@@ -19,11 +19,12 @@ The domain (`company.domain`), the network (`network.subnet`) and the Windows jo
 
 ### Programs and policies for the computers
 
-Client management's policy is set only in the file, under `clients`. Without it the computers install updates automatically at 03:00. For example:
+Client management's policy is under `clients` in the file. The Computers page edits `apps`, the programs from winget for the Windows computers ([chapter 5](05-windows-och-m365.md)); the rest is set only in the file. Without it the computers install updates automatically at 03:00. For example:
 
 ```yaml
 clients:
   updates: {automatic: true, hour: 3, deferFeatureDays: 30}
+  apps: [Mozilla.Firefox, 7zip.7zip]
   registry:
     - {key: 'SOFTWARE\Policies\Microsoft\Edge', name: HomepageLocation, type: string, value: 'https://intra.contoso.se'}
   programs:
@@ -31,7 +32,7 @@ clients:
     - {name: firefox.pkg, platform: darwin, detectFile: /Applications/Firefox.app}
 ```
 
-A program uploaded to client management needs no `url` and `sha256`. Every program needs `detectKey` (Windows) or `detectFile`, so that it is not installed again at every check-in. The built-in hardening ([ADR 0016](../adr/0016-hardning.md)) is always on and is not in the file.
+`programs` is for your own packages and for Mac. A program uploaded to client management needs no `url` and `sha256`. Every program needs `detectKey` (Windows) or `detectFile`, so that it is not installed again at every check-in. The built-in hardening ([ADR 0016](../adr/0016-hardning.md)) is always on and is not in the file.
 
 ### VPN devices and backup disks
 

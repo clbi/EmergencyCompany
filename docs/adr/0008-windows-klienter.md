@@ -19,7 +19,7 @@ Phase 4 is to install Windows machines automatically, both as VMs on a host and 
 
 ### The same answer file everywhere
 
-The conductor writes an `autounattend.xml` per installation. It skips all questions in Setup and OOBE, sets the computer name (`PC-<sequence number>`), language and time zone, gives the built-in administrator a random password (saved in the vault) and in the `specialize` pass runs `setup.ps1` from client management (over HTTP, checked against a SHA-256 in the answer file). The script contains the company CA and the client agent's SHA-256, installs the CA and fetches the agent over HTTPS.
+The conductor writes an `autounattend.xml` per installation. It skips all questions in Setup and OOBE, sets the computer name (`PC-<sequence number>`), language and time zone, gives the built-in administrator a random password (saved in the vault) and in the `specialize` pass runs `setup.ps1` from client management (over HTTP, checked against a SHA-256 in the answer file). The script contains the company CA, installs it and fetches the agent and its SHA-256 over HTTPS. The answer file is shared with clbi/unattended-installer, which can also put it on a USB stick ([ADR 0030](0030-unattended-installer.md)).
 
 ### VMs
 

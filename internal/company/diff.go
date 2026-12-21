@@ -108,6 +108,7 @@ func diffClients(a, b *ClientPolicy) []Change {
 		out = append(out, Change{Path: "clients.checkinMinutes", Description: fmt.Sprintf("Let the computers check in every %d minutes", max(b.CheckinMinutes, 5))})
 	}
 	out = append(out, diffList("clients.programs", "the program", a.Programs, b.Programs, Program.key)...)
+	out = append(out, diffList("clients.apps", "the Windows program", a.Apps, b.Apps, func(id string) string { return id })...)
 	return out
 }
 

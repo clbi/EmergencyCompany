@@ -242,7 +242,7 @@ function renderClients(clients, note) {
   body.replaceChildren();
   for (const c of clients) {
     const r = c.report || {};
-    const pk = r.packages || [];
+    const pk = [...(r.packages || []), ...(r.apps || []).map((a) => ({ name: a.id, installed: a.installed, error: a.error }))];
     const h = r.hardening;
     const v = r.vpn;
     const errors = [...(r.errors || []), ...pk.filter((p) => p.error).map((p) => `${p.name}: ${p.error}`),
@@ -269,6 +269,68 @@ function renderClients(clients, note) {
   }
 }
 
+// The programs for the Windows computers and the settings for a USB stick
+// (ADR 0030). They are fetched once, so that the refresh does not undo choices
+// that are not saved.
+let catalogIDs = new Set();
+
+function renderPrograms(v) {
+  catalogIDs = new Set(v.catalog.map((a) => a.id));
+  const chosen = new Set(v.apps);
+  const byCategory = new Map();
+  for (const a of v.catalog) byCategory.set(a.category, [...(byCategory.get(a.category) || []), a]);
+  $("catalog").replaceChildren(...[...byCategory].map(([name, apps]) => el("fieldset", {}, el("legend", {}, name),
+    ...apps.map((a) => el("label", { class: "check", title: a.id },
+      el("input", { type: "checkbox", value: a.id, checked: chosen.has(a.id) ? "" : null }), a.name)))));
+  $("other-apps").value = v.apps.filter((id) => !catalogIDs.has(id)).join(", ");
+  for (const e of $("programs").elements) e.disabled = !!v.note;
+  $("programs-status").textContent = v.note || "";
+  $("usb-download").disabled = !v.usb;
+  $("usb-error").textContent = v.usb ? "" : "Available when the plan has set up client management and Samba AD.";
+}
+
+async function loadPrograms() {
+  try {
+    const r = await fetch("api/datorer/program");
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    renderPrograms(j);
+  } catch (e) {
+    $("programs-error").textContent = "Could not get the programs: " + e.message;
+  }
+}
+
+$("programs").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const button = $("programs").querySelector("button");
+  $("programs-error").textContent = $("programs-status").textContent = "";
+  const apps = [...$("catalog").querySelectorAll("input:checked")].map((i) => i.value)
+    .concat($("other-apps").value.split(/[\s,;]+/).filter(Boolean));
+  button.disabled = true;
+  try {
+    const r = await fetch("api/datorer/program", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apps }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    $("programs-status").textContent = "Saved. The computers get the change when the plan has updated client management.";
+  } catch (e) {
+    $("programs-error").textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("usb-download").addEventListener("click", async () => {
+  $("usb-error").textContent = "";
+  try {
+    const r = await fetch("api/datorer/usb" + ($("usb-wipe").checked ? "?wipe=1" : ""), { method: "POST" });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const url = URL.createObjectURL(await r.blob());
+    el("a", { href: url, download: "emergencycompany.json" }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    $("usb-error").textContent = e.message;
+  }
+});
+
 async function load() {
   clearTimeout(timer);
   try {
@@ -291,3 +353,4 @@ async function load() {
 }
 
 load();
+loadPrograms();

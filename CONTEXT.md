@@ -58,7 +58,7 @@ _Avoid_: compliance agent, scanner.
 The unpacked Windows ISO on a host, used by both Windows VMs and network installs. The host downloads it from Microsoft, or the technician says where the ISO is; it is not on the USB stick.
 
 **Answer file** (_svarsfil_)
-`autounattend.xml`, which the conductor writes for each Windows installation so that it runs without questions.
+`autounattend.xml`, which the conductor writes for each Windows installation so that it runs without questions. The same file is on a USB stick made with clbi/unattended-installer from the settings on the Computers page (ADR 0030).
 
 **Release**
 A version of the USB image on GitHub's releases page, for example `v2026.12.21`, built every night when the code has changed and otherwise every week. Has a signed **version file** (`manifest.json`). The installer installs the latest release if it is newer than the USB stick and the machine has internet (ADR 0019).

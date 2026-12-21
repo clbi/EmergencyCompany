@@ -227,6 +227,14 @@
           },
           "description": "Programs to install on the computers."
         },
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$"
+          },
+          "description": "Winget ids of programs for the Windows computers, for example Mozilla.Firefox (ADR 0030). They can also be chosen on the Computers page."
+        },
         "checkinMinutes": {
           "type": "integer",
           "minimum": 1,

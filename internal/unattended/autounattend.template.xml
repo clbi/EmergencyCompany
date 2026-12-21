@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- {{generatedBy}} Passwords are base64 encoded, not encrypted. -->
+<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+    <settings pass="windowsPE">
+        <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="{{architecture}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+            <SetupUILanguage>
+                <UILanguage>{{uiLanguage}}</UILanguage>
+            </SetupUILanguage>
+            <InputLocale>{{inputLocale}}</InputLocale>
+            <SystemLocale>{{systemLocale}}</SystemLocale>
+            <UILanguage>{{uiLanguage}}</UILanguage>
+            <UserLocale>{{userLocale}}</UserLocale>
+        </component>
+        <component name="Microsoft-Windows-Setup" processorArchitecture="{{architecture}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+            {{#if bypassHardwareChecks}}
+            <RunSynchronous>
+                <RunSynchronousCommand wcm:action="add">
+                    <Order>1</Order>
+                    <Path>reg.exe add HKLM\SYSTEM\Setup\LabConfig /v BypassTPMCheck /t REG_DWORD /d 1 /f</Path>
+                </RunSynchronousCommand>
+                <RunSynchronousCommand wcm:action="add">
+                    <Order>2</Order>
+                    <Path>reg.exe add HKLM\SYSTEM\Setup\LabConfig /v BypassSecureBootCheck /t REG_DWORD /d 1 /f</Path>
+                </RunSynchronousCommand>
+                <RunSynchronousCommand wcm:action="add">
+                    <Order>3</Order>
+                    <Path>reg.exe add HKLM\SYSTEM\Setup\LabConfig /v BypassRAMCheck /t REG_DWORD /d 1 /f</Path>
+                </RunSynchronousCommand>
+            </RunSynchronous>
+            {{/if}}
+            {{#if wipeDisk}}
+            <DiskConfiguration>
+                <Disk wcm:action="add">
+                    <DiskID>{{diskId}}</DiskID>
+                    <WillWipeDisk>true</WillWipeDisk>
+                    <CreatePartitions>
+                        <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>300</Size></CreatePartition>
+                        <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
+                        <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
+                    </CreatePartitions>
+                    <ModifyPartitions>
+                        <ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label></ModifyPartition>
+                        <ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>2</PartitionID></ModifyPartition>
+                        <ModifyPartition wcm:action="add"><Order>3</Order><PartitionID>3</PartitionID><Format>NTFS</Format><Label>Windows</Label><Letter>C</Letter></ModifyPartition>
+                    </ModifyPartitions>
+                </Disk>
+                <WillShowUI>OnError</WillShowUI>
+            </DiskConfiguration>
+            {{/if}}
+            <ImageInstall>
+                <OSImage>
+                    {{#if edition}}
+                    <InstallFrom>
+                        <MetaData wcm:action="add">
+                            <Key>/IMAGE/NAME</Key>
+                            <Value>{{edition}}</Value>
+                        </MetaData>
+                    </InstallFrom>
+                    {{/if}}
+                    {{#if imageIndex}}
+                    <InstallFrom>
+                        <MetaData wcm:action="add">
+                            <Key>/IMAGE/INDEX</Key>
+                            <Value>{{imageIndex}}</Value>
+                        </MetaData>
+                    </InstallFrom>
+                    {{/if}}
+                    {{#if wipeDisk}}
+                    <InstallTo>
+                        <DiskID>{{diskId}}</DiskID>
+                        <PartitionID>3</PartitionID>
+                    </InstallTo>
+                    {{/if}}
+                    <WillShowUI>OnError</WillShowUI>
+                </OSImage>
+            </ImageInstall>
+            <UserData>
+                {{#unless imageIndex}}
+                <ProductKey>
+                    <Key>{{productKey}}</Key>
+                    <WillShowUI>OnError</WillShowUI>
+                </ProductKey>
+                {{/unless}}
+                <AcceptEula>true</AcceptEula>
+                {{#if organization}}
+                <FullName>{{organization}}</FullName>
+                <Organization>{{organization}}</Organization>
+                {{/if}}
+            </UserData>
+        </component>
+    </settings>
+    <settings pass="specialize">
+        <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="{{architecture}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+            <ComputerName>{{computerName}}</ComputerName>
+            {{#if organization}}
+            <RegisteredOrganization>{{organization}}</RegisteredOrganization>
+            {{/if}}
+            <TimeZone>{{timeZone}}</TimeZone>
+        </component>
+        {{#if joinDomain}}
+        <component name="Microsoft-Windows-UnattendedJoin" processorArchitecture="{{architecture}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+            <Identification>
+                <Credentials>
+                    <Domain>{{joinDomain}}</Domain>
+                    <Username>{{joinUser}}</Username>
+                    <Password>{{joinPassword}}</Password>
+                </Credentials>
+                <JoinDomain>{{joinDomain}}</JoinDomain>
+            </Identification>
+        </component>
+        {{/if}}
+        {{#if setupUrl}}
+        <component name="Microsoft-Windows-Deployment" processorArchitecture="{{architecture}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+            <RunSynchronous>
+                <RunSynchronousCommand wcm:action="add">
+                    <Order>1</Order>
+                    <Description>Run the organization's setup script</Description>
+                    <Path>powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$x=New-Object xml;$x.Load('C:\Windows\Panther\unattend.xml');&amp;([scriptblock]::Create($x.unattend.Extensions.SetupScript))"</Path>
+                </RunSynchronousCommand>
+            </RunSynchronous>
+        </component>
+        {{/if}}
+    </settings>
+    <settings pass="oobeSystem">
+        <component name="Microsoft-Windows-International-Core" processorArchitecture="{{architecture}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+            <InputLocale>{{inputLocale}}</InputLocale>
+            <SystemLocale>{{systemLocale}}</SystemLocale>
+            <UILanguage>{{uiLanguage}}</UILanguage>
+            <UserLocale>{{userLocale}}</UserLocale>
+        </component>
+        <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="{{architecture}}" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+            <OOBE>
+                <HideEULAPage>true</HideEULAPage>
+                <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
+                {{#unless joinEntra}}
+                <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+                {{/unless}}
+                {{#if joinDomain}}
+                <HideLocalAccountScreen>true</HideLocalAccountScreen>
+                {{/if}}
+                <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
+                <ProtectYourPC>3</ProtectYourPC>
+            </OOBE>
+            <UserAccounts>
+                {{#if administratorPassword}}
+                <AdministratorPassword>
+                    <Value>{{administratorPassword}}</Value>
+                    <PlainText>false</PlainText>
+                </AdministratorPassword>
+                {{/if}}
+                {{#if localAccount}}
+                <LocalAccounts>
+                    <LocalAccount wcm:action="add">
+                        <Name>{{localAccount}}</Name>
+                        <DisplayName>{{localAccount}}</DisplayName>
+                        <Group>Administrators</Group>
+                        <Password>
+                            <Value>{{accountPassword}}</Value>
+                            <PlainText>false</PlainText>
+                        </Password>
+                    </LocalAccount>
+                </LocalAccounts>
+                {{/if}}
+            </UserAccounts>
+            {{#if autoLogon}}
+            <AutoLogon>
+                <Enabled>true</Enabled>
+                <LogonCount>1</LogonCount>
+                <Username>{{localAccount}}</Username>
+                {{#if joinDomain}}
+                <Domain>.</Domain>
+                {{/if}}
+                <Password>
+                    <Value>{{accountPassword}}</Value>
+                    <PlainText>false</PlainText>
+                </Password>
+            </AutoLogon>
+            {{/if}}
+            {{#if firstLogon}}
+            <FirstLogonCommands>
+                {{#each firstLogon}}
+                <SynchronousCommand wcm:action="add">
+                    <Order>{{order}}</Order>
+                    <CommandLine>{{commandLine}}</CommandLine>
+                    <Description>{{description}}</Description>
+                    <RequiresUserInput>false</RequiresUserInput>
+                </SynchronousCommand>
+                {{/each}}
+            </FirstLogonCommands>
+            {{/if}}
+        </component>
+    </settings>
+    {{#if setupUrl}}
+    <Extensions xmlns="https://github.com/clbi/unattended-installer/extensions">
+        <SetupScript>
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$f = Join-Path $env:WINDIR 'Temp\organization-setup.ps1'
+for ($i = 0; $i -lt 30; $i++) {
+    try { Invoke-WebRequest -UseBasicParsing -Uri '{{setupUrl}}' -OutFile $f; break } catch { Start-Sleep -Seconds 10 }
+}
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash -ne '{{setupSha256}}') { Write-Error 'The setup script has the wrong checksum.'; exit 1 }
+&amp; $f {{setupArguments}}
+        </SetupScript>
+    </Extensions>
+    {{/if}}
+</unattend>

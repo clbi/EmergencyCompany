@@ -1,15 +1,19 @@
 // Package winunattend writes answer files (autounattend.xml) for Windows 11,
-// so that the installation runs without questions (see ADR 0008).
+// so that the installation runs without questions (see ADR 0008). The answer file
+// itself is shared with clbi/unattended-installer (ADR 0030).
 package winunattend
 
 import (
-	"bytes"
-	"encoding/xml"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
-	"text/template"
+	"unicode/utf16"
+
+	"github.com/clbi/emergencycompany/internal/unattended"
 )
 
 // GenericProKey is Microsoft's generic installation key for Windows 11
@@ -104,137 +108,76 @@ func (o *Options) defaults() error {
 	return nil
 }
 
-// SetupCommand is the PowerShell command that downloads the installation script,
-// checks it and runs it.
-func (o *Options) SetupCommand() string {
-	return fmt.Sprintf(`powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$f=Join-Path $env:WINDIR 'Temp\ec-setup.ps1'; `+
-		`for($i=0;$i -lt 30;$i++){try{Invoke-WebRequest -UseBasicParsing -Uri '%s' -OutFile $f; break}catch{Start-Sleep 10}}; `+
-		`if((Get-FileHash -Algorithm SHA256 $f).Hash -ne '%s'){Write-Error 'wrong checksum'; exit 1}; & $f %s"`,
-		o.SetupURL, strings.ToUpper(o.SetupSHA256), o.SetupArgs)
-}
-
 // Generate writes the answer file.
 func Generate(o Options) ([]byte, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err
 	}
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, &o); err != nil {
+	v := unattended.Values{
+		"generatedBy": "Created by EmergencyCompany.", "architecture": "amd64",
+		"uiLanguage": o.UILanguage, "inputLocale": o.Locale, "systemLocale": o.Locale, "userLocale": o.Locale,
+		"bypassHardwareChecks": false, "wipeDisk": true, "diskId": 0,
+		"edition": o.Edition, "imageIndex": 0, "productKey": o.ProductKey,
+		"organization": o.Organization, "computerName": o.ComputerName, "timeZone": o.TimeZone,
+		"joinDomain": "", "joinUser": "", "joinPassword": "", "joinEntra": o.Join == Entra,
+		"setupUrl": o.SetupURL, "setupSha256": strings.ToUpper(o.SetupSHA256), "setupArguments": o.SetupArgs,
+		"administratorPassword": encodePassword(o.AdminPassword, "AdministratorPassword"),
+		// The client agent creates the local account and installs the programs
+		// and updates, so nobody has to sign in.
+		"localAccount": "", "accountPassword": "", "autoLogon": false, "firstLogon": []unattended.Values(nil),
+	}
+	if o.Evaluation {
+		v["edition"], v["imageIndex"], v["productKey"] = "", evaluationImage, ""
+	}
+	if o.Join == SambaAD {
+		v["joinDomain"], v["joinUser"], v["joinPassword"] = o.Domain, o.JoinUser, o.JoinPassword
+	}
+	return unattended.AnswerFile(v)
+}
+
+// evaluationImage is the only image on the Evaluation Center's ISO.
+const evaluationImage = 1
+
+// encodePassword writes a password the way Windows SIM does: base64 of UTF-16
+// with the element's name after it. It is not encryption.
+func encodePassword(pw, element string) string {
+	var b []byte
+	for _, u := range utf16.Encode([]rune(pw + element)) {
+		b = binary.LittleEndian.AppendUint16(b, u)
+	}
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+// USBConfig is the same installation as a config for clbi/unattended-installer,
+// which makes a USB stick from it and a Windows ISO. Windows chooses the
+// computer names. If wipe is set, the stick erases the first disk of every
+// computer that boots from it without asking.
+func USBConfig(o Options, wipe bool) ([]byte, error) {
+	o.ComputerName = "PC" // chosen by Windows, but the rest is checked
+	if err := o.defaults(); err != nil {
 		return nil, err
 	}
-	return buf.Bytes(), nil
+	type obj = map[string]any
+	c := obj{
+		"computerName": "*", "architecture": "amd64", "organization": o.Organization,
+		"edition": o.Edition, "productKey": o.ProductKey,
+		"locale":   obj{"uiLanguage": o.UILanguage, "inputLocale": o.Locale, "systemLocale": o.Locale, "userLocale": o.Locale},
+		"timeZone": o.TimeZone,
+		"account":  obj{"builtInAdministrator": true, "password": o.AdminPassword, "autoLogon": false},
+		"join":     obj{"type": "entra"},
+		"disk":     obj{"wipe": wipe, "id": 0},
+		"updates":  obj{"windowsUpdate": false},
+		"apps":     []string{},
+	}
+	if o.SetupURL != "" {
+		c["setupScript"] = obj{"url": o.SetupURL, "sha256": o.SetupSHA256, "arguments": o.SetupArgs}
+	}
+	if o.Evaluation {
+		c["edition"], c["productKey"], c["imageIndex"] = "", "", evaluationImage
+	}
+	if o.Join == SambaAD {
+		c["join"] = obj{"type": "domain", "domain": o.Domain, "user": o.JoinUser, "password": o.JoinPassword}
+	}
+	b, err := json.MarshalIndent(c, "", "  ")
+	return append(b, '\n'), err
 }
-
-func esc(s string) string {
-	var b bytes.Buffer
-	_ = xml.EscapeText(&b, []byte(s))
-	return b.String()
-}
-
-const component = `processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"`
-
-var tmpl = template.Must(template.New("unattend").Funcs(template.FuncMap{"x": esc}).Parse(`<?xml version="1.0" encoding="utf-8"?>
-<!-- Created by EmergencyCompany. -->
-<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
-  <settings pass="windowsPE">
-    <component name="Microsoft-Windows-International-Core-WinPE" ` + component + `>
-      <SetupUILanguage><UILanguage>{{x .UILanguage}}</UILanguage></SetupUILanguage>
-      <InputLocale>{{x .Locale}}</InputLocale>
-      <SystemLocale>{{x .Locale}}</SystemLocale>
-      <UILanguage>{{x .UILanguage}}</UILanguage>
-      <UserLocale>{{x .Locale}}</UserLocale>
-    </component>
-    <component name="Microsoft-Windows-Setup" ` + component + `>
-      <DiskConfiguration>
-        <Disk wcm:action="add">
-          <DiskID>0</DiskID>
-          <WillWipeDisk>true</WillWipeDisk>
-          <CreatePartitions>
-            <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>300</Size></CreatePartition>
-            <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
-            <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
-          </CreatePartitions>
-          <ModifyPartitions>
-            <ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label></ModifyPartition>
-            <ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>2</PartitionID></ModifyPartition>
-            <ModifyPartition wcm:action="add"><Order>3</Order><PartitionID>3</PartitionID><Format>NTFS</Format><Label>Windows</Label><Letter>C</Letter></ModifyPartition>
-          </ModifyPartitions>
-        </Disk>
-      </DiskConfiguration>
-      <ImageInstall>
-        <OSImage>
-          <InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo>
-          <InstallFrom>
-{{- if .Evaluation}}
-            <MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>1</Value></MetaData>
-{{- else}}
-            <MetaData wcm:action="add"><Key>/IMAGE/NAME</Key><Value>{{x .Edition}}</Value></MetaData>
-{{- end}}
-          </InstallFrom>
-        </OSImage>
-      </ImageInstall>
-      <UserData>
-        <AcceptEula>true</AcceptEula>
-        <FullName>{{x .Organization}}</FullName>
-        <Organization>{{x .Organization}}</Organization>
-{{- if not .Evaluation}}
-        <ProductKey><Key>{{x .ProductKey}}</Key><WillShowUI>OnError</WillShowUI></ProductKey>
-{{- end}}
-      </UserData>
-    </component>
-  </settings>
-  <settings pass="specialize">
-    <component name="Microsoft-Windows-Shell-Setup" ` + component + `>
-      <ComputerName>{{x .ComputerName}}</ComputerName>
-      <RegisteredOrganization>{{x .Organization}}</RegisteredOrganization>
-      <TimeZone>{{x .TimeZone}}</TimeZone>
-    </component>
-{{- if eq .Join "samba-ad"}}
-    <component name="Microsoft-Windows-UnattendedJoin" ` + component + `>
-      <Identification>
-        <Credentials>
-          <Domain>{{x .Domain}}</Domain>
-          <Username>{{x .JoinUser}}</Username>
-          <Password>{{x .JoinPassword}}</Password>
-        </Credentials>
-        <JoinDomain>{{x .Domain}}</JoinDomain>
-      </Identification>
-    </component>
-{{- end}}
-{{- if .SetupURL}}
-    <component name="Microsoft-Windows-Deployment" ` + component + `>
-      <RunSynchronous>
-        <RunSynchronousCommand wcm:action="add">
-          <Order>1</Order>
-          <Description>EmergencyCompany: CA och klientagent</Description>
-          <Path>{{x .SetupCommand}}</Path>
-        </RunSynchronousCommand>
-      </RunSynchronous>
-    </component>
-{{- end}}
-  </settings>
-  <settings pass="oobeSystem">
-    <component name="Microsoft-Windows-International-Core" ` + component + `>
-      <InputLocale>{{x .Locale}}</InputLocale>
-      <SystemLocale>{{x .Locale}}</SystemLocale>
-      <UILanguage>{{x .UILanguage}}</UILanguage>
-      <UserLocale>{{x .Locale}}</UserLocale>
-    </component>
-    <component name="Microsoft-Windows-Shell-Setup" ` + component + `>
-      <OOBE>
-        <HideEULAPage>true</HideEULAPage>
-        <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
-        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
-        <ProtectYourPC>3</ProtectYourPC>
-{{- if eq .Join "samba-ad"}}
-        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
-        <HideLocalAccountScreen>true</HideLocalAccountScreen>
-{{- end}}
-      </OOBE>
-      <UserAccounts>
-        <AdministratorPassword><Value>{{x .AdminPassword}}</Value><PlainText>true</PlainText></AdministratorPassword>
-      </UserAccounts>
-    </component>
-  </settings>
-</unattend>
-`))

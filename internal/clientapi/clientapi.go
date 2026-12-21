@@ -40,6 +40,8 @@ type Report struct {
 	Booted        time.Time `json:"booted,omitempty"`
 	// Packages are the result for each package.
 	Packages []PackageResult `json:"packages,omitempty"`
+	// Apps are the result for each program installed with winget (ADR 0030).
+	Apps []AppResult `json:"apps,omitempty"`
 	// PackageUpgrade says that the agent can update packages (Package.Upgrade)
 	// and install .dmg on Mac. Older agents do not get such packages.
 	PackageUpgrade bool `json:"packageUpgrade,omitempty"`
@@ -95,6 +97,25 @@ type PackageResult struct {
 	Error     string `json:"error,omitempty"`
 }
 
+// AppResult is how it went with a program that is installed with winget.
+type AppResult struct {
+	ID        string `json:"id"`
+	Installed bool   `json:"installed"`
+	Error     string `json:"error,omitempty"`
+}
+
+// Apps are the programs a Windows computer should have, installed for all
+// users with winget by the script from unattended-installer (ADR 0030).
+type Apps struct {
+	// IDs are winget ids, for example Mozilla.Firefox.
+	IDs    []string `json:"ids"`
+	Script string   `json:"script"`
+	SHA256 string   `json:"sha256"`
+	// Upgrade keeps the programs up to date, once a day at UpgradeHour.
+	Upgrade     bool `json:"upgrade,omitempty"`
+	UpgradeHour int  `json:"upgradeHour,omitempty"`
+}
+
 // Instructions is the answer to a check-in: how the computer should be configured.
 type Instructions struct {
 	// CheckinSeconds is the time to the next check-in.
@@ -103,6 +124,8 @@ type Instructions struct {
 	// the settings for Windows Update.
 	Registry []RegistryValue `json:"registry,omitempty"`
 	Packages []Package       `json:"packages,omitempty"`
+	// Apps are programs that winget installs. Windows only.
+	Apps *Apps `json:"apps,omitempty"`
 	// Socd tells where the socd agent should send the logs, if socd exists.
 	Socd *Socd `json:"socd,omitempty"`
 	// Hardening is the hardening script for the computer's platform (ADR 0016).
@@ -371,6 +394,8 @@ type Policy struct {
 	// Packages are programs to install. URL and SHA256 are filled in by
 	// client management for packages that have been uploaded to it.
 	Packages []Package `json:"packages,omitempty"`
+	// Apps are winget ids of programs for the Windows computers (ADR 0030).
+	Apps []string `json:"apps,omitempty"`
 	// CheckinMinutes is the time between check-ins, default 5.
 	CheckinMinutes int `json:"checkinMinutes,omitempty"`
 }

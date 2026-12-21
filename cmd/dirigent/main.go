@@ -105,7 +105,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		return err
 	}
 	go bs.Watch(ctx)
-	env := &Env{Hosts: reg, Discovery: disc, Directory: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
+	env := &Env{Hosts: reg, Discovery: disc, Directory: kat, Secrets: sec, StateDir: stateDir, Logs: exp, Log: log,
 		GUIURLs: func() []string { return guiURLs(listen, guiAddrs(sm)) }, M365: &m365tenant.Capability{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
 	env.M365.Deps = capabilityDeps{env}
 	env.Phones = phoneprofile.New(stateDir, capabilityDeps{env}, log)
@@ -215,7 +215,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	remainingAPI := auth.Wrap(env.remainingAPI())
 	mux.Handle("/api/remaining", remainingAPI)
 	mux.Handle("/api/remaining/", remainingAPI)
-	computersAPI := auth.Wrap(env.computersAPI(ctx))
+	computersAPI := auth.Wrap(env.computersAPI(ctx, auth.User))
 	mux.Handle("/api/datorer", computersAPI)
 	mux.Handle("/api/datorer/", computersAPI)
 	mux.Handle("/", auth.Wrap(gui.Handler(eng, useradmin.Handler(useradmin.Config{
