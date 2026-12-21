@@ -1,6 +1,6 @@
 //go:build sambaintegration
 
-// Körs i Samba-avbilden som root med CAP_SYS_ADMIN, se
+// Runs in the Samba image as root with CAP_SYS_ADMIN, see
 // .github/workflows/samba-image.yml.
 package sambaad
 
@@ -28,7 +28,7 @@ func containerIP(t *testing.T) string {
 			return n.IP.String()
 		}
 	}
-	t.Fatal("ingen adress")
+	t.Fatal("no address")
 	return ""
 }
 
@@ -37,12 +37,12 @@ func TestSambaADAgainstKatalog(t *testing.T) {
 	defer cancel()
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	ip := containerIP(t)
-	// Ingen t.TempDir: samba skriver till katalogen tills containern stoppas.
+	// No t.TempDir: samba writes to the directory until the container stops.
 	tmp, err := os.MkdirTemp("", "sambaad")
 	must(t, err)
 
-	// Katalogen: anna fick lösenord innan Samba fanns (bara NT-hash), bo
-	// efter (klartext en gång).
+	// The directory: anna got a password before Samba existed (only NT hash), bo
+	// after (plain text once).
 	dir, err := ldap.OpenDirectory(filepath.Join(tmp, "katalog.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +88,7 @@ func TestSambaADAgainstKatalog(t *testing.T) {
 	f := &fileServer{s: s, shares: shares, log: log}
 	f.ensure(ctx, st)
 	if !f.done[filepath.Join(shares["hem"], "anna")] || !f.done[shares["gemensam"]] {
-		t.Fatalf("utdelningarna fick inga rättigheter: %v", f.done)
+		t.Fatalf("the shares got no permissions: %v", f.done)
 	}
 
 	for i := 0; ; i++ {
@@ -98,7 +98,7 @@ func TestSambaADAgainstKatalog(t *testing.T) {
 			break
 		}
 		if i > 60 {
-			t.Fatal("samba startade inte")
+			t.Fatal("samba did not start")
 		}
 		time.Sleep(time.Second)
 	}
@@ -118,54 +118,54 @@ func TestSambaADAgainstKatalog(t *testing.T) {
 		o, _ := run("", "cat", s.conf())
 		t.Log(o)
 	}
-	// anna loggar in med NT-hashen från katalogen (NTLM) och når sin hemkatalog.
+	// anna signs in with the NT hash from the directory (NTLM) and reaches her home directory.
 	if out, err := run("", "smbclient", "//"+ip+"/hem", "-U", "EXEMPEL\\anna%Annas-losen-123", "-c", "cd anna; mkdir dokument; ls"); err != nil || !strings.Contains(out, "dokument") {
-		t.Fatalf("anna i hem: %v\n%s", err, out)
+		t.Fatalf("anna in hem: %v\n%s", err, out)
 	}
-	// bo fick lösenordet i klartext, så Kerberos med AES fungerar.
+	// bo got the password in plain text, so Kerberos with AES works.
 	if out, err := run("Bos-losenord-456\n", "kinit", "bo@AD.EXEMPEL.SE"); err != nil {
 		t.Fatalf("kinit bo: %v %s", err, out)
 	}
 	if out, err := run("", "klist", "-e"); err != nil || !strings.Contains(out, "aes256") {
-		t.Fatalf("bo saknar AES-biljett: %v\n%s", err, out)
+		t.Fatalf("bo lacks an AES ticket: %v\n%s", err, out)
 	}
 	if out, err := run("", "smbclient", "//dc1.ad.exempel.se/gemensam", "--use-kerberos=required", "-c", "mkdir rapporter; ls"); err != nil || !strings.Contains(out, "rapporter") {
-		t.Fatalf("bo i gemensam med Kerberos: %v\n%s", err, out)
+		t.Fatalf("bo in gemensam with Kerberos: %v\n%s", err, out)
 	}
-	// bo når inte annas hemkatalog.
+	// bo does not reach anna's home directory.
 	if out, err := run("", "smbclient", "//"+ip+"/hem", "-U", "EXEMPEL\\bo%Bos-losenord-456", "-c", "cd anna; ls"); err == nil && strings.Contains(out, "dokument") {
-		t.Fatalf("bo kom åt annas hemkatalog:\n%s", out)
+		t.Fatalf("bo got at anna's home directory:\n%s", out)
 	}
-	// anna är domänadministratör via katalogens admins.
+	// anna is a domain administrator via the directory's admins.
 	if out, err := run("", "samba-tool", "group", "listmembers", "Domain Admins", "--configfile="+s.conf()); err != nil || !strings.Contains(out, "anna") {
 		t.Fatalf("Domain Admins: %v %s", err, out)
 	}
-	// Anslutningskontot får skapa datorkonton men inte användare.
+	// The join account may create computer accounts but not users.
 	if out, err := run("", "samba-tool", "computer", "create", "PC-0001", "-H", "ldap://"+ip, "-U", "EXEMPEL\\ec-join%Join-losen-321"); err != nil {
-		t.Fatalf("ec-join kan inte skapa dator: %v %s", err, out)
+		t.Fatalf("ec-join cannot create a computer: %v %s", err, out)
 	}
-	if _, err := run("", "samba-tool", "user", "create", "inkräktare", "Hemligt-12345", "-H", "ldap://"+ip, "-U", "EXEMPEL\\ec-join%Join-losen-321"); err == nil {
-		t.Fatal("ec-join fick skapa en användare")
+	if _, err := run("", "samba-tool", "user", "create", "intruder", "Hemligt-12345", "-H", "ldap://"+ip, "-U", "EXEMPEL\\ec-join%Join-losen-321"); err == nil {
+		t.Fatal("ec-join could create a user")
 	}
-	// DNS för domänen finns, så Windows hittar domänkontrollanten.
+	// DNS for the domain exists, so Windows finds the domain controller.
 	r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(ip, "53"))
 	}}
 	if _, srvs, err := r.LookupSRV(ctx, "ldap", "tcp", "dc._msdcs.ad.exempel.se"); err != nil || len(srvs) == 0 {
-		t.Fatalf("SRV för domänkontrollanten: %v", err)
+		t.Fatalf("SRV for the domain controller: %v", err)
 	}
 
-	// Ändringar i katalogen följer med: bo stängs av och byter lösenord.
+	// Changes in the directory follow: bo is disabled and changes password.
 	u, _ := dir.User("bo")
 	u.Disabled = true
 	_, err = dir.PutUser(u)
 	must(t, err)
 	must(t, syncOnce(ctx, client, kat.URL, s, st, filepath.Join(tmp, "synk.json"), log))
 	if _, err := run("", "smbclient", "//"+ip+"/gemensam", "-U", "EXEMPEL\\bo%Bos-losenord-456", "-c", "ls"); err == nil {
-		t.Fatal("avstängd användare kom in")
+		t.Fatal("a disabled user got in")
 	}
 	if ops := Plan(dir.Sync(), st); len(ops) != 0 {
-		t.Fatalf("synken konvergerar inte: %v", kinds(ops))
+		t.Fatalf("the sync does not converge: %v", kinds(ops))
 	}
 }
 

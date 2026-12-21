@@ -9,20 +9,20 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
-// AdminsGroup är katalogens grupp vars medlemmar också blir domänadministratörer.
+// AdminsGroup is the directory's group whose members also become domain administrators.
 const AdminsGroup = "admins"
 
-// DomainAdmins är AD:s inbyggda grupp för administratörer.
+// DomainAdmins is AD's built-in group for administrators.
 const DomainAdmins = "Domain Admins"
 
-// State är det som synken senast tillämpat i Samba AD, så att bara
-// ändringar behöver göras.
+// State is what the sync last applied in Samba AD, so that only
+// changes need to be made.
 type State struct {
 	Users  map[string]UserState  `json:"users"`
 	Groups map[string]GroupState `json:"groups"`
 }
 
-// UserState är en synkad användare.
+// UserState is a synced user.
 type UserState struct {
 	GivenName   string `json:"givenName"`
 	Surname     string `json:"surname"`
@@ -32,16 +32,16 @@ type UserState struct {
 	NTHash      string `json:"ntHash,omitempty"`
 }
 
-// GroupState är en synkad grupp. Members är bara de medlemmar som synken
-// lagt till; andra medlemmar i AD lämnas orörda.
+// GroupState is a synced group. Members are only the members that the sync
+// has added; other members in AD are left untouched.
 type GroupState struct {
-	// Builtin är en grupp som fanns i AD innan synken, som Domain Admins.
-	// Den tas aldrig bort.
+	// Builtin is a group that existed in AD before the sync, like Domain Admins.
+	// It is never removed.
 	Builtin bool     `json:"builtin,omitempty"`
 	Members []string `json:"members"`
 }
 
-// LoadState läser tillståndet, eller ger ett tomt.
+// LoadState reads the state, or gives an empty one.
 func LoadState(path string) (*State, error) {
 	s := &State{Users: map[string]UserState{}, Groups: map[string]GroupState{}}
 	b, err := os.ReadFile(path)
@@ -63,7 +63,7 @@ func LoadState(path string) (*State, error) {
 	return s, nil
 }
 
-// Save sparar tillståndet.
+// Save saves the state.
 func (s *State) Save(path string) error {
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -76,42 +76,42 @@ func (s *State) Save(path string) error {
 	return os.Rename(tmp, path)
 }
 
-// OpKind är en sorts ändring i Samba AD.
+// OpKind is a kind of change in Samba AD.
 type OpKind string
 
-// Ändringar som synken gör.
+// Changes that the sync makes.
 const (
-	CreateUser    OpKind = "skapa användare"
-	UpdateUser    OpKind = "uppdatera användare"
-	SetPassword   OpKind = "sätt lösenord"
-	SetNTHash     OpKind = "sätt NT-hash"
-	DisableUser   OpKind = "stäng av användare"
-	EnableUser    OpKind = "slå på användare"
-	DeleteUser    OpKind = "ta bort användare"
-	CreateGroup   OpKind = "skapa grupp"
-	AddMembers    OpKind = "lägg till medlemmar"
-	RemoveMembers OpKind = "ta bort medlemmar"
-	DeleteGroup   OpKind = "ta bort grupp"
+	CreateUser    OpKind = "create user"
+	UpdateUser    OpKind = "update user"
+	SetPassword   OpKind = "set password"
+	SetNTHash     OpKind = "set NT hash"
+	DisableUser   OpKind = "disable user"
+	EnableUser    OpKind = "enable user"
+	DeleteUser    OpKind = "delete user"
+	CreateGroup   OpKind = "create group"
+	AddMembers    OpKind = "add members"
+	RemoveMembers OpKind = "remove members"
+	DeleteGroup   OpKind = "delete group"
 )
 
-// Op är en ändring.
+// Op is a change.
 type Op struct {
 	Kind     OpKind
-	Name     string // användare eller grupp
+	Name     string // user or group
 	User     UserState
-	Password string   // klartext för SetPassword
-	Members  []string // för AddMembers och RemoveMembers
+	Password string   // plain text for SetPassword
+	Members  []string // for AddMembers and RemoveMembers
 }
 
-// reserved är konton och grupper i AD som synken aldrig rör, även om
-// katalogen har samma namn.
+// reserved are accounts and groups in AD that the sync never touches, even if
+// the directory has the same name.
 var reserved = map[string]bool{
 	"administrator": true, "guest": true, "krbtgt": true, JoinAccount: true,
 }
 
-// Plan räknar ut ändringarna som behövs för att Samba AD ska motsvara
-// katalogen. Användare tas bort före grupper skapas, och grupper skapas
-// innan medlemmar läggs till.
+// Plan works out the changes needed for Samba AD to match
+// the directory. Users are removed before groups are created, and groups are created
+// before members are added.
 func Plan(want ldap.SyncData, st *State) []Op {
 	var ops []Op
 	wantUsers := map[string]bool{}
@@ -121,7 +121,7 @@ func Plan(want ldap.SyncData, st *State) []Op {
 		}
 		wantUsers[u.UID] = true
 		us := UserState{GivenName: u.GivenName, Surname: u.Surname, DisplayName: u.DisplayName, Mail: u.Mail,
-			// Utan lösenord går kontot inte att använda, så det hålls avstängt.
+			// Without a password the account cannot be used, so it is kept disabled.
 			Disabled: u.Disabled || (u.NTHash == "" && u.Password == "")}
 		old, exists := st.Users[u.UID]
 		if !exists {
@@ -143,7 +143,7 @@ func Plan(want ldap.SyncData, st *State) []Op {
 		}
 	}
 
-	// Grupper. Katalogens admins blir också medlemmar i Domain Admins.
+	// Groups. The directory's admins also become members of Domain Admins.
 	wantGroups := map[string][]string{}
 	for _, g := range want.Groups {
 		if reserved[g.CN] {
@@ -197,7 +197,7 @@ func Plan(want ldap.SyncData, st *State) []Op {
 			}
 		}
 		for _, m := range old.Members {
-			// Borttagna användare försvinner ur grupperna av sig själva.
+			// Removed users disappear from the groups by themselves.
 			if !wantSet[m] && wantUsers[m] {
 				remove = append(remove, m)
 			}
@@ -214,12 +214,12 @@ func Plan(want ldap.SyncData, st *State) []Op {
 	return ops
 }
 
-// Apply uppdaterar tillståndet efter att en ändring gjorts.
+// Apply updates the state after a change has been made.
 func (s *State) Apply(op Op) {
 	switch op.Kind {
 	case CreateUser:
 		u := op.User
-		u.Disabled = true // skapas avstängd tills lösenordet är satt
+		u.Disabled = true // created disabled until the password is set
 		s.Users[op.Name] = u
 	case UpdateUser:
 		u := s.Users[op.Name]

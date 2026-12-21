@@ -10,15 +10,15 @@ import (
 	"strings"
 )
 
-// JoinAccount är kontot som Windows-datorer ansluts till domänen med.
+// JoinAccount is the account Windows computers are joined to the domain with.
 const JoinAccount = "ec-join"
 
-// Runner kör ett kommando och ger utdata. Utbytbar i tester.
+// Runner runs a command and gives the output. Replaceable in tests.
 type Runner func(ctx context.Context, stdin string, name string, args ...string) ([]byte, error)
 
-// Samba kör Sambas kommandoradsverktyg mot en domän i Dir.
+// Samba runs Samba's command-line tools against a domain in Dir.
 type Samba struct {
-	Dir   string // targetdir för provisioneringen, till exempel /data/samba
+	Dir   string // targetdir for the provisioning, for example /data/samba
 	Realm string // AD.EXEMPEL.SE
 	Run   Runner
 }
@@ -30,13 +30,13 @@ func (s *Samba) userDN(uid string) string {
 	return "CN=" + escapeDN(uid) + ",CN=Users," + s.baseDN()
 }
 
-// Provisioned säger om domänen redan är skapad.
+// Provisioned says whether the domain has already been created.
 func (s *Samba) Provisioned() bool {
 	_, err := os.Stat(s.samLDB())
 	return err == nil
 }
 
-// BaseDN ger domänens bas-DN, till exempel DC=ad,DC=exempel,DC=se.
+// BaseDN gives the domain's base DN, for example DC=ad,DC=exempel,DC=se.
 func BaseDN(realm string) string {
 	parts := strings.Split(strings.ToLower(realm), ".")
 	for i, p := range parts {
@@ -54,7 +54,7 @@ func (s *Samba) tool(ctx context.Context, stdin string, args ...string) ([]byte,
 	return s.Run(ctx, stdin, "samba-tool", append(args, "--configfile="+s.conf())...)
 }
 
-// ProvisionOptions är det som behövs för att skapa domänen.
+// ProvisionOptions is what is needed to create the domain.
 type ProvisionOptions struct {
 	NetBIOS       string
 	HostName      string
@@ -63,9 +63,9 @@ type ProvisionOptions struct {
 	AdminPassword string
 }
 
-// Provision skapar domänen och sätter lösenordsregler som passar synken:
-// katalogen bestämmer lösenorden, så AD ska varken kräva komplexitet,
-// historik eller byten.
+// Provision creates the domain and sets password rules that suit the sync:
+// the directory decides the passwords, so AD should require neither complexity,
+// history nor changes.
 func (s *Samba) Provision(ctx context.Context, o ProvisionOptions) error {
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		return err
@@ -76,8 +76,8 @@ func (s *Samba) Provision(ctx context.Context, o ProvisionOptions) error {
 		"--host-name=" + o.HostName, "--host-ip=" + o.IP,
 		"--targetdir=" + s.Dir,
 		"--adminpass=" + o.AdminPassword,
-		// Bara domänens adress: med värdens nätverk lyssnar katalogen
-		// redan på 389 och DNS på 53 på alla andra adresser.
+		// Only the domain's address: with the host's network the directory already
+		// listens on 389 and DNS on 53 on all other addresses.
 		"--option=interfaces = " + o.IP,
 		"--option=bind interfaces only = yes",
 	}
@@ -85,21 +85,21 @@ func (s *Samba) Provision(ctx context.Context, o ProvisionOptions) error {
 		args = append(args, "--option=dns forwarder = "+o.DNSForwarder)
 	}
 	if _, err := s.Run(ctx, "", "samba-tool", args...); err != nil {
-		return fmt.Errorf("provisionera domänen: %w", err)
+		return fmt.Errorf("provision the domain: %w", err)
 	}
 	if _, err := s.tool(ctx, "", "domain", "passwordsettings", "set",
 		"--complexity=off", "--history-length=0", "--min-pwd-age=0", "--max-pwd-age=0", "--min-pwd-length=8"); err != nil {
-		return fmt.Errorf("lösenordsregler: %w", err)
+		return fmt.Errorf("password rules: %w", err)
 	}
 	return nil
 }
 
-// Krb5Conf ger den krb5.conf som provisioneringen skrev.
+// Krb5Conf gives the krb5.conf that the provisioning wrote.
 func (s *Samba) Krb5Conf() ([]byte, error) {
 	return os.ReadFile(filepath.Join(s.Dir, "private", "krb5.conf"))
 }
 
-// AddShares lägger till filserverns utdelningar i smb.conf om de saknas.
+// AddShares adds the file server's shares to smb.conf if they are missing.
 func (s *Samba) AddShares(shares map[string]string) error {
 	b, err := os.ReadFile(s.conf())
 	if err != nil {
@@ -113,8 +113,8 @@ func (s *Samba) AddShares(shares map[string]string) error {
 		if err := os.MkdirAll(shares[name], 0o770); err != nil {
 			return err
 		}
-		// Samba öppnar filerna som användaren, som måste kunna gå igenom
-		// katalogerna ovanför utdelningen.
+		// Samba opens the files as the user, who must be able to traverse
+		// the directories above the share.
 		if err := traversable(filepath.Dir(shares[name])); err != nil {
 			return err
 		}
@@ -123,13 +123,13 @@ func (s *Samba) AddShares(shares map[string]string) error {
 	return os.WriteFile(s.conf(), []byte(conf), 0o644)
 }
 
-// SetACL sätter en NT-ACL (SDDL) på en katalog i en utdelning.
+// SetACL sets an NT ACL (SDDL) on a directory in a share.
 func (s *Samba) SetACL(ctx context.Context, path, sddl string) error {
 	_, err := s.tool(ctx, "", "ntacl", "set", sddl, path)
 	return err
 }
 
-// SID ger SID för ett konto eller en grupp.
+// SID gives the SID for an account or a group.
 func (s *Samba) SID(ctx context.Context, name string) (string, error) {
 	out, err := s.Run(ctx, "", "wbinfo", "--name-to-sid", name)
 	if err == nil {
@@ -137,7 +137,7 @@ func (s *Samba) SID(ctx context.Context, name string) (string, error) {
 			return f[0], nil
 		}
 	}
-	// wbinfo kräver att samba kör; läs annars direkt ur databasen.
+	// wbinfo requires samba to run; otherwise read directly from the database.
 	out, err = s.Run(ctx, "", "ldbsearch", "-H", s.samLDB(), "(sAMAccountName="+name+")", "objectSid")
 	if err != nil {
 		return "", err
@@ -147,14 +147,14 @@ func (s *Samba) SID(ctx context.Context, name string) (string, error) {
 			return strings.TrimSpace(v), nil
 		}
 	}
-	return "", fmt.Errorf("hittar inte %s", name)
+	return "", fmt.Errorf("cannot find %s", name)
 }
 
-// CreateJoinAccount skapar kontot som får ansluta datorer, och ger det rätt
-// att skapa och sköta datorkonton i CN=Computers, men inget annat.
+// CreateJoinAccount creates the account that may join computers, and gives it the right
+// to create and manage computer accounts in CN=Computers, but nothing else.
 func (s *Samba) CreateJoinAccount(ctx context.Context, password string) error {
 	if _, err := s.tool(ctx, "", "user", "create", JoinAccount, password,
-		"--use-username-as-cn", "--description=Ansluter datorer till domänen (EmergencyCompany)"); err != nil &&
+		"--use-username-as-cn", "--description=Joins computers to the domain (EmergencyCompany)"); err != nil &&
 		!strings.Contains(err.Error(), "already exists") {
 		return err
 	}
@@ -165,20 +165,20 @@ func (s *Samba) CreateJoinAccount(ctx context.Context, password string) error {
 	if err != nil {
 		return err
 	}
-	// bf967a86-... är objektklassen computer.
+	// bf967a86-... is the object class computer.
 	const computer = "bf967a86-0de6-11d0-a285-00aa003049e2"
 	sddl := fmt.Sprintf("(OA;CI;CCDC;%s;;%s)(OA;CIIO;GA;;%s;%s)", computer, sid, computer, sid)
 	_, err = s.tool(ctx, "", "dsacl", "set", "--action=allow", "--objectdn=CN=Computers,"+s.baseDN(), "--sddl="+sddl)
 	return err
 }
 
-// SetJoinPassword sätter anslutningskontots lösenord.
+// SetJoinPassword sets the join account's password.
 func (s *Samba) SetJoinPassword(ctx context.Context, password string) error {
 	_, err := s.tool(ctx, "", "user", "setpassword", JoinAccount, "--newpassword="+password)
 	return err
 }
 
-// Do utför en ändring från synken.
+// Do performs a change from the sync.
 func (s *Samba) Do(ctx context.Context, op Op) error {
 	switch op.Kind {
 	case CreateUser:
@@ -196,8 +196,8 @@ func (s *Samba) Do(ctx context.Context, op Op) error {
 		if _, err := s.tool(ctx, "", "user", "setexpiry", op.Name, "--noexpiry"); err != nil {
 			return err
 		}
-		// Lösenord byts i katalogen, inte i Windows: neka "Change Password"
-		// för användaren själv och alla andra.
+		// Passwords are changed in the directory, not in Windows: deny "Change Password"
+		// for the user themselves and everyone else.
 		const changePassword = "ab721a53-1e2f-11d0-9819-00aa0040529b"
 		if _, err := s.tool(ctx, "", "dsacl", "set", "--action=deny", "--objectdn="+s.userDN(op.Name),
 			"--sddl=(OD;;CR;"+changePassword+";;PS)(OD;;CR;"+changePassword+";;WD)"); err != nil {
@@ -221,7 +221,7 @@ func (s *Samba) Do(ctx context.Context, op Op) error {
 	case SetNTHash:
 		raw, err := hex.DecodeString(op.User.NTHash)
 		if err != nil || len(raw) != 16 {
-			return fmt.Errorf("ogiltig NT-hash för %s", op.Name)
+			return fmt.Errorf("invalid NT hash for %s", op.Name)
 		}
 		return s.modify(ctx, op.Name, "unicodePwd", base64.StdEncoding.EncodeToString(raw), true)
 	case DisableUser:
@@ -252,12 +252,12 @@ func (s *Samba) Do(ctx context.Context, op Op) error {
 		_, err := s.tool(ctx, "", "group", "delete", op.Name)
 		return err
 	}
-	return fmt.Errorf("okänd ändring %q", op.Kind)
+	return fmt.Errorf("unknown change %q", op.Kind)
 }
 
-// modify sätter ett attribut direkt i databasen. Ett tomt värde tar bort
-// attributet. hash betyder att värdet är en NT-hash (base64) som skrivs
-// förbi lösenordskontrollen, så som Samba själv gör vid migrering.
+// modify sets an attribute directly in the database. An empty value removes
+// the attribute. hash means that the value is an NT hash (base64) that is written
+// past the password check, as Samba itself does when migrating.
 func (s *Samba) modify(ctx context.Context, uid, attr, value string, hash bool) error {
 	var ldif strings.Builder
 	fmt.Fprintf(&ldif, "dn: %s\nchangetype: modify\n", s.userDN(uid))
@@ -278,8 +278,8 @@ func (s *Samba) modify(ctx context.Context, uid, attr, value string, hash bool) 
 	return err
 }
 
-// traversable ger alla rätt att gå igenom dir och katalogerna ovanför (men
-// inte lista dem), upp till roten.
+// traversable gives everyone the right to traverse dir and the directories above (but
+// not list them), up to the root.
 func traversable(dir string) error {
 	for d := dir; d != "/" && d != "."; d = filepath.Dir(d) {
 		st, err := os.Stat(d)
@@ -295,23 +295,23 @@ func traversable(dir string) error {
 	return nil
 }
 
-// RestoreDir är katalogen under /data där en backup läggs för att läsas
-// tillbaka vid nästa start (se vardbackup).
+// RestoreDir is the directory under /data where a backup is put to be read
+// back at the next start (see vardbackup).
 const RestoreDir = "aterstall"
 
-// RestoreFile ger den senaste Samba-backupen i dir, eller "" om det inte
-// finns någon.
+// RestoreFile gives the latest Samba backup in dir, or "" if there is
+// none.
 func RestoreFile(dir string) string {
 	files, _ := filepath.Glob(filepath.Join(dir, "samba-backup-*.tar.bz2"))
 	if len(files) == 0 {
 		return ""
 	}
-	return files[len(files)-1] // namnen sorteras efter tid
+	return files[len(files)-1] // the names sort by time
 }
 
-// nextNames ger namn att prova för den återställda domänkontrollanten:
-// Samba vägrar återanvända namnet som backupen togs på, så dc1 blir dc2,
-// dc3 och så vidare.
+// nextNames gives names to try for the restored domain controller:
+// Samba refuses to reuse the name the backup was taken on, so dc1 becomes dc2,
+// dc3 and so on.
 func nextNames(host string, n int) []string {
 	base := strings.TrimRight(host, "0123456789")
 	num := 1
@@ -329,8 +329,8 @@ func nextNames(host string, n int) []string {
 	return out
 }
 
-// Restore läser tillbaka en offline-backup från samba-tool till Dir och ger
-// domänkontrollantens nya namn. Dir får inte finnas.
+// Restore reads back an offline backup from samba-tool to Dir and gives
+// the domain controller's new name. Dir must not exist.
 func (s *Samba) Restore(ctx context.Context, file, host, ip string) (string, error) {
 	var last error
 	for _, name := range nextNames(host, 5) {
@@ -342,11 +342,11 @@ func (s *Samba) Restore(ctx context.Context, file, host, ip string) (string, err
 		if err == nil {
 			return name, nil
 		}
-		// Ett namn som redan finns i backupen lämnar en halv katalog.
+		// A name that already exists in the backup leaves a half directory.
 		last = err
 		if rerr := os.RemoveAll(s.Dir); rerr != nil {
 			return "", rerr
 		}
 	}
-	return "", fmt.Errorf("återställ domänen: %w", last)
+	return "", fmt.Errorf("restore the domain: %w", last)
 }
