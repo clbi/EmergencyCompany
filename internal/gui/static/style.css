@@ -86,3 +86,7 @@ td.nowrap { white-space:nowrap; }
 .remaining .done .title { font-weight:400; color:var(--ok); }
 .remaining .links { display:flex; gap:1rem; flex-wrap:wrap; font-size:.9rem; }
 .remaining button { font-size:.85rem; padding:.2rem .6rem; white-space:nowrap; }
+[hidden] { display:none !important; }
+h3 { font-size:1rem; margin:1rem 0 .25rem; }
+pre.instructions { white-space:pre-wrap; font:inherit; }
+.secret img { background:white; max-width:100%; }

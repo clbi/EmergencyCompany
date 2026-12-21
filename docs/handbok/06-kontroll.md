@@ -23,6 +23,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 - [ ] `https://valv.<domain>`: the entries for RADIUS and socd exist, and a member of `admins` sees *The services' passwords*.
 - [ ] The **Computers** page in the conductor: all hosts answer and no services are red. The bars for CPU and memory on each host show the load right now and turn red at 90 %; a host that stays there needs fewer services or more memory.
 - [ ] Wi-Fi: a phone connects with username and password (EAP-TTLS, PAP).
+- [ ] A phone profile emailed from the Users page installs on a phone, which then reaches `https://chatt.<domain>` over 4G with the VPN on.
 - [ ] `https://vpn.<domain>`: a phone adds a device, scans the QR code and reaches `https://chatt.<domain>` over 4G.
 - [ ] `\\filer.<domain>\gemensam` and `\\filer.<domain>\hem` open with username and password from the directory.
 - [ ] `https://soc.<domain>`: sign-in with the password from the vault works, and there are logs from the conductor, the host and the services. Add a passkey there.

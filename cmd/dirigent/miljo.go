@@ -168,7 +168,8 @@ func (env *Env) vpnDevices(ctx context.Context) ([]miljo.VPNDevice, error) {
 }
 
 // removeVPNDevices removes the devices that are in old but not in cur from
-// the VPN. Devices are only added on the VPN page, where the key is made.
+// the VPN. Devices are only added on the VPN page or with a phone profile,
+// where the key is made.
 func (env *Env) removeVPNDevices(ctx context.Context, old, cur *miljo.Foretaget) error {
 	keep := map[string]bool{}
 	for _, d := range cur.VPN.Devices {

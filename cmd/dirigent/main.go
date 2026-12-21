@@ -21,6 +21,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/cccpscan"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
+	"github.com/clbi/emergencycompany/internal/conductor/phoneprofile"
 	"github.com/clbi/emergencycompany/internal/gui"
 	"github.com/clbi/emergencycompany/internal/guiauth"
 	"github.com/clbi/emergencycompany/internal/hosts"
@@ -107,6 +108,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	env := &Env{Hosts: reg, Discovery: disc, Katalog: kat, Secrets: sec, StateDir: stateDir, Logs: exp,
 		GUIURLs: func() []string { return guiURLs(listen, guiAddrs(sm)) }, M365: &m365tenant.Capability{Store: ms}, Export: xs, Backup: bs, LocalAddrs: localAddrs}
 	env.M365.Deps = capabilityDeps{env}
+	env.Phones = phoneprofile.New(stateDir, capabilityDeps{env}, log)
 	if sm != nil {
 		log.Info("the conductor runs on the same machine as the host")
 		env.SammaMaskin = sm
@@ -180,6 +182,8 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	})
 	mux.Handle("/api/m365", auth.Wrap(env.M365.API()))
 	mux.Handle("/api/m365/", auth.Wrap(env.M365.API()))
+	mux.Handle("/api/phones", auth.Wrap(env.Phones.API()))
+	mux.Handle("/api/phones/", auth.Wrap(env.Phones.API()))
 	exportAPI := auth.Wrap(env.exportAPI(func() string { return env.savedAnswer(conductor.QDomain) }, auth.User))
 	mux.Handle("/api/export", exportAPI)
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
@@ -204,8 +208,9 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	mux.Handle("/api/datorer", computersAPI)
 	mux.Handle("/api/datorer/", computersAPI)
 	mux.Handle("/", auth.Wrap(gui.Handler(eng, useradmin.Handler(useradmin.Config{
-		Directory: kat.Directory,
-		Domain:    func() string { return env.savedAnswer(conductor.QDomain) },
+		Directory:   kat.Directory,
+		Domain:      func() string { return env.savedAnswer(conductor.QDomain) },
+		UserDeleted: env.Phones.RemoveUser,
 	}))))
 	// Every successful change in the GUI becomes a commit in the environment repo.
 	handler := mstore.middleware(auth.User, mux)
