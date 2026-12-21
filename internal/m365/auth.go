@@ -57,7 +57,7 @@ func TenantID(ctx context.Context, hc *http.Client, login, tenant string) (strin
 		return "", fmt.Errorf("the tenant %s does not exist at Microsoft", tenant)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("Microsoft's sign-in answered %s", resp.Status)
+		return "", fmt.Errorf("the Microsoft sign-in answered %s", resp.Status)
 	}
 	var doc struct {
 		Issuer string `json:"issuer"`

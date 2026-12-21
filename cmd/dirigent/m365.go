@@ -459,7 +459,7 @@ func (env *Env) m365Domain(ctx context.Context, sc *plan.StepContext) error {
 					return err
 				}
 				if !ok {
-					return errors.New("Microsoft does not see the record yet. DNS changes can take a while; try again in a few minutes")
+					return errors.New("the record is not visible to Microsoft yet; DNS changes can take a while, try again in a few minutes")
 				}
 				return nil
 			},
