@@ -35,7 +35,7 @@ func TestPairingEndToEnd(t *testing.T) {
 	code := <-codes
 	ca, _ := pki.NewCA("dirigent")
 
-	// Vänta tills värden lyssnar.
+	// Wait until the host listens.
 	for i := 0; i < 50; i++ {
 		if c, err := net.Dial("tcp", addr); err == nil {
 			_ = c.Close()
@@ -49,10 +49,10 @@ func TestPairingEndToEnd(t *testing.T) {
 		wrong = "111111"
 	}
 	if _, err := Pair(ctx, ca, addr, wrong); !errors.Is(err, ErrWrongCode) {
-		t.Fatalf("väntade ErrWrongCode, fick %v", err)
+		t.Fatalf("expected ErrWrongCode, got %v", err)
 	}
 	if Paired(dir) {
-		t.Fatal("värden parades med fel kod")
+		t.Fatal("the host was paired with the wrong code")
 	}
 	res, err := Pair(ctx, ca, addr, code)
 	if err != nil {
@@ -65,10 +65,10 @@ func TestPairingEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !Paired(dir) {
-		t.Fatal("certifikaten sparades inte")
+		t.Fatal("the certificates were not saved")
 	}
 
-	// Med de sparade certifikaten ska värdagentens API gå att nå med dirigentens klientcert.
+	// With the saved certificates the host agent's API must be reachable with the conductor's client cert.
 	srvCert, err := tls.LoadX509KeyPair(dir+"/vard.crt", dir+"/vard.key")
 	if err != nil {
 		t.Fatal(err)
@@ -100,10 +100,10 @@ func TestCodeRotatesAfterTooManyAttempts(t *testing.T) {
 	select {
 	case second := <-codes:
 		if second == first && first != "" {
-			t.Log("ny kod råkade bli samma")
+			t.Log("the new code happened to be the same")
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("koden byttes inte")
+		t.Fatal("the code was not changed")
 	}
 }
 
@@ -129,7 +129,7 @@ func TestDiscovery(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("hittade inte värden: %+v", d.Hosts(time.Minute))
+	t.Fatalf("did not find the host: %+v", d.Hosts(time.Minute))
 }
 
 func TestBroadcastOf(t *testing.T) {

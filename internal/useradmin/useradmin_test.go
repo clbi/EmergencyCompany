@@ -62,21 +62,21 @@ func TestCreateUserWithPassword(t *testing.T) {
 		t.Fatalf("fick %d %+v", code, res)
 	}
 	if !dir.Authenticate("anna", res.Password) {
-		t.Fatal("lösenordet fungerar inte")
+		t.Fatal("the password does not work")
 	}
 	var pw map[string]string
 	if code := call(t, "POST", api.URL+"/api/katalog/users/anna/password", "", &pw); code != 200 || pw["password"] == res.Password {
-		t.Fatalf("nytt lösenord: %d %v", code, pw)
+		t.Fatalf("new password: %d %v", code, pw)
 	}
 	if !dir.Authenticate("anna", pw["password"]) || dir.Authenticate("anna", res.Password) {
-		t.Fatal("lösenordsbytet slog inte igenom")
+		t.Fatal("the password change did not take effect")
 	}
 	var e map[string]string
-	if code := call(t, "POST", api.URL+"/api/katalog/users/saknas/password", "", &e); code != 404 {
-		t.Fatalf("okänd användare gav %d", code)
+	if code := call(t, "POST", api.URL+"/api/katalog/users/missing/password", "", &e); code != 404 {
+		t.Fatalf("unknown user gave %d", code)
 	}
 	if code := call(t, "PUT", api.URL+"/api/katalog/users/Ogiltig!", `{"givenName":"X","surname":"Y"}`, &e); code != 422 {
-		t.Fatalf("ogiltigt namn gav %d", code)
+		t.Fatalf("invalid name gave %d", code)
 	}
 }
 
@@ -91,13 +91,13 @@ func TestImport(t *testing.T) {
 	csv := "Förnamn;Efternamn;Användarnamn;Grupper\nAnna;Svensson;;ekonomi\nÖrjan;Åberg;;ekonomi, ledning\nB;F;befintlig;\n;Saknar;;\n"
 	var rows []csvimport.Row
 	if code := call(t, "POST", api.URL+"/api/katalog/import/preview", csv, &rows); code != 200 || len(rows) != 4 {
-		t.Fatalf("förhandsvisning: %d %+v", code, rows)
+		t.Fatalf("preview: %d %+v", code, rows)
 	}
 	if rows[1].UID != "orjan.aberg" || rows[1].Mail != "orjan.aberg@exempel.se" {
-		t.Fatalf("rad 2: %+v", rows[1])
+		t.Fatalf("row 2: %+v", rows[1])
 	}
 	if rows[2].OK() || rows[3].OK() {
-		t.Fatalf("rad 3 och 4 borde ha fel: %+v", rows[2:])
+		t.Fatalf("rows 3 and 4 should have errors: %+v", rows[2:])
 	}
 	b, _ := json.Marshal(rows)
 	var res []ImportResult

@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// Announce skickar en annons som UDP-broadcast med jämna mellanrum tills ctx
-// avbryts. target är normalt 255.255.255.255:AnnouncePort. En sådan
-// broadcast går bara ut på kortet med standardvägen, så annonsen skickas
-// också till varje korts egen broadcastadress (till exempel 10.20.0.255).
-// Annars hittar dirigenten inte en värd vars väg mot internet går via ett
-// annat kort.
+// Announce sends an announcement as UDP broadcast at regular intervals until ctx
+// is cancelled. target is normally 255.255.255.255:AnnouncePort. Such a
+// broadcast only goes out on the card with the default route, so the announcement
+// is also sent to each card's own broadcast address (for example 10.20.0.255).
+// Otherwise the conductor does not find a host whose route to the internet goes
+// via another card.
 func Announce(ctx context.Context, target string, a Announcement, interval time.Duration) error {
 	a.Service = AnnounceService
 	b, _ := json.Marshal(a)
@@ -44,8 +44,8 @@ func Announce(ctx context.Context, target string, a Announcement, interval time.
 	}
 }
 
-// directedBroadcasts returnerar broadcastadressen för varje IPv4-nät på
-// kort som är uppe.
+// directedBroadcasts returns the broadcast address of each IPv4 network on
+// cards that are up.
 func directedBroadcasts() []net.IP {
 	ifs, err := net.Interfaces()
 	if err != nil {
@@ -88,20 +88,20 @@ func broadcastOf(n *net.IPNet) net.IP {
 	return bc
 }
 
-// Found är en värd som hittats på nätet.
+// Found is a host found on the network.
 type Found struct {
 	Hostname string    `json:"hostname"`
-	Addr     string    `json:"addr"` // host:port för parning
+	Addr     string    `json:"addr"` // host:port for pairing
 	Seen     time.Time `json:"seen"`
 }
 
-// Discovery lyssnar efter annonser från värdar.
+// Discovery listens for announcements from hosts.
 type Discovery struct {
 	mu    sync.Mutex
-	found map[string]Found // nyckel: Addr
+	found map[string]Found // key: Addr
 }
 
-// Listen tar emot annonser på addr (till exempel ":7445") tills ctx avbryts.
+// Listen receives announcements on addr (for example ":7445") until ctx is cancelled.
 func (d *Discovery) Listen(ctx context.Context, addr string) error {
 	pc, err := net.ListenPacket("udp4", addr)
 	if err != nil {
@@ -132,7 +132,7 @@ func (d *Discovery) Listen(ctx context.Context, addr string) error {
 	}
 }
 
-// Hosts returnerar värdar som hörts av inom maxAge.
+// Hosts returns hosts heard from within maxAge.
 func (d *Discovery) Hosts(maxAge time.Duration) []Found {
 	d.mu.Lock()
 	defer d.mu.Unlock()

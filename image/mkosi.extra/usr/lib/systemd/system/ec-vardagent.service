@@ -1,8 +1,8 @@
 [Unit]
-Description=EmergencyCompany värdagent
+Description=EmergencyCompany host agent
 Wants=network-online.target libvirtd.service
 After=network-online.target libvirtd.service
-# Startar den inte efter en uppdatering återställs den förra versionen
+# If it does not start after an update, the previous version is restored
 # (ADR 0021).
 StartLimitIntervalSec=120
 StartLimitBurst=5
@@ -11,7 +11,7 @@ OnFailure=ec-forra@vardagent.service
 [Service]
 ExecStart=/usr/local/bin/vardagent -listen :7443 -state-dir /var/lib/emergencycompany/vardagent -container-binary podman -banner-tty /dev/tty1,/dev/ttyS0
 StateDirectory=emergencycompany/vardagent
-# Parningskoden skrivs ut på konsolen.
+# The pairing code is printed on the console.
 StandardOutput=journal+console
 StandardError=journal+console
 Restart=always

@@ -1,8 +1,8 @@
 package main
 
-// Microsoft 365 som tillval. Teknikern skaffar tenanten och licenserna;
-// dirigenten loggar in med enhetskod, skapar en egen appregistrering och
-// sköter sedan domän, användare och Teams via Microsoft Graph. Se ADR 0008.
+// Microsoft 365 as an option. The technician gets the tenant and the licences;
+// the conductor signs in with a device code, creates its own app registration
+// and then manages the domain, users and Teams via Microsoft Graph. See ADR 0008.
 
 import (
 	"context"
@@ -31,22 +31,22 @@ import (
 
 const (
 	m365AppName = "EmergencyCompany dirigent"
-	// m365Secret är appens klienthemlighet bland dirigentens hemligheter.
+	// m365Secret is the app's client secret among the conductor's secrets.
 	m365Secret = "m365.klienthemlighet"
-	// m365PasswordPrefix följs av användarnamnet: startlösenordet i M365.
+	// m365PasswordPrefix is followed by the username: the initial password in M365.
 	m365PasswordPrefix = "m365.startlosenord."
 	m365Yes            = "Yes"
 	noLicense          = "No licence"
-	// Svaren på frågan m365.passkey.
+	// The answers to the question m365.passkey.
 	m365PasskeyYes = "Yes, with a passkey via the company sign-in"
 	m365PasskeyNo  = "No, with their own passwords in Microsoft 365"
-	// notInDirectory är en användare som tagits bort ur katalogen men ännu
-	// inte spärrats i tenanten.
+	// notInDirectory is a user who has been removed from the directory but not
+	// yet blocked in the tenant.
 	notInDirectory = "not in the directory"
 )
 
-// m365State är det dirigenten vet om tenanten. Det sparas i m365.json och
-// visas på GUI:ts M365-sida.
+// m365State is what the conductor knows about the tenant. It is saved in
+// m365.json and shown on the GUI's M365 page.
 type m365State struct {
 	Enabled       bool             `json:"enabled"`
 	Tenant        string           `json:"tenant,omitempty"`
@@ -62,9 +62,9 @@ type m365State struct {
 	SKU           string           `json:"sku,omitempty"`
 	SKUName       string           `json:"skuName,omitempty"`
 	UsageLocation string           `json:"usageLocation,omitempty"`
-	// Passkey är teknikerns val att användarna loggar in i M365 med sin
-	// passkey via identitetstjänsten. Federated är sant när domänen är
-	// federerad hos Microsoft.
+	// Passkey is the technician's choice that the users sign in to M365 with
+	// their passkey via the identity service. Federated is true when the domain
+	// is federated at Microsoft.
 	Passkey     bool              `json:"passkey"`
 	Federated   bool              `json:"federated"`
 	IdP         string            `json:"idp,omitempty"`
@@ -77,25 +77,25 @@ type m365State struct {
 	SyncError   string            `json:"syncError,omitempty"`
 }
 
-// m365LoginPrompt visas medan dirigenten väntar på administratörens inloggning.
+// m365LoginPrompt is shown while the conductor waits for the administrator's sign-in.
 type m365LoginPrompt struct {
 	Code    string    `json:"code"`
 	URL     string    `json:"url"`
 	Expires time.Time `json:"expires"`
 }
 
-// m365Env är det M365-stegen behöver. Login, Graph och HTTP är tomma i
-// drift och pekas om i tester.
+// m365Env is what the M365 steps need. Login, Graph and HTTP are empty in
+// production and redirected in tests.
 type m365Env struct {
 	Store *m365Store
 	Login string
 	Graph string
 	HTTP  *http.Client
 	Sleep func(context.Context, time.Duration) error
-	// Directory ersätter katalogen i tester.
+	// Directory replaces the directory in tests.
 	Directory func() (useradmin.Directory, error)
-	// IdP ersätter identitetstjänstens adress och en klient som litar på
-	// den, i tester.
+	// IdP replaces the identity service's address and a client that trusts it,
+	// in tests.
 	IdP func() (issuer string, hc *http.Client, err error)
 }
 
@@ -106,7 +106,7 @@ func (env *Env) m365Directory() (useradmin.Directory, error) {
 	return env.Katalog.Directory()
 }
 
-// m365Records är posterna som den interna DNS:en ska ha för M365.
+// m365Records are the records the internal DNS should have for M365.
 func (env *Env) m365Records() []m365.DNSRecord {
 	if env.M365 == nil {
 		return nil
@@ -114,7 +114,7 @@ func (env *Env) m365Records() []m365.DNSRecord {
 	return env.M365.Store.dnsRecords()
 }
 
-// m365Store sparar m365State.
+// m365Store saves m365State.
 type m365Store struct {
 	path string
 	mu   sync.Mutex
@@ -134,7 +134,7 @@ func openM365(stateDir string) (*m365Store, error) {
 		return nil, err
 	}
 	st.s.Syncing, st.s.Login = false, nil
-	// Åtgärder som en äldre dirigent sparade på svenska.
+	// Actions an older conductor saved in Swedish.
 	for i, u := range st.s.Users {
 		if a, ok := m365.LegacyActions[u.Action]; ok {
 			st.s.Users[i].Action = a
@@ -145,7 +145,7 @@ func openM365(stateDir string) (*m365Store, error) {
 	return st, nil
 }
 
-// get ger en kopia av tillståndet.
+// get gives a copy of the state.
 func (m *m365Store) get() m365State {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -156,7 +156,7 @@ func (m *m365Store) get() m365State {
 	return s
 }
 
-// update ändrar tillståndet och sparar det.
+// update changes the state and saves it.
 func (m *m365Store) update(f func(*m365State)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -171,7 +171,7 @@ func (m *m365Store) update(f func(*m365State)) error {
 	return os.Rename(m.path+".tmp", m.path)
 }
 
-// dnsRecords är posterna som den interna DNS:en ska ha för M365.
+// dnsRecords are the records the internal DNS should have for M365.
 func (m *m365Store) dnsRecords() []m365.DNSRecord {
 	if m == nil {
 		return nil
@@ -185,8 +185,8 @@ func (m *m365Store) dnsRecords() []m365.DNSRecord {
 
 func m365Steps(env *Env) []plan.Step {
 	return []plan.Step{
-		// Valet görs tidigt, men inloggningen hos Microsoft väntar tills
-		// routern ger dirigenten internet (#98).
+		// The choice is made early, but the sign-in at Microsoft waits until the
+		// router gives the conductor internet (#98).
 		{ID: "m365val", Title: "Microsoft 365: choice", DependsOn: []string{"foretag"}, Run: env.m365Choose},
 		{ID: "m365", Title: "Microsoft 365: connect the tenant", DependsOn: []string{"m365val", "router"}, Run: env.m365Setup},
 		{ID: "m365doman", Title: "Microsoft 365: domain and email", DependsOn: []string{"m365", "dns"}, Run: env.m365Domain},
@@ -210,7 +210,7 @@ func (env *Env) m365Login() string {
 	return m365.LoginURL
 }
 
-// m365Client är en Graph-klient med dirigentens app.
+// m365Client is a Graph client with the conductor's app.
 func (env *Env) m365Client() (*m365.Client, error) {
 	s := env.M365.Store.get()
 	secret := env.Secrets.value(m365Secret)
@@ -221,13 +221,13 @@ func (env *Env) m365Client() (*m365.Client, error) {
 	return &m365.Client{HTTP: env.m365HTTP(), Graph: env.M365.Graph, Token: app.TokenSource(env.m365HTTP(), env.m365Login())}, nil
 }
 
-// m365Enabled är sant om teknikern valt M365.
+// m365Enabled is true if the technician chose M365.
 func m365Enabled(ctx context.Context, sc *plan.StepContext) (bool, error) {
 	v, err := answer(ctx, sc, "m365.val")
 	return v == m365Yes, err
 }
 
-// m365Choose frågar om företaget ska använda Microsoft 365.
+// m365Choose asks whether the company should use Microsoft 365.
 func (env *Env) m365Choose(ctx context.Context, sc *plan.StepContext) error {
 	val, err := sc.Ask(ctx, plan.Question{
 		ID:      "m365.val",
@@ -249,12 +249,12 @@ func (env *Env) m365Choose(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// m365Wait är hur länge m365-steget väntar på internet innan det ger upp.
+// m365Wait is how long the m365 step waits for internet before giving up.
 var m365Wait = 10 * time.Minute
 
-// waitInternet väntar tills dirigenten når Microsofts inloggning. Dirigenten
-// går ut på internet genom routern (gateway .1), så det kan dröja en stund
-// efter att routersteget är klart.
+// waitInternet waits until the conductor reaches Microsoft's sign-in. The
+// conductor goes out to the internet through the router (gateway .1), so it
+// may take a while after the router step is done.
 func (env *Env) waitInternet(ctx context.Context, sc *plan.StepContext) error {
 	deadline := time.Now().Add(m365Wait)
 	for first := true; ; first = false {
@@ -274,7 +274,7 @@ func (env *Env) waitInternet(ctx context.Context, sc *plan.StepContext) error {
 			return fmt.Errorf("the conductor cannot reach Microsoft (%v). Check that the conductor has the router's address (.1) as gateway and DNS and that the router reaches the internet through the WAN card, then try again", err)
 		}
 		if first {
-			sc.Log.Info("väntar på internet för Microsoft 365", "fel", err)
+			sc.Log.Info("waiting for internet for Microsoft 365", "error", err)
 		}
 		sc.Progress(0.05, "Microsoft 365 waits until the conductor reaches the internet through the router")
 		select {
@@ -319,7 +319,7 @@ func (env *Env) m365Setup(ctx context.Context, sc *plan.StepContext) error {
 	tenant = strings.ToLower(strings.TrimSpace(tenant))
 	company, _ := answer(ctx, sc, "foretag.namn")
 
-	// Redan ansluten (till exempel efter en omstart)?
+	// Already connected (for example after a restart)?
 	if c, err := env.m365Client(); err == nil && env.M365.Store.get().Tenant == tenant {
 		sc.Progress(0.5, "checking the connection to "+tenant)
 		if err := m365.WaitReady(ctx, c, 30*time.Second); err == nil {
@@ -337,7 +337,7 @@ func (env *Env) m365Setup(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sc.Progress(0.6, "skapar dirigentens appregistrering i tenanten")
+	sc.Progress(0.6, "creating the conductor's app registration in the tenant")
 	admin := &m365.Client{HTTP: env.m365HTTP(), Graph: env.M365.Graph, Token: m365.StaticToken(token)}
 	setup, err := m365.CreateApp(ctx, admin, m365AppName)
 	if err != nil {
@@ -364,9 +364,9 @@ func (env *Env) m365Setup(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// m365DeviceLogin låter teknikern logga in som global administratör med en
-// kod. Koden visas som en fråga som försvinner av sig själv när inloggningen
-// är klar.
+// m365DeviceLogin lets the technician sign in as global administrator with a
+// code. The code is shown as a question that disappears by itself when the
+// sign-in is done.
 func (env *Env) m365DeviceLogin(ctx context.Context, sc *plan.StepContext, tenantID string) (string, error) {
 	defer func() { _ = env.M365.Store.update(func(s *m365State) { s.Login = nil }) }()
 	for {
@@ -414,7 +414,7 @@ func (env *Env) m365DeviceLogin(ctx context.Context, sc *plan.StepContext, tenan
 		}
 		r := <-done
 		if errors.Is(r.err, m365.ErrLoginExpired) {
-			continue // ny kod
+			continue // new code
 		}
 		return r.tok, r.err
 	}
@@ -433,7 +433,7 @@ func (env *Env) m365Domain(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sc.Progress(0.1, "adding "+s.Domain+" i tenanten")
+	sc.Progress(0.1, "adding "+s.Domain+" to the tenant")
 	d, err := c.EnsureDomain(ctx, s.Domain)
 	if err != nil {
 		return err
@@ -517,8 +517,8 @@ func (env *Env) m365Users(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	// Klienthemligheten skapades kanske efter valvsteget.
-	if err := env.vaultPut(ctx, s, "tjanster/m365/klienthemlighet", vault.Entry{Value: env.Secrets.value(m365Secret), Note: "dirigentens app i Microsoft 365"}); err != nil {
+	// The client secret was perhaps created after the vault step.
+	if err := env.vaultPut(ctx, s, "tjanster/m365/klienthemlighet", vault.Entry{Value: env.Secrets.value(m365Secret), Note: "the conductor's app in Microsoft 365"}); err != nil {
 		return fmt.Errorf("put the app's secret in the vault: %w", err)
 	}
 
@@ -553,7 +553,7 @@ func (env *Env) m365Users(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	// Ett val som sparats före en omstart kan ha fått nya siffror.
+	// A choice saved before a restart may have got new numbers.
 	sku, ok := byChoice[lic]
 	if !ok && lic != noLicense {
 		name, _, _ := strings.Cut(lic, " ")
@@ -606,7 +606,7 @@ func (env *Env) m365Users(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// m365IdP ger identitetstjänstens adress och en klient som litar på den.
+// m365IdP gives the identity service's address and a client that trusts it.
 func (env *Env) m365IdP(ctx context.Context, sc *plan.StepContext) (string, *http.Client, error) {
 	if env.M365.IdP != nil {
 		return env.M365.IdP()
@@ -619,8 +619,8 @@ func (env *Env) m365IdP(ctx context.Context, sc *plan.StepContext) (string, *htt
 	return s.issuer(), hc, err
 }
 
-// idpSigningCert läser identitetstjänstens signeringscertifikat ur dess
-// SAML-metadata.
+// idpSigningCert reads the identity service's signing certificate from its
+// SAML metadata.
 func idpSigningCert(ctx context.Context, hc *http.Client, issuer string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, issuer+"/saml/metadata", nil)
 	if err != nil {
@@ -653,9 +653,9 @@ func idpSigningCert(ctx context.Context, hc *http.Client, issuer string) ([]byte
 	return der, nil
 }
 
-// m365Federation federerar företagets domän till identitetstjänsten, så att
-// användarna loggar in i Microsoft 365 med sin passkey (ADR 0011). Svarade
-// teknikern nej tas en tidigare federation bort.
+// m365Federation federates the company's domain to the identity service, so
+// the users sign in to Microsoft 365 with their passkey (ADR 0011). If the
+// technician answered no, an earlier federation is removed.
 func (env *Env) m365Federation(ctx context.Context, sc *plan.StepContext) error {
 	if on, err := m365Enabled(ctx, sc); err != nil || !on {
 		sc.Progress(1, "Microsoft 365 is not used.")
@@ -719,8 +719,8 @@ func (env *Env) m365Teams(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// m365SyncUsers synkar katalogens användare till tenanten och sparar
-// startlösenorden för nya konton.
+// m365SyncUsers syncs the directory's users to the tenant and saves the
+// initial passwords for new accounts.
 func (env *Env) m365SyncUsers(ctx context.Context, progress func(float64, string)) ([]m365.UserResult, error) {
 	st := env.M365.Store.get()
 	if !st.Enabled || !st.Verified {
@@ -764,7 +764,7 @@ func (env *Env) m365SyncUsers(ctx context.Context, progress func(float64, string
 	if err != nil {
 		return res, err
 	}
-	// Konton som tagits bort ur katalogen spärras och loggas ut.
+	// Accounts removed from the directory are blocked and signed out.
 	for _, u := range merged {
 		if u.Action != notInDirectory || u.ID == "" {
 			continue
@@ -786,8 +786,8 @@ func (env *Env) m365SyncUsers(ctx context.Context, progress func(float64, string
 	return res, nil
 }
 
-// mergeUsers lägger nya resultat över gamla, så att en användare som tagits
-// bort ur katalogen fortfarande syns.
+// mergeUsers lays new results over old ones, so a user who has been removed
+// from the directory is still shown.
 func mergeUsers(old, cur []m365.UserResult) []m365.UserResult {
 	out := slices.Clone(cur)
 	for _, o := range old {
@@ -802,8 +802,8 @@ func mergeUsers(old, cur []m365.UserResult) []m365.UserResult {
 	return out
 }
 
-// m365Password ger ett startlösenord som uppfyller Microsofts krav (tre av
-// fyra teckenklasser): små bokstäver, siffror och bindestreck.
+// m365Password gives an initial password that meets Microsoft's requirements
+// (three of four character classes): lower-case letters, digits and hyphens.
 func m365Password() string {
 	for {
 		p := useradmin.GeneratePassword()
@@ -813,8 +813,8 @@ func m365Password() string {
 	}
 }
 
-// m365SyncTeams skapar ett team för hela företaget och ett per grupp i
-// katalogen (utom administratörsgruppen).
+// m365SyncTeams creates one team for the whole company and one per group in
+// the directory (except the administrators' group).
 func (env *Env) m365SyncTeams(ctx context.Context, progress func(float64, string)) ([]m365.TeamResult, error) {
 	st := env.M365.Store.get()
 	if !st.Enabled || st.AdminID == "" {
@@ -844,7 +844,7 @@ func (env *Env) m365SyncTeams(ctx context.Context, progress func(float64, string
 	if company == "" {
 		company = "Alla"
 	}
-	teams := []m365.Team{{Name: company, MailNickname: "alla", Description: "Hela " + company, MemberIDs: everyone}}
+	teams := []m365.Team{{Name: company, MailNickname: "alla", Description: "Everyone at " + company, MemberIDs: everyone}}
 	for _, g := range groups {
 		if g.CN == adminGroup {
 			continue
@@ -860,7 +860,7 @@ func (env *Env) m365SyncTeams(ctx context.Context, progress func(float64, string
 	var out []m365.TeamResult
 	for i, t := range teams {
 		t.OwnerIDs = []string{st.AdminID}
-		progress(float64(i)/float64(len(teams)), "skapar teamet "+t.Name)
+		progress(float64(i)/float64(len(teams)), "creating the team "+t.Name)
 		r, err := c.EnsureTeam(ctx, t, func(msg string) { progress(float64(i)/float64(len(teams)), msg) })
 		if err != nil {
 			return out, err
@@ -874,7 +874,7 @@ func (env *Env) m365SyncTeams(ctx context.Context, progress func(float64, string
 	return out, nil
 }
 
-// m365API är GUI:ts API för M365-sidan.
+// m365API is the GUI's API for the M365 page.
 func (env *Env) m365API() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/m365", func(w http.ResponseWriter, _ *http.Request) {
@@ -915,8 +915,8 @@ func (env *Env) m365API() http.Handler {
 		go env.m365SyncAll()
 		writeJSONResponse(w, http.StatusAccepted, map[string]bool{"started": true})
 	})
-	// Ett spärrat konto (borttaget ur katalogen) kan tas bort i tenanten.
-	// Microsoft behåller det i 30 dagar.
+	// A blocked account (removed from the directory) can be deleted in the tenant.
+	// Microsoft keeps it for 30 days.
 	mux.HandleFunc("POST /api/m365/anvandare/{uid}/ta-bort", func(w http.ResponseWriter, r *http.Request) {
 		uid := r.PathValue("uid")
 		var id string
@@ -952,7 +952,7 @@ func (env *Env) m365API() http.Handler {
 	return mux
 }
 
-// m365SyncAll synkar användare och team i bakgrunden, startat från GUI:t.
+// m365SyncAll syncs users and teams in the background, started from the GUI.
 func (env *Env) m365SyncAll() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()

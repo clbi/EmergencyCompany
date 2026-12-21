@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// AdminHandler är admin-API:t som dirigenten använder för att ändra katalogen.
-// Det ska bara nås över ömsesidig TLS.
+// AdminHandler is the admin API the conductor uses to change the directory.
+// It should only be reached over mutual TLS.
 func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -31,14 +31,14 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 		u.PasswordHash = ""
 		out, err := d.PutUser(u)
 		if err == nil {
-			log.Info("användare sparad", "uid", out.UID)
+			log.Info("user saved", "uid", out.UID)
 		}
 		reply(w, out, err)
 	})
 	mux.HandleFunc("DELETE /v1/users/{uid}", func(w http.ResponseWriter, r *http.Request) {
 		err := d.DeleteUser(r.PathValue("uid"))
 		if err == nil {
-			log.Info("användare borttagen", "uid", r.PathValue("uid"))
+			log.Info("user deleted", "uid", r.PathValue("uid"))
 		}
 		reply(w, nil, err)
 	})
@@ -51,16 +51,16 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 		}
 		err := d.SetPassword(r.PathValue("uid"), body.Password)
 		if err == nil {
-			log.Info("lösenord satt", "uid", r.PathValue("uid"))
+			log.Info("password set", "uid", r.PathValue("uid"))
 		}
 		reply(w, nil, err)
 	})
-	// Synk för Samba AD: NT-hashar och nya lösenord. Bara för synkklienter.
-	// Med ?losenord=nej lämnas inga klartextlösenord ut och de väntande
-	// sparas åt Samba AD (för filservern, ADR 0013).
+	// Sync for Samba AD: NT hashes and new passwords. Only for sync clients.
+	// With ?losenord=nej no plain-text passwords are handed out and the pending ones
+	// are kept for Samba AD (for the file server, ADR 0013).
 	mux.HandleFunc("GET /v1/sync", func(w http.ResponseWriter, r *http.Request) {
 		if !syncClient(d, r) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "bara för synkklienter"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "only for sync clients"})
 			return
 		}
 		if r.URL.Query().Get("losenord") == "nej" {
@@ -88,18 +88,18 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 		}
 		out, err := d.PutGroup(g)
 		if err == nil {
-			// Ändrade gruppmedlemskap loggas var för sig, så att socd kan
-			// larma på till exempel nya administratörer.
+			// Changed group memberships are logged one by one, so that socd can
+			// alert on for example new administrators.
 			after := map[string]bool{}
 			for _, m := range out.Members {
 				after[m] = true
 				if !before[m] {
-					log.Info("lagd till i grupp", "grupp", out.CN, "uid", m, "av", caller(r))
+					log.Info("added to group", "group", out.CN, "uid", m, "by", caller(r))
 				}
 			}
 			for m := range before {
 				if !after[m] {
-					log.Info("borttagen ur grupp", "grupp", out.CN, "uid", m, "av", caller(r))
+					log.Info("removed from group", "group", out.CN, "uid", m, "by", caller(r))
 				}
 			}
 		}
@@ -108,30 +108,30 @@ func AdminHandler(d *Directory, log *slog.Logger) http.Handler {
 	mux.HandleFunc("DELETE /v1/groups/{cn}", func(w http.ResponseWriter, r *http.Request) {
 		err := d.DeleteGroup(r.PathValue("cn"))
 		if err == nil {
-			log.Info("grupp borttagen", "grupp", r.PathValue("cn"), "av", caller(r))
+			log.Info("group deleted", "group", r.PathValue("cn"), "by", caller(r))
 		}
 		reply(w, nil, err)
 	})
-	// Synkklienter får bara läsa synken, inte ändra katalogen.
+	// Sync clients may only read the sync, not change the directory.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if syncClient(d, r) && r.URL.Path != "/v1/sync" {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "synkklienter får bara läsa /v1/sync"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "sync clients may only read /v1/sync"})
 			return
 		}
 		mux.ServeHTTP(w, r)
 	})
 }
 
-// caller är namnet i klientcertifikatet, för loggen.
+// caller is the name in the client certificate, for the log.
 func caller(r *http.Request) string {
 	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
-		return "okänd"
+		return "unknown"
 	}
 	return r.TLS.PeerCertificates[0].Subject.CommonName
 }
 
-// syncClient säger om anropet kommer från en synkklient (klientcertifikatets
-// namn finns i SyncClients).
+// syncClient says whether the call comes from a sync client (the client certificate's
+// name is in SyncClients).
 func syncClient(d *Directory, r *http.Request) bool {
 	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
 		return false
@@ -149,7 +149,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltig JSON: " + err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON: " + err.Error()})
 		return false
 	}
 	return true

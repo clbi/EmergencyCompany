@@ -1,18 +1,19 @@
-# Grundregler för EmergencyCompany: inloggning. Tjänsternas loggrader ser ut
-# som "meddelande nyckel=värde ..." (internal/logging), med app = containerns
-# namn (ec-idp, ec-ldap ...) eller dirigent/vardagent.
+# Base rules for EmergencyCompany: sign-in. The services' log lines look like
+# "message key=value ..." (internal/logging), with app = the container's name
+# (ec-idp, ec-ldap ...) or dirigent/vardagent.
 id: ec-idp-gissar-losenord
-title: "Många misslyckade inloggningar för {{user}}"
+title: "Many failed sign-ins for {{user}}"
 description: >-
-  Någon har gissat fel lösenord för samma konto många gånger i
-  inloggningstjänsten. Kontot låses tillfälligt. Kontrollera med användaren om
-  det var hen; annars kan någon försöka ta över kontot.
+  Someone has given the wrong password for the same account many times in the
+  sign-in service. The account is locked for a while. Check with the user
+  whether it was them; otherwise someone may be trying to take over the
+  account.
 severity: high
-tags: [inloggning, bruteforce]
+tags: [sign-in, bruteforce]
 where:
   app: ec-idp
 regex:
-  message: '^misslyckad inloggning(?: .*)? användare=(?P<user>\S+)'
+  message: '^(?:failed sign-in|misslyckad inloggning)(?: .*)? (?:user|användare)=(?P<user>\S+)'
 threshold:
   count: 5
   window: 10m
@@ -20,16 +21,16 @@ threshold:
 suppress: 1h
 ---
 id: ec-idp-losenordsspray
-title: "Lösenordsspray mot inloggningstjänsten"
+title: "Password spray against the sign-in service"
 description: >-
-  Många misslyckade inloggningar mot olika konton på kort tid. Det tyder på
-  att någon provar vanliga lösenord mot många konton.
+  Many failed sign-ins against different accounts in a short time. It
+  suggests someone is trying common passwords against many accounts.
 severity: critical
-tags: [inloggning, bruteforce]
+tags: [sign-in, bruteforce]
 where:
   app: ec-idp
 regex:
-  message: '^misslyckad inloggning '
+  message: '^(?:failed sign-in|misslyckad inloggning) '
 threshold:
   count: 20
   window: 10m
@@ -37,39 +38,39 @@ threshold:
 suppress: 1h
 ---
 id: ec-passkey-kopia
-title: "Passkey för {{user}} kan vara kopierad"
+title: "The passkey for {{user}} may have been copied"
 description: >-
-  Passkeyns räknare gick bakåt, vilket händer om nyckeln har kopierats till en
-  annan enhet. Ta bort passkeyn och låt användaren skapa en ny.
+  The passkey's counter went backwards, which happens if the key has been
+  copied to another device. Remove the passkey and let the user create a new
+  one.
 severity: critical
-tags: [inloggning, passkey]
+tags: [sign-in, passkey]
 where:
   app: ec-idp
 regex:
-  message: '^passkeyns räknare gick bakåt.*(?:^| )användare=(?P<user>\S+)'
+  message: '^(?:passkey counter went backwards|passkeyns räknare gick bakåt).*(?:^| )(?:user|användare)=(?P<user>\S+)'
 ---
 id: ec-passkey-ny
-title: "Ny passkey för {{user}}"
-description: En användare har registrerat en passkey. Väntat när någon loggar in första gången.
+title: "New passkey for {{user}}"
+description: A user has registered a passkey. Expected when someone signs in for the first time.
 severity: info
-tags: [inloggning, passkey]
+tags: [sign-in, passkey]
 where:
   app: ec-idp
 regex:
-  message: '^passkey registrerad(?: .*)? användare=(?P<user>\S+)'
+  message: '^(?:passkey registered|passkey registrerad)(?: .*)? (?:user|användare)=(?P<user>\S+)'
 ---
 id: ec-ldap-gissar-losenord
-title: "Många misslyckade inloggningar i katalogen för {{name}}"
+title: "Many failed sign-ins in the directory for {{name}}"
 description: >-
-  Upprepade felaktiga lösenord direkt mot LDAP-katalogen (inte via
-  inloggningstjänsten), till exempel från ett program eller en angripare på
-  nätet.
+  Repeated wrong passwords directly against the LDAP directory (not via the
+  sign-in service), for example from a program or an attacker on the network.
 severity: high
-tags: [inloggning, bruteforce, ldap]
+tags: [sign-in, bruteforce, ldap]
 where:
   app: ec-ldap
 regex:
-  message: '^misslyckad inloggning(?: .*)? namn="?(?P<name>[^" ]+)'
+  message: '^(?:failed sign-in|misslyckad inloggning)(?: .*)? (?:name|namn)="?(?P<name>[^" ]+)'
 threshold:
   count: 10
   window: 10m
@@ -77,30 +78,30 @@ threshold:
 suppress: 1h
 ---
 id: ec-ldap-tjanstekonto
-title: "Fel lösenord för tjänstekontot {{name}}"
+title: "Wrong password for the service account {{name}}"
 description: >-
-  Tjänstekontona används bara av EmergencyCompanys egna tjänster med
-  lösenord som dirigenten skapat. Ett fel lösenord betyder att någon annan
-  försöker använda kontot.
+  The service accounts are only used by EmergencyCompany's own services, with
+  passwords the conductor created. A wrong password means someone else is
+  trying to use the account.
 severity: high
-tags: [inloggning, ldap]
+tags: [sign-in, ldap]
 where:
   app: ec-ldap
 regex:
-  message: '^misslyckad inloggning för tjänstekonto(?: .*)? namn="?(?P<name>[^" ]+)'
+  message: '^(?:failed sign-in for service account|misslyckad inloggning för tjänstekonto)(?: .*)? (?:name|namn)="?(?P<name>[^" ]+)'
 suppress: 30m
 ---
 id: ec-dirigent-fel-kod
-title: "Många fel inloggningskoder till dirigenten"
+title: "Many wrong sign-in codes for the conductor"
 description: >-
-  Någon provar koder mot dirigentens webbgränssnitt. Koden står bara på
-  dirigentens skärm.
+  Someone is trying codes against the conductor's web interface. The code is
+  only shown on the conductor's screen.
 severity: high
-tags: [inloggning, dirigent]
+tags: [sign-in, conductor]
 where:
   app: dirigent
 regex:
-  message: '^fel inloggningskod till GUI:t'
+  message: '^wrong sign-in code for the GUI'
 threshold:
   count: 5
   window: 10m
@@ -108,19 +109,19 @@ threshold:
 suppress: 1h
 ---
 id: ec-dirigent-ej-admin
-title: "{{user}} försökte logga in i dirigenten utan att vara administratör"
+title: "{{user}} tried to sign in to the conductor without being an administrator"
 severity: medium
-tags: [inloggning, dirigent]
+tags: [sign-in, conductor]
 where:
   app: dirigent
 regex:
-  message: '^inloggning nekad, inte administratör(?: .*)? användare=(?P<user>\S+)'
+  message: '^sign-in denied, not an administrator(?: .*)? user=(?P<user>\S+)'
 suppress: 1h
 ---
 id: ec-socd-gissar-losenord
-title: "Många misslyckade inloggningar i socd från {{src_ip}}"
+title: "Many failed sign-ins in socd from {{src_ip}}"
 severity: high
-tags: [inloggning, socd]
+tags: [sign-in, socd]
 where:
   app: socd-web
 regex:

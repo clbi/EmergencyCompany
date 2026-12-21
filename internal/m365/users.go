@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// SKU är en licenstyp som tenanten har köpt.
+// SKU is a licence type the tenant has bought.
 type SKU struct {
 	ID         string `json:"skuId"`
 	PartNumber string `json:"skuPartNumber"`
@@ -17,10 +17,10 @@ type SKU struct {
 	Consumed   int    `json:"consumedUnits"`
 }
 
-// Free är antalet lediga licenser.
+// Free is the number of free licences.
 func (s SKU) Free() int { return s.Enabled - s.Consumed }
 
-// SKUs ger tenantens licenser.
+// SKUs gives the tenant's licences.
 func (c *Client) SKUs(ctx context.Context) ([]SKU, error) {
 	type raw struct {
 		ID         string `json:"skuId"`
@@ -45,7 +45,7 @@ func (c *Client) SKUs(ctx context.Context) ([]SKU, error) {
 	return out, nil
 }
 
-// User är en användare från katalogen.
+// User is a user from the directory.
 type User struct {
 	UID         string
 	GivenName   string
@@ -57,44 +57,44 @@ type User struct {
 // SyncOptions styr SyncUsers.
 type SyncOptions struct {
 	Domain string
-	// UsageLocation är landskoden som licenser kräver, till exempel SE.
+	// UsageLocation is the country code that licences require, for example SE.
 	UsageLocation string
-	// SKU är licensens ID, eller tom för att inte dela ut licenser.
+	// SKU is the licence's ID, or empty to not assign licences.
 	SKU string
-	// NewPassword ger startlösenord för nya användare.
+	// NewPassword gives initial passwords for new users.
 	NewPassword func() string
-	// Federated betyder att domänen är federerad till identitetstjänsten:
-	// användarna loggar in med passkey och startlösenordet lämnas inte ut.
+	// Federated means that the domain is federated to the identity service:
+	// the users sign in with a passkey and the initial password is not handed out.
 	Federated bool
 }
 
-// UserResult är vad SyncUsers gjorde med en användare.
+// UserResult is what SyncUsers did with a user.
 type UserResult struct {
 	UID    string `json:"uid"`
 	UPN    string `json:"upn"`
 	ID     string `json:"id,omitempty"`
 	Action string `json:"action"`
-	// Password är startlösenordet, bara när användaren skapades nu.
+	// Password is the initial password, only when the user was created now.
 	Password string `json:"-"`
 	Licensed bool   `json:"licensed"`
 	Error    string `json:"error,omitempty"`
 }
 
-// Åtgärder i UserResult.
+// Actions in UserResult.
 const (
 	Created   = "created"
 	Updated   = "updated"
 	Unchanged = "unchanged"
 	Failed    = "failed"
-	// Blocked är en användare som tagits bort ur katalogen: kontot är
-	// spärrat och utloggat men finns kvar, med sin e-post och sina filer.
+	// Blocked is a user that has been removed from the directory: the account is
+	// blocked and signed out but remains, with its email and its files.
 	Blocked = "blocked, removed from the directory"
-	// Deleted är en användare som tagits bort i tenanten. Microsoft kan
-	// återställa den i 30 dagar.
+	// Deleted is a user that has been removed in the tenant. Microsoft can
+	// restore it for 30 days.
 	Deleted = "deleted"
 )
 
-// LegacyActions översätter åtgärder som en äldre dirigent sparade på svenska.
+// LegacyActions translates actions that an older conductor saved in Swedish.
 var LegacyActions = map[string]string{
 	"skapad":                          Created,
 	"uppdaterad":                      Updated,
@@ -119,9 +119,9 @@ type assignedLicense struct {
 	SKU string `json:"skuId"`
 }
 
-// SyncUsers skapar och uppdaterar användarna i tenanten så att de stämmer
-// med katalogen. Användare som bara finns i tenanten lämnas orörda. Ett fel
-// för en användare stoppar inte de andra; det står i resultatet.
+// SyncUsers creates and updates the users in the tenant so that they match
+// the directory. Users that only exist in the tenant are left alone. An error
+// for one user does not stop the others; it is in the result.
 func (c *Client) SyncUsers(ctx context.Context, users []User, opt SyncOptions) ([]UserResult, error) {
 	var out []UserResult
 	for _, u := range users {
@@ -151,8 +151,8 @@ func (c *Client) syncUser(ctx context.Context, u User, opt SyncOptions) UserResu
 		r.Action, r.Error = Failed, what+": "+err.Error()
 		return r
 	}
-	// onPremisesImmutableId är användarnamnet: det är vad identitetstjänsten
-	// skickar som NameID när domänen är federerad.
+	// onPremisesImmutableId is the user name: it is what the identity service
+	// sends as NameID when the domain is federated.
 	want := map[string]any{
 		"accountEnabled":        !u.Disabled,
 		"displayName":           u.displayName(),
@@ -186,7 +186,7 @@ func (c *Client) syncUser(ctx context.Context, u User, opt SyncOptions) UserResu
 			r.Password = body["passwordProfile"].(map[string]any)["password"].(string)
 		}
 	case err != nil:
-		return fail("läs", err)
+		return fail("read", err)
 	default:
 		patch := map[string]any{}
 		if g.AccountEnabled != !u.Disabled {
@@ -213,7 +213,7 @@ func (c *Client) syncUser(ctx context.Context, u User, opt SyncOptions) UserResu
 			}
 			r.Action = Updated
 		}
-		// Ett konto som nyss stängts av loggas också ut överallt.
+		// An account that was just disabled is also signed out everywhere.
 		if g.AccountEnabled && u.Disabled {
 			if err := c.revokeSessions(ctx, g.ID); err != nil {
 				return fail("logga ut", err)
@@ -231,7 +231,7 @@ func (c *Client) syncUser(ctx context.Context, u User, opt SyncOptions) UserResu
 			created := r.Action == Created
 			res := fail("licens", err)
 			if created {
-				// Kontot finns; lösenordet måste fortfarande lämnas ut.
+				// The account exists; the password must still be handed out.
 				res.Action = Created
 			}
 			return res
@@ -245,8 +245,8 @@ func (c *Client) revokeSessions(ctx context.Context, id string) error {
 	return c.Do(ctx, http.MethodPost, "/users/"+url.PathEscape(id)+"/revokeSignInSessions", nil, nil)
 }
 
-// Block spärrar ett konto som tagits bort ur katalogen och loggar ut det
-// från alla enheter. Kontot, licensen, e-posten och filerna finns kvar.
+// Block blocks an account that has been removed from the directory and signs it out
+// from all devices. The account, the licence, the email and the files remain.
 func (c *Client) Block(ctx context.Context, id string) error {
 	if err := c.Do(ctx, http.MethodPatch, "/users/"+url.PathEscape(id), map[string]any{"accountEnabled": false}, nil); err != nil {
 		if IsNotFound(err) {
@@ -255,13 +255,13 @@ func (c *Client) Block(ctx context.Context, id string) error {
 		return fmt.Errorf("block the account: %w", err)
 	}
 	if err := c.revokeSessions(ctx, id); err != nil {
-		return fmt.Errorf("logga ut kontot: %w", err)
+		return fmt.Errorf("sign out the account: %w", err)
 	}
 	return nil
 }
 
-// DeleteUser tar bort ett konto i tenanten. Microsoft behåller det bland
-// borttagna användare i 30 dagar, då det kan återställas.
+// DeleteUser removes an account in the tenant. Microsoft keeps it among
+// deleted users for 30 days, when it can be restored.
 func (c *Client) DeleteUser(ctx context.Context, id string) error {
 	err := c.Do(ctx, http.MethodDelete, "/users/"+url.PathEscape(id), nil, nil)
 	if IsNotFound(err) {
@@ -270,7 +270,7 @@ func (c *Client) DeleteUser(ctx context.Context, id string) error {
 	return err
 }
 
-// ValidUsageLocation kontrollerar en landskod som SE.
+// ValidUsageLocation checks a country code like SE.
 func ValidUsageLocation(s string) error {
 	if len(s) != 2 || strings.ToUpper(s) != s || strings.ContainsFunc(s, func(r rune) bool { return r < 'A' || r > 'Z' }) {
 		return fmt.Errorf("enter a country code with two capital letters, for example SE")

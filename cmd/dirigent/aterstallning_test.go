@@ -29,7 +29,7 @@ func TestPickSnapshots(t *testing.T) {
 		return resticSnapshot{ID: id, Time: at.Add(time.Duration(h) * time.Hour), Tags: []string{"arbetslast:" + w}}
 	}
 	got := pickSnapshots([]resticSnapshot{
-		s("a", "ldap", -24), s("b", "ldap", 0), s("c", "ldap", 24), // c är natten efter
+		s("a", "ldap", -24), s("b", "ldap", 0), s("c", "ldap", 24), // c is the night after
 		s("d", "filserver", 1), s("e", "sambaad", 0), s("f", "dirigent", 0),
 	}, at)
 	if len(got) != 3 || got["ldap"] != "b" || got["filserver"] != "d" || got["sambaad"] != "e" {
@@ -42,21 +42,21 @@ func TestRestoreWholeCompany(t *testing.T) {
 	t.Run("molnkopia", func(t *testing.T) { testRestoreWholeCompany(t, true) })
 }
 
-// testRestoreWholeCompany återställer från backupdisken eller, med cloud,
-// från molnkopian (här en katalog i stället för en S3-hink).
+// testRestoreWholeCompany restores from the backup disk or, with cloud,
+// from the cloud copy (here a directory instead of an S3 bucket).
 func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	restic := os.Getenv("EC_RESTIC_BIN")
 	if restic == "" {
 		var err error
 		if restic, err = exec.LookPath("restic"); err != nil {
-			t.Skip("restic behövs")
+			t.Skip("restic is needed")
 		}
 	}
 	t.Setenv("PATH", filepath.Dir(restic)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	key, _ := newBackupKey()
 	tmp := t.TempDir()
 
-	// Den gamla dirigentens tillstånd.
+	// The old conductor's state.
 	old := filepath.Join(tmp, "gammal")
 	_ = os.MkdirAll(filepath.Join(old, "pki"), 0o755)
 	secrets, _ := json.Marshal(map[string]string{"backup.losenord": key, "valv.nyckel": "hemligt"})
@@ -68,7 +68,7 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 			t.Fatal(err)
 		}
 	}
-	// Backupdisken med dirigenten och katalogen.
+	// The backup disk with the conductor and the directory.
 	disk := filepath.Join(tmp, "disk")
 	_ = os.MkdirAll(disk, 0o755)
 	b, _ := json.Marshal(backuplager.Marker{Label: "EC-BACKUP-2", Prepared: time.Now()})
@@ -95,13 +95,13 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	}
 
 	if cloud {
-		// Ingen disk i dirigenten; förrådet nås som molnkopian.
-		restoreDiskDir = filepath.Join(tmp, "ingen-disk")
+		// No disk in the conductor; the repository is reached as the cloud copy.
+		restoreDiskDir = filepath.Join(tmp, "no-disk")
 		cloudRepo = func(string) string { return filepath.Join(disk, backuplager.RepoName) }
 		defer func() { cloudRepo = func(h string) string { return "s3:https://" + h + "/" + backuplager.RepoName } }()
 	}
 
-	// En ny dirigent: första frågan, disken, nyckeln och tidpunkten.
+	// A new conductor: the first question, the disk, the key and the point in time.
 	reg, err := hosts.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -130,17 +130,17 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 					_ = e.Answer(q.ID, startFromDisk)
 				}
 			case "start.moln.hink":
-				if err := e.Answer(q.ID, "bara-ett-namn"); err == nil {
-					t.Error("hink utan adress godtogs")
+				if err := e.Answer(q.ID, "just-a-name"); err == nil {
+					t.Error("a bucket without an address was accepted")
 				}
 				_ = e.Answer(q.ID, "https://s3.exempel.se/foretaget-backup/")
 			case "start.moln.nyckel", "start.moln.hemlighet":
-				_ = e.Answer(q.ID, "nyckel")
+				_ = e.Answer(q.ID, "key")
 			case "start.disk", "start.natet":
 				_ = e.Answer(q.ID, q.Choices[0])
 			case "start.nyckel":
-				if err := e.Answer(q.ID, "fel nyckel"); err == nil {
-					t.Error("fel nyckel godtogs")
+				if err := e.Answer(q.ID, "wrong key"); err == nil {
+					t.Error("a wrong key was accepted")
 				}
 				_ = e.Answer(q.ID, strings.ToUpper(key))
 			case "start.tidpunkt":
@@ -154,16 +154,16 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 		t.Fatal(err)
 	}
 	if !restarted {
-		t.Fatal("dirigenten startades inte om")
+		t.Fatal("the conductor was not restarted")
 	}
 	if c, _ := os.ReadFile(filepath.Join(env.StateDir, "hemligheter.json")); !strings.Contains(string(c), key) {
-		t.Fatal("hemligheterna lästes inte tillbaka")
+		t.Fatal("the secrets were not read back")
 	}
 	if c, _ := os.ReadFile(filepath.Join(env.StateDir, "pki", "ca.crt")); string(c) != "dirigent-ca" {
-		t.Fatal("dirigentens CA lästes inte tillbaka")
+		t.Fatal("the conductor's CA was not read back")
 	}
 	if _, err := os.Stat(filepath.Join(env.StateDir, "hosts.json")); err == nil {
-		t.Fatal("de gamla värdarna lästes tillbaka")
+		t.Fatal("the old hosts were read back")
 	}
 	saved, _ := plan.FileStore{Path: filepath.Join(env.StateDir, "plan.json")}.Load()
 	if saved.Answers["foretag.namn"] != "Företaget AB" || saved.Answers["natverk.subnat"] != "10.20.0.0/24" || saved.Answers["start.val"] != startRestore {
@@ -171,18 +171,18 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	}
 	for _, k := range []string{"natverk.lan", "vard.val", "windows.vmvard"} {
 		if _, ok := saved.Answers[k]; ok {
-			t.Fatalf("%s följde med: %v", k, saved.Answers)
+			t.Fatalf("%s came along: %v", k, saved.Answers)
 		}
 	}
 	st, err := env.loadRestoreState()
 	if err != nil || st == nil || st.Snapshots["ldap"] == "" {
-		t.Fatalf("återställning: %+v %v", st, err)
+		t.Fatalf("restore: %+v %v", st, err)
 	}
 	if cloud != (st.Dir == filepath.Join(env.StateDir, cloudCopyDir)) {
-		t.Fatalf("förrådet som delas ut: %q", st.Dir)
+		t.Fatalf("the repository served: %q", st.Dir)
 	}
 
-	// Efter omstarten: katalogen läses tillbaka på värden innan den startar.
+	// After the restart: the directory is read back on the host before it starts.
 	secs, _ := openSecrets(env.StateDir)
 	env.Secrets = secs
 	fr := &fakeRestorer{}
@@ -209,12 +209,12 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	}()
 	g := fr.got
 	if g.Workload != "ldap" || g.Snapshot != st.Snapshots["ldap"] || g.Password != key || g.Repository != "rest:https://127.0.0.1:"+restorePort+"/foretag/" {
-		t.Fatalf("begäran: %+v", g)
+		t.Fatalf("request: %+v", g)
 	}
 	if st, _ := env.loadRestoreState(); !st.Done["ldap"] {
-		t.Fatal("ldap markerades inte som återställd")
+		t.Fatal("ldap was not marked as restored")
 	}
-	// Värden når backupdisken i dirigenten med certifikatet den fick.
+	// The host reaches the backup disk in the conductor with the certificate it got.
 	pair, err := tls.X509KeyPair([]byte(g.Cert), []byte(g.Key))
 	if err != nil {
 		t.Fatal(err)
@@ -223,11 +223,11 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, Certificates: []tls.Certificate{pair}}}}
 	res, err := hc.Get("https://127.0.0.1:" + restorePort + "/foretag/config")
 	if err != nil || res.StatusCode != 200 {
-		t.Fatalf("förrådet via dirigenten: %v %v", res, err)
+		t.Fatalf("the repository via the conductor: %v %v", res, err)
 	}
 	_ = res.Body.Close()
 
-	// När den sista tjänsten är återställd tas kopian av molnkopian bort.
+	// When the last service is restored, the copy of the cloud copy is removed.
 	e3, _ := plan.New([]plan.Step{{ID: "filserver", Title: "Filserver", Run: func(ctx context.Context, sc *plan.StepContext) error {
 		return env.restoreBeforeDeploy(ctx, sc, s, agentapi.Workload{Name: "filserver", Data: true})
 	}}}, nil, nil)
@@ -236,7 +236,7 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	}
 	_, err = os.Stat(filepath.Join(env.StateDir, cloudCopyDir))
 	if !os.IsNotExist(err) || cloud != (env.restoring.server == nil) {
-		t.Fatalf("kopian av molnkopian: %v, servern kör: %v", err, env.restoring.server != nil)
+		t.Fatalf("the copy of the cloud copy: %v, the server runs: %v", err, env.restoring.server != nil)
 	}
 }
 
@@ -247,7 +247,7 @@ func TestFinishRestoreOnBackup(t *testing.T) {
 	_ = writeJSONFile(filepath.Join(env.StateDir, restoreStateFile), restoreState{Snapshots: map[string]string{"ldap": "a"}, Dir: dir})
 	_ = os.WriteFile(filepath.Join(env.StateDir, backuplagerFile), []byte("{}"), 0o600)
 	r := newBackupRunner(env, nil)
-	_ = r.RunOnce(context.Background()) // misslyckas utan nyckel, men städar först
+	_ = r.RunOnce(context.Background()) // fails without a key, but cleans up first
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatal("kopian ligger kvar")
 	}

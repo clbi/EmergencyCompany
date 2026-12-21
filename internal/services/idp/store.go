@@ -18,7 +18,7 @@ func randomID() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// authRequest är en pågående inloggning från en app.
+// authRequest is an ongoing sign-in from an app.
 type authRequest struct {
 	ClientID      string
 	RedirectURI   string
@@ -26,12 +26,12 @@ type authRequest struct {
 	Nonce         string
 	Scope         string
 	CodeChallenge string
-	// SAML är en väntande SAML-inloggning (se saml.go) i stället för OIDC.
+	// SAML is a pending SAML sign-in (see saml.go) instead of OIDC.
 	SAML    string
 	expires time.Time
 }
 
-// grant är en utfärdad kod som byts mot token.
+// grant is an issued code exchanged for tokens.
 type grant struct {
 	authRequest
 	Identity Identity
@@ -42,22 +42,22 @@ type grant struct {
 type session struct {
 	Identity Identity
 	AuthTime time.Time
-	// Passkey är sant om användaren loggade in med passkey (två faktorer:
-	// enheten och dess upplåsning), inte med lösenord.
+	// Passkey is true if the user signed in with a passkey (two factors: the
+	// device and its unlocking), not with a password.
 	Passkey bool
 	expires time.Time
 }
 
-// ceremony är en pågående WebAuthn-registrering eller -inloggning.
+// ceremony is an ongoing WebAuthn registration or sign-in.
 type ceremony struct {
 	data    webauthn.SessionData
-	uid     string // vid registrering
-	req     string // vid inloggning: authRequest som ska slutföras
+	uid     string // at registration
+	req     string // at sign-in: the authRequest to complete
 	expires time.Time
 }
 
-// store håller kortlivat tillstånd i minnet. Efter en omstart får användarna
-// logga in igen, vilket är acceptabelt.
+// store keeps short-lived state in memory. After a restart the users have to
+// sign in again, which is acceptable.
 type store struct {
 	mu       sync.Mutex
 	requests map[string]authRequest
@@ -152,7 +152,7 @@ func (s *store) putCode(g grant, now time.Time) string {
 	return code
 }
 
-// takeCode hämtar och förbrukar en kod; den kan bara användas en gång.
+// takeCode fetches and consumes a code; it can only be used once.
 func (s *store) takeCode(code string, now time.Time) (grant, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -182,8 +182,8 @@ func (s *store) deleteSession(sid string) {
 	delete(s.sessions, sid)
 }
 
-// Spärr mot lösenordsgissning: efter maxFailures misslyckade försök för samma
-// användarnamn inom failureWindow nekas fler försök tills fönstret passerat.
+// Lockout against password guessing: after maxFailures failed attempts for the
+// same username within failureWindow, further attempts are denied until the window has passed.
 const (
 	maxFailures   = 5
 	failureWindow = 5 * time.Minute

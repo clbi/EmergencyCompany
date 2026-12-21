@@ -13,9 +13,9 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
-// Konton och grupper i containern. Katalogens användare har uidNumber från
-// 10000 och grupper gidNumber från 20000. Alla användare har gruppen
-// personal (10000) som primär grupp, som i katalogen.
+// Accounts and groups in the container. The directory's users have uidNumber from
+// 10000 and groups gidNumber from 20000. All users have the group
+// personal (10000) as primary group, as in the directory.
 const (
 	firstID       = 10000
 	lastID        = 59999
@@ -24,17 +24,17 @@ const (
 	sharesDirName = "utdelningar"
 )
 
-// reserved är namn som inte kan bli gruppernas utdelningar.
+// reserved are names that cannot become the groups' shares.
 var reserved = map[string]bool{
 	"gemensam": true, "hem": true, staffGroup: true,
 	"global": true, "homes": true, "printers": true, "print$": true, "ipc$": true,
 }
 
-// Layout är var filservern lägger sina filer.
+// Layout is where the file server puts its files.
 type Layout struct {
-	// Data är den beständiga katalogen (/data).
+	// Data is the persistent directory (/data).
 	Data string
-	// Etc är katalogen med passwd och group (/etc i containern).
+	// Etc is the directory with passwd and group (/etc in the container).
 	Etc string
 }
 
@@ -46,32 +46,32 @@ func (l Layout) home(uid string) string {
 	return filepath.Join(l.shares(), "hem", uid)
 }
 
-// Share är en utdelning för en grupp i katalogen.
+// Share is a share for a group in the directory.
 type Share struct {
 	Name string
 	GID  int
 }
 
-// Want är det filservern ska ha efter en synk.
+// Want is what the file server should have after a sync.
 type Want struct {
 	Users  []ldap.SyncUser
 	Groups []ldap.Group
 	Shares []Share
-	// Skipped är namn som inte kunde användas, med orsak, för loggen.
+	// Skipped are names that could not be used, with the reason, for the log.
 	Skipped map[string]string
 }
 
-// plan räknar fram användare, grupper och utdelningar från katalogen.
-// system är namnen som redan finns i containerns passwd och group.
+// plan works out users, groups and shares from the directory.
+// system are the names that already exist in the container's passwd and group.
 func plan(data ldap.SyncData, system map[string]bool) Want {
 	w := Want{Skipped: map[string]string{}}
 	users := map[string]bool{}
 	for _, u := range data.Users {
 		switch {
 		case system[u.UID]:
-			w.Skipped[u.UID] = "namnet finns redan i systemet"
+			w.Skipped[u.UID] = "the name already exists in the system"
 		case u.UIDNumber < firstID || u.UIDNumber > lastID:
-			w.Skipped[u.UID] = fmt.Sprintf("uidNumber %d ligger utanför %d–%d", u.UIDNumber, firstID, lastID)
+			w.Skipped[u.UID] = fmt.Sprintf("uidNumber %d is outside %d–%d", u.UIDNumber, firstID, lastID)
 		default:
 			users[u.UID] = true
 			w.Users = append(w.Users, u)
@@ -80,9 +80,9 @@ func plan(data ldap.SyncData, system map[string]bool) Want {
 	for _, g := range data.Groups {
 		switch {
 		case reserved[g.CN] || system[g.CN]:
-			w.Skipped[g.CN] = "namnet är reserverat"
+			w.Skipped[g.CN] = "the name is reserved"
 		case g.GIDNumber <= staffGID || g.GIDNumber > lastID:
-			w.Skipped[g.CN] = fmt.Sprintf("gidNumber %d ligger utanför %d–%d", g.GIDNumber, staffGID+1, lastID)
+			w.Skipped[g.CN] = fmt.Sprintf("gidNumber %d is outside %d–%d", g.GIDNumber, staffGID+1, lastID)
 		default:
 			c := g
 			c.Members = nil
@@ -101,8 +101,8 @@ func plan(data ldap.SyncData, system map[string]bool) Want {
 	return w
 }
 
-// systemEntries ger raderna i en passwd- eller group-fil som inte är
-// katalogens (id utanför 10000–59999), och deras namn.
+// systemEntries gives the lines in a passwd or group file that are not
+// the directory's (id outside 10000–59999), and their names.
 func systemEntries(file []byte) ([]string, map[string]bool) {
 	var lines []string
 	names := map[string]bool{}
@@ -125,7 +125,7 @@ func systemEntries(file []byte) ([]string, map[string]bool) {
 	return lines, names
 }
 
-// passwdFile ger containerns /etc/passwd: systemets konton och katalogens.
+// passwdFile gives the container's /etc/passwd: the system's accounts and the directory's.
 func passwdFile(system []string, w Want, l Layout) []byte {
 	var b bytes.Buffer
 	for _, line := range system {
@@ -138,8 +138,8 @@ func passwdFile(system []string, w Want, l Layout) []byte {
 	return b.Bytes()
 }
 
-// groupFile ger containerns /etc/group: systemets grupper, personal och
-// katalogens grupper med medlemmar.
+// groupFile gives the container's /etc/group: the system's groups, personal and
+// the directory's groups with members.
 func groupFile(system []string, w Want) []byte {
 	var b bytes.Buffer
 	for _, line := range system {
@@ -152,10 +152,10 @@ func groupFile(system []string, w Want) []byte {
 	return b.Bytes()
 }
 
-// smbpasswdFile ger Sambas lösenordsfil med NT-hasharna från katalogen.
-// Användare utan NT-hash (lösenordet sattes innan katalogen sparade den)
-// kan inte logga in och listas i missing. Avstängda användare får flaggan D.
-// Lösenorden går aldrig ut i Samba; det styrs av katalogen.
+// smbpasswdFile gives Samba's password file with the NT hashes from the directory.
+// Users without an NT hash (the password was set before the directory saved it)
+// cannot sign in and are listed in missing. Disabled users get the flag D.
+// The passwords never expire in Samba; that is controlled by the directory.
 func smbpasswdFile(w Want, now time.Time) (file []byte, missing []string) {
 	var b bytes.Buffer
 	for _, u := range w.Users {
@@ -180,13 +180,13 @@ func displayName(u ldap.User) string {
 	return strings.TrimSpace(u.GivenName + " " + u.Surname)
 }
 
-// smbConf ger Sambas konfiguration: en fristående server (ingen
-// domänmedlem) som bara lyssnar på sin egen adress, med utdelningarna
-// gemensam, hem och en per grupp (ADR 0013).
+// smbConf gives Samba's configuration: a standalone server (no
+// domain member) that only listens on its own address, with the shares
+// gemensam, hem and one per group (ADR 0013).
 func smbConf(cfg Config, l Layout, shares []Share) []byte {
 	var b bytes.Buffer
 	s := l.samba()
-	fmt.Fprintf(&b, `# Skriven av ec-svc filserver, ändringar skrivs över.
+	fmt.Fprintf(&b, `# Written by ec-svc filserver, changes are overwritten.
 [global]
 server role = standalone server
 workgroup = %s
@@ -225,7 +225,7 @@ directory mask = 2770
 
 	fmt.Fprintf(&b, `
 [gemensam]
-comment = Gemensamma filer för alla
+comment = Shared files for everyone
 path = %s
 valid users = @%s
 force group = %s
@@ -245,7 +245,7 @@ directory mask = 0700
 	for _, sh := range shares {
 		fmt.Fprintf(&b, `
 [%s]
-comment = Filer för gruppen %s
+comment = Files for the group %s
 path = %s
 valid users = @%s
 force group = %s

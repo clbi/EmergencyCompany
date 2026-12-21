@@ -16,41 +16,41 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 )
 
-// miljoDir är miljörepot i dirigentens tillstånd (ADR 0022).
+// miljoDir is the environment repo in the conductor's state (ADR 0022).
 const miljoDir = "miljo.git"
 
-// dirigentenForfattare är författaren till ändringar som planen själv gör.
-var dirigentenForfattare = miljo.Forfattare{Namn: "Dirigenten", Epost: "dirigenten@emergencycompany.invalid"}
+// dirigentenForfattare is the author of changes the plan makes itself.
+var dirigentenForfattare = miljo.Forfattare{Namn: "Conductor", Epost: "dirigenten@emergencycompany.invalid"}
 
-// miljoStore håller foretaget.yaml i miljörepot i takt med dirigentens
-// tillstånd. Varje ändring i GUI:t blir en commit med den inloggade som
-// författare (ADR 0022).
+// miljoStore keeps foretaget.yaml in the environment repo in step with the
+// conductor's state. Every change in the GUI becomes a commit with the
+// signed-in person as author (ADR 0022).
 type miljoStore struct {
 	repo *miljo.Repo
 	env  *Env
 	log  *slog.Logger
-	mu   sync.Mutex // en commit i taget
+	mu   sync.Mutex // one commit at a time
 	now  func() time.Time
-	// changed väcker bakgrundssynken när planen kört klart ett steg.
+	// changed wakes the background sync when the plan has finished a step.
 	changed chan struct{}
-	// eng är planmotorn som avstämningen kör om steg i. Nil i vissa tester.
+	// eng is the plan engine the reconciliation reruns steps in. Nil in some tests.
 	eng reconciler
-	// kick väcker avstämningen när main ändrats.
+	// kick wakes the reconciliation when main has changed.
 	kick chan struct{}
-	// poll är hur ofta avstämningen ser efter om stegen är klara.
+	// poll is how often the reconciliation checks whether the steps are done.
 	poll time.Duration
 	avst avstamningar
-	// kickRemote väcker synken mot git-servern.
+	// kickRemote wakes the sync with the git server.
 	kickRemote chan struct{}
 	remote     remoteState
-	// apiClient ersätter klienten mot git-serverns API i tester.
+	// apiClient replaces the client for the git server's API in tests.
 	apiClient *http.Client
 	// Avvikelser (#153).
 	drift     avvikelseState
 	checkNow  chan struct{}
-	checks    []kontroll // ersätter kontrollerna i tester
-	dnsServer string     // ersätter företagets DNS i tester
-	// usbFil ersätter läsningen av foretaget.yaml från USB-minnet i tester.
+	checks    []kontroll // replaces the checks in tests
+	dnsServer string     // replaces the company's DNS in tests
+	// usbFil replaces reading foretaget.yaml from the USB stick in tests.
 	usbFil func(context.Context) ([]byte, error)
 }
 
@@ -66,8 +66,8 @@ func openMiljo(env *Env, log *slog.Logger) (*miljoStore, error) {
 		kick: make(chan struct{}, 1), kickRemote: make(chan struct{}, 1), checkNow: make(chan struct{}, 1), poll: 500 * time.Millisecond}, nil
 }
 
-// current ger filen på main och dess commit, eller en tom fil om repot är
-// tomt.
+// current gives the file on main and its commit, or an empty file if the repo
+// is empty.
 func (m *miljoStore) current(ctx context.Context) (*miljo.Foretaget, string, error) {
 	head, err := m.repo.Head(ctx, miljo.Gren)
 	if errors.Is(err, miljo.ErrTomt) {
@@ -80,13 +80,12 @@ func (m *miljoStore) current(ctx context.Context) (*miljo.Foretaget, string, err
 	return f, head, err
 }
 
-// export fyller i base med dirigentens nuvarande tillstånd. Det som inte
-// finns någon annanstans än i filen, till exempel egna DNS-poster, lämnas
-// som det är.
+// export fills in base with the conductor's current state. What exists
+// nowhere but in the file, for example own DNS records, is left as it is.
 //
-// Katalogen tas bara med när katalog är sant, det vill säga efter en ändring
-// i GUI:t. Annars är det filen som gäller för användarna, och en ändring
-// förbi dirigenten blir en avvikelse i stället för att tas in i tysthet.
+// The directory is only included when katalog is true, that is after a
+// change in the GUI. Otherwise the file applies for the users, and a change
+// past the conductor becomes a deviation instead of being taken in silently.
 func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog bool) *miljo.Foretaget {
 	f := base.Kopia()
 	if m.env.Answers != nil {
@@ -132,26 +131,26 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog 
 						Grupper: member[u.UID]})
 				}
 			} else {
-				m.log.Warn("katalogen kunde inte läsas till miljörepot", "fel", errors.Join(uerr, gerr))
+				m.log.Warn("the directory could not be read into the environment repo", "error", errors.Join(uerr, gerr))
 			}
 		}
 	}
 	return f
 }
 
-// Sync skriver dirigentens tillstånd till foretaget.yaml och gör en commit
-// om något ändrats. Den ger commitens hash, eller den nuvarande om inget
-// ändrats.
+// Sync writes the conductor's state to foretaget.yaml and makes a commit if
+// anything changed. It gives the commit's hash, or the current one if nothing
+// changed.
 //
-// Tillståndet jämförs med den senast avstämda versionen, inte med main: har
-// main ändrats utan att ha stämts av än, till exempel av en pull request,
-// görs dirigentens ändring om ovanpå main (ADR 0022) så att den andra
-// ändringen inte skrivs över.
+// The state is compared with the last reconciled version, not with main: if
+// main has changed without having been reconciled yet, for example by a pull
+// request, the conductor's change is redone on top of main (ADR 0022) so the
+// other change is not overwritten.
 func (m *miljoStore) Sync(ctx context.Context, who miljo.Forfattare) (string, error) {
 	return m.sync(ctx, who, true)
 }
 
-// SyncPlan är Sync för det planen ändrat själv, utan katalogen.
+// SyncPlan is Sync for what the plan changed itself, without the directory.
 func (m *miljoStore) SyncPlan(ctx context.Context) (string, error) {
 	return m.sync(ctx, dirigentenForfattare, false)
 }
@@ -174,7 +173,7 @@ func (m *miljoStore) sync(ctx context.Context, who miljo.Forfattare, katalog boo
 			return "", err
 		}
 	}
-	// Första gången tas katalogen alltid med.
+	// The first time the directory is always included.
 	next := m.export(ctx, baseDoc, katalog || base == "")
 	if base != "" && miljo.Lika(baseDoc, next) {
 		return head, nil
@@ -188,7 +187,7 @@ func (m *miljoStore) sync(ctx context.Context, who miljo.Forfattare, katalog boo
 	if err != nil {
 		return "", err
 	}
-	// Det som skrivs ska gå att läsa igen; annars stannar repot där det är.
+	// What is written must be readable again; otherwise the repo stays where it is.
 	if _, err := miljo.Parse(b); err != nil {
 		return "", err
 	}
@@ -196,18 +195,18 @@ func (m *miljoStore) sync(ctx context.Context, who miljo.Forfattare, katalog boo
 	if err != nil {
 		return "", err
 	}
-	// Var filen avstämd stämmer den fortfarande med miljön.
+	// If the file was reconciled it still matches the environment.
 	if base == head {
 		if err := m.repo.SetRef(ctx, miljo.Avstamd, c); err != nil {
 			return "", err
 		}
 	}
 	m.KickRemote()
-	m.log.Info("miljörepot", "commit", c[:12], "författare", who.Namn, "ändring", strings.SplitN(msg, "\n", 2)[0])
+	m.log.Info("environment repo", "commit", c[:12], "author", who.Namn, "change", strings.SplitN(msg, "\n", 2)[0])
 	return c, nil
 }
 
-// author gör en författare av den inloggade i GUI:t.
+// author makes an author of the person signed in to the GUI.
 func (m *miljoStore) author(user string) miljo.Forfattare {
 	if user == "" {
 		return dirigentenForfattare
@@ -234,8 +233,8 @@ func (m *miljoStore) author(user string) miljo.Forfattare {
 	return miljo.Forfattare{Namn: user, Epost: local + "@" + domain}
 }
 
-// middleware gör en commit efter varje lyckad ändring i GUI:t, med den
-// inloggade som författare.
+// middleware makes a commit after every successful change in the GUI, with
+// the signed-in person as author.
 func (m *miljoStore) middleware(user func(*http.Request) string, h http.Handler) http.Handler {
 	if m == nil {
 		return h
@@ -252,7 +251,7 @@ func (m *miljoStore) middleware(user func(*http.Request) string, h http.Handler)
 			return
 		}
 		if _, err := m.Sync(context.WithoutCancel(r.Context()), m.author(user(r))); err != nil {
-			m.log.Error("ändringen kunde inte skrivas till miljörepot", "fel", err)
+			m.log.Error("the change could not be written to the environment repo", "error", err)
 		}
 	})
 }
@@ -269,8 +268,8 @@ func (s *statusRecorder) WriteHeader(code int) {
 
 func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-// Watch gör en commit när planen kört klart ett steg, med Dirigenten som
-// författare, så att det planen ändrat själv också hamnar i repot.
+// Watch makes a commit when the plan has finished a step, with the Conductor
+// as author, so that what the plan changed itself also ends up in the repo.
 func (m *miljoStore) Watch(ctx context.Context, eng *plan.Engine) {
 	events, cancel := eng.Subscribe()
 	defer cancel()
@@ -298,13 +297,13 @@ func (m *miljoStore) Watch(ctx context.Context, eng *plan.Engine) {
 
 func (m *miljoStore) syncNow(ctx context.Context) {
 	if _, err := m.SyncPlan(ctx); err != nil && ctx.Err() == nil {
-		m.log.Error("miljörepot kunde inte uppdateras", "fel", err)
+		m.log.Error("the environment repo could not be updated", "error", err)
 	}
 }
 
 var commitRE = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
-// api är sidan Miljöns API: filen och historiken.
+// api is the Environment page's API: the file and the history.
 func (m *miljoStore) api(user func(*http.Request) string) http.Handler {
 	mux := http.NewServeMux()
 	if m == nil {

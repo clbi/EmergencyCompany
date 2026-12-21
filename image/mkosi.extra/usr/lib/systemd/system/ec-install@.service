@@ -1,7 +1,7 @@
 [Unit]
-Description=EmergencyCompany installation på %I
+Description=EmergencyCompany installation on %I
 Documentation=https://github.com/clbi/EmergencyCompany
-# Visas bara på USB-minnet, inte på en installerad maskin.
+# Only shown on the USB stick, not on an installed machine.
 ConditionPathExists=!/etc/emergencycompany/roll
 ConditionPathExists=/dev/%I
 After=systemd-user-sessions.service systemd-udev-settle.service

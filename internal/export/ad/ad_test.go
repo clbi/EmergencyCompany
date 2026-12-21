@@ -10,7 +10,7 @@ import (
 
 const base = "DC=corp,DC=exempel,DC=se"
 
-type fake map[string][]*ldap.Entry // nyckel: bas + "|" + filter
+type fake map[string][]*ldap.Entry // key: base + "|" + filter
 
 func (f fake) SearchWithPaging(req *ldap.SearchRequest, _ uint32) (*ldap.SearchResult, error) {
 	e, ok := f[req.BaseDN+"|"+req.Filter]
@@ -30,7 +30,7 @@ func withRaw(e *ldap.Entry, name string, vals ...[]byte) *ldap.Entry {
 	return e
 }
 
-// sid gör en domän-SID med rid.
+// sid makes a domain SID with rid.
 func sid(rid uint32) []byte {
 	b := []byte{1, 5, 0, 0, 0, 0, 0, 5}
 	for _, v := range []uint32{21, 1, 2, 3, rid} {
@@ -39,7 +39,7 @@ func sid(rid uint32) []byte {
 	return b
 }
 
-// rec bygger ett dnsRecord-värde.
+// rec builds a dnsRecord value.
 func rec(typ uint16, ttl uint32, data []byte) []byte {
 	b := make([]byte, 24)
 	binary.LittleEndian.PutUint16(b, uint16(len(data)))
@@ -117,7 +117,7 @@ func TestExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b.Manifest.Suggestions.ADDomain != "corp.exempel.se" || b.Manifest.Suggestions.Domain != "exempel.se" {
-		t.Fatalf("förslag: %+v", b.Manifest.Suggestions)
+		t.Fatalf("suggestions: %+v", b.Manifest.Suggestions)
 	}
 	byUID := map[string]int{}
 	for i, u := range b.Users {
@@ -127,7 +127,7 @@ func TestExport(t *testing.T) {
 	if anna.Mail != "anna@exempel.se" || anna.Manager != "bertil" || len(anna.Aliases) != 1 || anna.LastLogon == nil || anna.System || anna.Disabled {
 		t.Fatalf("anna: %+v", anna)
 	}
-	if strings.Join(anna.Groups, ",") != "chefer,ekonomi-och-lon" { // grupperna är nästlade i varandra
+	if strings.Join(anna.Groups, ",") != "chefer,ekonomi-och-lon" { // the groups are nested in each other
 		t.Fatalf("annas grupper: %v", anna.Groups)
 	}
 	bertil := b.Users[byUID["bertil"]]
@@ -135,17 +135,17 @@ func TestExport(t *testing.T) {
 		t.Fatalf("bertil: %+v", bertil)
 	}
 	if !b.Users[byUID["gammal"]].Disabled || !b.Users[byUID["krbtgt"]].System || !b.Users[byUID["svc-sql"]].System {
-		t.Fatalf("användare: %+v", b.Users)
+		t.Fatalf("users: %+v", b.Users)
 	}
 	groups := map[string]bool{}
 	for _, g := range b.Groups {
 		groups[g.Name] = g.System
 	}
 	if sys, ok := groups["admins"]; !ok || sys {
-		t.Fatalf("Domain Admins ska bli admins: %v", groups)
+		t.Fatalf("Domain Admins should become admins: %v", groups)
 	}
 	if !groups["domain-users"] {
-		t.Fatalf("Domain Users ska vara inbyggd: %v", groups)
+		t.Fatalf("Domain Users should be built-in: %v", groups)
 	}
 	if len(b.Computers) != 2 || !b.Computers[0].Server || b.Computers[0].DNSName != "dc01.corp.exempel.se" {
 		t.Fatalf("datorer: %+v", b.Computers)

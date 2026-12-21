@@ -1,31 +1,31 @@
 #!/usr/bin/env python3
-"""Demo av fas 4 (Windows) så långt det går utan en riktig Windows-dator.
+"""Demo of phase 4 (Windows) as far as it goes without a real Windows computer.
 
-Kör hela planen (fas 2–4) via dirigentens API i fas 2:s nätverksnamnrymder.
-Teknikern väljer bort Microsoft 365, så Windows-datorerna ansluts till
-Samba AD, och anger ett påhittat Windows-medium (en liten ISO med samma
-filer som Windows PE behöver). Sedan visar demon:
+Runs the whole plan (phase 2–4) via the conductor's API in phase 2's network namespaces.
+The technician opts out of Microsoft 365, so the Windows computers are joined to
+Samba AD, and gives a made-up Windows media (a small ISO with the same
+files that Windows PE needs). Then the demo shows:
 
-  * Samba AD: användaren från katalogen finns i Windows-domänen och kan
-    logga in med sitt lösenord; ett nytt lösenord i GUI:t synkas dit, och
-    samma lösenord gäller på filservern;
-  * nätverksboot-kedjan som en PXE-dator ser den: DHCP pekar på TFTP,
-    iPXE hämtar skriptet, wimboot, svarsfilen med datornamn och domän,
-    och Windows PE ansluter till installationsfilerna över SMB;
-  * klienthanteringen: en simulerad dator kör setup.ps1:s steg med
-    ec-klient, checkar in, får Windows Update-policyn och ett socd-cert;
-  * loggarna från Samba AD, nätverksinstallationen och klienthanteringen
-    hamnar i socd.
+  * Samba AD: the user from the directory exists in the Windows domain and can
+    sign in with their password; a new password in the GUI is synced there, and
+    the same password works on the file server;
+  * the network boot chain as a PXE computer sees it: DHCP points to TFTP,
+    iPXE fetches the script, wimboot, the answer file with computer name and domain,
+    and Windows PE connects to the installation files over SMB;
+  * client management: a simulated computer runs setup.ps1's steps with
+    ec-klient, checks in, gets the Windows Update policy and a socd cert;
+  * the logs from Samba AD, the network installation and client management
+    end up in socd.
 
-Det som inte går utan Windows: att setup.exe faktiskt installerar, att
-datorn ansluts till domänen och att ec-klient kör som Windows-tjänst.
+What does not work without Windows: that setup.exe actually installs, that
+the computer is joined to the domain and that ec-klient runs as a Windows service.
 
-Kräver allt som demo-fas3.py kräver utom webbläsardelen, och dessutom
-7zip, xorriso, ipxe, smbclient och Samba-avbilden i Podman
-(ghcr.io/clbi/emergencycompany/samba:latest, bygg den med
+Needs everything demo-fas3.py needs except the browser part, and also
+7zip, xorriso, ipxe, smbclient and the Samba image in Podman
+(ghcr.io/clbi/emergencycompany/samba:latest, build it with
 `podman build -t ghcr.io/clbi/emergencycompany/samba:latest images/samba`).
-wimboot hämtas med `make windows`. Podman behöver netavark och aardvark-dns
-så att Mattermost hittar sin databas. Tar ungefär 8 minuter. Kör från repots rot:
+wimboot is downloaded with `make windows`. Podman needs netavark and aardvark-dns
+so that Mattermost finds its database. Takes about 8 minutes. Run from the repo root:
 
     sudo -E python3 scripts/demo-fas4.py
 """
@@ -51,7 +51,7 @@ MAC = "52:54:00:12:34:56"
 
 
 def fake_iso():
-    """En liten ISO med de filer Windows PE och setup behöver."""
+    """A small ISO with the files Windows PE and setup need."""
     d = f"{W}/iso"
     shutil.rmtree(d, ignore_errors=True)
     for sub in ["boot", "sources"]:
@@ -65,13 +65,13 @@ def fake_iso():
 
 
 def wait_plan(answers, timeout=1800):
-    """Väntar på planen och svarar på frågor ur answers när de dyker upp."""
+    """Waits for the plan and answers questions from answers when they show up."""
     end = time.time() + timeout
     while time.time() < end:
         steps = api("GET", "/api/steps")
         for s in steps:
             if s["state"] == "failed":
-                sys.exit(f"steget {s['id']} misslyckades: {s.get('error')}")
+                sys.exit(f"the step {s['id']} failed: {s.get('error')}")
             q = s.get("question")
             if q and q["id"] in answers:
                 answer(q["id"], answers.pop(q["id"]))
@@ -81,7 +81,7 @@ def wait_plan(answers, timeout=1800):
             break
         time.sleep(2)
     else:
-        sys.exit("planen blev inte klar")
+        sys.exit("the plan did not finish")
     for s in steps:
         if s["id"] in ("windows", "sambaad", "filserver", "klienthantering", "windowsmedia", "windeploy", "windowsvm"):
             print(f"   {s['state']:6}  {s['title']}: {s.get('message', '')}")
@@ -100,12 +100,12 @@ def smb(target, user, pw, cmd=None):
 def main():
     for f in ["bin/socd", "bin/windows/wimboot"]:
         if not os.path.exists(f):
-            sys.exit(f"{f} saknas: kör make socd windows")
+            sys.exit(f"{f} is missing: run make socd windows")
     os.makedirs(os.path.dirname(WIMBOOT), exist_ok=True)
     shutil.copy("bin/windows/wimboot", WIMBOOT)
     shutil.rmtree(MEDIA, ignore_errors=True)
     code = fas2.setup()
-    # Som på USB-minnet: klientagent och socd-agent för Windows i tjänsternas rotfilsystem.
+    # As on the USB stick: client agent and socd-agent for Windows in the services' root file system.
     shutil.copytree("bin/windows", f"{W}/rootfs/windows")
     iso = fake_iso()
     fas2.answer_network(code)
@@ -116,23 +116,23 @@ def main():
     u = fas2.add_user()
     fas2.client_dhcp()
 
-    step("Samba AD: användaren från katalogen loggar in i Windows-domänen")
-    print(f"   domänen ad.exempel.se via företagets DNS -> {svc_ip('ad.exempel.se')}")
-    deadline = time.time() + 120  # Samba AD synkar varje minut
+    step("Samba AD: the user from the directory signs in to the Windows domain")
+    print(f"   the domain ad.exempel.se via the company's DNS -> {svc_ip('ad.exempel.se')}")
+    deadline = time.time() + 120  # Samba AD syncs every minute
     while True:
         r = smb("//ad.exempel.se/netlogon", "AD\\anna.svensson", u["password"], "ls")
         if r.returncode == 0 or time.time() > deadline:
             break
         time.sleep(5)
-    print(f"   anna.svensson med lösenordet från GUI:t: {'inloggad' if r.returncode == 0 else 'NEKAD'}")
+    print(f"   anna.svensson with the password from the GUI: {'signed in' if r.returncode == 0 else 'DENIED'}")
     if r.returncode != 0:
         sys.exit(r.stdout + r.stderr)
-    r = smb("//ad.exempel.se/netlogon", "AD\\anna.svensson", "fel-losenord", "ls")
-    print(f"   fel lösenord: {'inloggad (fel!)' if r.returncode == 0 else 'nekad'}")
+    r = smb("//ad.exempel.se/netlogon", "AD\\anna.svensson", "wrong-password", "ls")
+    print(f"   wrong password: {'signed in (wrong!)' if r.returncode == 0 else 'denied'}")
     shares = smb("//ad.exempel.se", "AD\\anna.svensson", u["password"])
-    print("   utdelningar på domänkontrollanten: " + ", ".join(sorted({l.split()[0] for l in shares.stdout.splitlines() if "Disk" in l})))
+    print("   shares on the domain controller: " + ", ".join(sorted({l.split()[0] for l in shares.stdout.splitlines() if "Disk" in l})))
 
-    step("Samba AD: nytt lösenord i GUI:t synkas till domänen")
+    step("Samba AD: a new password in the GUI is synced to the domain")
     u2 = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "newPassword": True})
     t0 = time.time()
     while time.time() - t0 < 120:
@@ -140,11 +140,11 @@ def main():
             break
         time.sleep(5)
     else:
-        sys.exit("det nya lösenordet kom aldrig fram till Samba AD")
+        sys.exit("the new password never reached Samba AD")
     old = smb("//ad.exempel.se/netlogon", "AD\\anna.svensson", u["password"], "ls").returncode == 0
-    print(f"   nya lösenordet fungerar efter {int(time.time() - t0)} s, det gamla {'fungerar fortfarande (fel!)' if old else 'är spärrat'}")
+    print(f"   the new password works after {int(time.time() - t0)} s, the old one {'still works (wrong!)' if old else 'is blocked'}")
 
-    step("filservern: samma konto och lösenord")
+    step("the file server: the same account and password")
     t0 = time.time()
     while time.time() - t0 < 120:
         r = smb("//filer.exempel.se/hem", "anna.svensson", u2["password"], "ls")
@@ -152,55 +152,55 @@ def main():
             break
         time.sleep(5)
     else:
-        sys.exit("filservern släppte inte in anna.svensson: " + r.stdout + r.stderr)
+        sys.exit("the file server did not let anna.svensson in: " + r.stdout + r.stderr)
     shares = smb("//filer.exempel.se", "anna.svensson", u2["password"])
-    print("   utdelningar på filer.exempel.se: " + ", ".join(sorted({l.split()[0] for l in shares.stdout.splitlines() if "Disk" in l})))
+    print("   shares on filer.exempel.se: " + ", ".join(sorted({l.split()[0] for l in shares.stdout.splitlines() if "Disk" in l})))
     r = smb("//filer.exempel.se/hem", "anna.svensson", u2["password"], "mkdir dokument; ls")
-    print("   i \\\\filer.exempel.se\\hem: " + ", ".join(sorted(f for f in re.findall(r"^\s+(\S+)\s+[A-Z]+\s+\d+", r.stdout, re.M) if f not in (".", ".."))))
+    print("   in \\\\filer.exempel.se\\hem: " + ", ".join(sorted(f for f in re.findall(r"^\s+(\S+)\s+[A-Z]+\s+\d+", r.stdout, re.M) if f not in (".", ".."))))
 
-    step("nätverksboot: en PXE-dator startar")
+    step("network boot: a PXE computer boots")
     script = f"{W}/pxe.sh"
-    open(script, "w").write('#!/bin/sh\n[ "$1" = bound ] && echo "nästa server $siaddr, startfil $bootfile"\n')
+    open(script, "w").write('#!/bin/sh\n[ "$1" = bound ] && echo "next server $siaddr, boot file $bootfile"\n')
     os.chmod(script, 0o755)
     out = ns("ec-cli", f"busybox udhcpc -i eth0 -n -q -t 5 -V PXEClient -x 0x5d:0007 -s {script}")
-    line = [l for l in out.splitlines() if l.startswith("nästa server")][0]
-    print("   UEFI-dator, DHCP svarar: " + line)
-    server, boot = re.search(r"nästa server (\S+), startfil (\S+)", line).groups()
+    line = [l for l in out.splitlines() if l.startswith("next server")][0]
+    print("   UEFI computer, DHCP answers: " + line)
+    server, boot = re.search(r"next server (\S+), boot file (\S+)", line).groups()
     ns("ec-cli", f"busybox tftp -g -r {boot} -l {W}/pxe-{boot} {server}")
     print(f"   TFTP {server}: {boot}, {os.path.getsize(f'{W}/pxe-{boot}')} byte (iPXE)")
     out = ns("ec-cli", f"busybox udhcpc -i eth0 -n -q -t 5 -V PXEClient -x 0x5d:0007 -x 0x4d:69505845 -s {script}")
     url = re.search(r"startfil (\S+)", out).group(1)
-    print(f"   iPXE frågar DHCP igen och får skriptet {url}")
+    print(f"   iPXE asks DHCP again and gets the script {url}")
     ipxe = ns("ec-cli", f"curl -sf {url}").replace("${net0/mac}", MAC)
     for l in ipxe.splitlines():
         m = re.match(r"(kernel|initrd)(?: -n \S+)? (http\S+)", l)
         if m:
             data = subprocess.run(["ip", "netns", "exec", "ec-cli", "curl", "-sf", m.group(2)], capture_output=True)
             if data.returncode != 0:
-                sys.exit(f"{m.group(2)} gick inte att hämta")
+                sys.exit(f"{m.group(2)} could not be fetched")
             print(f"   {m.group(1):6} {m.group(2)}: {len(data.stdout)} byte")
             if "/svar/" in m.group(2):
                 xml = data.stdout.decode()
     name = re.search(r"<ComputerName>([^<]+)<", xml).group(1)
     dom = re.search(r"<JoinDomain>([^<]+)<", xml).group(1)
-    print(f"   svarsfilen: datorn heter {name} och ansluts till {dom}")
+    print(f"   the answer file: the computer is called {name} and is joined to {dom}")
     cmd = ns("ec-cli", f"curl -sf http://{server}/winpe/installera.cmd")
     m = re.search(r'net use Z: \\\\(\S+)\\windows "([^"]+)" /user:(\S+)', cmd)
     r = smb(f"//{m.group(1)}/windows", m.group(3), m.group(2), "ls")
     if r.returncode != 0:
         sys.exit(r.stdout + r.stderr)
     files = sorted(f for f in re.findall(r"^\s+(\S+)\s+[A-Z]+\s+\d+", r.stdout, re.M) if f not in (".", ".."))
-    print(f"   Windows PE: net use \\\\{m.group(1)}\\windows -> {', '.join(files)}, setup.exe startas med svarsfilen")
+    print(f"   Windows PE: net use \\\\{m.group(1)}\\windows -> {', '.join(files)}, setup.exe starts with the answer file")
     print("   datorer: " + ns("ec-cli", f"curl -sf http://{server}/datorer"))
 
-    step("klienthanteringen: en simulerad Windows-dator kör setup.ps1")
+    step("client management: a simulated Windows computer runs setup.ps1")
     setup = ns("ec-cli", "curl -sf http://klient.exempel.se/setup.ps1")
     m = re.search(r"install -server '([^']+)' -token '([^']+)'", setup)
     adir = f"{W}/ec-klient"
     shutil.rmtree(adir, ignore_errors=True)
     os.makedirs(adir)
     sh(f"go build -o {W}/bin/ec-klient ./cmd/ec-klient")
-    # setup.ps1 lägger företagets CA i Windows certifikatlager; här får agenten den via SSL_CERT_FILE.
+    # setup.ps1 puts the company's CA in the Windows certificate store; here the agent gets it via SSL_CERT_FILE.
     ca = re.search(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", setup, re.S).group(0)
     open(f"{adir}/foretags-ca.crt", "w").write(ca + "\n")
     os.environ["SSL_CERT_FILE"] = f"{adir}/foretags-ca.crt"
@@ -212,13 +212,13 @@ def main():
     for k, v in sorted(sim.get("registry", {}).items()):
         print(f"   register HKLM\\{k} = {v}")
     if not any("WindowsUpdate" in k for k in sim.get("registry", {})):  # AU-policyn
-        sys.exit("Windows Update-policyn kom inte fram")
+        sys.exit("the Windows Update policy did not arrive")
     sd = sim.get("socd") or {}
-    print(f"   socd-agent: {'installerad mot ' + sd.get('server', '?') if sd else 'SAKNAS'}")
+    print(f"   socd-agent: {'installed against ' + sd.get('server', '?') if sd else 'MISSING'}")
     if not sd:
-        sys.exit("socd-agenten installerades inte")
+        sys.exit("the socd agent was not installed")
 
-    step("socd: loggar från Windows-tjänsterna")
+    step("socd: logs from the Windows services")
     time.sleep(15)
     out = sh(f"bin/socd search -data {W}/vard/workloads/socd/data -since 2h -limit 10000 -json")
     evs = [json.loads(l) for l in out.splitlines() if l.startswith("{")]
@@ -227,21 +227,21 @@ def main():
         a = e.get("App") or e.get("app")
         by[a] = by.get(a, 0) + 1
     for a in ["ec-sambaad", "ec-windeploy", "ec-klient"]:
-        print(f"   {a}: {by.get(a, 0)} händelser")
-    for q in ["synkat", "svarsfil utdelad", "ny dator registrerad"]:
+        print(f"   {a}: {by.get(a, 0)} events")
+    for q in ["synced", "answer file handed out", "new computer registered"]:
         hits = [e for e in evs if q in (e.get("Message") or "")]
-        print(f"   {hits[0].get('App')}: {hits[0]['Message'][:120]}" if hits else f"   \"{q}\" saknas")
+        print(f"   {hits[0].get('App')}: {hits[0]['Message'][:120]}" if hits else f"   \"{q}\" missing")
         if not hits:
-            sys.exit("händelsen kom inte fram till socd")
+            sys.exit("the event did not reach socd")
 
-    print(f"\nDemo klar. Loggar i {W}")
+    print(f"\nDemo done. Logs in {W}")
 
 
 if __name__ == "__main__":
     try:
         main()
     finally:
-        if "--behall" not in sys.argv:
+        if "--keep" not in sys.argv and "--behall" not in sys.argv:
             fas2.cleanup()
             sh("podman network rm -f ec", check=False)
             shutil.rmtree(MEDIA, ignore_errors=True)

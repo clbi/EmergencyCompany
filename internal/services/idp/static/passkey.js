@@ -1,5 +1,5 @@
 "use strict";
-// Passkeys (WebAuthn) för inloggning, registrering och kontosidan.
+// Passkeys (WebAuthn) for sign-in, registration and the account page.
 (() => {
   const body = document.body;
   const base = body.dataset.base || "";
@@ -14,14 +14,14 @@
   async function post(path, data) {
     const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), credentials: "same-origin" });
     const out = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(out.error || "Något gick fel.");
+    if (!r.ok) throw new Error(out.error || "Something went wrong.");
     return out;
   }
 
   function friendly(e) {
-    if (e && e.name === "NotAllowedError") return "Avbrutet eller ingen passkey vald.";
-    if (e && e.name === "InvalidStateError") return "Den här enheten har redan en passkey för ditt konto.";
-    return (e && e.message) || "Något gick fel.";
+    if (e && e.name === "NotAllowedError") return "Cancelled, or no passkey chosen.";
+    if (e && e.name === "InvalidStateError") return "This device already has a passkey for your account.";
+    return (e && e.message) || "Something went wrong.";
   }
 
   const supported = !!window.PublicKeyCredential;
@@ -60,7 +60,7 @@
   if (regBtn) {
     if (!supported) {
       regBtn.disabled = true;
-      show("Webbläsaren stödjer inte passkeys.");
+      show("The browser does not support passkeys.");
     }
     regBtn.addEventListener("click", async () => {
       show("");
@@ -88,11 +88,11 @@
     });
   }
 
-  // Borttagning på kontosidan
+  // Removal on the account page
   for (const btn of document.querySelectorAll("[data-delete]")) {
     let armed = false;
     btn.addEventListener("click", async () => {
-      if (!armed) { armed = true; btn.textContent = "Bekräfta"; return; }
+      if (!armed) { armed = true; btn.textContent = "Confirm"; return; }
       btn.disabled = true;
       try { await post("/passkey/delete", { id: btn.dataset.delete }); location.reload(); }
       catch (e) { show(friendly(e)); btn.disabled = false; }

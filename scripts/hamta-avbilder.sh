@@ -1,11 +1,11 @@
 #!/bin/sh
-# Hämtar containeravbilderna i en lista till zstd-komprimerade docker-arkiv,
-# som värdagenten läser in med `podman load` (#18).
+# Downloads the container images in a list to zstd-compressed docker archives,
+# which the host agent loads with `podman load` (#18).
 #
 #   scripts/hamta-avbilder.sh image/avbilder.txt out/avbilder
 #
-# Filnamnet är referensen med / : @ utbytta mot _, samma regel som
-# runtime.ArchiveName. Arkiv som redan finns hämtas inte igen.
+# The file name is the reference with / : @ replaced by _, the same rule as
+# runtime.ArchiveName. Archives that already exist are not downloaded again.
 set -eu
 list=$1
 dir=$2
@@ -14,10 +14,10 @@ grep -v '^[[:space:]]*#' "$list" | while read -r ref; do
     [ -n "$ref" ] || continue
     name=$(printf '%s' "$ref" | tr '/:@' '___').tar.zst
     if [ -s "$dir/$name" ]; then
-        echo "finns redan: $ref"
+        echo "already exists: $ref"
         continue
     fi
-    echo "hämtar $ref"
+    echo "downloading $ref"
     tmp=$(mktemp -d)
     skopeo copy --quiet --override-os linux --override-arch amd64 \
         "docker://$ref" "docker-archive:$tmp/avbild.tar:$ref"

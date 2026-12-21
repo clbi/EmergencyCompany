@@ -15,7 +15,7 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
-// Peer är en användares enhet.
+// Peer is a user's device.
 type Peer struct {
 	ID        string     `json:"id"`
 	User      string     `json:"user"`
@@ -23,25 +23,25 @@ type Peer struct {
 	PublicKey string     `json:"publicKey"`
 	Address   netip.Addr `json:"address"`
 	Created   time.Time  `json:"created"`
-	// Computer betyder att enheten är en av företagets datorer, med en
-	// tunnel som klientagenten håller uppe (ADR 0018). Den har ingen User.
+	// Computer means the device is one of the company's computers, with a
+	// tunnel the client agent keeps up (ADR 0018). It has no User.
 	Computer bool `json:"computer,omitempty"`
 }
 
-// ErrNoAddress betyder att tunnelns nät är fullt.
-var ErrNoAddress = errors.New("det finns inga lediga adresser i VPN-nätet")
+// ErrNoAddress means the tunnel's network is full.
+var ErrNoAddress = errors.New("there are no free addresses in the VPN network")
 
-// Store håller enheterna i en JSON-fil.
+// Store keeps the devices in a JSON file.
 type Store struct {
 	path   string
-	prefix netip.Prefix // tunnelns nät
+	prefix netip.Prefix // the tunnel's network
 	server netip.Addr
 
 	mu    sync.Mutex
 	peers []Peer
 }
 
-// OpenStore läser path. server är serverns adress och nät i tunneln.
+// OpenStore reads path. server is the server's address and network in the tunnel.
 func OpenStore(path string, server netip.Prefix) (*Store, error) {
 	s := &Store{path: path, prefix: server.Masked(), server: server.Addr()}
 	b, err := os.ReadFile(path)
@@ -52,7 +52,7 @@ func OpenStore(path string, server netip.Prefix) (*Store, error) {
 		return nil, err
 	}
 	if err := json.Unmarshal(b, &s.peers); err != nil {
-		return nil, fmt.Errorf("%s är skadad: %w", path, err)
+		return nil, fmt.Errorf("%s is damaged: %w", path, err)
 	}
 	return s, nil
 }
@@ -84,7 +84,7 @@ func (s *Store) freeAddressLocked() (netip.Addr, error) {
 	return netip.Addr{}, ErrNoAddress
 }
 
-// Add lägger till en enhet med en ny adress.
+// Add adds a device with a new address.
 func (s *Store) Add(user, name string, pub wgtypes.Key, max int) (Peer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -95,7 +95,7 @@ func (s *Store) Add(user, name string, pub wgtypes.Key, max int) (Peer, error) {
 		}
 	}
 	if max > 0 && n >= max {
-		return Peer{}, fmt.Errorf("du har redan %d enheter, ta bort en först", n)
+		return Peer{}, fmt.Errorf("you already have %d devices, remove one first", n)
 	}
 	addr, err := s.freeAddressLocked()
 	if err != nil {
@@ -110,8 +110,8 @@ func (s *Store) Add(user, name string, pub wgtypes.Key, max int) (Peer, error) {
 	return p, nil
 }
 
-// PutComputer lägger till eller uppdaterar en av företagets datorer. id är
-// klienthanteringens id för datorn. Den ger enheten och om något ändrades.
+// PutComputer adds or updates one of the company's computers. id is
+// client management's id for the computer. It gives the device and whether anything changed.
 func (s *Store) PutComputer(id, name string, pub wgtypes.Key) (Peer, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -144,7 +144,7 @@ func (s *Store) PutComputer(id, name string, pub wgtypes.Key) (Peer, bool, error
 	return p, true, nil
 }
 
-// Remove tar bort en enhet. user måste äga den, om inte user är "".
+// Remove removes a device. user must own it, unless user is "".
 func (s *Store) Remove(id, user string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -159,11 +159,11 @@ func (s *Store) Remove(id, user string) error {
 			return nil
 		}
 	}
-	return errors.New("enheten finns inte")
+	return errors.New("the device does not exist")
 }
 
-// List returnerar enheterna för user, eller alla om user är "".
-// Företagets datorer har ingen användare och syns bara i alla.
+// List returns the devices for user, or all if user is "".
+// The company's computers have no user and only show up in all.
 func (s *Store) List(user string) []Peer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -177,7 +177,7 @@ func (s *Store) List(user string) []Peer {
 	return out
 }
 
-// PeerConfigs är enheterna som motparter för servern.
+// PeerConfigs are the devices as peers for the server.
 func (s *Store) PeerConfigs() []PeerConfig {
 	var out []PeerConfig
 	for _, p := range s.List("") {
@@ -190,19 +190,19 @@ func (s *Store) PeerConfigs() []PeerConfig {
 	return out
 }
 
-// ClientSettings är det som behövs för en klients konfiguration.
+// ClientSettings is what is needed for a client's configuration.
 type ClientSettings struct {
 	ServerPublic wgtypes.Key
 	Endpoint     string
 	DNS          []string
-	// Routes är tunnelns nät och LAN.
+	// Routes are the tunnel's network and the LAN.
 	Routes []netip.Prefix
-	// LAN är bara näten bakom routern (Config.Routes).
+	// LAN is only the networks behind the router (Config.Routes).
 	LAN []netip.Prefix
 }
 
-// ClientConfig skriver en konfiguration i wg-quick-format, som WireGuards
-// appar för Windows, macOS, iOS och Android kan läsa in eller skanna.
+// ClientConfig writes a configuration in wg-quick format, which WireGuard's
+// apps for Windows, macOS, iOS and Android can import or scan.
 func ClientConfig(key wgtypes.Key, addr netip.Addr, s ClientSettings) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[Interface]\nPrivateKey = %s\nAddress = %s\n", key, netip.PrefixFrom(addr, addr.BitLen()))

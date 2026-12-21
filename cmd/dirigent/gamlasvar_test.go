@@ -10,7 +10,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 )
 
-// Svar som en dirigent med svenskt GUI sparade blir dagens engelska val.
+// Answers that a conductor with a Swedish GUI saved become today's English choices.
 func TestGamlaSvarStore(t *testing.T) {
 	fs := plan.FileStore{Path: filepath.Join(t.TempDir(), "plan.json")}
 	if err := fs.Save(plan.Saved{
@@ -46,6 +46,6 @@ func TestGamlaM365Atgarder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if u := st.get().Users; u[0].Action != m365.Blocked || u[1].Action != notInDirectory {
-		t.Errorf("åtgärder = %+v", u)
+		t.Errorf("actions = %+v", u)
 	}
 }

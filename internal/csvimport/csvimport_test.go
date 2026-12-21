@@ -31,10 +31,10 @@ func TestParseSwedishExcel(t *testing.T) {
 		t.Fatalf("dubblett: %+v", rows[2])
 	}
 	if rows[3].OK() {
-		t.Fatal("rad utan förnamn godtogs")
+		t.Fatal("row without first name accepted")
 	}
 	if rows[4].OK() || rows[4].Line != 7 {
-		t.Fatalf("ogiltig e-post: %+v", rows[4])
+		t.Fatalf("invalid email: %+v", rows[4])
 	}
 }
 
@@ -45,14 +45,14 @@ func TestParseCommaWithExplicitUID(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !rows[0].OK() || rows[1].OK() {
-		t.Fatalf("dubblett med angivet användarnamn ska vara fel: %+v", rows)
+		t.Fatalf("a duplicate with a given username should be an error: %+v", rows)
 	}
 }
 
 func TestParseErrors(t *testing.T) {
 	for _, in := range []string{"", "namn;efternamn\nx;y\n", "förnamn;efternamn\n"} {
 		if _, err := Parse(strings.NewReader(in), ""); err == nil {
-			t.Errorf("godtogs: %q", in)
+			t.Errorf("accepted: %q", in)
 		}
 	}
 }

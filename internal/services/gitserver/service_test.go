@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// fakeForgejo svarar som forgejo och sparar kommandona.
+// fakeForgejo answers like forgejo and records the commands.
 type fakeForgejo struct {
 	cmds    []string
 	users   string
@@ -21,7 +21,7 @@ func (f *fakeForgejo) run(_ context.Context, _ string, args []string, _ []string
 	f.cmds = append(f.cmds, cmd)
 	switch {
 	case strings.HasPrefix(cmd, "generate secret"):
-		return []byte("nyckel-" + args[len(args)-1] + "\n"), nil
+		return []byte("key-" + args[len(args)-1] + "\n"), nil
 	case cmd == "admin user list":
 		return []byte(f.users), nil
 	case cmd == "admin auth list":
@@ -51,12 +51,12 @@ func TestSetup(t *testing.T) {
 		`--admin-group admins --group-team-map {"admins":{"foretaget":["admins"]}}`,
 	} {
 		if !strings.Contains(all, want) {
-			t.Errorf("saknar %q i\n%s", want, all)
+			t.Errorf("missing %q in\n%s", want, all)
 		}
 	}
 
-	// Andra starten: kontot och inloggningen finns och uppdateras, och
-	// nycklarna skapas inte om.
+	// Second start: the account and the sign-in exist and are updated, and
+	// the keys are not created again.
 	fake.cmds = nil
 	fake.users = "ID   Username   Email IsActive IsAdmin 2FA\n1    dirigenten dirigenten@contoso.se true true false\n"
 	fake.sources = "ID Name Type Enabled\n1  id   OAuth2 true\n"
@@ -65,10 +65,10 @@ func TestSetup(t *testing.T) {
 	}
 	all = strings.Join(fake.cmds, "\n")
 	if strings.Contains(all, "generate") || strings.Contains(all, "user create") || strings.Contains(all, "add-oauth") {
-		t.Errorf("gjorde om det som redan fanns:\n%s", all)
+		t.Errorf("redid what already existed:\n%s", all)
 	}
 	if !strings.Contains(all, "change-password --username dirigenten --password pw2") || !strings.Contains(all, "update-oauth --id 1 --name id") {
-		t.Errorf("uppdaterade inte:\n%s", all)
+		t.Errorf("did not update:\n%s", all)
 	}
 }
 
@@ -79,7 +79,7 @@ func TestAppIni(t *testing.T) {
 		"ALLOW_ONLY_EXTERNAL_REGISTRATION = true", "REQUIRE_SIGNIN_VIEW = true", "ALLOWED_HOST_LIST = 10.20.0.2",
 		"INSTALL_LOCK = true", "SECRET_KEY = s", "DB_TYPE = sqlite3", "USERNAME = nickname"} {
 		if !strings.Contains(ini, want) {
-			t.Errorf("saknar %q:\n%s", want, ini)
+			t.Errorf("missing %q:\n%s", want, ini)
 		}
 	}
 }
@@ -99,6 +99,6 @@ func TestTraversable(t *testing.T) {
 	}
 	fi, _ := os.Stat(data)
 	if fi.Mode().Perm() != 0o711 {
-		t.Errorf("/data har %o, vill ha 711", fi.Mode().Perm())
+		t.Errorf("/data has %o, want 711", fi.Mode().Perm())
 	}
 }

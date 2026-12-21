@@ -1,92 +1,99 @@
-# Grundregler för EmergencyCompany: backupen (ADR 0014). Värdagenten loggar
-# varje backup ("backup klar" / "backup misslyckades"), backuplagret loggar
-# diskar och nekade begäranden, och dirigenten loggar det som kräver historik
-# (internal/backupstatus): att en backup saknas, att samma disk suttit i för
-# länge och att en backup har ovanligt många ändrade filer.
+# Base rules for EmergencyCompany: the backup (ADR 0014). The host agent logs
+# every backup ("backup done" / "backup failed"), the backup store logs disks
+# and denied requests, and the conductor logs what needs history
+# (internal/backupstatus): that a backup is missing, that the same disk has
+# been in too long and that a backup has unusually many changed files.
 #
-# En enkel regel undertrycker per värd, vilket skulle dölja en andra
-# arbetslast på samma värd. Reglerna per arbetslast har därför ingen
-# undertryckning: backupen körs en gång per dygn och dirigenten loggar samma
-# sak högst en gång per dygn.
+# Log lines look like "message key=value ...", with the keys sorted
+# (internal/logging). Earlier versions logged in Swedish; the
+# rules match the Swedish message too where that is simple, so alerts are not
+# lost while a host still runs an older version.
+#
+# A simple rule suppresses per host, which would hide a second workload on the
+# same host. The rules per workload therefore have no suppression: the backup
+# runs once a day and the conductor logs the same thing at most once a day.
 id: ec-backup-misslyckades
-title: "Backupen av {{workload}} på {{host}} misslyckades"
+title: "The backup of {{workload}} on {{host}} failed"
 description: >-
-  En nattlig backup gick inte igenom. Felet står i loggraden. Backupen körs
-  igen nästa natt; den kan också startas direkt från dirigentens sida Backup.
+  A nightly backup did not go through. The error is in the log line. The
+  backup runs again next night; it can also be started right away from the
+  conductor's Backup page.
 severity: high
 tags: [backup]
 where:
   app: vardagent
 regex:
-  message: '^backup misslyckades(?: .*)? arbetslast=(?P<workload>\S+)'
+  message: '^(?:backup failed|backup misslyckades)(?: .*)? (?:workload|arbetslast)=(?P<workload>\S+)'
 ---
 id: ec-backup-saknas
-title: "Ingen lyckad backup av {{workload}} på {{server}} det senaste dygnet"
+title: "No successful backup of {{workload}} on {{server}} in the last day"
 description: >-
-  Arbetslasten har inte haft någon lyckad backup på 26 timmar. Kontrollera på
-  dirigentens sida Backup att en backupdisk sitter i och att värden svarar.
+  The workload has not had a successful backup in 26 hours. Check on the
+  conductor's Backup page that a backup disk is inserted and that the host
+  answers.
 severity: high
 tags: [backup]
 where:
   app: dirigent
 regex:
-  message: '^ingen lyckad backup(?: .*)? arbetslast=(?P<workload>\S+).*(?:^| )värd=(?P<server>\S+)'
+  message: '^no successful backup(?: .*)? host=(?P<server>\S+).*(?:^| )workload=(?P<workload>\S+)'
 ---
 id: ec-backup-ovanligt-manga-filer
-title: "Backupen av {{workload}} har ovanligt många ändrade filer"
+title: "The backup of {{workload}} has unusually many changed files"
 description: >-
-  Nattens backup ändrade många fler filer än vanligt jämfört med den senaste
-  veckan. Det är så det ser ut när ransomware har krypterat filer. Kontrollera
-  filserverns larm och loggar. Återställ inte från den här backupen; välj en
-  tidpunkt före.
+  Last night's backup changed many more files than usual compared with the
+  last week. This is what it looks like when ransomware has encrypted files.
+  Check the file server's alerts and logs. Do not restore from this backup;
+  choose a point in time before it.
 severity: critical
 tags: [backup, ransomware]
 where:
   app: dirigent
 regex:
-  message: '^ovanligt många ändrade filer i backup(?: .*)? arbetslast=(?P<workload>\S+)'
+  message: '^unusually many changed files in backup(?: .*)? workload=(?P<workload>\S+)'
 ---
 id: ec-backupdisk-for-lange
-title: "Backupdisken {{disk}} har inte bytts på över två veckor"
+title: "The backup disk {{disk}} has not been swapped in over two weeks"
 description: >-
-  Samma backupdisk har suttit i backupvärden i mer än 14 dagar, alltså ligger
-  ingen aktuell disk utanför huset. En angripare som tar över backupvärden kan
-  då förstöra all backup som inte finns i molnet. Byt till den andra disken.
+  The same backup disk has been in the backup host for more than 14 days, so
+  no current disk is kept outside the building. An attacker who takes over the
+  backup host can then destroy all backup that is not in the cloud. Swap to the
+  other disk.
 severity: medium
 tags: [backup]
 where:
   app: dirigent
 regex:
-  message: '^samma backupdisk har suttit i länge(?: .*)? disk=(?P<disk>\S+)'
+  message: '^the same backup disk has been in for a long time(?: .*)? disk=(?P<disk>\S+)'
 suppress: 24h
 ---
 id: ec-backup-radering-nekad
-title: "Någon försökte radera eller skriva över backup"
+title: "Someone tried to delete or overwrite backup"
 description: >-
-  Backuplagret tar bara emot nya backuper och nekar alltid att radera eller
-  skriva över gamla. En sådan begäran betyder att någon försöker förstöra
-  backupen, vilket angripare gör innan de krypterar. Utred vilken maskin som
-  skickade begäran (se loggraden) och koppla bort den från nätet.
+  The backup store only accepts new backups and always refuses to delete or
+  overwrite old ones. Such a request means someone is trying to destroy the
+  backup, which attackers do before they encrypt. Find out which machine sent
+  the request (see the log line) and disconnect it from the network.
 severity: critical
 tags: [backup, ransomware]
 where:
   app: [ec-backuplager, backuplager]
 regex:
-  message: '^nekad radering av backup'
+  message: '^(?:denied deletion of backup|nekad radering av backup)'
 suppress: 30m
 ---
 id: ec-backup-nekad-klient
-title: "Backuplagret nekade en okänd klient"
+title: "The backup store denied an unknown client"
 description: >-
-  Något utan giltigt certifikat från företagets CA försökte ansluta till
-  backuplagret. Det kan vara en felkonfigurerad maskin eller någon som letar
-  efter backupen.
+  Something without a valid certificate from the company CA tried to connect
+  to the backup store. It may be a misconfigured machine or someone looking for
+  the backup.
 severity: high
 tags: [backup]
 where:
   app: [ec-backuplager, backuplager]
 regex:
-  message: '^nekad klient'
+  message: '^(?:denied client|nekad klient)'
 threshold:
   count: 3
   window: 10m
@@ -94,33 +101,33 @@ threshold:
 suppress: 1h
 ---
 id: ec-backup-ingen-disk
-title: "Ingen backupdisk sitter i backupvärden"
+title: "No backup disk is inserted in the backup host"
 description: >-
-  Backuplagret har ingen disk att skriva till, så nattens backup misslyckas.
-  Sätt i en backupdisk (EC-BACKUP-1, EC-BACKUP-2 ...).
+  The backup store has no disk to write to, so last night's backup fails.
+  Insert a backup disk (EC-BACKUP-1, EC-BACKUP-2 ...).
 severity: high
 tags: [backup]
 where:
   app: [ec-backuplager, backuplager]
 regex:
-  message: '^ingen backupdisk'
+  message: '^(?:no backup disk|ingen backupdisk)'
 suppress: 12h
 ---
 id: ec-backupdisk-isatt
-title: "Backupdisken {{disk}} sattes i"
+title: "The backup disk {{disk}} was inserted"
 severity: info
 tags: [backup]
 where:
   app: [ec-backuplager, backuplager]
 regex:
-  message: '^backupdisk isatt(?: .*)? disk=(?P<disk>\S+)'
+  message: '^(?:backup disk inserted|backupdisk isatt)(?: .*)? disk=(?P<disk>\S+)'
 ---
 id: ec-backupdisk-urtagen
-title: "Backupdisken togs ur"
-description: Väntat när disken byts. Sätt i den andra disken samma dag.
+title: "The backup disk was removed"
+description: Expected when the disk is swapped. Insert the other disk the same day.
 severity: low
 tags: [backup]
 where:
   app: [ec-backuplager, backuplager]
 regex:
-  message: '^backupdisk urtagen'
+  message: '^(?:backup disk removed|backupdisk urtagen)'

@@ -19,7 +19,7 @@ func TestSambaAD(t *testing.T) {
 	}
 	var v any
 	if err := xml.Unmarshal(b, &v); err != nil {
-		t.Fatalf("ogiltig XML: %v\n%s", err, b)
+		t.Fatalf("invalid XML: %v\n%s", err, b)
 	}
 	s := string(b)
 	for _, want := range []string{
@@ -28,7 +28,7 @@ func TestSambaAD(t *testing.T) {
 		"<Value>Windows 11 Pro</Value>", strings.Repeat("AB", 32), "-Token abc123",
 	} {
 		if !strings.Contains(s, want) {
-			t.Errorf("saknar %q", want)
+			t.Errorf("missing %q", want)
 		}
 	}
 }
@@ -42,23 +42,23 @@ func TestEntra(t *testing.T) {
 	}
 	s := string(b)
 	if strings.Contains(s, "UnattendedJoin") || strings.Contains(s, "HideOnlineAccountScreens") {
-		t.Fatal("Entra ska låta användaren logga in med jobbkontot i OOBE")
+		t.Fatal("Entra should let the user sign in with the work account in OOBE")
 	}
 }
 
 func TestInvalid(t *testing.T) {
 	for name, mod := range map[string]func(*Options){
-		"långt namn":    func(o *Options) { o.ComputerName = "EN-ALLDELES-FOR-LANG" },
-		"utan domän":    func(o *Options) { o.Domain = "" },
-		"utan summa":    func(o *Options) { o.SetupSHA256 = "" },
+		"long name":     func(o *Options) { o.ComputerName = "MUCH-TOO-LONG-A-NAME" },
+		"no domain":     func(o *Options) { o.Domain = "" },
+		"no checksum":   func(o *Options) { o.SetupSHA256 = "" },
 		"farlig args":   func(o *Options) { o.SetupArgs = "-Token x; Remove-Item C:" },
-		"farlig adress": func(o *Options) { o.SetupURL = "http://x/$(evil)" },
-		"okänd join":    func(o *Options) { o.Join = "nis" },
+		"risky address": func(o *Options) { o.SetupURL = "http://x/$(evil)" },
+		"unknown join":  func(o *Options) { o.Join = "nis" },
 	} {
 		o := base()
 		mod(&o)
 		if _, err := Generate(o); err == nil {
-			t.Errorf("%s godtogs", name)
+			t.Errorf("%s accepted", name)
 		}
 	}
 }
@@ -72,18 +72,18 @@ func TestEvaluation(t *testing.T) {
 	}
 	var v any
 	if err := xml.Unmarshal(b, &v); err != nil {
-		t.Fatalf("ogiltig XML: %v\n%s", err, b)
+		t.Fatalf("invalid XML: %v\n%s", err, b)
 	}
 	s := string(b)
 	if !strings.Contains(s, "<Key>/IMAGE/INDEX</Key><Value>1</Value>") {
-		t.Error("saknar avbild 1")
+		t.Error("image 1 missing")
 	}
 	for _, bad := range []string{"<ProductKey>", GenericProKey, "/IMAGE/NAME"} {
 		if strings.Contains(s, bad) {
-			t.Errorf("har %q", bad)
+			t.Errorf("has %q", bad)
 		}
 	}
 	if !strings.Contains(s, "<UILanguage>en-GB</UILanguage>") || !strings.Contains(s, "<UserLocale>sv-SE</UserLocale>") {
-		t.Error("fel språk")
+		t.Error("wrong language")
 	}
 }

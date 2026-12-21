@@ -16,20 +16,20 @@ import (
 	"github.com/clbi/emergencycompany/internal/pki"
 )
 
-// ErrWrongCode betyder att koden inte stämde.
+// ErrWrongCode means the code did not match.
 var ErrWrongCode = errors.New("wrong code")
 
-// Result är en lyckad parning.
+// Result is a successful pairing.
 type Result struct {
 	Hostname    string
-	Fingerprint string // värdens certifikat
+	Fingerprint string // the host's certificate
 }
 
-// Pair parar värden på addr (host:port) med dirigentens CA, med koden som
-// teknikern läst av på värdens skärm. Värdens adress och namn läggs in i
-// certifikatet.
+// Pair pairs the host at addr (host:port) with the conductor's CA, using the code
+// the technician read off the host's screen. The host's address and name are put in
+// the certificate.
 func Pair(ctx context.Context, ca *pki.CA, addr, code string) (Result, error) {
-	// Transporten är inte autentiserad; äktheten kommer från HMAC med koden.
+	// The transport is not authenticated; authenticity comes from HMAC with the code.
 	cl := &http.Client{
 		Timeout:   15 * time.Second,
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13}}, //nolint:gosec // se paketdokumentationen

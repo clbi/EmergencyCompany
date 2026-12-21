@@ -17,13 +17,13 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// Windows är System på riktigt.
+// Windows is the real System.
 type Windows struct{}
 
-// NewSystem ger systemet agenten körs på.
+// NewSystem gives the system the agent runs on.
 func NewSystem(string) System { return Windows{} }
 
-// DefaultDir är agentens katalog.
+// DefaultDir is the agent's directory.
 func DefaultDir() string {
 	return filepath.Join(os.Getenv("ProgramData"), "ec-klient")
 }
@@ -47,7 +47,7 @@ func (Windows) Report() klientapi.Report {
 			build += "." + strconv.FormatUint(ubr, 10)
 		}
 		if n, _ := strconv.Atoi(strings.SplitN(build, ".", 2)[0]); n >= 22000 {
-			// ProductName säger fortfarande Windows 10 på Windows 11.
+			// ProductName still says Windows 10 on Windows 11.
 			r.OS = strings.Replace(r.OS, "Windows 10", "Windows 11", 1)
 		}
 		r.OSVersion = strings.TrimSpace(regString(k, "DisplayVersion") + " (" + build + ")")
@@ -90,7 +90,7 @@ func (Windows) SetRegistry(v klientapi.RegistryValue) error {
 		}
 		return k.SetStringValue(v.Name, v.Value)
 	}
-	return fmt.Errorf("okänd typ %q", v.Type)
+	return fmt.Errorf("unknown type %q", v.Type)
 }
 
 // KeyExists implementerar System.
@@ -104,8 +104,8 @@ func (Windows) KeyExists(key string) bool {
 	return false
 }
 
-// RebootRequired implementerar RebootChecker: Windows Update och
-// komponentuppdateringar som väntar på omstart (ADR 0021).
+// RebootRequired implements RebootChecker: Windows Update and
+// component updates waiting for a restart (ADR 0021).
 func (w Windows) RebootRequired(context.Context) bool {
 	return w.KeyExists(`SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired`) ||
 		w.KeyExists(`SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending`)
@@ -121,7 +121,7 @@ func (Windows) Install(ctx context.Context, file string, args []string) error {
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		// 3010 betyder att installationen lyckades men kräver omstart.
+		// 3010 means that the installation succeeded but requires a restart.
 		if ee, ok := err.(*exec.ExitError); ok && ee.ExitCode() == 3010 {
 			return nil
 		}
@@ -150,13 +150,13 @@ func (Windows) InstallSocd(ctx context.Context, exe, dir string, s klientapi.Soc
 	return nil
 }
 
-// RunScript kör härdningsskriptet med PowerShell (ADR 0016).
+// RunScript runs the hardening script with PowerShell (ADR 0016).
 func (Windows) RunScript(ctx context.Context, file string) (string, error) {
 	return runScript(ctx, file)
 }
 
-// powershell kör ett skript från stdin; värden skickas som miljövariabler så
-// att de inte syns på kommandoraden.
+// powershell runs a script from stdin; values are passed as environment variables so
+// that they are not visible on the command line.
 func powershell(ctx context.Context, script string, env ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-")
 	cmd.Stdin = strings.NewReader("$ErrorActionPreference = 'Stop'\n" + script + "\n")
@@ -168,7 +168,7 @@ func powershell(ctx context.Context, script string, env ...string) (string, erro
 	return strings.TrimSpace(string(out)), nil
 }
 
-// SetLocalAdmin skapar eller uppdaterar administratörskontot (ADR 0016).
+// SetLocalAdmin creates or updates the administrator account (ADR 0016).
 func (Windows) SetLocalAdmin(ctx context.Context, name, password string) error {
 	_, err := powershell(ctx, `
 $n = $env:EC_NAMN
@@ -177,21 +177,21 @@ if (Get-LocalUser -Name $n -ErrorAction SilentlyContinue) {
     Set-LocalUser -Name $n -Password $p
     Enable-LocalUser -Name $n
 } else {
-    New-LocalUser -Name $n -Password $p -Description 'EmergencyCompany: lokal administratör, lösenordet finns i klienthanteringen' | Out-Null
+    New-LocalUser -Name $n -Password $p -Description 'EmergencyCompany: local administrator, the password is in client management' | Out-Null
 }
 try { Add-LocalGroupMember -SID 'S-1-5-32-544' -Member $n } catch [Microsoft.PowerShell.Commands.MemberExistsException] { }`,
 		"EC_NAMN="+name, "EC_LOSEN="+password)
 	return err
 }
 
-// DisableBuiltinAdmin stänger av kontot med RID 500.
+// DisableBuiltinAdmin disables the account with RID 500.
 func (Windows) DisableBuiltinAdmin(ctx context.Context) error {
 	_, err := powershell(ctx, `Get-LocalUser | Where-Object { $_.SID.Value -like '*-500' -and $_.Enabled } | Disable-LocalUser`)
 	return err
 }
 
-// BitLockerRecovery lägger till en återställningsnyckel på systemdisken om
-// den saknas, utan att slå på krypteringen.
+// BitLockerRecovery adds a recovery key on the system disk if
+// it is missing, without turning on encryption.
 func (Windows) BitLockerRecovery(ctx context.Context) (string, string, error) {
 	out, err := powershell(ctx, `
 $d = $env:SystemDrive
@@ -213,12 +213,12 @@ if (-not $rp) {
 	}
 	f := strings.Fields(out)
 	if len(f) != 2 {
-		return "", "", fmt.Errorf("oväntat svar från Get-BitLockerVolume")
+		return "", "", fmt.Errorf("unexpected answer from Get-BitLockerVolume")
 	}
 	return f[0], f[1], nil
 }
 
-// EnableBitLocker slår på krypteringen med TPM.
+// EnableBitLocker turns on encryption with the TPM.
 func (Windows) EnableBitLocker(ctx context.Context) (string, error) {
 	out, err := powershell(ctx, `
 $d = $env:SystemDrive
@@ -235,9 +235,9 @@ if ($v.ProtectionStatus -eq 'Off' -and $v.VolumeStatus -eq 'FullyEncrypted') { R
 	f := strings.Fields(out)
 	switch {
 	case len(f) == 2 && f[0] == "FullyEncrypted":
-		return "krypterad", nil
+		return "encrypted", nil
 	case len(f) == 2 && f[0] == "EncryptionInProgress":
-		return "krypteras (" + f[1] + " %)", nil
+		return "encrypting (" + f[1] + " %)", nil
 	default:
 		return out, nil
 	}

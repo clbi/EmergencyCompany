@@ -1,15 +1,15 @@
 #!/bin/sh
-# Härdning av Mac-klienter (ADR 0016), enligt CCCP:s profil baseline. Körs
-# som root av ec-klient när skriptet ändras och en gång per dygn. FileVault
-# slås inte på här, eftersom det kräver användarens lösenord. Skriver ett fel
-# per rad på stderr och avslutar med 1 om något steg misslyckades.
+# Hardening of Mac clients (ADR 0016), according to CCCP's profile baseline. Runs
+# as root from ec-klient when the script changes and once a day. FileVault
+# is not turned on here, since it requires the user's password. Writes one error
+# per line on stderr and exits with 1 if any step failed.
 set -u
 fel=0
 steg() {
 	namn=$1
 	shift
 	if ! "$@"; then
-		echo "$namn misslyckades" >&2
+		echo "$namn failed" >&2
 		fel=1
 	fi
 }
@@ -19,11 +19,11 @@ fw=/usr/libexec/ApplicationFirewall/socketfilterfw
 inloggning() {
 	defaults write $lw GuestEnabled -bool false &&
 		defaults write $lw RetriesUntilHint -int 0 &&
-		defaults write $lw LoginwindowText -string "Endast behöriga användare. All användning loggas." &&
+		defaults write $lw LoginwindowText -string "Authorised users only. All use is logged." &&
 		defaults write $lw SHOWFULLNAME -bool true || return 1
 	defaults delete $lw autoLoginUser >/dev/null 2>&1
 	rm -f /etc/kcpassword
-	# Skärmsläckare efter 15 minuter med lösenord direkt, för alla användare.
+	# Screen saver after 15 minutes with password immediately, for all users.
 	defaults write /Library/Preferences/com.apple.screensaver idleTime -int 900 &&
 		defaults write /Library/Preferences/com.apple.screensaver askForPassword -bool true &&
 		defaults write /Library/Preferences/com.apple.screensaver askForPasswordDelay -int 0
@@ -117,7 +117,7 @@ delning() {
 ssh_() {
 	[ -d /etc/ssh/sshd_config.d ] || return 0
 	cat >/etc/ssh/sshd_config.d/060-ec-harda.conf <<'X'
-# Härdning (ADR 0016).
+# Hardening (ADR 0016).
 PermitRootLogin no
 PermitEmptyPasswords no
 MaxAuthTries 4
@@ -132,7 +132,7 @@ X
 }
 
 sudo_() {
-	printf '# Härdning (ADR 0016).\nDefaults timestamp_timeout=15\nDefaults use_pty\n' >/etc/sudoers.d/60-ec-harda
+	printf '# Hardening (ADR 0016).\nDefaults timestamp_timeout=15\nDefaults use_pty\n' >/etc/sudoers.d/60-ec-harda
 	chmod 0440 /etc/sudoers.d/60-ec-harda
 	if ! visudo -cq; then
 		rm -f /etc/sudoers.d/60-ec-harda
@@ -149,13 +149,13 @@ filer() {
 	true
 }
 
-steg inloggning inloggning
-steg lösenord losenord
-steg skydd skydd
-steg uppdateringar uppdateringar
-steg tid tid
-steg delning delning
+steg sign-in inloggning
+steg password losenord
+steg protection skydd
+steg updates uppdateringar
+steg time tid
+steg sharing delning
 steg ssh ssh_
 steg sudo sudo_
-steg filer filer
+steg files filer
 exit $fel

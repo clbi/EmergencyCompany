@@ -1,12 +1,12 @@
 #!/bin/sh
-# Packar kärnan ur en byggd image till releasens kärnartefakt (issue #146):
+# Packs the kernel from a built image into the release's kernel artefact (issue #146):
 #
 #   scripts/karnartefakt.sh out/emergencycompany.raw release/ec-karna-linux-amd64.tar.zst
 #
-# Artefakten har filen karnversion (uname -r), uki.efi (UKI:n från ESP, med
-# kärnan, vår initrd och kärnans kommandorad) och modules/<version> (modulerna
-# från rotfilsystemet). Kräver root: imagen monteras skrivskyddad via en
-# loop-enhet. Körs av release.yml.
+# The artefact has the file karnversion (uname -r), uki.efi (the UKI from the ESP, with
+# the kernel, our initrd and the kernel's command line) and modules/<version> (the modules
+# from the root file system). Needs root: the image is mounted read-only via a
+# loop device. Run by release.yml.
 set -eu
 raw=${1:?ange imagen}
 ut=${2:?ange artefakten som ska skapas}
@@ -31,25 +31,25 @@ part() {
 }
 esp=$(part $ESP_TYPE)
 root=$(part $ROOT_TYPE)
-[ -n "$esp" ] && [ -n "$root" ] || { echo "hittar inte ESP och rotpartitionen i $raw" >&2; exit 1; }
+[ -n "$esp" ] && [ -n "$root" ] || { echo "cannot find the ESP and the root partition in $raw" >&2; exit 1; }
 mkdir -p "$tmp/esp" "$tmp/root" "$tmp/ut"
 mount -o ro "$esp" "$tmp/esp"
 mount -o ro "$root" "$tmp/root"
 
-# Imagen har en kärna. Fler betyder att något ändrats i bygget och att
-# artefakten måste ses över.
+# The image has one kernel. More means that something changed in the build and that
+# the artefact must be reviewed.
 set -- "$tmp"/root/usr/lib/modules/*/
-[ $# -eq 1 ] && [ -d "$1" ] || { echo "imagen ska ha exakt en kärna under /usr/lib/modules, har $#" >&2; exit 1; }
+[ $# -eq 1 ] && [ -d "$1" ] || { echo "the image should have exactly one kernel under /usr/lib/modules, has $#" >&2; exit 1; }
 kver=$(basename "$1")
 set -- "$tmp"/esp/EFI/Linux/*"$kver"*.efi
-[ $# -eq 1 ] && [ -f "$1" ] || { echo "imagen ska ha exakt en UKI för $kver på ESP, har $#" >&2; exit 1; }
+[ $# -eq 1 ] && [ -f "$1" ] || { echo "the image should have exactly one UKI for $kver on the ESP, has $#" >&2; exit 1; }
 uki=$1
 
 printf '%s\n' "$kver" > "$tmp/ut/karnversion"
 cp "$uki" "$tmp/ut/uki.efi"
 mkdir -p "$tmp/ut/modules"
 cp -a "$tmp/root/usr/lib/modules/$kver" "$tmp/ut/modules/"
-# Versionsfilen först, så att dirigenten läser den utan att packa upp resten.
+# The version file first, so that the conductor reads it without unpacking the rest.
 mkdir -p "$(dirname "$ut")"
 tar -C "$tmp/ut" --owner=0 --group=0 -c karnversion uki.efi modules | zstd -T0 -10 -q -f -o "$ut"
-echo "kärnan $kver: $(du -h "$ut" | cut -f1)"
+echo "the kernel $kver: $(du -h "$ut" | cut -f1)"

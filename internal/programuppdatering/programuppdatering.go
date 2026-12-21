@@ -1,7 +1,7 @@
-// Package programuppdatering uppdaterar våra program (dirigent, vardagent,
-// ec-svc, ec-klient med flera) på en installerad dirigent eller värd från en
-// signerad release (ADR 0021). Dirigenten hämtar releasen; varje maskin
-// kontrollerar signaturen själv innan den installerar.
+// Package programuppdatering updates our programs (conductor, vardagent,
+// ec-svc, ec-klient and others) on an installed conductor or host from a
+// signed release (ADR 0021). The conductor fetches the release; each machine
+// checks the signature itself before it installs.
 package programuppdatering
 
 import (
@@ -23,43 +23,43 @@ import (
 	"github.com/clbi/emergencycompany/internal/release"
 )
 
-// Artifact är programmen i releasen: hela bin/ från imagebygget.
+// Artifact is the programs in the release: all of bin/ from the image build.
 const Artifact = "ec-program-linux-amd64.tar.zst"
 
-// KernelArtifact är kärnan i releasen (issue #146): UKI:n från imagebygget,
-// kärnmodulerna och filen KernelVersionFile med kärnans version. Äldre
-// releaser har ingen.
+// KernelArtifact is the kernel in the release (issue #146): the UKI from the image build,
+// the kernel modules and the file KernelVersionFile with the kernel's version. Older
+// releases have none.
 const KernelArtifact = "ec-karna-linux-amd64.tar.zst"
 
-// KernelVersionFile är filen i KernelArtifact med kärnans version (uname -r).
+// KernelVersionFile is the file in KernelArtifact with the kernel's version (uname -r).
 const KernelVersionFile = "karnversion"
 
-// DefaultScript lägger programmen på plats (image/mkosi.extra).
+// DefaultScript puts the programs in place (image/mkosi.extra).
 const DefaultScript = "/usr/lib/emergencycompany/installera-program"
 
-// DefaultKernelScript lägger kärnan på plats (image/mkosi.extra).
+// DefaultKernelScript puts the kernel in place (image/mkosi.extra).
 const DefaultKernelScript = "/usr/lib/emergencycompany/installera-karna"
 
-// Bundle är en hämtad release: den signerade versionsfilen, programmen och
-// kärnan.
+// Bundle is a fetched release: the signed version file, the programs and
+// the kernel.
 type Bundle struct {
 	Manifest  []byte
 	Signature []byte
-	// Programs är sökvägen till Artifact.
+	// Programs is the path to Artifact.
 	Programs string
-	// Kernel är sökvägen till KernelArtifact, tom om releasen inte har
-	// någon kärna.
+	// Kernel is the path to KernelArtifact, empty if the release has
+	// no kernel.
 	Kernel string
 }
 
-// Bundle-filer i en katalog.
+// Bundle files in a directory.
 const (
 	manifestFile  = release.ManifestName
 	signatureFile = release.SignatureName
 )
 
-// Verify kontrollerar signaturen med key (base64; tom betyder
-// release.PublicKey) och att programmen stämmer med versionsfilen.
+// Verify checks the signature with key (base64; empty means
+// release.PublicKey) and that the programs match the version file.
 func (b Bundle) Verify(key string) (*release.Manifest, error) {
 	if key == "" {
 		key = release.PublicKey
@@ -76,21 +76,21 @@ func (b Bundle) Verify(key string) (*release.Manifest, error) {
 		return nil, err
 	}
 	if _, ok := m.File(KernelArtifact); ok && b.Kernel == "" {
-		return nil, fmt.Errorf("kärnan i %s saknas", m.Version)
+		return nil, fmt.Errorf("the kernel in %s is missing", m.Version)
 	}
 	if b.Kernel != "" {
-		if err := checkFile(m, KernelArtifact, b.Kernel, "kärnan"); err != nil {
+		if err := checkFile(m, KernelArtifact, b.Kernel, "the kernel"); err != nil {
 			return nil, err
 		}
 	}
 	return m, nil
 }
 
-// checkFile kontrollerar att filen path är artefakten name i m.
+// checkFile checks that the file path is the artifact name in m.
 func checkFile(m *release.Manifest, name, path, what string) error {
 	f, ok := m.File(name)
 	if !ok {
-		return fmt.Errorf("releasen %s har inte %s", m.Version, what)
+		return fmt.Errorf("the release %s does not have %s", m.Version, what)
 	}
 	fh, err := os.Open(path)
 	if err != nil {
@@ -103,12 +103,12 @@ func checkFile(m *release.Manifest, name, path, what string) error {
 		return err
 	}
 	if n != f.Size || hex.EncodeToString(h.Sum(nil)) != f.SHA256 {
-		return fmt.Errorf("%s stämmer inte med versionsfilen för %s", what, m.Version)
+		return fmt.Errorf("%s does not match the version file for %s", what, m.Version)
 	}
 	return nil
 }
 
-// Load läser en hämtad release ur dir.
+// Load reads a fetched release from dir.
 func Load(dir string) (Bundle, error) {
 	man, err := os.ReadFile(filepath.Join(dir, manifestFile))
 	if err != nil {
@@ -134,9 +134,9 @@ func fileExists(p string) bool {
 	return err == nil && fi.Mode().IsRegular()
 }
 
-// Download hämtar den senaste releasen till dir om den är nyare än current.
-// Den ger nil om det inte finns någon nyare. Utan releasenyckel i bygget
-// ger den release.ErrNoKey.
+// Download fetches the latest release to dir if it is newer than current.
+// It gives nil if there is no newer one. Without a release key in the build
+// it gives release.ErrNoKey.
 func Download(ctx context.Context, c *release.Client, current, dir string) (*release.Manifest, error) {
 	key := c.Key
 	if key == "" {
@@ -174,9 +174,9 @@ func Download(ctx context.Context, c *release.Client, current, dir string) (*rel
 		return nil, nil
 	}
 	if _, ok := m.File(Artifact); !ok {
-		return nil, fmt.Errorf("releasen %s har inga program", m.Version)
+		return nil, fmt.Errorf("the release %s has no programs", m.Version)
 	}
-	// Redan hämtad?
+	// Already fetched?
 	if b, err := Load(dir); err == nil {
 		if have, err := b.Verify(key); err == nil && have.Version == m.Version {
 			return have, nil
@@ -204,7 +204,7 @@ func Download(ctx context.Context, c *release.Client, current, dir string) (*rel
 		}
 		if err != nil {
 			_ = os.Remove(tmp)
-			return nil, fmt.Errorf("hämta %s i %s: %w", name, m.Version, err)
+			return nil, fmt.Errorf("fetch %s in %s: %w", name, m.Version, err)
 		}
 		if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
 			return nil, err
@@ -230,39 +230,39 @@ func get(ctx context.Context, hc *http.Client, url string, max int64) ([]byte, e
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("hämta %s: %s", url, resp.Status)
+		return nil, fmt.Errorf("fetch %s: %s", url, resp.Status)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(b)) > max {
-		return nil, fmt.Errorf("%s är för stor", url)
+		return nil, fmt.Errorf("%s is too large", url)
 	}
 	return b, nil
 }
 
-// Installer installerar en hämtad release på den här maskinen.
+// Installer installs a fetched release on this machine.
 type Installer struct {
-	// Current är maskinens version; bara nyare releaser installeras.
+	// Current is the machine's version; only newer releases are installed.
 	Current string
-	// Key är releasenyckeln (base64); tom betyder release.PublicKey.
+	// Key is the release key (base64); empty means release.PublicKey.
 	Key string
-	// Script lägger programmen på plats; tom betyder DefaultScript.
+	// Script puts the programs in place; empty means DefaultScript.
 	Script string
-	// KernelScript lägger kärnan på plats; tom betyder DefaultKernelScript.
+	// KernelScript puts the kernel in place; empty means DefaultKernelScript.
 	KernelScript string
-	// Root skickas till skriptet; tom betyder /.
+	// Root is passed to the script; empty means /.
 	Root string
-	// TempDir är var programmen packas upp; tom betyder os.TempDir.
+	// TempDir is where the programs are unpacked; empty means os.TempDir.
 	TempDir string
 }
 
-// ErrNotNewer betyder att releasen inte är nyare än maskinens version.
-var ErrNotNewer = errors.New("releasen är inte nyare än den installerade versionen")
+// ErrNotNewer means that the release is not newer than the machine's version.
+var ErrNotNewer = errors.New("the release is not newer than the installed version")
 
-// Install kontrollerar b och lägger programmen på plats. Den som anropar
-// startar sedan om sig själv.
+// Install checks b and puts the programs in place. The caller
+// then restarts itself.
 func (i *Installer) Install(ctx context.Context, b Bundle) (*release.Manifest, error) {
 	m, err := b.Verify(i.Key)
 	if err != nil {
@@ -293,16 +293,16 @@ func (i *Installer) Install(ctx context.Context, b Bundle) (*release.Manifest, e
 	return m, nil
 }
 
-// ErrOlder betyder att releasen är äldre än maskinens program, så att en
-// gammal kärna inte kan installeras med en gammal signerad release.
-var ErrOlder = errors.New("releasen är äldre än den installerade versionen")
+// ErrOlder means that the release is older than the machine's programs, so that an
+// old kernel cannot be installed with an old signed release.
+var ErrOlder = errors.New("the release is older than the installed version")
 
-// InstallKernel kontrollerar kärnan i en signerad release och lägger den
-// på plats med KernelScript (DefaultKernelScript om tomt): UKI:n på ESP med
-// boot counting och modulerna under /usr/lib/modules. Maskinen startar om
-// med den i underhållsfönstret. Releasen får vara samma version som
-// maskinens program, eftersom programmen installeras först, men inte äldre.
-// Den ger kärnans version.
+// InstallKernel checks the kernel in a signed release and puts it
+// in place with KernelScript (DefaultKernelScript if empty): the UKI on the ESP with
+// boot counting and the modules under /usr/lib/modules. The machine restarts
+// with it in the maintenance window. The release may be the same version as
+// the machine's programs, since the programs are installed first, but not older.
+// It gives the kernel's version.
 func (i *Installer) InstallKernel(ctx context.Context, manifest, signature []byte, kernel string) (string, error) {
 	key := i.Key
 	if key == "" {
@@ -316,7 +316,7 @@ func (i *Installer) InstallKernel(ctx context.Context, manifest, signature []byt
 	if err != nil {
 		return "", err
 	}
-	if err := checkFile(m, KernelArtifact, kernel, "kärnan"); err != nil {
+	if err := checkFile(m, KernelArtifact, kernel, "the kernel"); err != nil {
 		return "", err
 	}
 	if release.Newer(i.Current, m.Version) {
@@ -328,7 +328,7 @@ func (i *Installer) InstallKernel(ctx context.Context, manifest, signature []byt
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	if err := extract(kernel, dir); err != nil {
-		return "", fmt.Errorf("packa upp kärnan: %w", err)
+		return "", fmt.Errorf("unpack the kernel: %w", err)
 	}
 	kver, err := readKernelVersion(filepath.Join(dir, KernelVersionFile))
 	if err != nil {
@@ -348,7 +348,7 @@ func (i *Installer) InstallKernel(ctx context.Context, manifest, signature []byt
 	return kver, nil
 }
 
-// KernelVersion läser kärnans version ur en KernelArtifact.
+// KernelVersion reads the kernel's version from a KernelArtifact.
 func KernelVersion(file string) (string, error) {
 	f, err := os.Open(file)
 	if err != nil {
@@ -364,7 +364,7 @@ func KernelVersion(file string) (string, error) {
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return "", fmt.Errorf("%s saknar %s", filepath.Base(file), KernelVersionFile)
+			return "", fmt.Errorf("%s lacks %s", filepath.Base(file), KernelVersionFile)
 		}
 		if err != nil {
 			return "", err
@@ -382,12 +382,12 @@ func KernelVersion(file string) (string, error) {
 func readKernelVersion(p string) (string, error) {
 	b, err := os.ReadFile(p)
 	if err != nil {
-		return "", fmt.Errorf("kärnan saknar %s: %w", KernelVersionFile, err)
+		return "", fmt.Errorf("the kernel lacks %s: %w", KernelVersionFile, err)
 	}
 	return parseKernelVersion(b)
 }
 
-// parseKernelVersion godtar bara sådant som kan stå i ett filnamn på ESP.
+// parseKernelVersion only accepts what can be in a file name on the ESP.
 func parseKernelVersion(b []byte) (string, error) {
 	v := strings.TrimSpace(string(b))
 	ok := v != "" && len(v) <= 64 && v[0] >= '0' && v[0] <= '9'
@@ -398,13 +398,13 @@ func parseKernelVersion(b []byte) (string, error) {
 		}
 	}
 	if !ok {
-		return "", fmt.Errorf("ogiltig kärnversion %q", v)
+		return "", fmt.Errorf("invalid kernel version %q", v)
 	}
 	return v, nil
 }
 
-// extract packar upp en tar.zst till dir. Bara vanliga filer och kataloger,
-// och inga sökvägar utanför dir.
+// extract unpacks a tar.zst to dir. Only ordinary files and directories,
+// and no paths outside dir.
 func extract(file, dir string) error {
 	f, err := os.Open(file)
 	if err != nil {
@@ -430,7 +430,7 @@ func extract(file, dir string) error {
 			continue
 		}
 		if filepath.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
-			return fmt.Errorf("ogiltig sökväg %q", h.Name)
+			return fmt.Errorf("invalid path %q", h.Name)
 		}
 		p := filepath.Join(dir, name)
 		switch h.Typeflag {
@@ -454,7 +454,7 @@ func extract(file, dir string) error {
 				return err
 			}
 		default:
-			// Länkar och annat hoppas över.
+			// Links and other things are skipped.
 		}
 	}
 }

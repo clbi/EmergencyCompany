@@ -33,58 +33,58 @@ func TestPlanConverges(t *testing.T) {
 	ops := Plan(want, st)
 	got := kinds(ops)
 	exp := []string{
-		"skapa användare anna", "sätt lösenord anna", "slå på användare anna",
-		"skapa användare bo",
-		"lägg till medlemmar Domain Admins",
-		"skapa grupp admins", "lägg till medlemmar admins",
-		"skapa grupp alla", "lägg till medlemmar alla",
+		"create user anna", "set password anna", "enable user anna",
+		"create user bo",
+		"add members Domain Admins",
+		"create group admins", "add members admins",
+		"create group alla", "add members alla",
 	}
 	if !reflect.DeepEqual(got, exp) {
-		t.Fatalf("första synken:\n%v\nvill ha\n%v", got, exp)
+		t.Fatalf("first sync:\n%v\nwant\n%v", got, exp)
 	}
 	for _, op := range ops {
 		st.Apply(op)
 	}
 	if !st.Groups[DomainAdmins].Builtin || st.Users["anna"].Disabled || !st.Users["bo"].Disabled {
-		t.Fatalf("tillstånd: %+v", st)
+		t.Fatalf("state: %+v", st)
 	}
-	// Klartextlösenordet lämnas bara ut en gång; NT-hashen är redan satt.
+	// The plain-text password is handed out only once; the NT hash is already set.
 	anna.Password = ""
 	want.Users[0] = anna
 	if ops := Plan(want, st); len(ops) != 0 {
 		t.Fatalf("andra synken borde vara tom: %v", kinds(ops))
 	}
 
-	// bo får lösenord, anna lämnar admins, alla tas bort och anna byter namn.
+	// bo gets a password, anna leaves admins, alla is removed and anna changes name.
 	want.Users[1] = user("bo", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	want.Users[0].DisplayName = "Anna Ny"
 	want.Groups = []ldap.Group{{CN: "admins"}}
 	ops = Plan(want, st)
 	exp = []string{
-		"uppdatera användare anna",
-		"sätt NT-hash bo", "slå på användare bo",
-		"ta bort grupp alla",
-		"ta bort medlemmar Domain Admins",
-		"ta bort medlemmar admins",
+		"update user anna",
+		"set NT hash bo", "enable user bo",
+		"delete group alla",
+		"remove members Domain Admins",
+		"remove members admins",
 	}
 	if got := kinds(ops); !reflect.DeepEqual(got, exp) {
-		t.Fatalf("ändringar:\n%v\nvill ha\n%v", got, exp)
+		t.Fatalf("changes:\n%v\nwant\n%v", got, exp)
 	}
 	for _, op := range ops {
 		st.Apply(op)
 	}
-	// bo tas bort ur katalogen.
+	// bo is removed from the directory.
 	want.Users = want.Users[:1]
 	ops = Plan(want, st)
-	if got := kinds(ops); !reflect.DeepEqual(got, []string{"ta bort användare bo"}) {
+	if got := kinds(ops); !reflect.DeepEqual(got, []string{"delete user bo"}) {
 		t.Fatalf("borttagning: %v", got)
 	}
 	st.Apply(ops[0])
 	if _, ok := st.Users["bo"]; ok {
-		t.Fatal("bo finns kvar")
+		t.Fatal("bo remains")
 	}
 	if _, ok := st.Groups[DomainAdmins]; !ok {
-		t.Fatal("Domain Admins får aldrig tas bort")
+		t.Fatal("Domain Admins must never be removed")
 	}
 	if ops := Plan(want, st); len(ops) != 0 {
 		t.Fatalf("sista synken borde vara tom: %v", kinds(ops))
@@ -96,7 +96,7 @@ func TestDisabledUserStaysDisabled(t *testing.T) {
 	u := user("cia", "8846f7eaee8fb117ad06bdd830b7586c")
 	u.Disabled = true
 	ops := Plan(ldap.SyncData{Users: []ldap.SyncUser{u}}, st)
-	if got := kinds(ops); !reflect.DeepEqual(got, []string{"skapa användare cia", "sätt NT-hash cia"}) {
+	if got := kinds(ops); !reflect.DeepEqual(got, []string{"create user cia", "set NT hash cia"}) {
 		t.Fatalf("%v", got)
 	}
 }

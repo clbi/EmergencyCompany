@@ -28,9 +28,9 @@ func TestValidate(t *testing.T) {
 	}
 	bad := []Config{
 		{WAN: "eth0", LAN: "eth0", LANAddress: "10.20.0.1/24"},
-		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.0/24"}, // nätadress
-		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.1"},    // prefix saknas
-		{WAN: "eth0", LAN: "eth1", LANAddress: "fd00::1/64"},   // bara IPv4
+		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.0/24"}, // network address
+		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.1"},    // prefix missing
+		{WAN: "eth0", LAN: "eth1", LANAddress: "fd00::1/64"},   // only IPv4
 		{WAN: "eth0; drop", LAN: "eth1", LANAddress: "10.20.0.1/24"},
 		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.1/24", OpenPorts: []Port{{Proto: "sctp", Port: 1}}},
 		{WAN: "eth0", LAN: "eth1", LANAddress: "10.20.0.1/24", Forwards: []Forward{{Proto: "tcp", Port: 80, To: "192.168.1.5:80"}}},
@@ -39,23 +39,23 @@ func TestValidate(t *testing.T) {
 	}
 	for _, c := range bad {
 		if _, err := c.validate(); err == nil {
-			t.Errorf("godtogs: %+v", c)
+			t.Errorf("accepted: %+v", c)
 		}
 	}
 }
 
-// TestRouterInNetns bygger ett litet nät med tre namnrymder:
+// TestRouterInNetns builds a small network with three namespaces:
 //
 //	cli (10.20.0.50) -- lan -- rtr -- wan (198.51.100.2) -- inet (198.51.100.1)
 //
-// och kör tjänsten i rtr. Kräver root och iproute2.
+// and runs the service in rtr. Requires root and iproute2.
 func TestRouterInNetns(t *testing.T) {
 	if os.Geteuid() != 0 {
-		t.Skip("kräver root")
+		t.Skip("requires root")
 	}
 	for _, bin := range []string{"ip", "python3"} {
 		if _, err := exec.LookPath(bin); err != nil {
-			t.Skip(bin + " saknas")
+			t.Skip(bin + " missing")
 		}
 	}
 	sh := func(cmd string) (string, error) {
@@ -85,12 +85,12 @@ func TestRouterInNetns(t *testing.T) {
 	must(fmt.Sprintf("ip link add lan netns %s type veth peer name eth0 netns %s", ns("rtr"), ns("cli")))
 	must("ip -n " + ns("rtr") + " addr add 198.51.100.2/24 dev wan && ip -n " + ns("rtr") + " link set wan up")
 	must("ip -n " + ns("inet") + " addr add 198.51.100.1/24 dev up0 && ip -n " + ns("inet") + " link set up0 up")
-	// Ett försök att nå LAN direkt från internet, som brandväggen ska stoppa.
+	// An attempt to reach the LAN directly from the internet, which the firewall should stop.
 	must("ip -n " + ns("inet") + " route add 10.20.0.0/24 via 198.51.100.2")
 	must("ip -n " + ns("cli") + " addr add 10.20.0.50/24 dev eth0 && ip -n " + ns("cli") + " link set eth0 up")
 	must("ip netns exec " + ns("rtr") + " sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward'")
 
-	// Servrar som svarar med klientens adress.
+	// Servers that answer with the client's address.
 	server := `import socket,sys
 s=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind(("0.0.0.0",int(sys.argv[1])));s.listen()
 while True:
@@ -116,7 +116,7 @@ while True:
 try:
   s=socket.create_connection((sys.argv[1],int(sys.argv[2])),timeout=1.5);print(s.recv(100).decode())
 except Exception as e:
-  print("FEL", e)`
+  print("FAIL", e)`
 	if err := os.WriteFile(filepath.Join(dir, "cli.py"), []byte(client), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -126,11 +126,11 @@ except Exception as e:
 	}
 	time.Sleep(300 * time.Millisecond)
 
-	// Utan brandvägg når internet LAN direkt.
+	// Without a firewall the internet reaches the LAN directly.
 	must("ip -n " + ns("rtr") + " addr add 10.20.0.1/24 dev lan && ip -n " + ns("rtr") + " link set lan up")
 	must("ip -n " + ns("cli") + " route add default via 10.20.0.1")
 	if got := connect("inet", "10.20.0.50", 80); got != "198.51.100.1" {
-		t.Fatalf("förutsättning: inet borde nå cli utan brandvägg, fick %q", got)
+		t.Fatalf("precondition: inet should reach cli without a firewall, got %q", got)
 	}
 
 	cfg := Config{WAN: "wan", LAN: "lan", LANAddress: "10.20.0.1/24",
@@ -140,11 +140,11 @@ except Exception as e:
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Kör tjänstens steg i rtr via en hjälpprocess (netns gäller per tråd).
+	// Run the service's steps in rtr via a helper process (netns applies per thread).
 	must("ip -n " + ns("rtr") + " addr flush dev lan")
 	runInNetns(t, ns("rtr"), r)
 	if out, _ := sh("ip -n " + ns("rtr") + " -4 addr show lan"); !strings.Contains(out, "10.20.0.1/24") {
-		t.Fatalf("LAN-adressen sattes inte: %s", out)
+		t.Fatalf("the LAN address was not set: %s", out)
 	}
 
 	cases := []struct {
@@ -152,12 +152,12 @@ except Exception as e:
 		port       int
 		want       string
 	}{
-		{"cli", "198.51.100.1", 80, "198.51.100.2"},    // ut med NAT
-		{"inet", "10.20.0.50", 80, "FEL"},              // in mot LAN stoppas
-		{"inet", "198.51.100.2", 2222, "FEL"},          // ej öppnad port på routern
-		{"inet", "198.51.100.2", 8443, "198.51.100.1"}, // öppnad port
-		{"inet", "198.51.100.2", 8080, "198.51.100.1"}, // vidarebefordring till cli
-		{"cli", "10.20.0.1", 2222, "10.20.0.50"},       // LAN når routern fritt
+		{"cli", "198.51.100.1", 80, "198.51.100.2"},    // out with NAT
+		{"inet", "10.20.0.50", 80, "FAIL"},             // in to the LAN is stopped
+		{"inet", "198.51.100.2", 2222, "FAIL"},         // port not opened on the router
+		{"inet", "198.51.100.2", 8443, "198.51.100.1"}, // opened port
+		{"inet", "198.51.100.2", 8080, "198.51.100.1"}, // forward to cli
+		{"cli", "10.20.0.1", 2222, "10.20.0.50"},       // the LAN reaches the router freely
 	}
 	for _, c := range cases {
 		got := connect(c.from, c.host, c.port)
@@ -166,7 +166,7 @@ except Exception as e:
 		}
 	}
 
-	// Att lägga reglerna igen ersätter dem i stället för att dubblera.
+	// Adding the rules again replaces them instead of duplicating.
 	runInNetns(t, ns("rtr"), r)
 	out, _ := sh("ip netns exec " + ns("rtr") + " nft list ruleset 2>/dev/null | grep -c masquerade")
 	if _, err := exec.LookPath("nft"); err == nil && out != "1" {
@@ -178,7 +178,7 @@ func runInNetns(t *testing.T, name string, r rules) {
 	t.Helper()
 	done := make(chan error)
 	go func() {
-		runtime.LockOSThread() // tråden släpps aldrig, så den dör med gorutinen
+		runtime.LockOSThread() // the thread is never released, so it dies with the goroutine
 		orig, err := netns.Get()
 		if err != nil {
 			done <- err

@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Körs i Samba-avbilden, se .github/workflows/samba-image.yml.
+// Runs in the Samba image, see .github/workflows/samba-image.yml.
 func TestSMBShare(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -34,7 +34,7 @@ func TestSMBShare(t *testing.T) {
 	if err := s.Setup(ctx, "Dela-losen-1"); err != nil {
 		t.Fatal(err)
 	}
-	// Setup ska gå att köra igen vid omstart.
+	// Setup must be possible to run again at a restart.
 	if err := s.Setup(ctx, "Dela-losen-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestSMBShare(t *testing.T) {
 			break
 		}
 		if i > 30 {
-			t.Fatal("smbd startade inte")
+			t.Fatal("smbd did not start")
 		}
 		time.Sleep(time.Second)
 	}
@@ -57,15 +57,15 @@ func TestSMBShare(t *testing.T) {
 		return string(out), err
 	}
 	if out, err := smb(NetBIOSName+`\installera%Dela-losen-1`, "ls"); err != nil || !strings.Contains(out, "setup.exe") {
-		t.Fatalf("installera kan inte läsa utdelningen: %v\n%s", err, out)
+		t.Fatalf("installera cannot read the share: %v\n%s", err, out)
 	}
 	if out, err := smb(NetBIOSName+`\installera%Dela-losen-1`, "mkdir x"); err == nil && !strings.Contains(out, "NT_STATUS_") {
-		t.Fatalf("utdelningen gick att skriva i:\n%s", out)
+		t.Fatalf("the share was writable:\n%s", out)
 	}
 	if _, err := smb(NetBIOSName+`\installera%fel`, "ls"); err == nil {
-		t.Fatal("fel lösenord godtogs")
+		t.Fatal("wrong password accepted")
 	}
 	if _, err := smb("%", "ls"); err == nil {
-		t.Fatal("gäst kom in")
+		t.Fatal("guest got in")
 	}
 }

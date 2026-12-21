@@ -24,10 +24,10 @@ import (
 	"github.com/clbi/emergencycompany/internal/release"
 )
 
-// script är skriptet som imagen använder.
+// script is the script the image uses.
 var script, _ = filepath.Abs("../../image/mkosi.extra/usr/lib/emergencycompany/installera-program")
 
-// programs är en tar.zst som bin/ efter ett imagebygge.
+// programs is a tar.zst like bin/ after an image build.
 func programs(t *testing.T, files map[string]string) []byte {
 	t.Helper()
 	var tb bytes.Buffer
@@ -83,21 +83,21 @@ func TestDownloadAndInstall(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "hamtat")
 
 	if m, err := Download(ctx, c, "v2026.12.21", dir); err != nil || m != nil {
-		t.Fatalf("samma version ska inte hämtas: %v %v", m, err)
+		t.Fatalf("the same version should not be fetched: %v %v", m, err)
 	}
 	m, err := Download(ctx, c, "v2026.12.14", dir)
 	if err != nil || m == nil || m.Version != "v2026.12.21" {
-		t.Fatalf("hämta: %+v %v", m, err)
+		t.Fatalf("fetch: %+v %v", m, err)
 	}
 	b, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// En annan nyckel godtas inte.
+	// Another key is not accepted.
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
 	if _, err := b.Verify(base64.StdEncoding.EncodeToString(other.Public().(ed25519.PublicKey))); !errors.Is(err, release.ErrSignature) {
-		t.Fatalf("fel nyckel: %v", err)
+		t.Fatalf("wrong key: %v", err)
 	}
 
 	root := t.TempDir()
@@ -126,22 +126,22 @@ func TestDownloadAndInstall(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(root, "usr/local/bin/cccp-server")); !os.IsNotExist(err) {
-		t.Error("cccp-server ska bara finnas i rotkatalogen")
+		t.Error("cccp-server should only be in the root directory")
 	}
 	if _, err := os.Stat(filepath.Join(root, "usr/lib/emergencycompany/rootfs/windows/wimboot")); !os.IsNotExist(err) {
-		t.Error("wimboot ska inte delas ut till klienterna")
+		t.Error("wimboot should not be handed out to the clients")
 	}
 
-	// Samma release igen är inte nyare.
+	// The same release again is not newer.
 	in.Current = "v2026.12.21"
 	if _, err := in.Install(ctx, b); !errors.Is(err, ErrNotNewer) {
-		t.Fatalf("installerade samma version igen: %v", err)
+		t.Fatalf("installed the same version again: %v", err)
 	}
-	// Ändrade program godtas inte.
+	// Changed programs are not accepted.
 	in.Current = "v2026.12.14"
 	_ = os.WriteFile(b.Programs, append(prog, 0), 0o600)
-	if _, err := in.Install(ctx, b); err == nil || !strings.Contains(err.Error(), "stämmer inte") {
-		t.Fatalf("ändrade program: %v", err)
+	if _, err := in.Install(ctx, b); err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("changed programs: %v", err)
 	}
 }
 
@@ -159,14 +159,14 @@ func TestExtractRejectsEscapes(t *testing.T) {
 	_ = os.WriteFile(f, zb.Bytes(), 0o600)
 	dir := t.TempDir()
 	if err := extract(f, dir); err == nil {
-		t.Fatal("en sökväg utanför katalogen godtogs")
+		t.Fatal("a path outside the directory was accepted")
 	}
 }
 
-// kernelScript är skriptet som imagen använder för kärnan.
+// kernelScript is the script the image uses for the kernel.
 var kernelScript, _ = filepath.Abs("../../image/mkosi.extra/usr/lib/emergencycompany/installera-karna")
 
-// kernelRelease är en signerad release med programmen och kärnan kver.
+// kernelRelease is a signed release with the programs and the kernel kver.
 func kernelRelease(t *testing.T, version, kver string, priv ed25519.PrivateKey) (signed, string) {
 	t.Helper()
 	prog := programs(t, map[string]string{"vardagent": "v"})
@@ -211,7 +211,7 @@ func TestInstallKernel(t *testing.T) {
 		}
 		return err == nil
 	}
-	// Maskinen kör kärnan från USB-minnet.
+	// The machine runs the kernel from the USB stick.
 	const usb, k1, k2, k3 = "6.8.0-90-generic", "6.8.0-94-generic", "6.8.0-98-generic", "6.8.0-99-generic"
 	running(usb)
 	write(filepath.Join(linux, "ubuntu-"+usb+".efi"), "UKI usb")
@@ -224,33 +224,33 @@ func TestInstallKernel(t *testing.T) {
 		return in.InstallKernel(ctx, rel.manifest, rel.signature, p)
 	}
 	if _, err := install("v2026.12.14", k1); !errors.Is(err, ErrOlder) {
-		t.Fatalf("en äldre release: %v", err)
+		t.Fatalf("an older release: %v", err)
 	}
 	got, err := install("v2026.12.21", k1)
 	if err != nil || got != k1 {
 		t.Fatalf("installera %s: %q %v", k1, got, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(linux, "ubuntu-"+k1+"+3.efi")); string(b) != "UKI "+k1 {
-		t.Fatalf("UKI:n med boot counting: %q", b)
+		t.Fatalf("the UKI with boot counting: %q", b)
 	}
 	for _, p := range []string{"/usr/lib/modules/" + k1 + "/kernel/a/b.ko.zst", "/usr/lib/modules/" + k1 + "/.ec-karna", "/run/reboot-required", "EFI/Linux/ubuntu-" + usb + ".efi"} {
 		if !exists(p) {
-			t.Errorf("%s saknas", p)
+			t.Errorf("%s is missing", p)
 		}
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "run/reboot-required.pkgs")); string(b) != "linux-ec-karna-"+k1+"\n" {
 		t.Errorf("reboot-required.pkgs: %q", b)
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "var/lib/emergencycompany/karna")); string(b) != k1+"\n" {
-		t.Errorf("installerad kärna: %q", b)
+		t.Errorf("installed kernel: %q", b)
 	}
-	// Samma kärna igen ändrar inget.
+	// The same kernel again changes nothing.
 	if _, err := install("v2026.12.21", k1); err != nil {
-		t.Fatalf("samma kärna igen: %v", err)
+		t.Fatalf("the same kernel again: %v", err)
 	}
 
-	// Maskinen startar om med den nya kärnan och systemd-bless-boot tar
-	// bort räknaren. Nästa kärna läggs bredvid; USB-minnets blir kvar.
+	// The machine restarts with the new kernel and systemd-bless-boot removes
+	// the counter. The next kernel is put next to it; the USB stick's remains.
 	_ = os.Remove(filepath.Join(root, "run/reboot-required"))
 	_ = os.Rename(filepath.Join(linux, "ubuntu-"+k1+"+3.efi"), filepath.Join(linux, "ubuntu-"+k1+".efi"))
 	running(k1)
@@ -259,32 +259,32 @@ func TestInstallKernel(t *testing.T) {
 	}
 	for _, p := range []string{"EFI/Linux/ubuntu-" + usb + ".efi", "EFI/Linux/ubuntu-" + k1 + ".efi", "EFI/Linux/ubuntu-" + k2 + "+3.efi"} {
 		if !exists(p) {
-			t.Errorf("%s saknas", p)
+			t.Errorf("%s is missing", p)
 		}
 	}
 
-	// k2 startade inte (+0): den installeras inte igen.
+	// k2 did not start (+0): it is not installed again.
 	_ = os.Rename(filepath.Join(linux, "ubuntu-"+k2+"+3.efi"), filepath.Join(linux, "ubuntu-"+k2+"+0-3.efi"))
-	if _, err := install("v2026.12.28", k2); err == nil || !strings.Contains(err.Error(), "startade inte") {
-		t.Fatalf("en kärna som inte startade installerades igen: %v", err)
+	if _, err := install("v2026.12.28", k2); err == nil || !strings.Contains(err.Error(), "did not start") {
+		t.Fatalf("a kernel that did not start was installed again: %v", err)
 	}
-	// Nästa release tar bort k2, men behåller k1 som körs och USB-minnets.
+	// The next release removes k2, but keeps k1 that runs and the USB stick's.
 	if _, err := install("v2027.01.04", k3); err != nil {
 		t.Fatal(err)
 	}
 	if exists("EFI/Linux/ubuntu-"+k2+"+0-3.efi") || exists("/usr/lib/modules/"+k2) {
-		t.Error("k2 togs inte bort")
+		t.Error("k2 was not removed")
 	}
 	for _, p := range []string{"EFI/Linux/ubuntu-" + usb + ".efi", "EFI/Linux/ubuntu-" + k1 + ".efi", "EFI/Linux/ubuntu-" + k3 + "+3.efi", "/usr/lib/modules/" + usb, "/usr/lib/modules/" + k1} {
 		if !exists(p) {
-			t.Errorf("%s saknas", p)
+			t.Errorf("%s is missing", p)
 		}
 	}
 	if b, _ := os.ReadFile(filepath.Join(root, "run/reboot-required.pkgs")); strings.Count(string(b), "linux-ec-karna-") != 3 {
 		t.Errorf("reboot-required.pkgs: %q", b)
 	}
 
-	// Kärnan i artefakten läses utan att packa upp den.
+	// The kernel in the artifact is read without unpacking it.
 	_, p := kernelRelease(t, "v2027.01.04", k3, priv)
 	if v, err := KernelVersion(p); err != nil || v != k3 {
 		t.Fatalf("KernelVersion: %q %v", v, err)
@@ -308,15 +308,15 @@ func TestDownloadKernel(t *testing.T) {
 	}
 	b, err := Load(dir)
 	if err != nil || b.Kernel == "" {
-		t.Fatalf("kärnan hämtades inte: %+v %v", b, err)
+		t.Fatalf("the kernel was not fetched: %+v %v", b, err)
 	}
 	if _, err := b.Verify(rel.key); err != nil {
 		t.Fatal(err)
 	}
-	// Utan kärnan stämmer inte den hämtade releasen.
+	// Without the kernel the fetched release does not match.
 	_ = os.Remove(b.Kernel)
 	b, _ = Load(dir)
 	if _, err := b.Verify(rel.key); err == nil {
-		t.Fatal("en release utan sin kärna godtogs")
+		t.Fatal("a release without its kernel was accepted")
 	}
 }

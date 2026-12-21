@@ -70,22 +70,22 @@ func TestAppendOnly(t *testing.T) {
 	c := client(t, ca, "vard1")
 	repo := srv.URL + "/foretag/"
 	if code := do(t, c, http.MethodPost, repo+"?create=true", ""); code != http.StatusOK {
-		t.Fatalf("skapa förråd: %d", code)
+		t.Fatalf("create repository: %d", code)
 	}
 	if code := do(t, c, http.MethodPost, repo+"data/"+blobID, "foo"); code != http.StatusOK {
-		t.Fatalf("lägg till: %d", code)
+		t.Fatalf("add: %d", code)
 	}
 	if code := do(t, c, http.MethodHead, repo+"data/"+blobID, ""); code != http.StatusOK {
-		t.Fatalf("läs: %d", code)
+		t.Fatalf("read: %d", code)
 	}
 	if code := do(t, c, http.MethodDelete, repo+"data/"+blobID, ""); code != http.StatusForbidden {
 		t.Fatalf("radering: %d, vill ha 403", code)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "foretag", "data", blobID[:2], blobID)); err != nil {
-		t.Fatalf("filen raderades: %v", err)
+		t.Fatalf("the file was deleted: %v", err)
 	}
-	if !strings.Contains(lb.String(), "nekad radering av backup") {
-		t.Fatalf("raderingsförsöket loggades inte:\n%s", lb.String())
+	if !strings.Contains(lb.String(), "denied deletion of backup") {
+		t.Fatalf("the delete attempt was not logged:\n%s", lb.String())
 	}
 }
 
@@ -93,24 +93,24 @@ func TestNoDisk(t *testing.T) {
 	_, dir, lb, ca, srv := newLager(t)
 	c := client(t, ca, "vard1")
 	if code := do(t, c, http.MethodPost, srv.URL+"/foretag/?create=true", ""); code != http.StatusServiceUnavailable {
-		t.Fatalf("utan disk: %d, vill ha 503", code)
+		t.Fatalf("without disk: %d, want 503", code)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "foretag")); err == nil {
-		t.Fatal("förråd skapades utan disk")
+		t.Fatal("repository was created without a disk")
 	}
 	insertDisk(t, dir, "EC-BACKUP-2")
 	if code := do(t, c, http.MethodPost, srv.URL+"/foretag/?create=true", ""); code != http.StatusOK {
-		t.Fatalf("med disk: %d", code)
+		t.Fatalf("with disk: %d", code)
 	}
-	if !strings.Contains(lb.String(), "backupdisk isatt") {
-		t.Fatalf("isatt disk loggades inte:\n%s", lb.String())
+	if !strings.Contains(lb.String(), "backup disk inserted") {
+		t.Fatalf("inserted disk was not logged:\n%s", lb.String())
 	}
 	_ = os.Remove(filepath.Join(dir, MarkerFile))
 	if code := do(t, c, http.MethodGet, srv.URL+"/foretag/config", ""); code != http.StatusServiceUnavailable {
 		t.Fatalf("urtagen disk: %d", code)
 	}
-	if !strings.Contains(lb.String(), "backupdisk urtagen") {
-		t.Fatalf("urtagen disk loggades inte:\n%s", lb.String())
+	if !strings.Contains(lb.String(), "backup disk removed") {
+		t.Fatalf("removed disk was not logged:\n%s", lb.String())
 	}
 }
 
@@ -118,7 +118,7 @@ func TestUnknownClient(t *testing.T) {
 	_, dir, _, ca, srv := newLager(t)
 	insertDisk(t, dir, "EC-BACKUP-1")
 	if code := do(t, client(t, ca, "angripare"), http.MethodGet, srv.URL+"/v1/status", ""); code != http.StatusForbidden {
-		t.Fatalf("okänd klient: %d", code)
+		t.Fatalf("unknown client: %d", code)
 	}
 	other, _ := pki.NewCA("annan")
 	c := client(t, other, "vard1")
@@ -126,7 +126,7 @@ func TestUnknownClient(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/v1/status", nil)
 	if res, err := c.Do(req); err == nil {
 		_ = res.Body.Close()
-		t.Fatal("certifikat från fel CA godtogs")
+		t.Fatal("certificate from the wrong CA was accepted")
 	}
 }
 

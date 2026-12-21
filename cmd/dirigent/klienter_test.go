@@ -15,18 +15,18 @@ func TestUnixStepInPlan(t *testing.T) {
 	}
 	st, ok := ids["macochlinux"]
 	if !ok {
-		t.Fatal("steget macochlinux saknas")
+		t.Fatal("the step macochlinux is missing")
 	}
 	for _, d := range st.DependsOn {
 		if _, ok := ids[d]; !ok {
-			t.Errorf("macochlinux beror på okänt steg %s", d)
+			t.Errorf("macochlinux depends on unknown step %s", d)
 		}
 	}
 }
 
 func TestUnixEnvironment(t *testing.T) {
 	s := &site{Domain: "exempel.se"}
-	e := unixEnvironment(s, "Företaget", true)
+	e := unixEnvironment(s, "The Company", true)
 	if err := klient.ValidateEnvironment(e); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestUnixEnvironment(t *testing.T) {
 		t.Errorf("%+v", e)
 	}
 	if e := unixEnvironment(s, "", false); e.Wifi != nil || len(e.Shares) != 0 || len(e.Links) == 0 {
-		t.Errorf("utan Wi-Fi och filserver: %+v", e)
+		t.Errorf("without Wi-Fi and file server: %+v", e)
 	}
 	cmd := installCommand("klient.exempel.se", "abc")
 	if !strings.Contains(cmd, "http://klient.exempel.se/install.sh") || !strings.Contains(cmd, `echo "abc  ec.sh" | shasum -a 256 -c`) {

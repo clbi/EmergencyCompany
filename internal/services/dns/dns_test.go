@@ -43,12 +43,12 @@ func TestAuthoritative(t *testing.T) {
 	}
 	r = ask(t, s, "LDAP.Exempel.SE", mdns.TypeA)
 	if len(r.Answer) != 2 {
-		t.Fatalf("CNAME ska följas: %v", r.Answer)
+		t.Fatalf("CNAME should be followed: %v", r.Answer)
 	}
 	if r.Answer[0].(*mdns.CNAME).Target != "vard1.exempel.se." || r.Answer[1].(*mdns.A).A.String() != "10.20.0.5" {
 		t.Fatalf("CNAME: %v", r.Answer)
 	}
-	r = ask(t, s, "finns-inte.exempel.se", mdns.TypeA)
+	r = ask(t, s, "does-not-exist.exempel.se", mdns.TypeA)
 	if r.Rcode != mdns.RcodeNameError || len(r.Ns) != 1 {
 		t.Fatalf("NXDOMAIN: %v", r)
 	}
@@ -74,26 +74,26 @@ func TestAuthoritative(t *testing.T) {
 	}
 	r = ask(t, s, "example.com", mdns.TypeA)
 	if r.Rcode != mdns.RcodeRefused {
-		t.Fatalf("utan uppströms ska andra namn nekas: %v", r)
+		t.Fatalf("without upstream other names should be refused: %v", r)
 	}
 }
 
 func TestInvalidConfig(t *testing.T) {
 	bad := []Config{
-		{Zones: []Zone{{Name: "exempel.se", Records: []Record{{Name: "a", Type: "A", Value: "inte-en-adress"}}}}},
+		{Zones: []Zone{{Name: "exempel.se", Records: []Record{{Name: "a", Type: "A", Value: "not-an-address"}}}}},
 		{Zones: []Zone{{Name: "exempel.se", Records: []Record{{Name: "a", Type: "BOGUS", Value: "x"}}}}},
 		{Zones: []Zone{{Name: "exempel.se", Records: []Record{{Name: "a.annat.se.", Type: "A", Value: "1.2.3.4"}}}}},
 		{Zones: []Zone{{Name: "exempel.se", Records: []Record{{Name: "a", Type: "CNAME", Value: "b"}, {Name: "a", Type: "A", Value: "1.2.3.4"}}}}},
 	}
 	for i, c := range bad {
 		if _, err := New(c); err == nil {
-			t.Errorf("fall %d godtogs", i)
+			t.Errorf("case %d accepted", i)
 		}
 	}
 }
 
 func TestForwardAndServeOverNetwork(t *testing.T) {
-	// Uppströms server som svarar 192.0.2.1 på allt.
+	// Upstream server that answers 192.0.2.1 to everything.
 	up := &mdns.Server{Addr: "127.0.0.1:0", Net: "udp", Handler: mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
 		m := new(mdns.Msg)
 		m.SetReply(r)
@@ -142,7 +142,7 @@ func TestForwardAndServeOverNetwork(t *testing.T) {
 }
 
 func TestForwardZone(t *testing.T) {
-	// Samba AD:s DNS svarar 10.20.0.16 på allt i ad.exempel.se.
+	// Samba AD's DNS answers 10.20.0.16 to everything in ad.exempel.se.
 	ad := &mdns.Server{Addr: "127.0.0.1:0", Net: "udp", Handler: mdns.HandlerFunc(func(w mdns.ResponseWriter, r *mdns.Msg) {
 		m := new(mdns.Msg)
 		m.SetReply(r)
@@ -164,14 +164,14 @@ func TestForwardZone(t *testing.T) {
 	}
 	r := ask(t, s, "_ldap._tcp.dc._msdcs.ad.exempel.se", mdns.TypeA)
 	if len(r.Answer) != 1 || r.Answer[0].(*mdns.A).A.String() != "10.20.0.16" {
-		t.Fatalf("AD-zonen vidarebefordrades inte: %v", r)
+		t.Fatalf("the AD zone was not forwarded: %v", r)
 	}
-	// Resten av företagets zon besvaras fortfarande här.
+	// The rest of the company's zone is still answered here.
 	r = ask(t, s, "vard1.exempel.se", mdns.TypeA)
 	if !r.Authoritative || len(r.Answer) != 1 || r.Answer[0].(*mdns.A).A.String() != "10.20.0.5" {
-		t.Fatalf("egen zon: %v", r)
+		t.Fatalf("own zone: %v", r)
 	}
 	if _, err := New(Config{ForwardZones: []ForwardZone{{Name: "ad.exempel.se"}}}); err == nil {
-		t.Fatal("zon utan servrar godtogs")
+		t.Fatal("zone without servers accepted")
 	}
 }

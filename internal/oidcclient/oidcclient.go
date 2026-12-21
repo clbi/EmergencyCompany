@@ -1,6 +1,6 @@
-// Package oidcclient är en liten OpenID Connect-klient (authorization code
-// med PKCE) som dirigenten använder för att logga in tekniker via
-// identitetstjänsten. Bara RS256-signerade ID-token godtas.
+// Package oidcclient is a small OpenID Connect client (authorization code
+// with PKCE) that the conductor uses to sign in technicians via the
+// identity service. Only RS256-signed ID tokens are accepted.
 package oidcclient
 
 import (
@@ -22,17 +22,17 @@ import (
 	"time"
 )
 
-// Config beskriver klienten.
+// Config describes the client.
 type Config struct {
 	Issuer       string `json:"issuer"`
 	ClientID     string `json:"clientID"`
 	ClientSecret string `json:"clientSecret"`
 	RedirectURL  string `json:"redirectURL"`
-	// Scopes utöver openid, till exempel profile och groups.
+	// Scopes besides openid, for example profile and groups.
 	Scopes []string `json:"scopes,omitempty"`
 }
 
-// Client pratar med en OIDC-leverantör.
+// Client talks to an OIDC provider.
 type Client struct {
 	cfg  Config
 	http *http.Client
@@ -49,7 +49,7 @@ type discovery struct {
 	JWKSURL  string `json:"jwks_uri"`
 }
 
-// New skapar en klient. httpClient avgör vilka certifikat som litas på.
+// New creates a client. httpClient decides which certificates are trusted.
 func New(cfg Config, httpClient *http.Client) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 15 * time.Second}
@@ -69,7 +69,7 @@ func (c *Client) discover(ctx context.Context) (*discovery, error) {
 		return nil, err
 	}
 	if d.Issuer != c.cfg.Issuer {
-		return nil, fmt.Errorf("leverantören uppger issuer %q, väntade %q", d.Issuer, c.cfg.Issuer)
+		return nil, fmt.Errorf("the provider states issuer %q, expected %q", d.Issuer, c.cfg.Issuer)
 	}
 	c.mu.Lock()
 	c.disc = d
@@ -93,8 +93,8 @@ func (c *Client) getJSON(ctx context.Context, u string, v any) error {
 	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(v)
 }
 
-// Flow är en påbörjad inloggning. Spara den (till exempel i en kortlivad
-// cookie-session) tills användaren kommer tillbaka.
+// Flow is a started sign-in. Keep it (for example in a short-lived
+// cookie session) until the user comes back.
 type Flow struct {
 	State    string
 	Nonce    string
@@ -109,7 +109,7 @@ func random() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// Start ger adressen användaren ska skickas till.
+// Start gives the address the user should be sent to.
 func (c *Client) Start(ctx context.Context) (string, Flow, error) {
 	d, err := c.discover(ctx)
 	if err != nil {
@@ -134,13 +134,13 @@ func (c *Client) Start(ctx context.Context) (string, Flow, error) {
 	return d.AuthURL + sep + v.Encode(), f, nil
 }
 
-// Claims är ID-tokens innehåll.
+// Claims are the ID token's contents.
 type Claims map[string]any
 
-// String hämtar en strängclaim.
+// String fetches a string claim.
 func (c Claims) String(k string) string { s, _ := c[k].(string); return s }
 
-// Strings hämtar en lista med strängar, till exempel groups.
+// Strings fetches a list of strings, for example groups.
 func (c Claims) Strings(k string) []string {
 	arr, _ := c[k].([]any)
 	var out []string
@@ -152,13 +152,13 @@ func (c Claims) Strings(k string) []string {
 	return out
 }
 
-// Finish byter koden mot token och verifierar ID-token.
+// Finish exchanges the code for tokens and verifies the ID token.
 func (c *Client) Finish(ctx context.Context, f Flow, query url.Values) (Claims, error) {
 	if e := query.Get("error"); e != "" {
-		return nil, fmt.Errorf("inloggningen avbröts: %s %s", e, query.Get("error_description"))
+		return nil, fmt.Errorf("the sign-in was cancelled: %s %s", e, query.Get("error_description"))
 	}
 	if query.Get("state") == "" || query.Get("state") != f.State {
-		return nil, errors.New("fel state, börja om inloggningen")
+		return nil, errors.New("wrong state, start the sign-in over")
 	}
 	d, err := c.discover(ctx)
 	if err != nil {
@@ -186,14 +186,14 @@ func (c *Client) Finish(ctx context.Context, f Flow, query url.Values) (Claims, 
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK || tok.IDToken == "" {
-		return nil, fmt.Errorf("tokenutbytet misslyckades: %s %s", tok.Error, tok.Desc)
+		return nil, fmt.Errorf("the token exchange failed: %s %s", tok.Error, tok.Desc)
 	}
 	claims, err := c.verify(ctx, tok.IDToken)
 	if err != nil {
 		return nil, err
 	}
 	if claims.String("nonce") != f.Nonce {
-		return nil, errors.New("fel nonce i ID-token")
+		return nil, errors.New("wrong nonce in the ID token")
 	}
 	return claims, nil
 }
@@ -235,18 +235,18 @@ func (c *Client) key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 	if k := keys[kid]; k != nil {
 		return k, nil
 	}
-	return nil, fmt.Errorf("okänd nyckel %q", kid)
+	return nil, fmt.Errorf("unknown key %q", kid)
 }
 
 func (c *Client) verify(ctx context.Context, token string) (Claims, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return nil, errors.New("ogiltig ID-token")
+		return nil, errors.New("invalid ID token")
 	}
 	var header struct{ Alg, Kid string }
 	hb, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil || json.Unmarshal(hb, &header) != nil || header.Alg != "RS256" {
-		return nil, errors.New("ID-token måste vara RS256")
+		return nil, errors.New("the ID token must be RS256")
 	}
 	key, err := c.key(ctx, header.Kid)
 	if err != nil {
@@ -254,28 +254,28 @@ func (c *Client) verify(ctx context.Context, token string) (Claims, error) {
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
-		return nil, errors.New("ogiltig signatur")
+		return nil, errors.New("invalid signature")
 	}
 	h := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	if err := rsa.VerifyPKCS1v15(key, crypto.SHA256, h[:], sig); err != nil {
-		return nil, errors.New("ogiltig signatur")
+		return nil, errors.New("invalid signature")
 	}
 	pb, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return nil, errors.New("ogiltig ID-token")
+		return nil, errors.New("invalid ID token")
 	}
 	var claims Claims
 	if err := json.Unmarshal(pb, &claims); err != nil {
-		return nil, errors.New("ogiltig ID-token")
+		return nil, errors.New("invalid ID token")
 	}
 	exp, _ := claims["exp"].(float64)
 	switch {
 	case claims.String("iss") != c.cfg.Issuer:
-		return nil, errors.New("fel utfärdare i ID-token")
+		return nil, errors.New("wrong issuer in the ID token")
 	case !audience(claims["aud"], c.cfg.ClientID):
-		return nil, errors.New("ID-token är inte utfärdad till dirigenten")
+		return nil, errors.New("the ID token was not issued to this client")
 	case int64(exp) < time.Now().Unix():
-		return nil, errors.New("ID-token har gått ut")
+		return nil, errors.New("the ID token has expired")
 	}
 	return claims, nil
 }

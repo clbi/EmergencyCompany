@@ -40,7 +40,7 @@ func TestPolicyCheck(t *testing.T) {
 	}
 	for _, n := range bad {
 		if p.Check(n) == nil {
-			t.Errorf("%q godtogs", n)
+			t.Errorf("%q was accepted", n)
 		}
 	}
 }
@@ -71,7 +71,7 @@ func TestCASignAndReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !ca.Cert.IsCA || ca.Cert.PermittedDNSDomains[0] != "exempel.lan" {
-		t.Fatalf("CA-certifikatet saknar namnbegränsning: %+v", ca.Cert.PermittedDNSDomains)
+		t.Fatalf("the CA certificate lacks name constraints: %+v", ca.Cert.PermittedDNSDomains)
 	}
 	csr, _ := csrFor(t, "www.exempel.lan", "10.20.0.7")
 	cert, err := ca.Sign(csr, 1000*24*time.Hour, nil)
@@ -79,14 +79,14 @@ func TestCASignAndReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d := time.Until(cert.NotAfter); d > 91*24*time.Hour {
-		t.Errorf("för lång giltighet godtogs: %v", d)
+		t.Errorf("too long validity was accepted: %v", d)
 	}
 	ca2, err := LoadOrCreate(dir, "annat", testPolicy())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !ca2.Cert.Equal(ca.Cert) {
-		t.Fatal("CA:n skapades om i stället för att läsas in")
+		t.Fatal("the CA was recreated instead of being read in")
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(ca2.Cert)
@@ -102,12 +102,12 @@ func TestCASignAndReload(t *testing.T) {
 	}
 	csr, _ = csrFor(t, "a.exempel.lan", "b.exempel.lan")
 	if _, err := ca.Sign(csr, 0, []string{"a.exempel.lan"}); err == nil {
-		t.Error("CSR med fler namn än ordern signerades")
+		t.Error("CSR with more names than the order was signed")
 	}
 }
 
-// Name constraints hindrar att en läckt CA-nyckel används för andra domäner,
-// även om någon kringgår Sign.
+// Name constraints prevent a leaked CA key from being used for other domains,
+// even if someone bypasses Sign.
 func TestNameConstraintsEnforcedByVerifier(t *testing.T) {
 	ca, err := LoadOrCreate(t.TempDir(), "Exempel AB CA", testPolicy())
 	if err != nil {
@@ -124,11 +124,11 @@ func TestNameConstraintsEnforcedByVerifier(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(ca.Cert)
 	if _, err := c.Verify(x509.VerifyOptions{Roots: roots, DNSName: "bank.se"}); err == nil {
-		t.Fatal("certifikat för främmande domän verifierades")
+		t.Fatal("certificate for a foreign domain was verified")
 	}
 }
 
-// fakeWeb spelar webbservrarna som ACME-servern kontrollerar http-01 mot.
+// fakeWeb plays the web servers that the ACME server checks http-01 against.
 type fakeWeb struct {
 	mu    sync.Mutex
 	files map[string]string
@@ -168,13 +168,13 @@ func TestACMEEndToEnd(t *testing.T) {
 	if _, err := cl.Register(ctx, &acme.Account{Contact: []string{"mailto:it@exempel.lan"}}, acme.AcceptTOS); err != nil {
 		t.Fatal(err)
 	}
-	// Samma nyckel ger samma konto.
+	// The same key gives the same account.
 	if _, err := cl.GetReg(ctx, ""); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, err := cl.AuthorizeOrder(ctx, acme.DomainIDs("evil.se")); err == nil {
-		t.Fatal("order för främmande domän godtogs")
+		t.Fatal("order for a foreign domain was accepted")
 	}
 
 	order, err := cl.AuthorizeOrder(ctx, []acme.AuthzID{{Type: "dns", Value: "app.exempel.lan"}, {Type: "ip", Value: "10.20.0.9"}})
@@ -193,7 +193,7 @@ func TestACMEEndToEnd(t *testing.T) {
 			}
 		}
 		if chal == nil {
-			t.Fatal("ingen http-01-utmaning")
+			t.Fatal("no http-01 challenge")
 		}
 		resp, err := cl.HTTP01ChallengeResponse(chal.Token)
 		if err != nil {
@@ -220,7 +220,7 @@ func TestACMEEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(ders) != 2 {
-		t.Fatalf("kedjan har %d certifikat", len(ders))
+		t.Fatalf("the chain has %d certificates", len(ders))
 	}
 	leaf, _ := x509.ParseCertificate(ders[0])
 	roots := x509.NewCertPool()
@@ -231,13 +231,13 @@ func TestACMEEndToEnd(t *testing.T) {
 		}
 	}
 
-	// En CSR med andra namn än ordern avvisas.
+	// A CSR with other names than the order is rejected.
 	order2, err := cl.AuthorizeOrder(ctx, acme.DomainIDs("app.exempel.lan"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if order2.Status != acme.StatusReady {
-		// Auktoriseringen återanvänds inte; godkänn igen.
+		// The authorization is not reused; approve again.
 		for _, u := range order2.AuthzURLs {
 			z, _ := cl.GetAuthorization(ctx, u)
 			resp, _ := cl.HTTP01ChallengeResponse(z.Challenges[0].Token)
@@ -254,7 +254,7 @@ func TestACMEEndToEnd(t *testing.T) {
 	}
 	csr2, _ := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{"app.exempel.lan", "db.exempel.lan"}}, certKey)
 	if _, _, err := cl.CreateOrderCert(ctx, order2.FinalizeURL, csr2, false); err == nil {
-		t.Fatal("CSR med namn utanför ordern signerades")
+		t.Fatal("CSR with names outside the order was signed")
 	}
 }
 
@@ -273,26 +273,26 @@ func TestACMEFailedChallenge(t *testing.T) {
 	}
 	z, _ := cl.GetAuthorization(ctx, order.AuthzURLs[0])
 	web.mu.Lock()
-	web.files["http://app.exempel.lan"+cl.HTTP01ChallengePath(z.Challenges[0].Token)] = "fel"
+	web.files["http://app.exempel.lan"+cl.HTTP01ChallengePath(z.Challenges[0].Token)] = "wrong"
 	web.mu.Unlock()
 	if _, err := cl.Accept(ctx, z.Challenges[0]); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cl.WaitAuthorization(ctx, order.AuthzURLs[0]); err == nil {
-		t.Fatal("felaktigt svar godkändes")
+		t.Fatal("a wrong answer was approved")
 	}
 	if _, err := cl.WaitOrder(ctx, order.URI); err == nil {
-		t.Fatal("ordern blev klar trots underkänd utmaning")
+		t.Fatal("the order became ready despite a failed challenge")
 	}
 
-	// En annan nyckel kan inte läsa ordern.
+	// Another key cannot read the order.
 	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	cl2 := &acme.Client{Key: other, DirectoryURL: ts.URL + "/acme/directory"}
 	if _, err := cl2.Register(ctx, &acme.Account{}, acme.AcceptTOS); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cl2.GetOrder(ctx, order.URI); err == nil {
-		t.Fatal("annat konto kunde läsa ordern")
+		t.Fatal("another account could read the order")
 	}
 }
 
@@ -309,7 +309,7 @@ func TestACMERejectsReplayedNonce(t *testing.T) {
 		t.Fatalf("fick %d %q", resp.StatusCode, p.Type)
 	}
 	if resp.Header.Get("Replay-Nonce") == "" {
-		t.Fatal("felsvaret saknar ny nonce")
+		t.Fatal("the error response lacks a new nonce")
 	}
 	h, err := http.Head(ts.URL + "/acme/new-nonce")
 	if err != nil || h.Header.Get("Replay-Nonce") == "" {
@@ -317,13 +317,13 @@ func TestACMERejectsReplayedNonce(t *testing.T) {
 	}
 }
 
-// Admin-API:t kräver ett klientcertifikat från admin-CA:n.
+// The admin API requires a client certificate from the admin CA.
 func TestAdminSign(t *testing.T) {
 	srv, err := NewServer(Config{Domain: "exempel.lan", Networks: []string{"10.20.0.0/24"}, BaseURL: "https://pki.exempel.lan"}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Admin-CA och ett klientcertifikat (dirigenten).
+	// Admin CA and a client certificate (the conductor).
 	adminCA, _ := LoadOrCreate(t.TempDir(), "dirigent", Policy{})
 	ckey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	ctmpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "dirigent"},
@@ -332,7 +332,7 @@ func TestAdminSign(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(adminCA.Cert)
 	if _, err := srv.TLSConfig([]string{"127.0.0.1"}, pool); err == nil {
-		t.Fatal("127.0.0.1 ligger utanför företagets nät men godtogs")
+		t.Fatal("127.0.0.1 is outside the company network but was accepted")
 	}
 	tc, err := srv.TLSConfig([]string{"pki.exempel.lan"}, pool)
 	if err != nil {
@@ -345,12 +345,12 @@ func TestAdminSign(t *testing.T) {
 
 	roots := x509.NewCertPool()
 	roots.AddCert(srv.CA.Cert)
-	// httptest-servern har ett eget certifikat; med SNI används vårt.
+	// The httptest server has its own certificate; with SNI ours is used.
 	anon := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "pki.exempel.lan"}}}
 	admin := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "pki.exempel.lan",
 		Certificates: []tls.Certificate{{Certificate: [][]byte{cder}, PrivateKey: ckey}}}}}
 
-	// /ca.crt är öppen och servern verifieras mot företagets CA.
+	// /ca.crt is open and the server is verified against the company CA.
 	resp, err := anon.Get(ts.URL + "/ca.crt")
 	if err != nil {
 		t.Fatal(err)
@@ -359,7 +359,7 @@ func TestAdminSign(t *testing.T) {
 	_, _ = buf.ReadFrom(resp.Body)
 	_ = resp.Body.Close()
 	if !bytes.Equal(buf.Bytes(), srv.CA.PEM()) {
-		t.Fatal("/ca.crt gav fel innehåll")
+		t.Fatal("/ca.crt gave the wrong content")
 	}
 
 	csr, _ := csrFor(t, "intranet.exempel.lan")
@@ -370,7 +370,7 @@ func TestAdminSign(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("utan klientcertifikat: %d", resp.StatusCode)
+		t.Fatalf("without client certificate: %d", resp.StatusCode)
 	}
 	resp, err = admin.Post(ts.URL+"/v1/sign", "application/json", bytes.NewReader(body))
 	if err != nil {
@@ -380,7 +380,7 @@ func TestAdminSign(t *testing.T) {
 	_ = json.NewDecoder(resp.Body).Decode(&sr)
 	_ = resp.Body.Close()
 	if resp.StatusCode != 200 {
-		t.Fatalf("med klientcertifikat: %d", resp.StatusCode)
+		t.Fatalf("with client certificate: %d", resp.StatusCode)
 	}
 	b, _ := pem.Decode([]byte(sr.Certificate))
 	c, err := x509.ParseCertificate(b.Bytes)
@@ -388,7 +388,7 @@ func TestAdminSign(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.DNSNames[0] != "intranet.exempel.lan" || time.Until(c.NotAfter) > 31*24*time.Hour {
-		t.Fatalf("fel certifikat: %v %v", c.DNSNames, c.NotAfter)
+		t.Fatalf("wrong certificate: %v %v", c.DNSNames, c.NotAfter)
 	}
 
 	csr, _ = csrFor(t, "ignoreras.exempel.lan")
@@ -406,7 +406,7 @@ func TestAdminSign(t *testing.T) {
 	}
 	cc, _ := x509.ParseCertificate(b.Bytes)
 	if cc.Subject.CommonName != "anna" || len(cc.DNSNames) != 0 || cc.ExtKeyUsage[0] != x509.ExtKeyUsageClientAuth {
-		t.Fatalf("fel klientcertifikat: %v %v %v", cc.Subject, cc.DNSNames, cc.ExtKeyUsage)
+		t.Fatalf("wrong client certificate: %v %v %v", cc.Subject, cc.DNSNames, cc.ExtKeyUsage)
 	}
 	if _, err := cc.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
 		t.Fatal(err)
@@ -420,6 +420,6 @@ func TestAdminSign(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("främmande namn: %d", resp.StatusCode)
+		t.Fatalf("foreign name: %d", resp.StatusCode)
 	}
 }

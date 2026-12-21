@@ -1,12 +1,12 @@
-// Package radius är en RADIUS-server (RFC 2865) för WPA2/WPA3-Enterprise.
-// Den stöder EAP-TTLS (RFC 5281) med PAP i tunneln, så att lösenordet kan
-// kontrolleras mot katalogen med en vanlig LDAP-bind. Accesspunkterna får
-// nycklarna för Wi-Fi-krypteringen i MS-MPPE-attribut (RFC 2548).
+// Package radius is a RADIUS server (RFC 2865) for WPA2/WPA3-Enterprise.
+// It supports EAP-TTLS (RFC 5281) with PAP in the tunnel, so that the password can
+// be checked against the directory with an ordinary LDAP bind. The access points get
+// the keys for the Wi-Fi encryption in MS-MPPE attributes (RFC 2548).
 package radius
 
 import (
 	"crypto/hmac"
-	"crypto/md5" //nolint:gosec // RADIUS kräver MD5.
+	"crypto/md5" //nolint:gosec // RADIUS requires MD5.
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -51,17 +51,17 @@ type packet struct {
 
 func parsePacket(b []byte) (*packet, error) {
 	if len(b) < 20 {
-		return nil, errors.New("för kort paket")
+		return nil, errors.New("packet too short")
 	}
 	n := int(binary.BigEndian.Uint16(b[2:4]))
 	if n < 20 || n > len(b) || n > 4096 {
-		return nil, errors.New("ogiltig paketlängd")
+		return nil, errors.New("invalid packet length")
 	}
 	p := &packet{code: b[0], id: b[1]}
 	copy(p.auth[:], b[4:20])
 	for rest := b[20:n]; len(rest) > 0; {
 		if len(rest) < 2 || rest[1] < 2 || int(rest[1]) > len(rest) {
-			return nil, errors.New("ogiltigt attribut")
+			return nil, errors.New("invalid attribute")
 		}
 		p.attrs = append(p.attrs, attr{rest[0], append([]byte(nil), rest[2:rest[1]]...)})
 		rest = rest[rest[1]:]
@@ -78,7 +78,7 @@ func (p *packet) get(t byte) []byte {
 	return nil
 }
 
-// joined slår ihop alla attribut av en typ (EAP-Message delas i bitar).
+// joined joins all attributes of a type (EAP-Message is split into pieces).
 func (p *packet) joined(t byte) []byte {
 	var out []byte
 	for _, a := range p.attrs {
@@ -109,8 +109,8 @@ func (p *packet) marshal() []byte {
 	return b
 }
 
-// messageAuthenticatorOK kontrollerar Message-Authenticator (RFC 3579) i en
-// begäran. Attributet krävs; det skyddar även mot BlastRADIUS.
+// messageAuthenticatorOK checks Message-Authenticator (RFC 3579) in a
+// request. The attribute is required; it also protects against BlastRADIUS.
 func messageAuthenticatorOK(raw []byte, secret []byte) bool {
 	n := int(binary.BigEndian.Uint16(raw[2:4]))
 	b := append([]byte(nil), raw[:n]...)
@@ -132,7 +132,7 @@ func messageAuthenticatorOK(raw []byte, secret []byte) bool {
 	return hmac.Equal(m.Sum(nil), got)
 }
 
-// response bygger ett signerat svar på req.
+// response builds a signed response to req.
 func response(req *packet, code byte, attrs []attr, secret []byte) []byte {
 	p := &packet{code: code, id: req.id, auth: req.auth}
 	p.attrs = append(p.attrs, attrs...)
@@ -148,8 +148,8 @@ func response(req *packet, code byte, attrs []attr, secret []byte) []byte {
 	return b
 }
 
-// mppeKey krypterar en nyckel enligt RFC 2548 avsnitt 2.4.2 och lägger den
-// i ett Microsoft-attribut.
+// mppeKey encrypts a key according to RFC 2548 section 2.4.2 and puts it
+// in a Microsoft attribute.
 func mppeKey(vendorType byte, key, secret []byte, reqAuth [16]byte) attr {
 	salt := make([]byte, 2)
 	_, _ = rand.Read(salt)

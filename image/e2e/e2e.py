@@ -1,50 +1,50 @@
 #!/usr/bin/env python3
-"""Hela återställningen från USB-minnet, från början till slut, i QEMU.
+"""The whole rebuild from the USB stick, from start to finish, in QEMU.
 
-Startar den riktiga USB-imagen (out/emergencycompany.raw) två gånger och
-installerar en dirigent och en värd, precis som en tekniker gör på plats.
-Sedan körs hela planen via dirigentens API, och resultatet kontrolleras från
-en klient i det nya nätet och från "internet":
+Boots the real USB image (out/emergencycompany.raw) twice and
+installs a conductor and a host, just as a technician does on site.
+Then the whole plan runs via the conductor's API, and the result is checked from
+a client in the new network and from "the internet":
 
-    ec-wan (brygga, 198.51.100.1 = "internetleverantören": DHCP, DNS, NAT ut)
+    ec-wan (bridge, 198.51.100.1 = "the internet provider": DHCP, DNS, NAT out)
        |              \\
-       |               ec-inet  198.51.100.200 (Anna på ett café)
+       |               ec-inet  198.51.100.200 (Anna at a café)
        | WAN (DHCP)
-    vard1  värd i QEMU, blir router: LAN 10.20.0.2 (+ .1 och tjänsteadresser)
+    vard1  host in QEMU, becomes the router: LAN 10.20.0.2 (+ .1 and service addresses)
        | LAN
-    ec-lan (brygga = företagets switch)
+    ec-lan (bridge = the company's switch)
        |              |                 |
     dirigent        ec-adm            ec-cli
     10.20.0.3       10.20.0.4         DHCP
-    (QEMU)          (teknikerns       (Annas dator)
-                     webbläsare)
+    (QEMU)          (technician's     (Anna's computer)
+                     browser)
 
-Kontrollerna:
+The checks:
 
-  * installation från USB-minnet av båda rollerna, start från disk;
-  * parning med koden från värdens skärm och inloggning i dirigenten med
-    koden från dirigentens skärm;
-  * hela planen blir klar (nät, katalog, PKI, inloggning, valv, RADIUS, VPN,
-    chatt, socd och allt som läggs till senare);
-  * klienten får adress via DHCP, slår upp namn, når internet och loggar in
-    mot LDAP;
-  * i webbläsaren: chatten med lösenord, sedan passkey, sedan bara passkey;
-    VPN-enhet från självbetjäningen; delade lösenord ur valvet; loggar i socd;
-  * Wi-Fi-inloggning med EAP-TTLS mot RADIUS (rätt och fel lösenord);
-  * brandväggen stoppar trafik från internet, och VPN:et släpper in;
-  * miljön byggs från en foretaget.yaml (ADR 0022): planen frågar inte om
-    det som står i filen, användaren och DNS-posten i filen finns, och en ny
-    avstämning efteråt ändrar ingenting och hittar inga avvikelser.
+  * installation from the USB stick of both roles, boot from disk;
+  * pairing with the code from the host's screen and sign-in to the conductor with
+    the code from the conductor's screen;
+  * the whole plan completes (network, directory, PKI, sign-in, vault, RADIUS, VPN,
+    chat, socd and everything added later);
+  * the client gets an address via DHCP, looks up names, reaches the internet and signs in
+    to LDAP;
+  * in the browser: the chat with password, then passkey, then passkey only;
+    VPN device from the self-service; shared passwords from the vault; logs in socd;
+  * Wi-Fi sign-in with EAP-TTLS against RADIUS (right and wrong password);
+  * the firewall stops traffic from the internet, and the VPN lets it in;
+  * the environment is built from a foretaget.yaml (ADR 0022): the plan does not ask about
+    what the file says, the user and the DNS record in the file exist, and a new
+    reconciliation afterwards changes nothing and finds no deviations.
 
-Kräver root, KVM (fungerar utan men tar timmar), qemu-system-x86, OVMF,
+Needs root, KVM (works without, but takes hours), qemu-system-x86, OVMF,
 dnsmasq, iptables, busybox, ldap-utils, eapoltest, wireguard-tools,
-libnss3-tools och Node med Playwright (Chromium). Kör från repots rot efter
+libnss3-tools and Node with Playwright (Chromium). Run from the repo root after
 `sudo make image`:
 
     sudo -E python3 image/e2e/e2e.py
 
-Loggar, konsolutskrifter och skärmbilder hamnar i $EC_E2E_DIR
-(standard /tmp/ec-e2e). Med --behall lämnas maskinerna och nätet kvar.
+Logs, console output and screenshots end up in $EC_E2E_DIR
+(default /tmp/ec-e2e). With --keep the machines and the network are left in place.
 """
 import codecs
 import json
@@ -62,7 +62,7 @@ W = os.environ.get("EC_E2E_DIR", "/tmp/ec-e2e")
 OVMF_CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 OVMF_VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 KVM = os.access("/dev/kvm", os.W_OK)
-SLOW = 1 if KVM else 10  # tidsgränser utan KVM
+SLOW = 1 if KVM else 10  # time limits without KVM
 
 DOMAIN = "exempel.se"
 DIRIGENT = "10.20.0.3"
@@ -79,28 +79,28 @@ MAC_VARD_WAN = "52:54:00:51:00:02"
 
 NETNS = ["ec-adm", "ec-cli", "ec-inet"]
 LINKS = ["ec-lan", "ec-wan", "ec-dir0", "ec-vlan0", "ec-vwan0", "ec-adm0", "ec-cli0", "ec-inet0"]
-IPT = [  # (tabell, regel) som läggs till och tas bort
+IPT = [  # (table, rule) added and removed
     ("nat", f"POSTROUTING -s 198.51.100.0/24 ! -o ec-wan -j MASQUERADE"),
     ("filter", "FORWARD -i ec-wan -j ACCEPT"),
     ("filter", "FORWARD -o ec-wan -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"),
 ]
 
-# Svar på planens frågor. Frågor som inte finns här får sitt förslag, eller
-# "No" för tillval (annars första valet), så att testet klarar nya steg
-# utan att ändras.
+# Answers to the plan's questions. Questions not listed here get their suggestion, or
+# "No" for options (otherwise the first choice), so that the test handles new steps
+# without changes.
 ANSWERS = {
     "foretag.namn": "Exempel AB",
     "foretag.doman": DOMAIN,
     "natverk.subnat": "10.20.0.0/24",
     "m365.val": "No",
-    # Windows-installationen testas för sig; här bara att planen klarar sig utan.
+    # The Windows installation is tested separately; here only that the plan copes without it.
     "windows.hamta": "No, I will provide the ISO myself",
     "windows.media": "skip",
     "wifi.ssid": "Exempel",
 }
 
-# Företagsbeskrivningen som miljön byggs från. Planen ska inte fråga om det
-# som står här.
+# The company description the environment is built from. The plan should not ask about
+# what is here.
 FORETAGET = f"""version: 1
 foretag:
   namn: Exempel AB
@@ -123,13 +123,13 @@ dns:
 """
 I_FILEN = ["foretag.namn", "foretag.doman", "natverk.subnat"]
 
-ANSWERED = {}  # svaren som gavs, per fråga
+ANSWERED = {}  # the answers given, per question
 procs = []
 vms = {}
 failures = []
 
 
-# ---------------------------------------------------------------- hjälp
+# ---------------------------------------------------------------- helpers
 
 def step(msg):
     print(f"\n== {time.strftime('%H:%M:%S')} {msg}", flush=True)
@@ -140,7 +140,7 @@ def info(msg):
 
 
 def fail(msg):
-    raise SystemExit(f"\nFEL: {msg}")
+    raise SystemExit(f"\nFAIL: {msg}")
 
 
 def sh(cmd, check=True, timeout=600, **kw):
@@ -162,8 +162,8 @@ def bg(cmd, log):
 
 
 def check(ok, what):
-    """Registrerar en kontroll. Testet fortsätter så att alla fel syns."""
-    info(f"{'OK  ' if ok else 'FEL '} {what}")
+    """Registers a check. The test continues so that all failures show."""
+    info(f"{'OK  ' if ok else 'FAIL'} {what}")
     if not ok:
         failures.append(what)
     return ok
@@ -176,14 +176,14 @@ def wait_for(fn, what, timeout):
         if v:
             return v
         time.sleep(2)
-    fail(f"tidsgräns: {what}")
+    fail(f"timeout: {what}")
 
 
 # ---------------------------------------------------------------- QEMU
 
 class VM:
-    """En QEMU-maskin med serieporten på stdin/stdout. En tråd läser
-    utskriften hela tiden så att maskinen aldrig blockeras av en full pipe."""
+    """A QEMU machine with the serial port on stdin/stdout. A thread reads
+    the output all the time so that the machine is never blocked by a full pipe."""
 
     def __init__(self, name, mem, cpus, nics, drives, vars_file):
         self.name = name
@@ -194,7 +194,7 @@ class VM:
                 "-display", "none", "-serial", "stdio", "-monitor", "none", "-device", "virtio-rng-pci"]
         for i, (tap, mac) in enumerate(nics):
             args += ["-netdev", f"tap,id=n{i},ifname={tap},script=no,downscript=no",
-                     "-device", f"virtio-net-pci,netdev=n{i},mac={mac},romfile="]  # ingen nätverksboot
+                     "-device", f"virtio-net-pci,netdev=n{i},mac={mac},romfile="]  # no network boot
         args += drives
         self.log = open(f"{W}/konsol-{name}.log", "a")
         self.log.write(f"\n\n===== {time.strftime('%H:%M:%S')} {' '.join(args)}\n")
@@ -205,7 +205,7 @@ class VM:
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
-        # Inkrementellt, så att tecken som å och ä inte delas mellan två läsningar.
+        # Incrementally, so that characters like å and ä are not split between two reads.
         dec = codecs.getincrementaldecoder("utf-8")("replace")
         while True:
             chunk = self.p.stdout.read1(65536)
@@ -228,9 +228,9 @@ class VM:
                     self.buf = self.buf[m.end():]
                     return m
             if self.p.poll() is not None:
-                fail(f"{self.name}: QEMU avslutades medan vi väntade på {pattern!r}")
+                fail(f"{self.name}: QEMU exited while we waited for {pattern!r}")
             time.sleep(0.2)
-        fail(f"{self.name}: tidsgräns, väntade på {pattern!r}. Se {self.log.name}")
+        fail(f"{self.name}: timeout, waited for {pattern!r}. See {self.log.name}")
 
     def send(self, line):
         time.sleep(0.3)
@@ -244,7 +244,7 @@ class VM:
 
 
 def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_mac=None):
-    """Startar från USB-minnet och svarar på installationsprogrammets frågor."""
+    """Boots from the USB stick and answers the installer's questions."""
     disk = f"{W}/{name}.raw"
     with open(disk, "wb") as f:
         f.truncate(disk_size * 1024**3)
@@ -255,40 +255,40 @@ def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_m
            "-device", "usb-storage,drive=usb,removable=on,bootindex=1"]
     vm = VM(name, mem, 2, nics, usb + ["-drive", f"if=none,id=disk,format=raw,file={disk}", "-device", "virtio-blk-pci,drive=disk,bootindex=2"], vars_file)
     try:
-        vm.expect(r"Vilken roll ska maskinen ha\?.*?Välj: ", timeout=900)
+        vm.expect(r"Which role should this machine have\?.*?Choose: ", timeout=900)
         vm.send("1" if role == "dirigent" else "2")
-        vm.expect(r"Vilken disk.*?1\) /dev/vda.*?Välj: ")
+        vm.expect(r"Which disk.*?1\) /dev/vda.*?Choose: ")
         vm.send("1")
-        vm.expect(r"Värdnamn \[[a-z0-9-]+\]: ")
+        vm.expect(r"Hostname \[[a-z0-9-]+\]: ")
         vm.send(name)
-        vm.expect(r"IP-adress\?.*?Välj: ")
-        vm.send("1")  # statisk: nätet har ännu ingen DHCP
-        vm.expect(r"Adress med prefix.*?: ")
+        vm.expect(r"IP address\?.*?Choose: ")
+        vm.send("1")  # static: the network has no DHCP yet
+        vm.expect(r"Address with prefix.*?: ")
         vm.send(address)
         vm.expect(r"Gateway.*?: ")
         vm.send(gateway)
-        vm.expect(r"DNS-server.*?: ")
+        vm.expect(r"DNS server.*?: ")
         vm.send(dns)
         if lan_mac:
-            m = vm.expect(r"Vilket nätverkskort går till företagets nya nät \(LAN\)\?(.*?)Välj: ")
+            m = vm.expect(r"Which network card goes to the company.s new network \(LAN\)\?(.*?)Choose: ")
             opts = re.findall(r"(\d+)\) (\S+)\s+([0-9a-f:]{17})", m.group(1))
             choice = [n for n, _, mac in opts if mac == lan_mac]
             if not choice:
-                fail(f"{name}: hittade inte LAN-kortet {lan_mac} bland {opts}")
+                fail(f"{name}: did not find the LAN card {lan_mac} among {opts}")
             vm.send(choice[0])
-        vm.expect(r"Skriv JA för att installera: ")
-        vm.send("JA")
-        vm.expect(r"Installationen är klar", timeout=1200)
+        vm.expect(r"Type YES to install: ")
+        vm.send("YES")
+        vm.expect(r"The installation is complete", timeout=1200)
     finally:
         vm.stop()
-    info(f"{name}: installerad som {role}")
-    # En ny maskin har inga startposter i NVRAM; firmware ska hitta disken själv.
+    info(f"{name}: installed as {role}")
+    # A new machine has no boot entries in NVRAM; the firmware must find the disk itself.
     shutil.copy(OVMF_VARS, vars_file)
     return lambda: VM(name, mem, 2 if role == "dirigent" else 3, nics,
                       ["-drive", f"if=virtio,format=raw,file={disk}"], vars_file)
 
 
-# ---------------------------------------------------------------- nätet
+# ---------------------------------------------------------------- the network
 
 def cleanup():
     for vm in vms.values():
@@ -305,15 +305,15 @@ def cleanup():
 
 
 def network():
-    step("bygger nätet: företagets switch, internetleverantören och tre namnrymder")
+    step("building the network: the company's switch, the internet provider and three namespaces")
     sh("modprobe tun", check=False)
     for br in ["ec-lan", "ec-wan"]:
         sh(f"ip link add {br} type bridge && ip link set {br} up")
     sh(f"ip addr add {ISP}/24 dev ec-wan")
     for tap, br in [("ec-dir0", "ec-lan"), ("ec-vlan0", "ec-lan"), ("ec-vwan0", "ec-wan")]:
         sh(f"ip tuntap add dev {tap} mode tap && ip link set {tap} master {br} up")
-    # Dockers br_netfilter skulle annars skicka bryggad trafik genom
-    # FORWARD-kedjan, där Docker har policyn DROP.
+    # Docker's br_netfilter would otherwise send bridged traffic through
+    # the FORWARD chain, where Docker has the policy DROP.
     sh("sysctl -qw net.bridge.bridge-nf-call-iptables=0", check=False)
     sh("sysctl -qw net.ipv4.ip_forward=1")
     for table, rule in IPT:
@@ -330,14 +330,14 @@ def network():
         os.makedirs(f"/etc/netns/{n}", exist_ok=True)
         open(f"/etc/netns/{n}/resolv.conf", "w").write(f"nameserver {ISP}\n" if n == "ec-inet" else "")
 
-    # Internetleverantören: DHCP och DNS på WAN, och en webbserver "på internet".
+    # The internet provider: DHCP and DNS on WAN, and a web server "on the internet".
     upstream = "/run/systemd/resolve/resolv.conf" if os.path.exists("/run/systemd/resolve/resolv.conf") else "/etc/resolv.conf"
     bg(f"dnsmasq --no-daemon --conf-file=/dev/null --interface=ec-wan --bind-interfaces --except-interface=lo "
        f"--dhcp-range=198.51.100.50,198.51.100.99,12h --dhcp-option=option:router,{ISP} "
        f"--dhcp-leasefile={W}/dnsmasq.leases --resolv-file={upstream} "
        f"--address=/www.internet.test/{ISP} --log-dhcp", "dnsmasq.log")
     os.makedirs(f"{W}/www", exist_ok=True)
-    open(f"{W}/www/index.html", "w").write("Hej från internet\n")
+    open(f"{W}/www/index.html", "w").write("Hello from the internet\n")
     bg(f"busybox httpd -f -p {ISP}:80 -h {W}/www", "www.log")
 
 
@@ -373,11 +373,11 @@ def answer_for(q, code):
         return "No"
     if choices:
         return choices[0]
-    fail(f"okänd fråga utan förslag: {qid}: {q.get('prompt')}")
+    fail(f"unknown question without a suggestion: {qid}: {q.get('prompt')}")
 
 
 def run_plan(code):
-    step("kör planen via dirigentens API")
+    step("running the plan via the conductor's API")
     answered = set()
     started = time.time()
     last = ""
@@ -387,7 +387,7 @@ def run_plan(code):
             if s["state"] == "failed":
                 dump_steps(steps)
                 service_logs(s["id"])
-                fail(f"steget {s['id']} misslyckades: {s.get('error')}")
+                fail(f"the step {s['id']} failed: {s.get('error')}")
             q = s.get("question")
             if q and q["id"] not in answered:
                 v = answer_for(q, code)
@@ -396,32 +396,32 @@ def run_plan(code):
                 ANSWERED[q["id"]] = v
                 info(f"{q['id']} = {'******' if q.get('secret') else v}")
         done = sum(s["state"] == "done" for s in steps)
-        status = f"{done}/{len(steps)} klara, pågår: " + ", ".join(s["id"] for s in steps if s["state"] == "running")
+        status = f"{done}/{len(steps)} done, running: " + ", ".join(s["id"] for s in steps if s["state"] == "running")
         if status != last:
             info(f"[{int(time.time() - started):4}s] {status}")
             last = status
         if done == len(steps):
             dump_steps(steps)
-            info(f"planen klar på {int(time.time() - started)} s")
+            info(f"the plan finished in {int(time.time() - started)} s")
             return steps
         time.sleep(3)
     dump_steps(api("GET", "/api/steps"))
     service_logs()
-    fail("planen blev inte klar")
+    fail("the plan did not finish")
 
 
-# Arbetslaster som hör till ett steg med ett annat namn.
+# Workloads that belong to a step with another name.
 STEP_WORKLOADS = {"chatt": ["mattermost", "mattermost-db"], "router": ["brandvagg"], "socd": ["socd"],
                   "klienthantering": ["klient"], "windeploy": ["deploy"], "filserver": ["filer"]}
 
 
 def service_logs(step_id=None):
-    """Sparar loggarna för alla tjänster via sidan Datorer, och skriver ut
-    slutet av loggen för tjänsterna som hör till steget som misslyckades."""
+    """Saves the logs of all services via the Computers page, and prints the
+    end of the log for the services belonging to the step that failed."""
     try:
         comp = api("GET", "/api/datorer")
     except SystemExit as e:
-        info(f"kunde inte läsa /api/datorer: {e}")
+        info(f"could not read /api/datorer: {e}")
         return
     os.makedirs(f"{W}/tjanster", exist_ok=True)
     show = set(STEP_WORKLOADS.get(step_id, [step_id])) if step_id else set()
@@ -449,11 +449,11 @@ def dump_steps(steps):
 
 def main():
     if os.geteuid() != 0:
-        sys.exit("kör som root")
+        sys.exit("run as root")
     if not os.path.exists(IMAGE):
-        sys.exit(f"{IMAGE} saknas, kör `sudo make image` först")
+        sys.exit(f"{IMAGE} is missing, run `sudo make image` first")
     if not KVM:
-        print("Varning: ingen KVM, det här tar mycket lång tid", flush=True)
+        print("Warning: no KVM, this takes a very long time", flush=True)
     for v in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]:
         os.environ.pop(v, None)
     cleanup()
@@ -462,7 +462,7 @@ def main():
     network()
     t0 = time.time()
 
-    step("installerar från USB-minnet: dirigent och värd")
+    step("installing from the USB stick: conductor and host")
     boot = {}
 
     def inst(name, *a, **kw):
@@ -479,32 +479,32 @@ def main():
     for t in th:
         t.join()
     if set(boot) != {"dirigent", "vard1"}:
-        fail("installationen misslyckades, se konsolloggarna")
+        fail("the installation failed, see the console logs")
     info(f"installationerna tog {int(time.time() - t0)} s")
 
-    step("startar de installerade maskinerna från disk")
+    step("booting the installed machines from disk")
     vms["vard1"] = boot["vard1"]()
     vms["dirigent"] = boot["dirigent"]()
-    m = vms["vard1"].expect(r"Ange den här koden i dirigentens webbgränssnitt:\s+(\d{3}) (\d{3})", timeout=600)
+    m = vms["vard1"].expect(r"Enter this code in the conductor's web interface:\s+(\d{3}) (\d{3})", timeout=600)
     code = m.group(1) + m.group(2)
-    info(f"värden visar parningskoden {m.group(1)} {m.group(2)}")
+    info(f"the host shows the pairing code {m.group(1)} {m.group(2)}")
     m = vms["dirigent"].expect(r"Code to sign in:\s+(\d{4}) (\d{4})", timeout=600)
     gui_code = m.group(1) + m.group(2)
-    info(f"dirigenten visar inloggningskoden {m.group(1)} {m.group(2)}")
+    info(f"the conductor shows the sign-in code {m.group(1)} {m.group(2)}")
 
-    step("teknikern loggar in i dirigentens GUI")
-    wait_for(lambda: curl(GUI + "/")[0] == 0, "dirigentens GUI svarar", 300)
+    step("the technician signs in to the conductor's GUI")
+    wait_for(lambda: curl(GUI + "/")[0] == 0, "the conductor's GUI answers", 300)
     rc, out = curl("-c", f"{W}/cookies.txt", "-o", "/dev/null", "-w", "%{http_code}", "-d", f"code={gui_code}", GUI + "/login")
-    check(out in ("200", "302", "303"), f"inloggning med koden från skärmen (HTTP {out})")
+    check(out in ("200", "302", "303"), f"sign-in with the code from the screen (HTTP {out})")
     api("GET", "/api/steps")
 
     from_file()
     run_plan(code)
-    info(f"från USB-minnet till färdig miljö: {int(time.time() - t0)} s")
+    info(f"from the USB stick to a finished environment: {int(time.time() - t0)} s")
     check_file()
     u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "newPassword": True})
     pw = u["password"]
-    info("anna.svensson har fått ett lösenord via GUI:t")
+    info("anna.svensson has got a password via the GUI")
 
     client(pw)
     secrets = browser(pw)
@@ -514,50 +514,50 @@ def main():
 
 
 def from_file():
-    step("foretaget.yaml läses in innan planen körs")
+    step("foretaget.yaml is read in before the plan runs")
     open(f"{W}/foretaget.yaml", "w").write(FORETAGET)
     rc, out = curl("-b", f"{W}/cookies.txt", "-X", "POST", "-H", "Content-Type: application/yaml",
                    "--data-binary", f"@{W}/foretaget.yaml", "-w", "\n%{http_code}", GUI + "/api/miljo/fil")
     out, _, code = out.rpartition("\n")
     if rc != 0 or code != "200":
         fail(f"POST /api/miljo/fil: curl {rc}, HTTP {code}: {out[:500]}")
-    info(f"inläst som {json.loads(out)['commit'][:12]}")
+    info(f"read in as {json.loads(out)['commit'][:12]}")
 
 
 def check_file():
-    step("miljön stämmer med foretaget.yaml")
+    step("the environment matches foretaget.yaml")
     asked = [q for q in I_FILEN if q in ANSWERED]
-    check(not asked, f"planen frågade inte om det som står i filen ({', '.join(asked) or 'inget frågat'})")
+    check(not asked, f"the plan did not ask about what the file says ({', '.join(asked) or 'nothing asked'})")
     users = {u["uid"]: u for u in api("GET", "/api/katalog/users") or []}
     anna = users.get("anna.svensson") or {}
-    check(anna.get("givenName") == "Anna", f"användaren i filen finns i katalogen: {anna.get('uid', 'saknas')}")
+    check(anna.get("givenName") == "Anna", f"the user in the file is in the directory: {anna.get('uid', 'missing')}")
     groups = {g["cn"]: g for g in api("GET", "/api/katalog/groups") or []}
-    check("anna.svensson" in (groups.get("ekonomi") or {}).get("members", []), "gruppen i filen finns, med anna.svensson")
+    check("anna.svensson" in (groups.get("ekonomi") or {}).get("members", []), "the group in the file exists, with anna.svensson")
     out = ns("ec-adm", f"busybox nslookup intranat.{DOMAIN} {ROUTER}", check=False)
     ips = re.findall(r"Address:\s+([0-9.]+)", out)
-    check("10.20.0.50" in ips, f"DNS-posten i filen: intranat.{DOMAIN} -> {', '.join(ips) or '?'}")
+    check("10.20.0.50" in ips, f"the DNS record in the file: intranat.{DOMAIN} -> {', '.join(ips) or '?'}")
 
-    # En ny avstämning efteråt ska inte ändra något.
+    # A new reconciliation afterwards should not change anything.
     def settled():
         a = api("GET", "/api/miljo/avstamningar")
         running = [x for x in a.get("lista") or [] if x.get("tillstand") == "running"]
         return a if a.get("main") and a["main"] == a.get("avstamd") and not running else None
-    a = wait_for(settled, "avstämningen blir klar", 600)
+    a = wait_for(settled, "the reconciliation finishes", 600)
     before = a["main"]
     api("POST", "/api/miljo/avstam")
     time.sleep(5)
     a = api("GET", "/api/miljo/avstamningar")
-    check(a["main"] == before == a["avstamd"], f"en ny avstämning ändrar inget (main {a['main'][:12]}, avstämd {a['avstamd'][:12]})")
+    check(a["main"] == before == a["avstamd"], f"a new reconciliation changes nothing (main {a['main'][:12]}, reconciled {a['avstamd'][:12]})")
     steps = api("GET", "/api/steps")
-    check(all(s["state"] == "done" for s in steps), "alla steg är fortfarande klara efter avstämningen")
+    check(all(s["state"] == "done" for s in steps), "all steps are still done after the reconciliation")
     api("POST", "/api/miljo/avvikelser/kontrollera")
     d = api("GET", "/api/miljo/avvikelser")
-    check(not d.get("lista"), f"inga avvikelser från filen: {[x['titel'] for x in d.get('lista') or []]}")
-    check(not d.get("fel"), f"kontrollerna gick att köra: {d.get('fel')}")
+    check(not d.get("lista"), f"no deviations from the file: {[x['titel'] for x in d.get('lista') or []]}")
+    check(not d.get("fel"), f"the checks could run: {d.get('fel')}")
 
 
 def client(pw):
-    step("Annas dator: DHCP, DNS, internet och LDAP")
+    step("Anna's computer: DHCP, DNS, internet and LDAP")
     script = f"{W}/udhcpc.sh"
     open(script, "w").write("""#!/bin/sh
 case "$1" in bound|renew)
@@ -565,37 +565,37 @@ case "$1" in bound|renew)
   ip addr add "$ip/$mask" dev "$interface"
   ip route add default via "$router"
   { echo "search $domain"; for d in $dns; do echo "nameserver $d"; done; } > /etc/resolv.conf
-  echo "fick $ip/$mask gateway $router dns $dns domän $domain";;
+  echo "got $ip/$mask gateway $router dns $dns domain $domain";;
 esac
 """)
     os.chmod(script, 0o755)
     out = ns("ec-cli", f"busybox udhcpc -i eth0 -n -q -t 10 -s {script}", check=False)
-    got = [line for line in out.splitlines() if line.startswith("fick")]
+    got = [line for line in out.splitlines() if line.startswith("got")]
     check(bool(got) and f"gateway {ROUTER}" in got[0] and DOMAIN in got[0], f"DHCP: {got[0] if got else out[-300:]}")
     for name, want in [(f"ldap.{DOMAIN}", ROUTER), (f"chatt.{DOMAIN}", "10.20.0."), ("www.internet.test", ISP)]:
         out = ns("ec-cli", f"busybox nslookup {name}", check=False)
         addrs = re.findall(r"Address:\s+([0-9.]+)", out)
         check(bool(addrs) and addrs[-1].startswith(want), f"DNS: {name} -> {addrs[-1] if addrs else '?'}")
     out = ns("ec-cli", "busybox wget -T 10 -qO- http://www.internet.test/", check=False)
-    check("Hej från internet" in out, "internet genom brandväggen")
+    check("Hello from the internet" in out, "internet through the firewall")
     dn = f"uid=anna.svensson,ou=people,{','.join('dc=' + p for p in DOMAIN.split('.'))}"
     r = subprocess.run(["ip", "netns", "exec", "ec-cli", "ldapwhoami", "-x", "-H", f"ldap://ldap.{DOMAIN}", "-D", dn, "-w", pw],
                        capture_output=True, text=True)
     check(r.returncode == 0, f"LDAP-inloggning: {(r.stdout + r.stderr).strip()[:120]}")
-    r = subprocess.run(["ip", "netns", "exec", "ec-cli", "ldapwhoami", "-x", "-H", f"ldap://ldap.{DOMAIN}", "-D", dn, "-w", "fel"],
+    r = subprocess.run(["ip", "netns", "exec", "ec-cli", "ldapwhoami", "-x", "-H", f"ldap://ldap.{DOMAIN}", "-D", dn, "-w", "wrong"],
                        capture_output=True, text=True)
-    check(r.returncode != 0, "LDAP nekar fel lösenord")
+    check(r.returncode != 0, "LDAP refuses a wrong password")
 
 
 def browser(pw):
-    step("Annas webbläsare: chatt med passkey, VPN-enhet, valvet och socd")
+    step("Anna's browser: chat with passkey, VPN device, the vault and socd")
     home = f"{W}/klient-hem"
     os.makedirs(f"{home}/.pki/nssdb", exist_ok=True)
     rc, _ = curl("-sf", f"{GUI}/foretags-ca.crt", "-o", f"{W}/ca.crt", netns="ec-cli")
-    if not check(rc == 0, "företagets CA hämtad från dirigenten"):
+    if not check(rc == 0, "the company's CA fetched from the conductor"):
         return {}
     sh(f"certutil -d sql:{home}/.pki/nssdb -N --empty-password")
-    sh(f"certutil -d sql:{home}/.pki/nssdb -A -n foretaget -t C,, -i {W}/ca.crt")
+    sh(f"certutil -d sql:{home}/.pki/nssdb -A -n company -t C,, -i {W}/ca.crt")
     out_file = f"{W}/webblasare.json"
     env = ["env", "-i", f"PATH={os.environ['PATH']}", f"HOME={home}", f"NODE_PATH={sh('npm root -g', check=False)}",
            f"PLAYWRIGHT_BROWSERS_PATH={os.environ.get('PLAYWRIGHT_BROWSERS_PATH', '')}"]
@@ -604,15 +604,15 @@ def browser(pw):
     res = json.load(open(out_file)) if os.path.exists(out_file) else {}
     for c in res.get("checks", []):
         check(c["ok"], c["what"])
-    check(r.returncode == 0 and res.get("done"), "webbläsardelen gick igenom")
+    check(r.returncode == 0 and res.get("done"), "the browser part passed")
     return json.load(open(out_file + ".hemlig")) if os.path.exists(out_file + ".hemlig") else {}
 
 
 def wifi(pw, secret):
-    step("Wi-Fi: accesspunkten frågar RADIUS (EAP-TTLS/PAP)")
-    if not check(bool(secret), "RADIUS-hemligheten hämtad ur valvet"):
+    step("Wi-Fi: the access point asks RADIUS (EAP-TTLS/PAP)")
+    if not check(bool(secret), "the RADIUS secret fetched from the vault"):
         return
-    for who, p, want in [("anna.svensson", pw, "SUCCESS"), ("anna.svensson", "fel-losenord", "FAILURE")]:
+    for who, p, want in [("anna.svensson", pw, "SUCCESS"), ("anna.svensson", "wrong-password", "FAILURE")]:
         open(f"{W}/eap.conf", "w").write(f"""network={{
     key_mgmt=WPA-EAP
     eap=TTLS
@@ -626,31 +626,31 @@ def wifi(pw, secret):
 """)
         out = ns("ec-cli", f"eapol_test -c {W}/eap.conf -a {ROUTER} -p 1812 -s '{secret}' -t 15", check=False)
         got = out.strip().splitlines()[-1] if out.strip() else ""
-        check(got == want, f"Wi-Fi med {'rätt' if p == pw else 'fel'} lösenord: {got}")
+        check(got == want, f"Wi-Fi with {'the right' if p == pw else 'a wrong'} password: {got}")
 
 
 def internet():
-    step("internet: brandväggen och VPN")
-    # Adressen värden fick av internetleverantören, som dirigenten föreslog
-    # för VPN:et. Lease-filen kan ha flera poster för samma kort (USB-start
-    # och installerad maskin).
+    step("internet: the firewall and the VPN")
+    # The address the host got from the internet provider, which the conductor suggested
+    # for the VPN. The lease file can have several entries for the same card (USB boot
+    # and installed machine).
     wan = ANSWERED.get("vpn.adress", "")
     leases = re.findall(rf"\S+ {MAC_VARD_WAN} ([0-9.]+) ", open(f"{W}/dnsmasq.leases").read())
-    if not check(wan in leases, f"värdens WAN-adress {wan or '?'} kommer från internetleverantören ({', '.join(leases)})"):
+    if not check(wan in leases, f"the host's WAN address {wan or '?'} comes from the internet provider ({', '.join(leases)})"):
         return
     sh(f"ip -n ec-inet route add 10.20.0.0/24 via {wan}")
-    for what, cmd in [("dirigentens GUI", f"curl -s -m 5 {GUI}/"),
-                      ("LDAP på värden", f"ldapwhoami -x -H ldap://{wan} -o nettimeout=5"),
-                      ("värdagentens API", f"curl -sk -m 5 https://{wan}:7443/")]:
+    for what, cmd in [("the conductor's GUI", f"curl -s -m 5 {GUI}/"),
+                      ("LDAP on the host", f"ldapwhoami -x -H ldap://{wan} -o nettimeout=5"),
+                      ("the host agent's API", f"curl -sk -m 5 https://{wan}:7443/")]:
         r = subprocess.run(f"ip netns exec ec-inet {cmd}", shell=True, capture_output=True, text=True)
-        check(r.returncode != 0, f"från internet stoppas {what}")
+        check(r.returncode != 0, f"from the internet, {what} is blocked")
     sh(f"ip -n ec-inet route del 10.20.0.0/24 via {wan}")
 
-    if not check(os.path.exists(f"{W}/wg-anna.conf"), "VPN-konfigurationen finns"):
+    if not check(os.path.exists(f"{W}/wg-anna.conf"), "the VPN configuration exists"):
         return
     conf = open(f"{W}/wg-anna.conf").read()
     endpoint = re.search(r"Endpoint\s*=\s*(\S+)", conf)
-    check(bool(endpoint) and endpoint.group(1).startswith(wan + ":"), f"VPN-adressen är värdens WAN-adress: {endpoint.group(1) if endpoint else '?'}")
+    check(bool(endpoint) and endpoint.group(1).startswith(wan + ":"), f"the VPN address is the host's WAN address: {endpoint.group(1) if endpoint else '?'}")
     addr = [line.split("=", 1)[1].strip() for line in conf.splitlines() if line.startswith("Address")][0]
     open(f"{W}/wg-anna.wg", "w").write("\n".join(line for line in conf.splitlines() if not line.startswith(("Address", "DNS"))) + "\n")
     os.chmod(f"{W}/wg-anna.wg", 0o600)
@@ -661,31 +661,31 @@ def internet():
     ns("ec-inet", "ip route add 10.20.0.0/24 dev wg0")
     out = ns("ec-inet", f"busybox nslookup chatt.{DOMAIN} {ROUTER}", check=False)
     ips = re.findall(r"Address:\s+([0-9.]+)", out)
-    check(bool(ips) and ips[-1].startswith("10.20.0."), f"företagets DNS genom VPN: chatt.{DOMAIN} -> {ips[-1] if ips else '?'}")
+    check(bool(ips) and ips[-1].startswith("10.20.0."), f"the company's DNS through the VPN: chatt.{DOMAIN} -> {ips[-1] if ips else '?'}")
     if ips:
         rc, out = curl("--cacert", f"{W}/ca.crt", "--resolve", f"chatt.{DOMAIN}:443:{ips[-1]}",
                        f"https://chatt.{DOMAIN}/api/v4/system/ping", netns="ec-inet", timeout=20)
-        check(rc == 0 and '"OK"' in out, f"chatten genom VPN: {out[:80]}")
+        check(rc == 0 and '"OK"' in out, f"the chat through the VPN: {out[:80]}")
 
 
 def finish(t0):
     step("resultat")
-    info(f"total tid {int(time.time() - t0)} s, loggar och skärmbilder i {W}")
+    info(f"total time {int(time.time() - t0)} s, logs and screenshots in {W}")
     if failures:
-        print(f"\n{len(failures)} kontroller misslyckades:", flush=True)
+        print(f"\n{len(failures)} checks failed:", flush=True)
         for f in failures:
             print(f"  - {f}", flush=True)
         sys.exit(1)
-    print("\nAllt fungerar: företaget är återställt från USB-minnet.", flush=True)
+    print("\nEverything works: the company is rebuilt from the USB stick.", flush=True)
 
 
 def console_tails():
-    """Skriver slutet av konsolloggarna, eftersom CI-loggen ofta är det enda man ser."""
+    """Prints the end of the console logs, because the CI log is often all you see."""
     for f in sorted(os.listdir(W)) if os.path.isdir(W) else []:
         if f.startswith("konsol-") and f.endswith(".log"):
             text = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", open(f"{W}/{f}", errors="replace").read()).replace("\r", "")
             lines = [line for line in text.splitlines() if line.strip()]
-            print(f"\n----- slutet av {f} -----\n" + "\n".join(lines[-60:]), flush=True)
+            print(f"\n----- end of {f} -----\n" + "\n".join(lines[-60:]), flush=True)
 
 
 if __name__ == "__main__":
@@ -699,5 +699,5 @@ if __name__ == "__main__":
         for name, vm in vms.items():
             if vm.p.poll() is None:
                 open(f"{W}/konsol-{name}-slut.txt", "w").write(vm.all[-20000:])
-        if "--behall" not in sys.argv:
+        if "--keep" not in sys.argv and "--behall" not in sys.argv:
             cleanup()

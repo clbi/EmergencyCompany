@@ -1,9 +1,9 @@
 package main
 
-// Exportpaketet från ec-export (ADR 0012): teknikern läser in det i GUI:t.
-// Det ger förslag till planens första frågor, användare och grupper till
-// katalogen (via CSV-importen på sidan Användare) och DNS-poster till den
-// interna DNS:en.
+// The export package from ec-export (ADR 0012): the technician reads it in in
+// the GUI. It gives suggestions for the plan's first questions, users and
+// groups for the directory (via the CSV import on the Users page) and DNS
+// records for the internal DNS.
 
 import (
 	"encoding/json"
@@ -23,7 +23,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/dns"
 )
 
-// exportStore håller det inlästa paketet, dekrypterat, i tillståndskatalogen.
+// exportStore keeps the read-in package, decrypted, in the state directory.
 type exportStore struct {
 	path string
 
@@ -48,7 +48,7 @@ func openExport(stateDir string) (*exportStore, error) {
 	return s, nil
 }
 
-// get ger paketet eller nil. Det får inte ändras.
+// get gives the package or nil. It must not be changed.
 func (s *exportStore) get() *export.Bundle {
 	if s == nil {
 		return nil
@@ -83,10 +83,10 @@ func (s *exportStore) set(b *export.Bundle) error {
 	return nil
 }
 
-// subnetCandidates är nät att föreslå för den nya miljön, i ordning.
+// subnetCandidates are networks to suggest for the new environment, in order.
 var subnetCandidates = []string{"10.20.0.0/24", "10.30.0.0/24", "10.40.0.0/24", "172.20.0.0/24", "192.168.200.0/24"}
 
-// newSubnet föreslår ett nät som inte krockar med något av de gamla.
+// newSubnet suggests a network that does not collide with any of the old ones.
 func newSubnet(b *export.Bundle) string {
 	old := oldSubnets(b)
 next:
@@ -102,7 +102,7 @@ next:
 	return ""
 }
 
-// oldSubnets är det gamla nätets IP-nät enligt paketet.
+// oldSubnets are the old network's IP networks according to the package.
 func oldSubnets(b *export.Bundle) []netip.Prefix {
 	var old []netip.Prefix
 	for _, sc := range b.DHCP {
@@ -116,7 +116,7 @@ func oldSubnets(b *export.Bundle) []netip.Prefix {
 	return old
 }
 
-// exportAnswers är förslag till planens frågor, efter fråge-ID.
+// exportAnswers are suggestions for the plan's questions, by question ID.
 func exportAnswers(b *export.Bundle) map[string]string {
 	out := map[string]string{}
 	if b == nil {
@@ -129,15 +129,15 @@ func exportAnswers(b *export.Bundle) map[string]string {
 	if s.Domain != "" && validDomain(s.Domain) == nil {
 		out["foretag.doman"] = s.Domain
 	}
-	// Nätet föreslås inte härifrån: planens nät måste vara det som dirigent
-	// och värd installerades i (#97). Sidan Exportpaket varnar i stället om
-	// de ligger i det gamla nätet.
+	// The network is not suggested from here: the plan's network must be the one
+	// the conductor and the host were installed in (#97). The Export package page
+	// instead warns if they are in the old network.
 	return out
 }
 
-// exportDNS delar zonen domain i paketet i poster som kan tas med till den
-// interna DNS:en och interna namn som pekade på det gamla nätet. De senare
-// måste återskapas för hand när tjänsten finns i det nya nätet.
+// exportDNS splits the zone domain in the package into records that can be
+// taken to the internal DNS and internal names that pointed to the old
+// network. The latter must be recreated by hand once the service exists in the new network.
 func exportDNS(b *export.Bundle, domain string) (carry []dns.Record, internal []export.DNSRecord) {
 	if b == nil {
 		return nil, nil
@@ -160,8 +160,8 @@ func exportDNS(b *export.Bundle, domain string) (carry []dns.Record, internal []
 			carry = append(carry, dns.Record{Name: r.Name, Type: r.Type, Value: r.Value, TTL: r.TTL})
 		}
 	}
-	// Namn som dirigenten själv använder tas inte med, och inte heller
-	// CNAME till namn i zonen som inte följer med.
+	// Names the conductor itself uses are not included, nor CNAMEs to names in
+	// the zone that are not brought along.
 	kept := map[string]bool{}
 	for _, r := range carry {
 		if !reservedName(r.Name) {
@@ -183,8 +183,8 @@ func exportDNS(b *export.Bundle, domain string) (carry []dns.Record, internal []
 	return out, internal
 }
 
-// reservedName säger om name är ett namn som dirigentens DNS-steg själv
-// lägger in i zonen.
+// reservedName says whether name is a name the conductor's DNS step itself
+// puts in the zone.
 func reservedName(name string) bool {
 	name = strings.ToLower(name)
 	switch name {
@@ -194,9 +194,9 @@ func reservedName(name string) bool {
 	return slices.Contains(serviceNames, name)
 }
 
-// addExportRecords lägger till paketets poster i zonen, utom namn och typer
-// som zonen redan har (dirigentens egna poster och M365 går före). En CNAME
-// får inte dela namn med andra poster.
+// addExportRecords adds the package's records to the zone, except names and
+// types the zone already has (the conductor's own records and M365 take
+// precedence). A CNAME may not share its name with other records.
 func addExportRecords(z *dns.Zone, recs []dns.Record) int {
 	norm := func(name string) string {
 		name = strings.ToLower(name)
@@ -232,7 +232,7 @@ func addExportRecords(z *dns.Zone, recs []dns.Record) int {
 	return n
 }
 
-// exportSummary är det GUI:ts sida Exportpaket visar.
+// exportSummary is what the GUI's Export package page shows.
 type exportSummary struct {
 	Loaded      bool                     `json:"loaded"`
 	Manifest    *export.Manifest         `json:"manifest,omitempty"`
@@ -251,9 +251,9 @@ type exportSummary struct {
 	Licenses    []export.License         `json:"licenses,omitempty"`
 	Checklist   []string                 `json:"checklist"`
 	Extra       map[string]exportZoneSum `json:"zones,omitempty"`
-	// Subnet är nätet som planen föreslår, från installationens adresser.
+	// Subnet is the network the plan suggests, from the installation's addresses.
 	Subnet string `json:"subnet,omitempty"`
-	// NetWarnings varnar om dirigent eller värd installerats i det gamla nätet.
+	// NetWarnings warns if the conductor or the host was installed in the old network.
 	NetWarnings []string `json:"netWarnings,omitempty"`
 }
 
@@ -340,7 +340,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 			writeJSONResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
 			return
 		}
-		// Lösenfrasen kan innehålla åäö och skickas därför URL-kodad.
+		// The passphrase may contain åäö and is therefore sent URL-encoded.
 		pass, err := url.PathUnescape(r.Header.Get("X-Losenfras"))
 		if err != nil {
 			pass = r.Header.Get("X-Losenfras")
@@ -354,7 +354,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		// En foretaget.yaml i paketet blir den önskade miljön (ADR 0022).
+		// A foretaget.yaml in the package becomes the desired environment (ADR 0022).
 		if b.Foretaget != "" && env.Miljo != nil {
 			who := dirigentenForfattare
 			if user != nil {

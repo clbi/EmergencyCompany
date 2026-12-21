@@ -8,17 +8,17 @@ import (
 	"strings"
 )
 
-// Krock är en sak som ändrats på olika sätt på båda håll.
+// Krock is an item that has been changed differently on both sides.
 type Krock struct{ Sokvagar []string }
 
 func (k *Krock) Error() string {
 	return "the same thing has been changed on both sides: " + strings.Join(k.Sokvagar, ", ")
 }
 
-// Merge gör en trevägssammanslagning av två versioner, ours och theirs, som
-// båda utgår från base. Den jämför fält och saker i listorna (en användare,
-// en DNS-post) och inte rader, så två ändringar av olika saker krockar
-// aldrig. Har samma sak ändrats olika på båda håll ges en *Krock.
+// Merge does a three-way merge of two versions, ours and theirs, that
+// both start from base. It compares fields and items in the lists (a user,
+// a DNS record) and not lines, so two changes of different items never
+// collide. If the same item has been changed differently on both sides a *Krock is given.
 func Merge(base, ours, theirs *Foretaget) (*Foretaget, error) {
 	b, o, t := flatten(base), flatten(ours), flatten(theirs)
 	out := map[string]string{}
@@ -57,8 +57,8 @@ func Merge(base, ours, theirs *Foretaget) (*Foretaget, error) {
 	return unflatten(out)
 }
 
-// flatten gör filen till en platt tabell: ett fält eller en sak i en lista
-// per nyckel.
+// flatten turns the file into a flat table: one field or one item in a list
+// per key.
 func flatten(f *Foretaget) map[string]string {
 	if f == nil {
 		f = Ny()

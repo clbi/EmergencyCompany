@@ -24,14 +24,14 @@ const (
 	certValidity = 90 * 24 * time.Hour
 )
 
-// ACME är en ACME-server (RFC 8555) med utmaningen http-01.
+// ACME is an ACME server (RFC 8555) with the http-01 challenge.
 type ACME struct {
 	ca       *CA
-	base     string // till exempel https://pki.exempel.se:8443
+	base     string // for example https://pki.exempel.se:8443
 	accounts *accountStore
 	log      *slog.Logger
 	now      func() time.Time
-	// fetch hämtar http-01-svaret; ändras i tester.
+	// fetch fetches the http-01 answer; changed in tests.
 	fetch func(ctx context.Context, url string) (string, error)
 
 	mu     sync.Mutex
@@ -140,7 +140,7 @@ func acmeErr(typ string, status int, format string, a ...any) *problem {
 	return &problem{Type: problemNS + typ, Detail: fmt.Sprintf(format, a...), Status: status}
 }
 
-// NewACME skapar ACME-servern. base är den publika adressen utan /acme.
+// NewACME creates the ACME server. base is the public address without /acme.
 func NewACME(ca *CA, base, accountsPath string, log *slog.Logger) (*ACME, error) {
 	accts, err := openAccounts(accountsPath)
 	if err != nil {
@@ -166,7 +166,7 @@ func httpFetch(ctx context.Context, url string) (string, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%s svarade %s", url, resp.Status)
+		return "", fmt.Errorf("%s answered %s", url, resp.Status)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	return strings.TrimSpace(string(b)), err
@@ -174,7 +174,7 @@ func httpFetch(ctx context.Context, url string) (string, error) {
 
 func (s *ACME) url(parts ...string) string { return s.base + "/acme/" + strings.Join(parts, "/") }
 
-// Register lägger ACME-endpoints i mux.
+// Register adds the ACME endpoints to mux.
 func (s *ACME) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /acme/directory", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -227,12 +227,12 @@ func (s *ACME) useNonce(n string) bool {
 	return ok && s.now().Before(t)
 }
 
-// request är en verifierad ACME-begäran.
+// request is a verified ACME request.
 type request struct {
 	r       *http.Request
 	payload []byte
 	acct    *account
-	key     jwk // vid new-account
+	key     jwk // at new-account
 }
 
 type handlerFunc func(req *request) (status int, body any, location string, err error)
@@ -280,43 +280,43 @@ func writeProblem(w http.ResponseWriter, p *problem) {
 
 func (s *ACME) verify(r *http.Request, newAccount bool) (*request, *problem) {
 	if ct := r.Header.Get("Content-Type"); ct != "application/jose+json" {
-		return nil, acmeErr("malformed", http.StatusUnsupportedMediaType, "Content-Type måste vara application/jose+json")
+		return nil, acmeErr("malformed", http.StatusUnsupportedMediaType, "Content-Type must be application/jose+json")
 	}
 	var j jws
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&j); err != nil {
-		return nil, acmeErr("malformed", 400, "ogiltig JWS")
+		return nil, acmeErr("malformed", 400, "invalid JWS")
 	}
 	hb, err := b64.DecodeString(j.Protected)
 	if err != nil {
-		return nil, acmeErr("malformed", 400, "ogiltigt protected-huvud")
+		return nil, acmeErr("malformed", 400, "invalid protected header")
 	}
 	var h protectedHeader
 	if err := json.Unmarshal(hb, &h); err != nil {
-		return nil, acmeErr("malformed", 400, "ogiltigt protected-huvud")
+		return nil, acmeErr("malformed", 400, "invalid protected header")
 	}
 	if !s.useNonce(h.Nonce) {
-		return nil, acmeErr("badNonce", 400, "ogiltig eller använd nonce")
+		return nil, acmeErr("badNonce", 400, "invalid or used nonce")
 	}
 	if h.URL != s.base+r.URL.Path {
-		return nil, acmeErr("unauthorized", 401, "url i huvudet stämmer inte med begäran")
+		return nil, acmeErr("unauthorized", 401, "the url in the header does not match the request")
 	}
 	req := &request{r: r}
 	var key jwk
 	switch {
 	case newAccount && len(h.JWK) > 0 && h.Kid == "":
 		if err := json.Unmarshal(h.JWK, &key); err != nil {
-			return nil, acmeErr("malformed", 400, "ogiltig jwk")
+			return nil, acmeErr("malformed", 400, "invalid jwk")
 		}
 		req.key = key
 	case !newAccount && h.Kid != "" && len(h.JWK) == 0:
 		id := strings.TrimPrefix(h.Kid, s.url("account")+"/")
 		req.acct = s.accounts.get(id)
 		if req.acct == nil {
-			return nil, acmeErr("accountDoesNotExist", 400, "okänt konto")
+			return nil, acmeErr("accountDoesNotExist", 400, "unknown account")
 		}
 		key = req.acct.Key
 	default:
-		return nil, acmeErr("malformed", 400, "använd jwk för nya konton och kid annars")
+		return nil, acmeErr("malformed", 400, "use jwk for new accounts and kid otherwise")
 	}
 	pub, err := key.publicKey()
 	if err != nil {
@@ -324,10 +324,10 @@ func (s *ACME) verify(r *http.Request, newAccount bool) (*request, *problem) {
 	}
 	sig, err := b64.DecodeString(j.Signature)
 	if err != nil || verifySignature(h.Alg, pub, []byte(j.Protected+"."+j.Payload), sig) != nil {
-		return nil, acmeErr("malformed", 400, "ogiltig signatur")
+		return nil, acmeErr("malformed", 400, "invalid signature")
 	}
 	if req.payload, err = b64.DecodeString(j.Payload); err != nil {
-		return nil, acmeErr("malformed", 400, "ogiltig payload")
+		return nil, acmeErr("malformed", 400, "invalid payload")
 	}
 	return req, nil
 }
@@ -343,7 +343,7 @@ func (s *ACME) newAccount(req *request) (int, any, string, error) {
 	}
 	if len(req.payload) > 0 {
 		if err := json.Unmarshal(req.payload, &p); err != nil {
-			return 0, nil, "", acmeErr("malformed", 400, "ogiltig payload")
+			return 0, nil, "", acmeErr("malformed", 400, "invalid payload")
 		}
 	}
 	thumb := req.key.thumbprint()
@@ -351,19 +351,19 @@ func (s *ACME) newAccount(req *request) (int, any, string, error) {
 		return http.StatusOK, s.accountJSON(a), s.url("account", a.ID), nil
 	}
 	if p.OnlyReturnExisting {
-		return 0, nil, "", acmeErr("accountDoesNotExist", 400, "kontot finns inte")
+		return 0, nil, "", acmeErr("accountDoesNotExist", 400, "the account does not exist")
 	}
 	a := &account{ID: randomID()[:22], Key: req.key, Thumb: thumb, Contact: p.Contact, Created: s.now()}
 	if err := s.accounts.add(a); err != nil {
 		return 0, nil, "", err
 	}
-	s.log.Info("nytt ACME-konto", "konto", a.ID, "kontakt", a.Contact)
+	s.log.Info("new ACME account", "account", a.ID, "contact", a.Contact)
 	return http.StatusCreated, s.accountJSON(a), s.url("account", a.ID), nil
 }
 
 func (s *ACME) getAccount(req *request) (int, any, string, error) {
 	if req.r.PathValue("id") != req.acct.ID {
-		return 0, nil, "", acmeErr("unauthorized", 403, "fel konto")
+		return 0, nil, "", acmeErr("unauthorized", 403, "wrong account")
 	}
 	return http.StatusOK, s.accountJSON(req.acct), s.url("account", req.acct.ID), nil
 }
@@ -373,7 +373,7 @@ func (s *ACME) newOrder(req *request) (int, any, string, error) {
 		Identifiers []identifier `json:"identifiers"`
 	}
 	if err := json.Unmarshal(req.payload, &p); err != nil || len(p.Identifiers) == 0 || len(p.Identifiers) > 20 {
-		return 0, nil, "", acmeErr("malformed", 400, "ordern måste ha 1–20 identifierare")
+		return 0, nil, "", acmeErr("malformed", 400, "the order must have 1–20 identifiers")
 	}
 	now := s.now()
 	o := &order{ID: randomID()[:22], Account: req.acct.ID, Status: "pending", Expires: now.Add(orderTTL)}
@@ -384,13 +384,13 @@ func (s *ACME) newOrder(req *request) (int, any, string, error) {
 		id.Value = strings.ToLower(strings.TrimSuffix(id.Value, "."))
 		switch {
 		case id.Type == "dns" && strings.HasPrefix(id.Value, "*."):
-			return 0, nil, "", acmeErr("rejectedIdentifier", 400, "jokertecken kräver dns-01, som inte stöds")
+			return 0, nil, "", acmeErr("rejectedIdentifier", 400, "wildcards require dns-01, which is not supported")
 		case id.Type == "ip":
 			if _, err := netip.ParseAddr(id.Value); err != nil {
-				return 0, nil, "", acmeErr("rejectedIdentifier", 400, "ogiltig IP-adress %q", id.Value)
+				return 0, nil, "", acmeErr("rejectedIdentifier", 400, "invalid IP address %q", id.Value)
 			}
 		case id.Type != "dns":
-			return 0, nil, "", acmeErr("unsupportedIdentifier", 400, "identifierartypen %q stöds inte", id.Type)
+			return 0, nil, "", acmeErr("unsupportedIdentifier", 400, "the identifier type %q is not supported", id.Type)
 		}
 		if err := s.ca.Policy.Check(id.Value); err != nil {
 			return 0, nil, "", acmeErr("rejectedIdentifier", 400, "%v", err)
@@ -405,8 +405,8 @@ func (s *ACME) newOrder(req *request) (int, any, string, error) {
 	return http.StatusCreated, s.orderJSON(o), s.url("order", o.ID), nil
 }
 
-// pruneLocked glömmer ordrar som gick ut för mer än ett dygn sedan, med
-// deras auktoriseringar och certifikat.
+// pruneLocked forgets orders that expired more than a day ago, with
+// their authorizations and certificates.
 func (s *ACME) pruneLocked(now time.Time) {
 	for id, o := range s.orders {
 		if now.Sub(o.Expires) > 24*time.Hour {
@@ -419,7 +419,7 @@ func (s *ACME) pruneLocked(now time.Time) {
 	}
 }
 
-// orderJSON kräver s.mu.
+// orderJSON requires s.mu.
 func (s *ACME) orderJSON(o *order) map[string]any {
 	s.refreshLocked(o)
 	var authzURLs []string
@@ -437,7 +437,7 @@ func (s *ACME) orderJSON(o *order) map[string]any {
 	return m
 }
 
-// refreshLocked uppdaterar orderns status utifrån dess auktoriseringar.
+// refreshLocked updates the order's status from its authorizations.
 func (s *ACME) refreshLocked(o *order) {
 	if o.Status != "pending" {
 		return
@@ -467,7 +467,7 @@ func (s *ACME) getOrder(req *request) (int, any, string, error) {
 	defer s.mu.Unlock()
 	o, ok := s.orders[req.r.PathValue("id")]
 	if !ok || o.Account != req.acct.ID {
-		return 0, nil, "", acmeErr("malformed", 404, "ordern finns inte")
+		return 0, nil, "", acmeErr("malformed", 404, "the order does not exist")
 	}
 	return http.StatusOK, s.orderJSON(o), s.url("order", o.ID), nil
 }
@@ -489,7 +489,7 @@ func (s *ACME) getAuthz(req *request) (int, any, string, error) {
 	defer s.mu.Unlock()
 	a, ok := s.authzs[req.r.PathValue("id")]
 	if !ok || a.Account != req.acct.ID {
-		return 0, nil, "", acmeErr("malformed", 404, "auktoriseringen finns inte")
+		return 0, nil, "", acmeErr("malformed", 404, "the authorization does not exist")
 	}
 	return http.StatusOK, s.authzJSON(a), "", nil
 }
@@ -499,7 +499,7 @@ func (s *ACME) challenge(req *request) (int, any, string, error) {
 	a, ok := s.authzs[req.r.PathValue("id")]
 	if !ok || a.Account != req.acct.ID {
 		s.mu.Unlock()
-		return 0, nil, "", acmeErr("malformed", 404, "utmaningen finns inte")
+		return 0, nil, "", acmeErr("malformed", 404, "the challenge does not exist")
 	}
 	start := a.ChalStatus == "pending"
 	if start {
@@ -514,7 +514,7 @@ func (s *ACME) challenge(req *request) (int, any, string, error) {
 	return http.StatusOK, body, "", nil
 }
 
-// validate hämtar http-01-svaret och uppdaterar auktoriseringen.
+// validate fetches the http-01 answer and updates the authorization.
 func (s *ACME) validate(id string, ident identifier, token, thumb string) {
 	host := ident.Value
 	if ident.Type == "ip" && strings.Contains(host, ":") {
@@ -527,15 +527,15 @@ func (s *ACME) validate(id string, ident identifier, token, thumb string) {
 	a := s.authzs[id]
 	if err == nil && got == want {
 		a.ChalStatus, a.Status, a.Validated = "valid", "valid", s.now()
-		s.log.Info("ACME-utmaning godkänd", "namn", ident.Value)
+		s.log.Info("ACME challenge approved", "name", ident.Value)
 		return
 	}
 	if err == nil {
-		err = errors.New("fel svar på utmaningen")
+		err = errors.New("wrong answer to the challenge")
 	}
 	a.ChalStatus, a.Status = "invalid", "invalid"
 	a.Error = acmeErr("connection", 0, "%v", err)
-	s.log.Warn("ACME-utmaning misslyckades", "namn", ident.Value, "fel", err)
+	s.log.Warn("ACME challenge failed", "name", ident.Value, "error", err)
 }
 
 func (s *ACME) finalize(req *request) (int, any, string, error) {
@@ -543,25 +543,25 @@ func (s *ACME) finalize(req *request) (int, any, string, error) {
 		CSR string `json:"csr"`
 	}
 	if err := json.Unmarshal(req.payload, &p); err != nil {
-		return 0, nil, "", acmeErr("malformed", 400, "ogiltig payload")
+		return 0, nil, "", acmeErr("malformed", 400, "invalid payload")
 	}
 	der, err := b64.DecodeString(p.CSR)
 	if err != nil {
-		return 0, nil, "", acmeErr("badCSR", 400, "ogiltig CSR")
+		return 0, nil, "", acmeErr("badCSR", 400, "invalid CSR")
 	}
 	csr, err := x509.ParseCertificateRequest(der)
 	if err != nil {
-		return 0, nil, "", acmeErr("badCSR", 400, "ogiltig CSR: %v", err)
+		return 0, nil, "", acmeErr("badCSR", 400, "invalid CSR: %v", err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	o, ok := s.orders[req.r.PathValue("id")]
 	if !ok || o.Account != req.acct.ID {
-		return 0, nil, "", acmeErr("malformed", 404, "ordern finns inte")
+		return 0, nil, "", acmeErr("malformed", 404, "the order does not exist")
 	}
 	s.refreshLocked(o)
 	if o.Status != "ready" {
-		return 0, nil, "", acmeErr("orderNotReady", 403, "ordern är %s, inte ready", o.Status)
+		return 0, nil, "", acmeErr("orderNotReady", 403, "the order is %s, not ready", o.Status)
 	}
 	var names []string
 	for _, id := range o.Identifiers {
@@ -575,7 +575,7 @@ func (s *ACME) finalize(req *request) (int, any, string, error) {
 	o.CertID = randomID()[:22]
 	s.certs[o.CertID] = chain
 	o.Status = "valid"
-	s.log.Info("certifikat utfärdat via ACME", "namn", names, "giltigt till", cert.NotAfter.Format("2006-01-02"))
+	s.log.Info("certificate issued via ACME", "name", names, "valid_until", cert.NotAfter.Format("2006-01-02"))
 	return http.StatusOK, s.orderJSON(o), s.url("order", o.ID), nil
 }
 
@@ -584,11 +584,11 @@ func (s *ACME) getCert(req *request) (int, any, string, error) {
 	defer s.mu.Unlock()
 	chain, ok := s.certs[req.r.PathValue("id")]
 	if !ok {
-		return 0, nil, "", acmeErr("malformed", 404, "certifikatet finns inte")
+		return 0, nil, "", acmeErr("malformed", 404, "the certificate does not exist")
 	}
 	for _, o := range s.orders {
 		if o.CertID == req.r.PathValue("id") && o.Account != req.acct.ID {
-			return 0, nil, "", acmeErr("unauthorized", 403, "fel konto")
+			return 0, nil, "", acmeErr("unauthorized", 403, "wrong account")
 		}
 	}
 	return http.StatusOK, chain, "", nil

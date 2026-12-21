@@ -1,8 +1,8 @@
-// Package klientagent är klientagenten (ec-klient) som körs som tjänst på
-// företagets Windows-, Mac- och Linux-datorer: den registrerar sig hos
-// klienthanteringen, checkar in och ställer in datorn enligt svaret (se ADR
-// 0008 och ADR 0015). Det systemberoende ligger bakom System, så att logiken
-// kan testas på Linux.
+// Package klientagent is the client agent (ec-klient) that runs as a service on
+// the company's Windows, Mac and Linux computers: it registers with
+// client management, checks in and configures the computer according to the answer (see ADR
+// 0008 and ADR 0015). The system-dependent parts are behind System, so that the logic
+// can be tested on Linux.
 package klientagent
 
 import (
@@ -36,58 +36,58 @@ import (
 	"github.com/clbi/emergencycompany/internal/pki"
 )
 
-// System är det agenten behöver från operativsystemet.
+// System is what the agent needs from the operating system.
 type System interface {
-	// Report fyller i datorns namn, operativsystem, domän och adresser.
+	// Report fills in the computer's name, operating system, domain and addresses.
 	Report() klientapi.Report
-	// SetRegistry sätter ett värde under HKLM, om det skiljer sig.
+	// SetRegistry sets a value under HKLM, if it differs.
 	SetRegistry(v klientapi.RegistryValue) error
-	// KeyExists säger om en nyckel under HKLM finns.
+	// KeyExists says whether a key under HKLM exists.
 	KeyExists(key string) bool
-	// Install kör ett installationsprogram (.msi eller .exe) och väntar.
+	// Install runs an installer (.msi or .exe) and waits.
 	Install(ctx context.Context, file string, args []string) error
-	// SocdInstalled säger om socd-agenten är installerad.
+	// SocdInstalled says whether the socd agent is installed.
 	SocdInstalled() bool
-	// InstallSocd installerar socd-agenten med certifikaten i dir.
+	// InstallSocd installs the socd agent with the certificates in dir.
 	InstallSocd(ctx context.Context, exe, dir string, s klientapi.Socd) error
 }
 
-// RebootChecker säger om datorn väntar på omstart efter uppdateringar
+// RebootChecker says whether the computer is waiting for a restart after updates
 // (ADR 0021).
 type RebootChecker interface {
 	RebootRequired(ctx context.Context) bool
 }
 
-// Configurer är det Mac och Linux har utöver System: företagets CA,
-// uppdateringar, Wi-Fi, utdelningar och bokmärken (ADR 0015). Den ger ett
-// fel per sak som inte gick.
+// Configurer is what Mac and Linux have beyond System: the company CA,
+// updates, Wi-Fi, shares and bookmarks (ADR 0015). It gives one
+// error per thing that failed.
 type Configurer interface {
 	Configure(ctx context.Context, in klientapi.Instructions) []error
 }
 
-// Config sparas i agentens katalog av install.
+// Config is saved in the agent's directory by install.
 type Config struct {
 	Server string `json:"server"`
 	Token  string `json:"token,omitempty"`
 }
 
-// Agent är klientagenten.
+// Agent is the client agent.
 type Agent struct {
 	Dir     string
 	Sys     System
 	Log     *slog.Logger
 	Version string
-	// RootCAs är företagets CA; nil betyder systemets.
+	// RootCAs is the company CA; nil means the system's.
 	RootCAs *x509.CertPool
-	// Tunnel är datorns VPN-tunnel (ADR 0018), eller nil.
+	// Tunnel is the computer's VPN tunnel (ADR 0018), or nil.
 	Tunnel Tunnel
-	// Now, Addrs och Probe ersätter klockan, datorns adresser och frågan
-	// till klienthanteringen på kontoret, för tester.
+	// Now, Addrs and Probe replace the clock, the computer's addresses and the query
+	// to client management at the office, for tests.
 	Now   func() time.Time
 	Addrs func() []netip.Addr
 	Probe func(ctx context.Context, addr, name string) error
-	// Exe är agentens program, som byts ut när klienthanteringen har en ny
-	// version (ADR 0021). Tom betyder att agenten inte uppdaterar sig själv.
+	// Exe is the agent's program, which is replaced when client management has a new
+	// version (ADR 0021). Empty means that the agent does not update itself.
 	Exe string
 
 	cfg            Config
@@ -95,22 +95,22 @@ type Agent struct {
 	cccp           *cccpscan.Runner
 	errors         []string
 	packageResults []klientapi.PackageResult
-	// bitlockerStatus är systemdiskens kryptering vid senaste incheckningen.
+	// bitlockerStatus is the system disk's encryption at the last check-in.
 	bitlockerStatus string
 	vpnOnce         sync.Once
 	vpnSt           *vpnState
 }
 
-// Fil i agentens katalog.
+// Files in the agent's directory.
 const (
 	ConfigFile = "agent.json"
 	keyFile    = "agent.key"
 	certFile   = "agent.crt"
-	// CAFile är företagets CA, som install sparar och agenten litar på.
+	// CAFile is the company CA, which install saves and the agent trusts.
 	CAFile = "foretags-ca.crt"
 )
 
-// SaveConfig skriver konfigurationen, som install gör.
+// SaveConfig writes the configuration, as install does.
 func SaveConfig(dir string, c Config) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -122,14 +122,14 @@ func SaveConfig(dir string, c Config) error {
 func (a *Agent) load() error {
 	b, err := os.ReadFile(filepath.Join(a.Dir, ConfigFile))
 	if err != nil {
-		return fmt.Errorf("agenten är inte installerad: %w", err)
+		return fmt.Errorf("the agent is not installed: %w", err)
 	}
 	return json.Unmarshal(b, &a.cfg)
 }
 
 func (a *Agent) url(p string) string { return strings.TrimRight(a.cfg.Server, "/") + p }
 
-// rootCAs är RootCAs, eller systemets CA:er och företagets CA från install.
+// rootCAs is RootCAs, or the system's CAs and the company CA from install.
 func (a *Agent) rootCAs() *x509.CertPool {
 	if a.RootCAs != nil {
 		return a.RootCAs
@@ -156,7 +156,7 @@ func (a *Agent) httpClient(cert *tls.Certificate) *http.Client {
 	return &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{TLSClientConfig: tc, Proxy: http.ProxyFromEnvironment}}
 }
 
-// enrolled ger klientcertifikatet, eller registrerar agenten först.
+// enrolled gives the client certificate, or registers the agent first.
 func (a *Agent) enrolled(ctx context.Context) error {
 	if a.client != nil {
 		return nil
@@ -188,12 +188,12 @@ func (a *Agent) enrolled(ctx context.Context) error {
 	if err := os.WriteFile(filepath.Join(a.Dir, certFile), []byte(resp.Certificate), 0o600); err != nil {
 		return err
 	}
-	// Token behövs inte längre.
+	// The token is no longer needed.
 	a.cfg.Token = ""
 	if err := SaveConfig(a.Dir, a.cfg); err != nil {
 		return err
 	}
-	a.log().Info("registrerad hos klienthanteringen", "id", resp.ID)
+	a.log().Info("registered with client management", "id", resp.ID)
 	c, err := tls.X509KeyPair([]byte(resp.Certificate), kb)
 	if err != nil {
 		return err
@@ -244,8 +244,8 @@ func (a *Agent) fail(format string, args ...any) {
 	}
 }
 
-// Checkin checkar in en gång och ställer in datorn. Den ger tiden till
-// nästa incheckning.
+// Checkin checks in once and configures the computer. It gives the time to
+// the next check-in.
 func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 	if a.cfg.Server == "" {
 		if err := a.load(); err != nil {
@@ -305,9 +305,9 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 	changed := false
 	for _, p := range in.Packages {
 		res := klientapi.PackageResult{Name: p.Name, Installed: a.detect(p)}
-		// Ett paket som ska hållas uppdaterat installeras om när filen
-		// byts ut. Fanns det redan när agenten först såg det antas det
-		// vara den versionen.
+		// A package that is to be kept updated is reinstalled when the file
+		// is replaced. If it already existed when the agent first saw it, it is assumed
+		// to be that version.
 		upgrade := false
 		if res.Installed && p.Upgrade {
 			switch prev := installed[p.Name]; {
@@ -324,14 +324,14 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 			} else {
 				res.Installed = a.detect(p)
 				if !res.Installed {
-					res.Error = "installerat, men syns inte"
+					res.Error = "installed, but not visible"
 				} else if p.Upgrade {
 					installed[p.Name], changed = strings.ToLower(p.SHA256), true
 				}
 				if upgrade {
-					a.log().Info("paket uppdaterat", "paket", p.Name)
+					a.log().Info("package updated", "package", p.Name)
 				} else {
-					a.log().Info("paket installerat", "paket", p.Name)
+					a.log().Info("package installed", "package", p.Name)
 				}
 			}
 		}
@@ -363,14 +363,14 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 			a.fail("socd-agent: %v", err)
 		} else {
 			inst.Socd = strings.ToLower(in.Socd.AgentSHA256)
-			a.log().Info("socd-agent installerad", "server", in.Socd.Server, "sha256", in.Socd.AgentSHA256)
+			a.log().Info("socd agent installed", "server", in.Socd.Server, "sha256", in.Socd.AgentSHA256)
 		}
 	}
 	a.saveInstalled(inst)
 }
 
-// packagesFile minns SHA-256 för filen som varje uppdaterat paket senast
-// installerades från.
+// packagesFile remembers the SHA-256 of the file each updated package was last
+// installed from.
 const packagesFile = "paket.json"
 
 func (a *Agent) installedPackages() map[string]string {
@@ -398,7 +398,7 @@ func (a *Agent) detect(p klientapi.Package) bool {
 	return false
 }
 
-// download hämtar en fil med agentens certifikat och kontrollerar SHA-256.
+// download fetches a file with the agent's certificate and checks the SHA-256.
 func (a *Agent) download(ctx context.Context, url, sum, dst string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -410,7 +410,7 @@ func (a *Agent) download(ctx context.Context, url, sum, dst string) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("hämta: %s", resp.Status)
+		return fmt.Errorf("download: %s", resp.Status)
 	}
 	f, err := os.Create(dst)
 	if err != nil {
@@ -426,7 +426,7 @@ func (a *Agent) download(ctx context.Context, url, sum, dst string) error {
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); !strings.EqualFold(got, sum) {
 		_ = os.Remove(dst)
-		return fmt.Errorf("fel SHA-256 %s", got)
+		return fmt.Errorf("wrong SHA-256 %s", got)
 	}
 	return nil
 }
@@ -484,7 +484,7 @@ func (a *Agent) installSocd(ctx context.Context, s klientapi.Socd) error {
 	return a.Sys.InstallSocd(ctx, exe, dir, s)
 }
 
-// cccpRunner är datorns CCCP-granskning (ADR 0017).
+// cccpRunner is the computer's CCCP audit (ADR 0017).
 func (a *Agent) cccpRunner() *cccpscan.Runner {
 	if a.cccp == nil {
 		a.cccp = &cccpscan.Runner{StateDir: filepath.Join(a.Dir, "cccp"), Log: a.log()}
@@ -492,12 +492,12 @@ func (a *Agent) cccpRunner() *cccpscan.Runner {
 	return a.cccp
 }
 
-// applyCCCP hämtar granskningsverktyget om det ändrats och talar om var
-// rapporterna ska skickas. Första skanningen startar direkt.
+// applyCCCP fetches the audit tool if it has changed and says where
+// the reports are to be sent. The first scan starts at once.
 func (a *Agent) applyCCCP(ctx context.Context, c klientapi.CCCP, caPEM string) error {
 	r := a.cccpRunner()
 	if c.ToolURL == "" || c.ToolSHA256 == "" {
-		return errors.New("granskningsverktyget saknas i instruktionerna")
+		return errors.New("the audit tool is missing from the instructions")
 	}
 	if !strings.EqualFold(r.ToolSHA256(), c.ToolSHA256) {
 		if err := os.MkdirAll(a.Dir, 0o700); err != nil {
@@ -513,13 +513,13 @@ func (a *Agent) applyCCCP(ctx context.Context, c klientapi.CCCP, caPEM string) e
 			return err
 		}
 	}
-	// På Windows ligger företagets CA i datorns certifikatlager sedan
-	// installationen; på Mac och Linux får curl den direkt.
+	// On Windows the company CA is in the computer's certificate store since
+	// the installation; on Mac and Linux curl gets it directly.
 	return r.Configure(cccpscan.Settings{Server: c.Server, Token: c.Token, CA: caPEM})
 }
 
-// Run checkar in tills ctx avbryts. Misslyckade incheckningar görs om med
-// allt längre paus, upp till fem minuter. CCCP-granskningen körs vid sidan om.
+// Run checks in until ctx is cancelled. Failed check-ins are retried with
+// ever longer pauses, up to five minutes. The CCCP audit runs on the side.
 func (a *Agent) Run(ctx context.Context) error {
 	if a.cfg.Server == "" {
 		_ = a.load()
@@ -535,7 +535,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			return err
 		}
 		if err != nil {
-			a.log().Warn("incheckningen misslyckades", "fel", err)
+			a.log().Warn("the check-in failed", "error", err)
 			next, wait = wait, min(2*wait, 5*time.Minute)
 		} else {
 			wait = 15 * time.Second

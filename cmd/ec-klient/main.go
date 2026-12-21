@@ -1,7 +1,7 @@
-// Command ec-klient är klientagenten på företagets datorer. På Windows
-// installeras den av setup.ps1 och körs som Windows-tjänst (ADR 0008); på Mac
-// och Linux installeras den av install.sh och körs med launchd eller systemd
-// (ADR 0015). Med -simulerad kör den mot en låtsad dator, för demo och tester.
+// Command ec-klient is the client agent on the company's computers. On Windows
+// it is installed by setup.ps1 and runs as a Windows service (ADR 0008); on Mac
+// and Linux it is installed by install.sh and runs with launchd or systemd
+// (ADR 0015). With -simulated it runs against a pretend computer, for demos and tests.
 package main
 
 import (
@@ -21,14 +21,14 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, `användning:
+	fmt.Fprintln(os.Stderr, `usage:
   ec-klient install -server https://klient.exempel.se -token <token> [-ca foretags-ca.crt]
-  ec-klient run        kör agenten (som tjänst eller i förgrunden)
-  ec-klient checkin    checkar in en gång
-  ec-klient anvandare  lägger till utdelningar och CA för den inloggade (Mac och Linux)
+  ec-klient run        runs the agent (as a service or in the foreground)
+  ec-klient checkin    checks in once
+  ec-klient user       adds shares and the CA for the signed-in user (Mac and Linux)
   ec-klient version
 
-  -simulerad windows|darwin|linux kör mot en låtsad dator i -dir`)
+  -simulated windows|darwin|linux runs against a pretend computer in -dir`)
 	os.Exit(2)
 }
 
@@ -37,11 +37,12 @@ func main() {
 		usage()
 	}
 	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
-	dir := fs.String("dir", klientagent.DefaultDir(), "agentens katalog")
-	server := fs.String("server", "", "klienthanteringens adress (install)")
-	token := fs.String("token", "", "installationstoken (install)")
-	caFile := fs.String("ca", "", "företagets CA (install)")
-	sim = fs.String("simulerad", "", "låtsad plattform: windows, darwin eller linux")
+	dir := fs.String("dir", klientagent.DefaultDir(), "the agent's directory")
+	server := fs.String("server", "", "client management's address (install)")
+	token := fs.String("token", "", "installation token (install)")
+	caFile := fs.String("ca", "", "the company CA (install)")
+	sim = fs.String("simulated", "", "pretend platform: windows, darwin or linux")
+	fs.Var(fs.Lookup("simulated").Value, "simulerad", "same as -simulated")
 	_ = fs.Parse(os.Args[2:])
 
 	var err error
@@ -61,13 +62,13 @@ func main() {
 			err = installService()
 		}
 		if err == nil {
-			fmt.Println("ec-klient är installerad och checkar in hos", *server)
+			fmt.Println("ec-klient is installed and checks in with", *server)
 		}
 	case "run":
 		err = runService(func(ctx context.Context) error {
 			a := newAgent(*dir)
-			// Tjänsten byter ut sig själv när klienthanteringen har en ny
-			// version, och startas sedan om av tjänstehanteraren (ADR 0021).
+			// The service replaces itself when client management has a new
+			// version, and is then restarted by the service manager (ADR 0021).
 			if exe, err := os.Executable(); err == nil && *sim == "" {
 				a.Exe = exe
 			}
@@ -77,7 +78,7 @@ func main() {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		_, err = newAgent(*dir).Checkin(ctx)
-	case "anvandare":
+	case "user", "anvandare": // anvandare: the name in older versions
 		home, _ := os.UserHomeDir()
 		err = (&klientagent.User{OS: goruntime.GOOS, Home: home}).Apply(context.Background())
 	case "version":

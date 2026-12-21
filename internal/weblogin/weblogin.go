@@ -1,7 +1,7 @@
-// Package weblogin är inloggning via identitetstjänsten (OpenID Connect)
-// för tjänsternas egna webbsidor, t.ex. valvet och VPN-sidan. Sessionerna
-// ligger i minnet; efter en omstart loggar man in igen, vilket med
-// identitetstjänstens egen session sker utan frågor.
+// Package weblogin is sign-in via the identity service (OpenID Connect)
+// for the services' own web pages, e.g. the vault and the VPN page. The
+// sessions are kept in memory; after a restart you sign in again, which with
+// the identity service's own session happens without questions.
 package weblogin
 
 import (
@@ -36,7 +36,7 @@ type flow struct {
 	expires time.Time
 }
 
-// Auth hanterar inloggningen för en webbsida.
+// Auth handles the sign-in for a web page.
 type Auth struct {
 	oidc   *oidcclient.Client
 	groups []string
@@ -49,9 +49,9 @@ type Auth struct {
 	flows    map[string]flow
 }
 
-// New skapar inloggningen. oidc kan vara nil; då går det inte att logga in.
-// groups begränsar, om angivet, vilka grupper som får logga in. cookie är
-// sessionskakans namn och bör vara unikt per tjänst.
+// New creates the sign-in. oidc may be nil; then signing in is not possible.
+// groups, if set, limits which groups may sign in. cookie is the session
+// cookie's name and should be unique per service.
 func New(oidc *oidcclient.Client, groups []string, cookie string, log *slog.Logger) *Auth {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -68,14 +68,14 @@ func randomToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// SecurityHeaders sätter de huvuden alla sidor ska ha.
+// SecurityHeaders sets the headers all pages should have.
 func SecurityHeaders(h http.Header) {
 	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 }
 
-// WriteJSON skriver ett JSON-svar som inte får cachas.
+// WriteJSON writes a JSON response that must not be cached.
 func WriteJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -83,7 +83,7 @@ func WriteJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// Register lägger till /login, /oidc/callback, /logout och /api/me.
+// Register adds /login, /oidc/callback, /logout and /api/me.
 func (a *Auth) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login", a.login)
 	mux.HandleFunc("GET /oidc/callback", a.callback)
@@ -93,14 +93,14 @@ func (a *Auth) Register(mux *http.ServeMux) {
 	}))
 }
 
-// User returnerar inloggad användare, eller "".
+// User returns the signed-in user, or "".
 func (a *Auth) User(r *http.Request) string {
 	s, _ := a.current(r)
 	return s.user
 }
 
-// InGroup säger om den inloggade användaren är med i någon av groups,
-// enligt identitetstjänsten vid inloggningen.
+// InGroup says whether the signed-in user is in any of groups, according
+// to the identity service at sign-in.
 func (a *Auth) InGroup(r *http.Request, groups ...string) bool {
 	s, ok := a.current(r)
 	return ok && slices.ContainsFunc(s.groups, func(g string) bool { return slices.Contains(groups, g) })
@@ -121,7 +121,7 @@ func (a *Auth) current(r *http.Request) (session, bool) {
 	return s, true
 }
 
-// Page skickar den som inte är inloggad till /login.
+// Page sends anyone not signed in to /login.
 func (a *Auth) Page(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		SecurityHeaders(w.Header())
@@ -134,23 +134,23 @@ func (a *Auth) Page(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// API kräver inloggning, och för ändringar att anropet kommer från samma
-// sajt: JSON för PUT och POST, och huvudet X-Requested-With för DELETE.
+// API requires sign-in, and for changes that the call comes from the same
+// site: JSON for PUT and POST, and the header X-Requested-With for DELETE.
 func (a *Auth) API(fn func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		SecurityHeaders(w.Header())
 		user := a.User(r)
 		if user == "" {
-			WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "inte inloggad, ladda om sidan"})
+			WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in, reload the page"})
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
-				WriteJSON(w, http.StatusForbidden, map[string]string{"error": "fel ursprung"})
+				WriteJSON(w, http.StatusForbidden, map[string]string{"error": "wrong origin"})
 				return
 			}
 			if r.Header.Get("X-Requested-With") == "" && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-				WriteJSON(w, http.StatusForbidden, map[string]string{"error": "anropet måste komma från sidan"})
+				WriteJSON(w, http.StatusForbidden, map[string]string{"error": "the call must come from the page"})
 				return
 			}
 		}
@@ -161,15 +161,15 @@ func (a *Auth) API(fn func(http.ResponseWriter, *http.Request, string)) http.Han
 func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 	SecurityHeaders(w.Header())
 	if a.oidc == nil {
-		http.Error(w, "Identitetstjänsten är inte inställd för den här sidan.", http.StatusServiceUnavailable)
+		http.Error(w, "The identity service is not set up for this page.", http.StatusServiceUnavailable)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	target, f, err := a.oidc.Start(ctx)
 	if err != nil {
-		a.log.Warn("identitetstjänsten svarar inte", "fel", err)
-		http.Error(w, "Identitetstjänsten svarar inte. Försök igen om en stund.", http.StatusBadGateway)
+		a.log.Warn("the identity service is not responding", "error", err)
+		http.Error(w, "The identity service is not responding. Try again in a while.", http.StatusBadGateway)
 		return
 	}
 	id := randomToken()
@@ -182,7 +182,7 @@ func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 	}
 	a.flows[id] = flow{Flow: f, expires: now.Add(flowTTL)}
 	a.mu.Unlock()
-	// Lax, eftersom återkomsten från identitetstjänsten kommer från en annan sajt.
+	// Lax, because the return from the identity service comes from another site.
 	http.SetCookie(w, &http.Cookie{Name: a.cookie + "_flow", Value: id, Path: "/oidc/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
 	http.Redirect(w, r, target, http.StatusFound)
@@ -193,7 +193,7 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 	fail := func(code int, msg string) { http.Error(w, msg, code) }
 	ck, err := r.Cookie(a.cookie + "_flow")
 	if err != nil {
-		fail(http.StatusBadRequest, "Inloggningen har gått ut. Gå till startsidan och försök igen.")
+		fail(http.StatusBadRequest, "The sign-in has expired. Go to the start page and try again.")
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: a.cookie + "_flow", Value: "", Path: "/oidc/", MaxAge: -1})
@@ -202,15 +202,15 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 	delete(a.flows, ck.Value)
 	a.mu.Unlock()
 	if !ok || a.now().After(f.expires) || a.oidc == nil {
-		fail(http.StatusBadRequest, "Inloggningen har gått ut. Gå till startsidan och försök igen.")
+		fail(http.StatusBadRequest, "The sign-in has expired. Go to the start page and try again.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	claims, err := a.oidc.Finish(ctx, f.Flow, r.URL.Query())
 	if err != nil {
-		a.log.Warn("inloggning misslyckades", "fel", err)
-		fail(http.StatusForbidden, "Inloggningen misslyckades.")
+		a.log.Warn("sign-in failed", "error", err)
+		fail(http.StatusForbidden, "The sign-in failed.")
 		return
 	}
 	user := claims.String("preferred_username")
@@ -218,8 +218,8 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 		user = claims.String("sub")
 	}
 	if len(a.groups) > 0 && !slices.ContainsFunc(claims.Strings("groups"), func(g string) bool { return slices.Contains(a.groups, g) }) {
-		a.log.Warn("inloggning nekad, fel grupp", "användare", user)
-		fail(http.StatusForbidden, "Ditt konto får inte använda den här sidan.")
+		a.log.Warn("sign-in denied, wrong group", "user", user)
+		fail(http.StatusForbidden, "Your account may not use this page.")
 		return
 	}
 	id := randomToken()
@@ -234,12 +234,12 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: a.cookie, Value: id, Path: "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
-	a.log.Info("inloggad", "användare", user)
-	// En Strict-kaka skickas inte med en omdirigering som började på en
-	// annan sajt, så gå vidare via en sida på den här sajten.
+	a.log.Info("signed in", "user", user)
+	// A Strict cookie is not sent with a redirect that started on another
+	// site, so continue via a page on this site.
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Refresh", "0; url=/")
-	_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>Inloggad</title><p>Inloggad. <a href="/">Fortsätt</a>.</p>`)
+	_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>Signed in</title><p>Signed in. <a href="/">Continue</a>.</p>`)
 }
 
 func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
@@ -252,8 +252,8 @@ func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// StartSession loggar in user, med grupperna groups, direkt; för tester
-// och förhandsvisningar.
+// StartSession signs in user, with the groups groups, directly; for tests
+// and previews.
 func (a *Auth) StartSession(user string, groups ...string) string {
 	id := randomToken()
 	a.mu.Lock()

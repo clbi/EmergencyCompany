@@ -15,45 +15,45 @@ import (
 	"time"
 )
 
-// RepoName är förrådets katalog på backupdisken; värdarna skickar till
-// rest:https://backup.<domän>/foretag/.
+// RepoName is the repository's directory on the backup disk; the hosts send to
+// rest:https://backup.<domain>/foretag/.
 const RepoName = "foretag"
 
-// Behåll på backupdisken (ADR 0014).
+// Keep on the backup disk (ADR 0014).
 const (
 	KeepDaily   = 14
 	KeepWeekly  = 8
 	KeepMonthly = 12
 )
 
-// Result är utfallet av rensning, återställningsprov eller molnkopia.
+// Result is the outcome of pruning, restore test or cloud copy.
 type Result struct {
 	Time  time.Time `json:"time,omitzero"`
 	OK    bool      `json:"ok"`
 	Error string    `json:"error,omitempty"`
 }
 
-// Cloud är molnkopian (tillval): en S3-hink med Object Lock.
+// Cloud is the cloud copy (optional): an S3 bucket with Object Lock.
 type Cloud struct {
-	// Repo är restic-förrådet, till exempel s3:https://s3.eu-north-1.amazonaws.com/hink/foretag.
+	// Repo is the restic repository, for example s3:https://s3.eu-north-1.amazonaws.com/bucket/foretag.
 	Repo string `json:"repo"`
-	// Bucket är hinkens namn, för GUI:t.
+	// Bucket is the bucket's name, for the GUI.
 	Bucket string `json:"bucket"`
-	// KeepDays är hur länge molnkopian behåller backuper, standard 90.
+	// KeepDays is how long the cloud copy keeps backups, default 90.
 	KeepDays int `json:"keepDays,omitempty"`
 }
 
-// Underhall kör restic mot förrådet på backupdisken: rensning,
-// kontroll och återställningsprov varje vecka, och molnkopia varje natt.
+// Underhall runs restic against the repository on the backup disk: pruning,
+// check and restore test every week, and cloud copy every night.
 type Underhall struct {
-	Restic   string // sökväg till restic
-	Repo     string // förrådet på disken
-	Password string // fil med förrådets lösenord (återställningsnyckeln)
+	Restic   string // path to restic
+	Repo     string // the repository on the disk
+	Password string // file with the repository's password (the recovery key)
 	Cloud    *Cloud
-	// CloudEnv är S3-nycklarna (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY).
+	// CloudEnv are the S3 keys (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY).
 	CloudEnv []string
-	Tmp      string // katalog för återställningsprovet
-	// ProveWorkload är arbetslasten som återställningsprovet läser tillbaka.
+	Tmp      string // directory for the restore test
+	// ProveWorkload is the workload the restore test reads back.
 	ProveWorkload string
 }
 
@@ -72,23 +72,23 @@ func (u *Underhall) restic(ctx context.Context, env []string, args ...string) ([
 	return out.Bytes(), nil
 }
 
-// Prune glömmer gamla backuper och tar bort data som ingen backup behöver.
-// Grupperna är värd och sökväg, alltså en per arbetslast; taggarna innehåller
-// planversionen och duger inte att gruppera på.
+// Prune forgets old backups and removes data that no backup needs.
+// The groups are host and path, that is one per workload; the tags contain
+// the plan version and are not suitable for grouping.
 func (u *Underhall) Prune(ctx context.Context) error {
 	_, err := u.restic(ctx, nil, "-r", u.Repo, "forget", "--prune", "--group-by", "host,paths",
 		"--keep-daily", fmt.Sprint(KeepDaily), "--keep-weekly", fmt.Sprint(KeepWeekly), "--keep-monthly", fmt.Sprint(KeepMonthly))
 	return err
 }
 
-// Check läser och kontrollerar 5 % av datan.
+// Check reads and checks 5 % of the data.
 func (u *Underhall) Check(ctx context.Context) error {
 	_, err := u.restic(ctx, nil, "-r", u.Repo, "check", "--read-data-subset=5%")
 	return err
 }
 
-// ProveRestore återställer den senaste backupen av ProveWorkload till en
-// tillfällig katalog och kontrollerar att den innehåller filer.
+// ProveRestore restores the latest backup of ProveWorkload to a
+// temporary directory and checks that it contains files.
 func (u *Underhall) ProveRestore(ctx context.Context) (int, error) {
 	dir, err := os.MkdirTemp(u.Tmp, "prov-")
 	if err != nil {
@@ -106,17 +106,17 @@ func (u *Underhall) ProveRestore(ctx context.Context) (int, error) {
 		return err
 	})
 	if err == nil && n == 0 {
-		err = fmt.Errorf("backupen av %s innehöll inga filer", u.ProveWorkload)
+		err = fmt.Errorf("the backup of %s contained no files", u.ProveWorkload)
 	}
 	return n, err
 }
 
-// CopyToCloud kopierar nya backuper till molnet och rensar där det som är
-// äldre än KeepDays. Object Lock gör att låsta objekt inte kan raderas; det
-// är meningen, och felet från rensningen räknas inte.
+// CopyToCloud copies new backups to the cloud and prunes there what is
+// older than KeepDays. Object Lock means that locked objects cannot be deleted; that
+// is intended, and the error from the pruning is not counted.
 func (u *Underhall) CopyToCloud(ctx context.Context) error {
 	if u.Cloud == nil {
-		return errors.New("ingen molnkopia inställd")
+		return errors.New("no cloud copy set up")
 	}
 	env := append([]string{"RESTIC_FROM_PASSWORD_FILE=" + u.Password}, u.CloudEnv...)
 	if _, err := u.restic(ctx, env, "-r", u.Cloud.Repo, "cat", "config"); err != nil {
@@ -135,7 +135,7 @@ func (u *Underhall) CopyToCloud(ctx context.Context) error {
 	return nil
 }
 
-// Usage är förrådets storlek och ledigt utrymme på disken.
+// Usage is the repository's size and the free space on the disk.
 func Usage(disk string) (size, free int64) {
 	var st syscall.Statfs_t
 	if syscall.Statfs(disk, &st) == nil {
@@ -152,8 +152,8 @@ func Usage(disk string) (size, free int64) {
 	return size, free
 }
 
-// nextAt är nästa tidpunkt efter now som ligger klockan hh:mm, på veckodagen
-// wd om wd >= 0.
+// nextAt is the next time after now that is at hh:mm, on the weekday
+// wd if wd >= 0.
 func nextAt(now time.Time, hh, mm int, wd time.Weekday, weekly bool) time.Time {
 	t := time.Date(now.Year(), now.Month(), now.Day(), hh, mm, 0, 0, now.Location())
 	for !t.After(now) || (weekly && t.Weekday() != wd) {
@@ -162,7 +162,7 @@ func nextAt(now time.Time, hh, mm int, wd time.Weekday, weekly bool) time.Time {
 	return t
 }
 
-// snapshotCount räknar ögonblicksbilderna i förrådet (för loggen).
+// snapshotCount counts the snapshots in the repository (for the log).
 func (u *Underhall) snapshotCount(ctx context.Context, repo string, env []string) int {
 	out, err := u.restic(ctx, env, "-r", repo, "snapshots")
 	if err != nil {

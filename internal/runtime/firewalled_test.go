@@ -30,16 +30,16 @@ type stubFW struct {
 }
 
 func (s stubFW) Set(_ context.Context, w agentapi.Workload) error {
-	*s.calls = append(*s.calls, "öppna "+w.Name)
+	*s.calls = append(*s.calls, "open "+w.Name)
 	return s.err
 }
 
 func (s stubFW) Remove(_ context.Context, name string) error {
-	*s.calls = append(*s.calls, "stäng "+name)
+	*s.calls = append(*s.calls, "close "+name)
 	return nil
 }
 
-// Portarna öppnas innan tjänsten startar och stängs först när den är borta.
+// The ports are opened before the service starts and closed only when it is gone.
 func TestFirewalledOrder(t *testing.T) {
 	var calls []string
 	f := Firewalled{Runtime: stubRuntime{calls: &calls}, FW: stubFW{calls: &calls}}
@@ -50,7 +50,7 @@ func TestFirewalledOrder(t *testing.T) {
 	if err := f.Remove(ctx, "dns"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"öppna dns", "apply dns", "remove dns", "stäng dns"}
+	want := []string{"open dns", "apply dns", "remove dns", "close dns"}
 	if len(calls) != len(want) {
 		t.Fatalf("%v", calls)
 	}
@@ -60,16 +60,16 @@ func TestFirewalledOrder(t *testing.T) {
 		}
 	}
 
-	// Går brandväggen inte att ladda startas inte tjänsten.
+	// If the firewall cannot be loaded, the service is not started.
 	calls = nil
-	f.FW = stubFW{calls: &calls, err: errors.New("nft saknas")}
+	f.FW = stubFW{calls: &calls, err: errors.New("nft missing")}
 	if _, err := f.Apply(ctx, agentapi.Workload{Name: "dns"}); err == nil || len(calls) != 1 {
-		t.Fatalf("fel %v, anrop %v", err, calls)
+		t.Fatalf("error %v, calls %v", err, calls)
 	}
 	// Misslyckas borttagningen ligger portarna kvar.
 	calls = nil
 	f = Firewalled{Runtime: stubRuntime{calls: &calls, err: errors.New("upptagen")}, FW: stubFW{calls: &calls}}
 	if err := f.Remove(ctx, "dns"); err == nil || len(calls) != 1 {
-		t.Fatalf("fel %v, anrop %v", err, calls)
+		t.Fatalf("error %v, calls %v", err, calls)
 	}
 }

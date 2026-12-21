@@ -23,7 +23,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/vardagent"
 )
 
-// logRuntime är en runtime med fasta arbetslaster och loggar.
+// logRuntime is a runtime with fixed workloads and logs.
 type logRuntime struct {
 	mu sync.Mutex
 	w  map[string]agentapi.WorkloadStatus
@@ -63,10 +63,10 @@ func (f *logRuntime) Logs(ctx context.Context, n string, lines int) (string, err
 	if _, err := f.Get(ctx, n); err != nil {
 		return "", err
 	}
-	return "rad 1 från " + n + "\nfel: config.json saknar domän (" + strconv.Itoa(lines) + " rader)\n", nil
+	return "line 1 from " + n + "\nerror: config.json lacks a domain (" + strconv.Itoa(lines) + " lines)\n", nil
 }
 
-// fakeHost startar en värdagent med dirigentens CA och parar den i reg.
+// fakeHost starts a host agent with the conductor's CA and pairs it in reg.
 func fakeHost(t *testing.T, reg *hosts.Registry, name string, rt runtime.Runtime) {
 	t.Helper()
 	cert, err := reg.CA().IssueKeyPair(name, pki.Server, []string{"127.0.0.1"}, time.Hour)
@@ -96,7 +96,7 @@ func TestComputersPage(t *testing.T) {
 		"valv": {Name: "valv", Kind: agentapi.Container, State: agentapi.Stopped, Restarts: 3},
 	}}
 	fakeHost(t, reg, "vard1", rt)
-	// Den andra värden är avstängd.
+	// The second host is switched off.
 	if err := reg.Add("vard2", "127.0.0.1", 1, "fp"); err != nil {
 		t.Fatal(err)
 	}
@@ -112,31 +112,31 @@ func TestComputersPage(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	if len(v.Hosts) != 2 || v.Hosts[0].Name != "vard1" || !v.Hosts[0].Router || !v.Hosts[0].Online || v.Hosts[0].Info.CPUs != 4 {
-		t.Fatalf("värdar: %+v", v.Hosts)
+		t.Fatalf("hosts: %+v", v.Hosts)
 	}
 	if len(v.Hosts[0].Workloads) != 2 || v.Hosts[0].Workloads[1].Name != "valv" || v.Hosts[0].Workloads[1].Restarts != 3 {
-		t.Fatalf("tjänster: %+v", v.Hosts[0].Workloads)
+		t.Fatalf("services: %+v", v.Hosts[0].Workloads)
 	}
 	if v.Hosts[1].Router || v.Hosts[1].Online || v.Hosts[1].Error == "" {
-		t.Fatalf("avstängd värd: %+v", v.Hosts[1])
+		t.Fatalf("switched-off host: %+v", v.Hosts[1])
 	}
 	if !strings.Contains(v.ClientsNote, "client management") || len(v.Clients) != 0 {
-		t.Fatalf("datorer före klienthanteringen: %+v", v)
+		t.Fatalf("computers before client management: %+v", v)
 	}
 
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/datorer/vardar/vard1/tjanster/valv/logg?rader=30", nil))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "saknar domän (30 rader)") {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "lacks a domain (30 lines)") {
 		t.Fatalf("logg: %d %s", rec.Code, rec.Body)
 	}
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/datorer/vardar/okand/tjanster/valv/logg", nil))
 	if rec.Code != 404 {
-		t.Fatalf("okänd värd: %d", rec.Code)
+		t.Fatalf("unknown host: %d", rec.Code)
 	}
 }
 
-// Ett steg vars tjänst inte startar visar loggen i felet.
+// A step whose service does not start shows the log in the error.
 func TestDeployFailureShowsLog(t *testing.T) {
 	reg, err := hosts.Open(t.TempDir())
 	if err != nil {
@@ -145,13 +145,13 @@ func TestDeployFailureShowsLog(t *testing.T) {
 	rt := &logRuntime{w: map[string]agentapi.WorkloadStatus{"valv": {Name: "valv", Kind: agentapi.Container, State: agentapi.Stopped}}}
 	fakeHost(t, reg, "vard1", rt)
 	c, _ := reg.Client("vard1")
-	err = withLog(context.Background(), c, "valv", errors.New("valv startar inte"))
-	if err == nil || !strings.Contains(err.Error(), "valv startar inte. Last lines of the log for valv:\nrad 1 från valv\nfel: config.json saknar domän (25 rader)") {
+	err = withLog(context.Background(), c, "valv", errors.New("valv does not start"))
+	if err == nil || !strings.Contains(err.Error(), "valv does not start. Last lines of the log for valv:\nline 1 from valv\nerror: config.json lacks a domain (25 lines)") {
 		t.Fatalf("%v", err)
 	}
-	err = withLog(context.Background(), c, "saknas", errors.New("saknas startar inte"))
+	err = withLog(context.Background(), c, "saknas", errors.New("saknas does not start"))
 	if err == nil || !strings.Contains(err.Error(), "is on the Computers page") {
-		t.Fatalf("utan logg: %v", err)
+		t.Fatalf("without log: %v", err)
 	}
 }
 
@@ -191,20 +191,20 @@ func TestPairSecondHostFromPage(t *testing.T) {
 		wrong = "111111"
 	}
 	if rec := post(`{"addr":"` + addr + `","code":"` + wrong + `"}`); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "wrong code") {
-		t.Fatalf("fel kod: %d %s", rec.Code, rec.Body)
+		t.Fatalf("wrong code: %d %s", rec.Code, rec.Body)
 	}
 	if rec := post(`{"addr":"` + addr + `","code":"` + code[:3] + " " + code[3:] + `"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("parning: %d %s", rec.Code, rec.Body)
 	}
 	l2 := reg.List()
 	if len(l2) != 2 || l2[0].Name != "vard1" || l2[1].Name != "vard2" {
-		t.Fatalf("den först parade värden ska förbli router: %+v", l2)
+		t.Fatalf("the first paired host should stay the router: %+v", l2)
 	}
 	if p, _ := reg.Primary(); p.Name != "vard1" {
-		t.Fatalf("primär: %+v", p)
+		t.Fatalf("primary: %+v", p)
 	}
 	if n := env.hostNotes.get("vard2"); n == "" {
-		t.Fatal("ingen anteckning om den nya värden")
+		t.Fatal("no note about the new host")
 	}
 }
 
@@ -218,7 +218,7 @@ func TestPickHost(t *testing.T) {
 	run := func(answer bool) string {
 		var got string
 		steps := []plan.Step{{ID: "vm", Title: "VM", Run: func(ctx context.Context, sc *plan.StepContext) error {
-			name, _, err := env.pickHost(ctx, sc, "vm.vard", "Vilken värd ska köra VM:arna?")
+			name, _, err := env.pickHost(ctx, sc, "vm.vard", "Which host should run the VMs?")
 			got = name
 			return err
 		}}}
@@ -248,11 +248,11 @@ func TestPickHost(t *testing.T) {
 		return got
 	}
 	if got := run(false); got != "vard1" {
-		t.Fatalf("en värd: %q", got)
+		t.Fatalf("one host: %q", got)
 	}
-	time.Sleep(10 * time.Millisecond) // vard2 paras efter vard1
+	time.Sleep(10 * time.Millisecond) // vard2 is paired after vard1
 	_ = reg.Add("vard2", "10.20.0.4", 7443, "b")
 	if got := run(true); got != "vard2" {
-		t.Fatalf("två värdar: %q", got)
+		t.Fatalf("two hosts: %q", got)
 	}
 }

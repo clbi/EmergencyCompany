@@ -24,7 +24,7 @@ func testData() ldap.SyncData {
 		Users: []ldap.SyncUser{
 			{User: ldap.User{UID: "anna", GivenName: "Anna", Surname: "Ek", UIDNumber: 10001, NTHash: ldap.NTHash("lösenord-123")}},
 			{User: ldap.User{UID: "bo", DisplayName: "Bo: Berg", UIDNumber: 10002, NTHash: ldap.NTHash("x-1234567890"), Disabled: true}},
-			{User: ldap.User{UID: "cia", UIDNumber: 10003}}, // inget lösenord än
+			{User: ldap.User{UID: "cia", UIDNumber: 10003}}, // no password yet
 			{User: ldap.User{UID: "root", UIDNumber: 10004}},
 		},
 		Groups: []ldap.Group{
@@ -51,13 +51,13 @@ func TestPlan(t *testing.T) {
 		shares = append(shares, s.Name)
 	}
 	if strings.Join(uids, ",") != "anna,bo,cia" {
-		t.Errorf("användare: %v", uids)
+		t.Errorf("users: %v", uids)
 	}
 	if strings.Join(shares, ",") != "admins,ekonomi" {
 		t.Errorf("utdelningar: %v", shares)
 	}
 	if w.Skipped["root"] == "" || w.Skipped["hem"] == "" {
-		t.Errorf("hoppade inte över reserverade namn: %v", w.Skipped)
+		t.Errorf("did not skip reserved names: %v", w.Skipped)
 	}
 	if w.Groups[1].CN != "ekonomi" || strings.Join(w.Groups[1].Members, ",") != "anna" {
 		t.Errorf("medlemmar: %+v", w.Groups[1])
@@ -75,15 +75,15 @@ func TestFiles(t *testing.T) {
 
 	pw := string(passwdFile(pwSys, w, l))
 	if strings.Contains(pw, "gammal") {
-		t.Error("gamla katalogkonton ska skrivas om, inte behållas")
+		t.Error("old directory accounts should be rewritten, not kept")
 	}
 	if !strings.Contains(pw, "nobody:x:65534") || !strings.Contains(pw, "anna:x:10001:10000:Anna Ek:/data/utdelningar/hem/anna:/usr/sbin/nologin\n") ||
 		!strings.Contains(pw, "bo:x:10002:10000:Bo  Berg:") {
 		t.Errorf("passwd:\n%s", pw)
 	}
 
-	// users finns i systemet och blir ingen utdelning; personal skrivs av
-	// filservern själv (newServer tar bort den ur systemets rader).
+	// users exists in the system and becomes no share; personal is written by
+	// the file server itself (newServer removes it from the system's lines).
 	gr := string(groupFile(grSys, w))
 	if !strings.Contains(gr, "ekonomi:x:20001:anna\n") || !strings.Contains(gr, "admins:x:20002:bo\n") || strings.Contains(gr, "gammal") {
 		t.Errorf("group:\n%s", gr)
@@ -96,7 +96,7 @@ func TestFiles(t *testing.T) {
 		t.Errorf("smbpasswd:\n%s", smb)
 	}
 	if strings.Join(missing, ",") != "cia" {
-		t.Errorf("saknar hash: %v", missing)
+		t.Errorf("missing hash: %v", missing)
 	}
 
 	conf := string(smbConf(Config{IP: "10.20.0.16", Workgroup: "EXEMPEL", NetBIOSName: "FILER"}, l, w.Shares))
@@ -104,13 +104,13 @@ func TestFiles(t *testing.T) {
 		"interfaces = 10.20.0.16 127.0.0.1",
 		"passdb backend = smbpasswd:/data/samba/smbpasswd",
 		"server role = standalone server",
-		"[gemensam]\ncomment = Gemensamma filer för alla\npath = /data/utdelningar/gemensam\nvalid users = @personal",
+		"[gemensam]\ncomment = Shared files for everyone\npath = /data/utdelningar/gemensam\nvalid users = @personal",
 		"path = /data/utdelningar/hem/%U\nvalid users = %U",
-		"[ekonomi]\ncomment = Filer för gruppen ekonomi\npath = /data/utdelningar/ekonomi\nvalid users = @ekonomi\nforce group = ekonomi",
+		"[ekonomi]\ncomment = Files for the group ekonomi\npath = /data/utdelningar/ekonomi\nvalid users = @ekonomi\nforce group = ekonomi",
 		"full_audit:prefix = %u|%I|%S",
 	} {
 		if !strings.Contains(conf, s) {
-			t.Errorf("smb.conf saknar %q:\n%s", s, conf)
+			t.Errorf("smb.conf lacks %q:\n%s", s, conf)
 		}
 	}
 }
@@ -140,49 +140,49 @@ func TestSyncOnce(t *testing.T) {
 	}
 	for _, d := range []string{"gemensam", "ekonomi", "admins", "hem/anna", "hem/cia"} {
 		if _, err := os.Stat(filepath.Join(l.shares(), d)); err != nil {
-			t.Errorf("katalogen %s: %v", d, err)
+			t.Errorf("the directory %s: %v", d, err)
 		}
 	}
 	if fi, _ := os.Stat(filepath.Join(l.shares(), "ekonomi")); fi == nil || fi.Mode()&os.ModeSetgid == 0 || fi.Mode().Perm() != 0o770 {
-		t.Errorf("rättigheter på ekonomi: %v", fi.Mode())
+		t.Errorf("permissions on ekonomi: %v", fi.Mode())
 	}
 	if fi, _ := os.Stat(l.smbpasswd()); fi == nil || fi.Mode().Perm() != 0o600 {
-		t.Error("smbpasswd ska bara kunna läsas av root")
+		t.Error("smbpasswd should only be readable by root")
 	}
 	gr, _ := os.ReadFile(filepath.Join(l.Etc, "group"))
 	if strings.Count(string(gr), "personal:") != 1 {
-		t.Errorf("personal ska finnas en gång:\n%s", gr)
+		t.Errorf("personal should exist once:\n%s", gr)
 	}
 	if reloads != 0 {
-		t.Error("smbd har inte startat och ska inte läsa om")
+		t.Error("smbd has not started and should not reload")
 	}
 
-	// Ny grupp: konfigurationen skrivs om och smbd läser om den.
+	// New group: the configuration is rewritten and smbd reloads it.
 	s.started = true
 	data.Groups = append(data.Groups, ldap.Group{CN: "salj", GIDNumber: 20010, Members: []string{"anna"}})
 	if err := s.syncOnce(ctx, fetch); err != nil {
 		t.Fatal(err)
 	}
-	if reloads != 1 || !strings.Contains(logs.String(), "utdelning skapad") {
-		t.Errorf("omläsningar %d, logg:\n%s", reloads, logs.String())
+	if reloads != 1 || !strings.Contains(logs.String(), "share created") {
+		t.Errorf("reloads %d, log:\n%s", reloads, logs.String())
 	}
-	// Oförändrat: ingen omläsning.
+	// Unchanged: no reload.
 	if err := s.syncOnce(ctx, fetch); err != nil || reloads != 1 {
-		t.Errorf("onödig omläsning: %d %v", reloads, err)
+		t.Errorf("unnecessary reload: %d %v", reloads, err)
 	}
-	// Borttagen grupp: utdelningen försvinner men filerna finns kvar.
+	// Removed group: the share disappears but the files remain.
 	data.Groups = data.Groups[:len(data.Groups)-1]
 	if err := s.syncOnce(ctx, fetch); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(l.shares(), "salj")); err != nil || !strings.Contains(logs.String(), "filerna finns kvar") {
-		t.Errorf("borttagen grupp: %v", err)
+	if _, err := os.Stat(filepath.Join(l.shares(), "salj")); err != nil || !strings.Contains(logs.String(), "the files remain") {
+		t.Errorf("removed group: %v", err)
 	}
-	if strings.Count(logs.String(), "kan inte logga in på filservern") != 1 {
-		t.Errorf("saknad hash ska loggas en gång:\n%s", logs.String())
+	if strings.Count(logs.String(), "cannot sign in to the file server") != 1 {
+		t.Errorf("a missing hash should be logged once:\n%s", logs.String())
 	}
 
-	// Omstart utan katalog: den senaste synken används.
+	// Restart without the directory: the latest sync is used.
 	if err := os.WriteFile(filepath.Join(l.Etc, "passwd"), []byte(sysPasswd), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -190,13 +190,13 @@ func TestSyncOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	down := errors.New("katalogen svarar inte")
+	down := errors.New("the directory does not answer")
 	err = s2.syncOnce(ctx, func(context.Context) (ldap.SyncData, error) { return ldap.SyncData{}, down })
 	if !errors.Is(err, down) {
-		t.Fatalf("fel: %v", err)
+		t.Fatalf("error: %v", err)
 	}
 	if pw, _ := os.ReadFile(filepath.Join(l.Etc, "passwd")); !strings.Contains(string(pw), "anna:x:10001") {
-		t.Errorf("kontona från förra synken saknas:\n%s", pw)
+		t.Errorf("the accounts from the previous sync are missing:\n%s", pw)
 	}
 }
 
@@ -219,22 +219,22 @@ func TestAuditLine(t *testing.T) {
 	}
 	out := buf.String()
 	for _, want := range []string{
-		`"msg":"misslyckad inloggning","uid":"anna","klient":"10.20.0.100","domän":"AD","dator":"PC-1","metod":"NTLMv2","orsak":"NT_STATUS_WRONG_PASSWORD"`,
-		`"level":"INFO","msg":"inloggning","uid":"anna"`,
-		`"level":"WARN","msg":"nekad åtkomst till utdelning","uid":"bo"`,
-		`"msg":"fil borttagen","uid":"anna","klient":"10.20.0.100","utdelning":"ekonomi","sökväg":"/data/utdelningar/ekonomi/a.xlsx"`,
-		`"ny_sökväg":"/data/utdelningar/ekonomi/a.xlsx.locked"`,
+		`"msg":"failed sign-in","uid":"anna","client":"10.20.0.100","domain":"AD","computer":"PC-1","method":"NTLMv2","reason":"NT_STATUS_WRONG_PASSWORD"`,
+		`"level":"INFO","msg":"sign-in","uid":"anna"`,
+		`"level":"WARN","msg":"denied access to share","uid":"bo"`,
+		`"msg":"file deleted","uid":"anna","client":"10.20.0.100","share":"ekonomi","path":"/data/utdelningar/ekonomi/a.xlsx"`,
+		`"new_path":"/data/utdelningar/ekonomi/a.xlsx.locked"`,
 		`"level":"DEBUG","msg":"smbd version 4.19.5-Ubuntu started."`,
-		`"level":"WARN","msg":"nekad åtkomst till utdelning","uid":"dag","utdelning":"ekonomi"`,
+		`"level":"WARN","msg":"denied access to share","uid":"dag","share":"ekonomi"`,
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("saknar %s i\n%s", want, out)
+			t.Errorf("missing %s in\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "IPC") {
-		t.Errorf("IPC$ ska inte loggas:\n%s", out)
+		t.Errorf("IPC$ should not be logged:\n%s", out)
 	}
-	if strings.Count(out, `"msg":"inloggning"`) != 1 {
-		t.Errorf("anonyma anrop ska inte loggas som inloggningar:\n%s", out)
+	if strings.Count(out, `"msg":"sign-in"`) != 1 {
+		t.Errorf("anonymous calls should not be logged as sign-ins:\n%s", out)
 	}
 }

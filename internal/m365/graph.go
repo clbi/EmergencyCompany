@@ -1,8 +1,8 @@
-// Package m365 konfigurerar en Microsoft 365-tenant via Microsoft Graph:
-// en egen appregistrering, företagets domän, användare från katalogen med
-// licens och Teams (med SharePoint-webbplats) per grupp.
+// Package m365 configures a Microsoft 365 tenant via Microsoft Graph:
+// its own app registration, the company's domain, users from the directory with
+// licences and Teams (with SharePoint site) per group.
 //
-// Tenanten och licenserna skaffas av en människa. Allt därefter görs här.
+// The tenant and the licences are obtained by a human. Everything after that is done here.
 package m365
 
 import (
@@ -18,26 +18,26 @@ import (
 	"time"
 )
 
-// Standardadresser till Microsofts tjänster.
+// Default addresses of Microsoft's services.
 const (
 	LoginURL = "https://login.microsoftonline.com"
 	GraphURL = "https://graph.microsoft.com/v1.0"
-	// GraphAppID är Microsoft Graphs app-ID, som appens behörigheter gäller.
+	// GraphAppID is Microsoft Graph's app ID, which the app's permissions apply to.
 	GraphAppID = "00000003-0000-0000-c000-000000000000"
 )
 
 // Client anropar Microsoft Graph.
 type Client struct {
 	HTTP *http.Client
-	// Graph är bas-URL:en, normalt GraphURL.
+	// Graph is the base URL, normally GraphURL.
 	Graph string
-	// Token ger en åtkomsttoken för varje anrop.
+	// Token gives an access token for every call.
 	Token func(ctx context.Context) (string, error)
-	// Sleep väntar mellan omförsök; nil betyder vanlig väntan.
+	// Sleep waits between retries; nil means an ordinary wait.
 	Sleep func(ctx context.Context, d time.Duration) error
 }
 
-// Error är ett fel från Graph.
+// Error is an error from Graph.
 type Error struct {
 	Status  int
 	Code    string
@@ -46,12 +46,12 @@ type Error struct {
 
 func (e *Error) Error() string {
 	if e.Message == "" {
-		return fmt.Sprintf("microsoft graph svarade %d %s", e.Status, e.Code)
+		return fmt.Sprintf("microsoft graph answered %d %s", e.Status, e.Code)
 	}
 	return fmt.Sprintf("microsoft graph: %s (%d %s)", e.Message, e.Status, e.Code)
 }
 
-// IsNotFound är sant om Graph svarade 404.
+// IsNotFound is true if Graph answered 404.
 func IsNotFound(err error) bool { return statusIs(err, http.StatusNotFound) }
 
 func statusIs(err error, code int) bool {
@@ -84,11 +84,11 @@ func (c *Client) url(path string) string {
 	return strings.TrimSuffix(base, "/") + path
 }
 
-// ref är en @odata.bind-referens till ett katalogobjekt.
+// ref is an @odata.bind reference to a directory object.
 func (c *Client) ref(id string) string { return c.url("/directoryObjects/" + id) }
 
-// Do gör ett anrop. in och out får vara nil. Svar 429 och 503 försöks igen
-// efter den tid Graph anger.
+// Do makes a call. in and out may be nil. Answers 429 and 503 are retried
+// after the time Graph gives.
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
 	var body []byte
 	if in != nil {
@@ -150,7 +150,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	}
 }
 
-// list hämtar alla sidor av en samling.
+// list fetches all pages of a collection.
 func list[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 	var all []T
 	for path != "" {
@@ -167,10 +167,10 @@ func list[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 	return all, nil
 }
 
-// odataString citerar en sträng i ett $filter-uttryck.
+// odataString quotes a string in a $filter expression.
 func odataString(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
-// List hämtar alla sidor av en samling, till exempel "/users?$select=id".
+// List fetches all pages of a collection, for example "/users?$select=id".
 func List[T any](ctx context.Context, c *Client, path string) ([]T, error) {
 	return list[T](ctx, c, path)
 }

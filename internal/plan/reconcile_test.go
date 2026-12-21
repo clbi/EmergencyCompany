@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// counter räknar hur många gånger varje steg körts och med vilka svar.
+// counter counts how many times each step has run and with which answers.
 type counter struct {
 	mu   sync.Mutex
 	runs map[string][]string
@@ -29,7 +29,7 @@ func (c *counter) get(id string) []string {
 
 func reconcilePlan(c *counter) []Step {
 	return []Step{
-		{ID: "foretag", Title: "Företaget", Run: func(ctx context.Context, sc *StepContext) error {
+		{ID: "foretag", Title: "The company", Run: func(ctx context.Context, sc *StepContext) error {
 			v, err := sc.Ask(ctx, Question{ID: "foretag.namn", Prompt: "Namn?"})
 			c.add("foretag", v)
 			return err
@@ -47,7 +47,7 @@ func reconcilePlan(c *counter) []Step {
 			c.add("ldap", "")
 			return nil
 		}},
-		{ID: "anvandare", Title: "Användare", DependsOn: []string{"ldap"}, Reads: []string{"anvandare", "grupper"}, Run: func(context.Context, *StepContext) error {
+		{ID: "anvandare", Title: "Users", DependsOn: []string{"ldap"}, Reads: []string{"anvandare", "grupper"}, Run: func(context.Context, *StepContext) error {
 			c.add("anvandare", "")
 			return nil
 		}},
@@ -69,33 +69,33 @@ func TestReconcileRunsOnlyAffectedSteps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Svaret finns i filen: frågan ställs aldrig.
+	// The answer is in the file: the question is never asked.
 	e.Preset(map[string]string{"foretag.namn": "Contoso"})
 	runUntilDone(t, e)
 
-	// En användare ändras: bara steget som läser användarna körs om.
+	// A user changes: only the step that reads the users is rerun.
 	ch := Change{Paths: []string{"anvandare.anna"}}
-	if got := strings.Join(e.AffectedTitles(ch), ","); got != "Användare" {
-		t.Fatalf("berörda = %s", got)
+	if got := strings.Join(e.AffectedTitles(ch), ","); got != "Users" {
+		t.Fatalf("affected = %s", got)
 	}
 	ids, err := e.Reconcile(ch)
 	if err != nil || strings.Join(ids, ",") != "anvandare" {
 		t.Fatalf("reconcile: %v %v", ids, err)
 	}
 	runUntilDone(t, e)
-	// En DNS-post ändras.
+	// A DNS record changes.
 	if _, err := e.Reconcile(Change{Paths: []string{"dns.poster.intranat A 10.20.0.50"}}); err != nil {
 		t.Fatal(err)
 	}
 	runUntilDone(t, e)
 	for id, want := range map[string]int{"foretag": 1, "router": 1, "ldap": 1, "anvandare": 2, "dns": 2} {
 		if n := len(c.get(id)); n != want {
-			t.Errorf("%s kördes %d gånger, vill ha %d", id, n, want)
+			t.Errorf("%s ran %d times, want %d", id, n, want)
 		}
 	}
 
-	// Ett ändrat svar kör om steget som ställde frågan och stegen som läst
-	// det, med det nya svaret och utan att fråga.
+	// A changed answer reruns the step that asked the question and the steps that read
+	// it, with the new answer and without asking.
 	ids, err = e.Reconcile(Change{Answers: map[string]string{"foretag.namn": "Fabrikam"}, Paths: []string{"foretag.namn"}})
 	if err != nil || strings.Join(ids, ",") != "foretag,dns" {
 		t.Fatalf("reconcile: %v %v", ids, err)
@@ -108,15 +108,15 @@ func TestReconcileRunsOnlyAffectedSteps(t *testing.T) {
 		t.Errorf("foretag fick %v", got)
 	}
 	if n := len(c.get("router")); n != 1 {
-		t.Errorf("routern kördes om")
+		t.Errorf("the router was rerun")
 	}
-	// Ingen ändring: inget körs om.
+	// No change: nothing is rerun.
 	if ids := e.Affected(Change{Answers: map[string]string{"foretag.namn": "Fabrikam"}}); len(ids) != 0 {
-		t.Errorf("oförändrat svar gav %v", ids)
+		t.Errorf("unchanged answer gave %v", ids)
 	}
 }
 
-// Ett steg som väntar på ett svar som kommer i filen får svaret direkt.
+// A step waiting for an answer that comes in the file gets the answer at once.
 func TestReconcileAnswersOpenQuestion(t *testing.T) {
 	c := &counter{runs: map[string][]string{}}
 	e, err := New(reconcilePlan(c), nil, nil)
@@ -140,7 +140,7 @@ func TestReconcileAnswersOpenQuestion(t *testing.T) {
 		t.Errorf("dns fick %v", got)
 	}
 	if ids := e.Affected(Change{Answers: map[string]string{"foretag.namn": "X"}}); strings.Join(ids, ",") != "foretag,dns" {
-		t.Errorf("berörda = %v", ids)
+		t.Errorf("affected = %v", ids)
 	}
 }
 
@@ -157,12 +157,12 @@ func TestRerun(t *testing.T) {
 	}
 	runUntilDone(t, e)
 	if n := len(c.get("router")); n != 2 {
-		t.Errorf("routern kördes %d gånger", n)
+		t.Errorf("the router ran %d times", n)
 	}
 	if n := len(c.get("dns")); n != 1 {
-		t.Errorf("dns kördes %d gånger", n)
+		t.Errorf("dns ran %d times", n)
 	}
-	if err := e.Rerun([]string{"finns-inte"}); err == nil {
-		t.Error("okänt steg godtogs")
+	if err := e.Rerun([]string{"does-not-exist"}); err == nil {
+		t.Error("unknown step was accepted")
 	}
 }

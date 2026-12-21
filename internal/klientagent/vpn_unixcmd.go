@@ -1,8 +1,8 @@
 package klientagent
 
-// Tunneln på Mac och Linux (ADR 0018): wireguard-go körs i agenten, och
-// adress, vägar och namnuppslag sätts med systemets kommandon. Kommandona
-// ligger här utan byggvillkor så att de kan testas på Linux.
+// The tunnel on Mac and Linux (ADR 0018): wireguard-go runs in the agent, and
+// address, routes and name lookups are set with the system's commands. The commands
+// are here without build constraints so that they can be tested on Linux.
 
 import (
 	"context"
@@ -15,14 +15,17 @@ import (
 	"github.com/clbi/emergencycompany/internal/klientapi"
 )
 
-// vpnMetric gör att tunnelns vägar går före andra vägar till samma nät
-// på Linux, till exempel på ett hotell som råkar ha samma nät som kontoret.
+// vpnMetric makes the tunnel's routes go before other routes to the same network
+// on Linux, for example at a hotel that happens to have the same network as the office.
 const vpnMetric = "50"
 
-// resolverMark står först i filerna i /etc/resolver som agenten skapar.
-const resolverMark = "# Skapad av ec-klient (EmergencyCompany), VPN-tunneln.\n"
+// resolverMark is first in the files in /etc/resolver that the agent creates.
+const resolverMark = "# Created by ec-klient (EmergencyCompany), the VPN tunnel.\n"
 
-// tunnelCommands sätter adress, vägar och namnuppslag på gränssnittet ifname.
+// legacyResolverMark is the mark that older agents wrote, in Swedish.
+const legacyResolverMark = "# Skapad av ec-klient (EmergencyCompany), VPN-tunneln.\n"
+
+// tunnelCommands sets address, routes and name lookups on the interface ifname.
 func (u *Unix) tunnelCommands(ctx context.Context, ifname string, v klientapi.VPN) error {
 	var errs []error
 	run := func(name string, args ...string) {
@@ -33,7 +36,7 @@ func (u *Unix) tunnelCommands(ctx context.Context, ifname string, v klientapi.VP
 	if u.OS == klientapi.Darwin {
 		run("ifconfig", ifname, "inet", v.Address, v.Address, "netmask", "255.255.255.255", "up")
 		for _, r := range v.Routes {
-			// change om vägen redan finns, till exempel efter en omstart av agenten.
+			// change if the route already exists, for example after a restart of the agent.
 			if _, err := u.run(ctx, "route", "-q", "-n", "add", "-inet", r, "-interface", ifname); err != nil {
 				run("route", "-q", "-n", "change", "-inet", r, "-interface", ifname)
 			}
@@ -56,7 +59,7 @@ func (u *Unix) tunnelCommands(ctx context.Context, ifname string, v klientapi.VP
 		run("ip", "route", "replace", r, "dev", ifname, "metric", vpnMetric)
 	}
 	if v.Domain != "" && len(v.DNS) > 0 && u.has("resolvectl") {
-		// Bara företagets domän slås upp genom tunneln.
+		// Only the company's domain is looked up through the tunnel.
 		run("resolvectl", append([]string{"dns", ifname}, v.DNS...)...)
 		run("resolvectl", "domain", ifname, "~"+v.Domain)
 	}
@@ -67,13 +70,13 @@ func (u *Unix) resolverFile(domain string) string {
 	return filepath.Join("/etc/resolver", filepath.Base(domain))
 }
 
-// tunnelCleanup tar bort det som inte försvinner med gränssnittet.
+// tunnelCleanup removes what does not disappear with the interface.
 func (u *Unix) tunnelCleanup(v *klientapi.VPN) {
 	if u.OS != klientapi.Darwin || v == nil || v.Domain == "" {
 		return
 	}
 	f := u.p(u.resolverFile(v.Domain))
-	if b, err := os.ReadFile(f); err == nil && strings.HasPrefix(string(b), resolverMark) {
+	if b, err := os.ReadFile(f); err == nil && (strings.HasPrefix(string(b), resolverMark) || strings.HasPrefix(string(b), legacyResolverMark)) {
 		_ = os.Remove(f)
 	}
 }

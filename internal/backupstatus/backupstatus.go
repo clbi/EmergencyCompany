@@ -1,9 +1,9 @@
-// Package backupstatus håller dirigentens bild av backupen (ADR 0014):
-// senaste backup per arbetslast, vilken backupdisk som sitter i, molnkopian
-// och återställningsprovet. Det som socd inte kan räkna ut från enstaka
-// loggrader (att en backup saknas, att samma disk suttit i för länge, att en
-// backup har ovanligt många ändrade filer) räknas ut här och loggas, så att
-// grundreglerna i socd gör larm av det.
+// Package backupstatus keeps the conductor's picture of the backup (ADR 0014):
+// the latest backup per workload, which backup disk is inserted, the cloud copy
+// and the restore test. What socd cannot work out from single
+// log lines (that a backup is missing, that the same disk has been in too long, that a
+// backup has unusually many changed files) is worked out here and logged, so that
+// the base rules in socd make alerts of it.
 package backupstatus
 
 import (
@@ -21,40 +21,40 @@ import (
 	"time"
 )
 
-// Gränser för larmen (ADR 0014).
+// Limits for the alerts (ADR 0014).
 const (
-	// MaxAge är hur länge en arbetslast får vara utan lyckad backup. Backupen
-	// tas en gång per dygn; två timmar extra ger marginal för en lång körning.
+	// MaxAge is how long a workload may be without a successful backup. The backup
+	// is taken once a day; two extra hours give margin for a long run.
 	MaxAge = 26 * time.Hour
-	// DiskSwapReminder är när GUI:t påminner om att byta backupdisk.
+	// DiskSwapReminder is when the GUI reminds to swap the backup disk.
 	DiskSwapReminder = 7 * 24 * time.Hour
-	// DiskMaxAge är när socd larmar om att samma disk suttit i för länge.
+	// DiskMaxAge is when socd alerts that the same disk has been in too long.
 	DiskMaxAge = 14 * 24 * time.Hour
-	// History är hur länge antalet ändrade filer sparas för jämförelsen.
+	// History is how long the number of changed files is kept for the comparison.
 	History = 7 * 24 * time.Hour
-	// UnusualFactor och UnusualMin: en backup med fler ändrade filer än
-	// UnusualFactor gånger medianen för den senaste veckan, och minst
-	// UnusualMin, är ovanlig.
+	// UnusualFactor and UnusualMin: a backup with more changed files than
+	// UnusualFactor times the median for the last week, and at least
+	// UnusualMin, is unusual.
 	UnusualFactor = 5
 	UnusualMin    = 1000
-	// minHistory är hur många tidigare backuper som krävs för en jämförelse.
+	// minHistory is how many earlier backups are required for a comparison.
 	minHistory = 3
 )
 
-// Backup är resultatet av en backup av en arbetslast, som värdagenten
-// rapporterar det (`backup klar` / `backup misslyckades`).
+// Backup is the result of a backup of a workload, as the host agent
+// reports it (`backup done` / `backup failed`).
 type Backup struct {
 	Host     string    `json:"host"`
 	Workload string    `json:"workload"`
 	Time     time.Time `json:"time"`
 	OK       bool      `json:"ok"`
 	Error    string    `json:"error,omitempty"`
-	Files    int64     `json:"files"` // ändrade filer (filer_andrade)
+	Files    int64     `json:"files"` // changed files (files_changed)
 	Bytes    int64     `json:"bytes"` // tillagda byte
 	Snapshot string    `json:"snapshot,omitempty"`
 }
 
-// Workload är läget för en arbetslast.
+// Workload is the state of a workload.
 type Workload struct {
 	Host        string    `json:"host"`
 	Workload    string    `json:"workload"`
@@ -63,61 +63,61 @@ type Workload struct {
 	LastBytes   int64     `json:"lastBytes"`
 	LastFailure time.Time `json:"lastFailure,omitzero"`
 	LastError   string    `json:"lastError,omitempty"`
-	// Since är när arbetslasten började ingå i backupen. En arbetslast som
-	// aldrig haft en lyckad backup räknas som sen MaxAge efter Since.
+	// Since is when the workload started being part of the backup. A workload that
+	// has never had a successful backup counts as late MaxAge after Since.
 	Since time.Time `json:"since"`
-	// Overdue och Unusual räknas ut vid läsning.
+	// Overdue and Unusual are worked out when read.
 	Overdue bool `json:"overdue"`
 	Unusual bool `json:"unusual"`
-	// history är antalet ändrade filer i lyckade backuper senaste veckan.
+	// history is the number of changed files in successful backups the last week.
 	History []Sample `json:"history,omitempty"`
 }
 
-// Sample är antalet ändrade filer i en lyckad backup.
+// Sample is the number of changed files in a successful backup.
 type Sample struct {
 	Time  time.Time `json:"t"`
 	Files int64     `json:"n"`
 }
 
-// Disk är backupdisken som sitter i backupvärden.
+// Disk is the backup disk inserted in the backup host.
 type Disk struct {
-	Label    string    `json:"label,omitempty"` // EC-BACKUP-<n>, tom om ingen disk sitter i
+	Label    string    `json:"label,omitempty"` // EC-BACKUP-<n>, empty if no disk is inserted
 	Inserted time.Time `json:"inserted,omitzero"`
-	Removed  time.Time `json:"removed,omitzero"` // när den senaste disken togs ur
-	Size     int64     `json:"size,omitempty"`   // förrådets storlek i byte
-	Free     int64     `json:"free,omitempty"`   // ledigt på disken i byte
+	Removed  time.Time `json:"removed,omitzero"` // when the latest disk was removed
+	Size     int64     `json:"size,omitempty"`   // the repository's size in bytes
+	Free     int64     `json:"free,omitempty"`   // free on the disk in bytes
 	Updated  time.Time `json:"updated,omitzero"`
 }
 
-// Result är utfallet av en molnkopia eller ett återställningsprov.
+// Result is the outcome of a cloud copy or a restore test.
 type Result struct {
 	Time  time.Time `json:"time,omitzero"`
 	OK    bool      `json:"ok"`
 	Error string    `json:"error,omitempty"`
 }
 
-// State är hela läget, som GUI:t visar det.
+// State is the whole state, as the GUI shows it.
 type State struct {
-	Enabled bool `json:"enabled"` // backupen är driftsatt
-	// Schedule är när backupen körs varje natt, till exempel "01:00".
+	Enabled bool `json:"enabled"` // the backup is deployed
+	// Schedule is when the backup runs every night, for example "01:00".
 	Schedule  string      `json:"schedule,omitempty"`
 	Workloads []*Workload `json:"workloads"`
 	Disk      Disk        `json:"disk"`
-	// SwapDue är sant när disken suttit i DiskSwapReminder eller längre.
+	// SwapDue is true when the disk has been in DiskSwapReminder or longer.
 	SwapDue bool `json:"swapDue"`
-	// DiskOverdue är sant när disken suttit i DiskMaxAge eller längre.
+	// DiskOverdue is true when the disk has been in DiskMaxAge or longer.
 	DiskOverdue bool    `json:"diskOverdue"`
 	Cloud       *Cloud  `json:"cloud,omitempty"`
 	RestoreTest *Result `json:"restoreTest,omitempty"`
 }
 
-// Cloud är molnkopian (tillval).
+// Cloud is the cloud copy (optional).
 type Cloud struct {
 	Bucket string `json:"bucket"`
 	Last   Result `json:"last"`
 }
 
-// Store håller läget och sparar det i en fil.
+// Store keeps the state and saves it in a file.
 type Store struct {
 	path string
 	log  *slog.Logger
@@ -125,13 +125,13 @@ type Store struct {
 
 	mu sync.Mutex
 	s  State
-	// reported håller reda på vad som redan loggats, så att samma sak inte
-	// loggas varje timme (socd har dessutom egen tystnad).
+	// reported keeps track of what has already been logged, so that the same thing is not
+	// logged every hour (socd also has its own silencing).
 	reported map[string]time.Time
 }
 
-// Open läser läget från stateDir/backup.json. log får loggraderna som socd
-// larmar på.
+// Open reads the state from stateDir/backup.json. log gets the log lines that socd
+// alerts on.
 func Open(stateDir string, log *slog.Logger) (*Store, error) {
 	st := &Store{path: filepath.Join(stateDir, "backup.json"), log: log, now: time.Now, reported: map[string]time.Time{}}
 	if st.log == nil {
@@ -150,9 +150,9 @@ func Open(stateDir string, log *slog.Logger) (*Store, error) {
 	return st, nil
 }
 
-// Enable slår på övervakningen med de arbetslaster som ska ingå, per värd.
-// Arbetslaster som inte finns med tas bort; nya räknas från nu. schedule
-// gäller bara om inget klockslag valts tidigare (SetSchedule).
+// Enable turns on the monitoring with the workloads to include, per host.
+// Workloads that are not included are removed; new ones count from now. schedule
+// only applies if no time has been chosen earlier (SetSchedule).
 func (st *Store) Enable(schedule string, workloads map[string][]string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -181,9 +181,9 @@ func (st *Store) Enable(schedule string, workloads map[string][]string) error {
 	return st.saveLocked()
 }
 
-// ParseSchedule kontrollerar ett klockslag som "1:30" eller "01:30" och ger
-// det som "01:30". Backupvärden rensar och provar förrådet söndagar 03.00,
-// så backupen får inte starta mellan 02.00 och 03.59.
+// ParseSchedule checks a time like "1:30" or "01:30" and gives
+// it as "01:30". The backup host prunes and tests the repository on Sundays 03.00,
+// so the backup may not start between 02.00 and 03.59.
 func ParseSchedule(v string) (string, error) {
 	t, err := time.Parse("15:04", strings.ReplaceAll(strings.TrimSpace(v), ".", ":"))
 	if err != nil {
@@ -195,7 +195,7 @@ func ParseSchedule(v string) (string, error) {
 	return t.Format("15:04"), nil
 }
 
-// SetSchedule byter klockslaget för den nattliga backupen.
+// SetSchedule changes the time for the nightly backup.
 func (st *Store) SetSchedule(v string) error {
 	at, err := ParseSchedule(v)
 	if err != nil {
@@ -207,7 +207,7 @@ func (st *Store) SetSchedule(v string) error {
 	return st.saveLocked()
 }
 
-// SetCloud anger molnhinken, eller tar bort molnkopian med en tom sträng.
+// SetCloud sets the cloud bucket, or removes the cloud copy with an empty string.
 func (st *Store) SetCloud(bucket string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -230,8 +230,8 @@ func (st *Store) find(host, workload string) *Workload {
 	return nil
 }
 
-// RecordBackup tar emot resultatet av en backup. En lyckad backup med
-// ovanligt många ändrade filer loggas direkt.
+// RecordBackup receives the result of a backup. A successful backup with
+// unusually many changed files is logged at once.
 func (st *Store) RecordBackup(b Backup) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -248,16 +248,16 @@ func (st *Store) RecordBackup(b Backup) error {
 		return st.saveLocked()
 	}
 	if normal, ok := unusual(w.History, b.Files, b.Time); ok {
-		st.log.Error("ovanligt många ändrade filer i backup", "arbetslast", b.Workload, "värd", b.Host,
-			"filer_andrade", b.Files, "normalt", normal)
+		st.log.Error("unusually many changed files in backup", "host", b.Host, "workload", b.Workload,
+			"files_changed", b.Files, "normal", normal)
 	}
 	w.LastOK, w.LastFiles, w.LastBytes = b.Time, b.Files, b.Bytes
 	w.History = append(prune(w.History, b.Time), Sample{Time: b.Time, Files: b.Files})
 	return st.saveLocked()
 }
 
-// DiskInserted anger att disken label sitter i backupvärden. Samma disk igen
-// ändrar inte när den sattes i.
+// DiskInserted says that the disk label is inserted in the backup host. The same disk again
+// does not change when it was inserted.
 func (st *Store) DiskInserted(label string, at time.Time) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -272,7 +272,7 @@ func (st *Store) DiskInserted(label string, at time.Time) error {
 	return st.saveLocked()
 }
 
-// DiskRemoved anger att ingen backupdisk sitter i.
+// DiskRemoved says that no backup disk is inserted.
 func (st *Store) DiskRemoved(at time.Time) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -286,7 +286,7 @@ func (st *Store) DiskRemoved(at time.Time) error {
 	return st.saveLocked()
 }
 
-// DiskUsage anger förrådets storlek och ledigt utrymme på disken som sitter i.
+// DiskUsage sets the repository's size and the free space on the inserted disk.
 func (st *Store) DiskUsage(size, free int64) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -294,7 +294,7 @@ func (st *Store) DiskUsage(size, free int64) error {
 	return st.saveLocked()
 }
 
-// RecordCloud tar emot utfallet av en molnkopia.
+// RecordCloud receives the outcome of a cloud copy.
 func (st *Store) RecordCloud(r Result) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -308,7 +308,7 @@ func (st *Store) RecordCloud(r Result) error {
 	return st.saveLocked()
 }
 
-// RecordRestoreTest tar emot utfallet av det veckovisa återställningsprovet.
+// RecordRestoreTest receives the outcome of the weekly restore test.
 func (st *Store) RecordRestoreTest(r Result) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -319,7 +319,7 @@ func (st *Store) RecordRestoreTest(r Result) error {
 	return st.saveLocked()
 }
 
-// Get ger en kopia av läget med de uträknade fälten ifyllda.
+// Get gives a copy of the state with the worked-out fields filled in.
 func (st *Store) Get() State {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -362,9 +362,9 @@ func overdue(w *Workload, now time.Time) bool {
 	return now.Sub(last) > MaxAge
 }
 
-// Check loggar det som socd ska larma om: arbetslaster utan lyckad backup på
-// MaxAge och en backupdisk som suttit i DiskMaxAge. Samma sak loggas högst en
-// gång per dygn.
+// Check logs what socd should alert on: workloads without a successful backup in
+// MaxAge and a backup disk that has been in for DiskMaxAge. The same thing is logged at most
+// once a day.
 func (st *Store) Check() {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -388,24 +388,24 @@ func (st *Store) Check() {
 		if !once("backup/" + w.Host + "/" + w.Workload) {
 			continue
 		}
-		args := []any{"arbetslast", w.Workload, "värd", w.Host}
+		args := []any{"host", w.Host, "workload", w.Workload}
 		if w.LastOK.IsZero() {
-			args = append(args, "senast", "aldrig")
+			args = append(args, "last", "never")
 		} else {
-			args = append(args, "senast", w.LastOK.UTC().Format(time.RFC3339), "timmar", int(now.Sub(w.LastOK).Hours()))
+			args = append(args, "last", w.LastOK.UTC().Format(time.RFC3339), "hours", int(now.Sub(w.LastOK).Hours()))
 		}
 		if w.LastError != "" && w.LastFailure.After(w.LastOK) {
-			args = append(args, "fel", w.LastError)
+			args = append(args, "error", w.LastError)
 		}
-		st.log.Error("ingen lyckad backup", args...)
+		st.log.Error("no successful backup", args...)
 	}
 	if s.DiskOverdue && once("disk") {
-		st.log.Warn("samma backupdisk har suttit i länge", "disk", s.Disk.Label,
-			"dagar", int(now.Sub(s.Disk.Inserted).Hours()/24))
+		st.log.Warn("the same backup disk has been in for a long time", "disk", s.Disk.Label,
+			"days", int(now.Sub(s.Disk.Inserted).Hours()/24))
 	}
 }
 
-// Watch kör Check en gång i timmen tills ctx avslutas.
+// Watch runs Check once an hour until ctx ends.
 func (st *Store) Watch(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -431,7 +431,7 @@ func (st *Store) saveLocked() error {
 	return os.Rename(tmp, st.path)
 }
 
-// prune tar bort prov äldre än History räknat från now.
+// prune removes samples older than History counted from now.
 func prune(h []Sample, now time.Time) []Sample {
 	i := 0
 	for i < len(h) && now.Sub(h[i].Time) > History {
@@ -440,8 +440,8 @@ func prune(h []Sample, now time.Time) []Sample {
 	return slices.Clone(h[i:])
 }
 
-// unusual säger om files ändrade filer är ovanligt många jämfört med den
-// senaste veckans backuper, och vad som är normalt (medianen).
+// unusual says whether files changed files are unusually many compared with the
+// last week's backups, and what is normal (the median).
 func unusual(h []Sample, files int64, now time.Time) (int64, bool) {
 	h = prune(h, now)
 	if len(h) < minHistory {

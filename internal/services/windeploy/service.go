@@ -19,22 +19,22 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Service är nätverksinstallationen.
+// Service is the network installation.
 var Service = svc.Service{
 	Name:        "windeploy",
-	Description: "nätverksinstallation av Windows (TFTP, HTTP och SMB)",
+	Description: "network installation of Windows (TFTP, HTTP and SMB)",
 	Run:         run,
 }
 
-// tftpFiles är filerna som delas ut över TFTP.
+// tftpFiles are the files served over TFTP.
 var tftpFiles = map[string]bool{"ipxe.efi": true, "snponly.efi": true, "undionly.kpxe": true}
 
-// TFTPHandler läser filer ur dir, men bara iPXE.
+// TFTPHandler reads files from dir, but only iPXE.
 func TFTPHandler(dir string, log *slog.Logger) func(string, io.ReaderFrom) error {
 	return func(name string, rf io.ReaderFrom) error {
 		name = strings.TrimPrefix(name, "/")
 		if !tftpFiles[name] {
-			return fmt.Errorf("%s finns inte", name)
+			return fmt.Errorf("%s does not exist", name)
 		}
 		f, err := os.Open(filepath.Join(dir, name))
 		if err != nil {
@@ -51,7 +51,7 @@ func TFTPHandler(dir string, log *slog.Logger) func(string, io.ReaderFrom) error
 			ra := t.RemoteAddr()
 			from = ra.String()
 		}
-		log.Info("iPXE hämtas över TFTP", "fil", name, "från", from)
+		log.Info("iPXE fetched over TFTP", "file", name, "from", from)
 		_, err = rf.ReadFrom(f)
 		return err
 	}
@@ -68,12 +68,12 @@ func run(ctx context.Context, env *svc.Env) error {
 	read := func(name string) string { b, _ := env.File(name); return strings.TrimSpace(string(b)) }
 	sharePw := read("share-password")
 	if sharePw == "" {
-		return fmt.Errorf("share-password saknas")
+		return fmt.Errorf("share-password missing")
 	}
 	cfg.Unattend.AdminPassword = read("admin-password")
 	cfg.Unattend.JoinPassword = read("join-password")
 	if _, err := os.Stat(filepath.Join(cfg.MediaDir, "setup.exe")); err != nil {
-		env.Log.Warn("Windows-mediet saknas än", "katalog", cfg.MediaDir)
+		env.Log.Warn("the Windows media is missing so far", "directory", cfg.MediaDir)
 	}
 	machines, err := OpenMachines(filepath.Join(env.DataDir, "datorer.json"), cfg.NamePrefix)
 	if err != nil {
@@ -95,7 +95,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	hs := &http.Server{Addr: net.JoinHostPort(cfg.IP, "80"), Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { errc <- hs.ListenAndServe() }()
 
-	env.Log.Info("lyssnar", "ip", cfg.IP, "media", cfg.MediaDir, "join", cfg.Unattend.Join)
+	env.Log.Info("listening", "ip", cfg.IP, "media", cfg.MediaDir, "join", cfg.Unattend.Join)
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()
@@ -106,9 +106,9 @@ func run(ctx context.Context, env *svc.Env) error {
 	return err
 }
 
-// SMB är den skrivskyddade utdelningen \\<ip>\windows med installationsfilerna.
+// SMB is the read-only share \\<ip>\windows with the installation files.
 type SMB struct {
-	Dir   string // smb.conf och Sambas tillstånd
+	Dir   string // smb.conf and Samba's state
 	IP    string
 	Share string
 	Run   func(ctx context.Context, stdin, name string, args ...string) error
@@ -116,7 +116,7 @@ type SMB struct {
 
 func (s *SMB) conf() string { return filepath.Join(s.Dir, "smb.conf") }
 
-// Config ger smb.conf.
+// Config returns smb.conf.
 func (s *SMB) Config() string {
 	d := s.Dir
 	return fmt.Sprintf(`[global]
@@ -145,7 +145,7 @@ func (s *SMB) Config() string {
 `, NetBIOSName, s.IP, d, d, d, d, d, d, d, s.Share, ShareUser)
 }
 
-// Setup skriver konfigurationen och skapar kontot för Windows PE.
+// Setup writes the configuration and creates the account for Windows PE.
 func (s *SMB) Setup(ctx context.Context, password string) error {
 	for _, sub := range []string{"private", "lock", "state", "cache", "run"} {
 		if err := os.MkdirAll(filepath.Join(s.Dir, sub), 0o700); err != nil {
@@ -155,7 +155,7 @@ func (s *SMB) Setup(ctx context.Context, password string) error {
 	if err := os.WriteFile(s.conf(), []byte(s.Config()), 0o644); err != nil {
 		return err
 	}
-	// Kontot behöver en Unix-användare i containern.
+	// The account needs a Unix user in the container.
 	if err := s.Run(ctx, "", "id", ShareUser); err != nil {
 		if err := s.Run(ctx, "", "useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", ShareUser); err != nil {
 			return err
@@ -164,7 +164,7 @@ func (s *SMB) Setup(ctx context.Context, password string) error {
 	return s.Run(ctx, password+"\n"+password+"\n", "smbpasswd", "-c", s.conf(), "-s", "-a", ShareUser)
 }
 
-// Serve kör smbd i förgrunden.
+// Serve runs smbd in the foreground.
 func (s *SMB) Serve(ctx context.Context, log *slog.Logger) error {
 	cmd := exec.CommandContext(ctx, "smbd", "--foreground", "--no-process-group", "--debug-stdout", "--configfile="+s.conf())
 	out, err := cmd.StdoutPipe()
@@ -180,7 +180,7 @@ func (s *SMB) Serve(ctx context.Context, log *slog.Logger) error {
 	sc := bufio.NewScanner(out)
 	for sc.Scan() {
 		if line := strings.TrimSpace(sc.Text()); line != "" {
-			log.Debug(line, "källa", "smbd")
+			log.Debug(line, "source", "smbd")
 		}
 	}
 	return fmt.Errorf("smbd avslutades: %w", cmd.Wait())

@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// AppPermissions är de programbehörigheter i Microsoft Graph som dirigentens
-// app får. De räcker för domän, användare, licenser, grupper och Teams.
+// AppPermissions are the application permissions in Microsoft Graph that the conductor's
+// app gets. They are enough for domain, users, licences, groups and Teams.
 var AppPermissions = []string{
 	"Organization.Read.All",
 	"Domain.ReadWrite.All",
@@ -22,24 +22,24 @@ var AppPermissions = []string{
 	"Sites.Read.All",
 }
 
-// filter bygger en $filter-parameter.
+// filter builds a $filter parameter.
 func filter(expr string) string {
 	return "$filter=" + strings.ReplaceAll(url.QueryEscape(expr), "+", "%20")
 }
 
-// Setup är resultatet av att skapa appregistreringen.
+// Setup is the result of creating the app registration.
 type Setup struct {
 	App AppCredentials
-	// AdminID är den inloggade administratörens objekt-ID. Den blir ägare
-	// till grupperna, eftersom Teams kräver en ägare.
+	// AdminID is the signed-in administrator's object ID. They become the owner
+	// of the groups, since Teams requires an owner.
 	AdminID string
-	// AdminUPN är administratörens inloggningsnamn.
+	// AdminUPN is the administrator's sign-in name.
 	AdminUPN string
 }
 
-// CreateApp skapar (eller återanvänder) en appregistrering med namnet name,
-// ger den AppPermissions med administratörens medgivande och skapar en ny
-// klienthemlighet. c ska använda administratörens delegerade token.
+// CreateApp creates (or reuses) an app registration with the name name,
+// gives it AppPermissions with the administrator's consent and creates a new
+// client secret. c should use the administrator's delegated token.
 func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 	var org struct {
 		Value []struct {
@@ -71,7 +71,7 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 	}
 	graphSPs, err := list[sp](ctx, c, "/servicePrincipals?"+filter("appId eq "+odataString(GraphAppID))+"&$select=id,appId,appRoles")
 	if err != nil {
-		return nil, fmt.Errorf("hitta Microsoft Graph i tenanten: %w", err)
+		return nil, fmt.Errorf("find Microsoft Graph in the tenant: %w", err)
 	}
 	if len(graphSPs) == 0 {
 		return nil, errors.New("cannot find Microsoft Graph in the tenant")
@@ -97,7 +97,7 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 	}
 	apps, err := list[application](ctx, c, "/applications?"+filter("displayName eq "+odataString(name))+"&$select=id,appId")
 	if err != nil {
-		return nil, fmt.Errorf("leta efter appregistreringen: %w", err)
+		return nil, fmt.Errorf("look for the app registration: %w", err)
 	}
 	var app application
 	if len(apps) > 0 {
@@ -162,8 +162,8 @@ func CreateApp(ctx context.Context, c *Client, name string) (*Setup, error) {
 	}, nil
 }
 
-// WaitReady väntar tills appen kan logga in och läsa tenanten. Nya
-// hemligheter och behörigheter tar en stund att slå igenom hos Microsoft.
+// WaitReady waits until the app can sign in and read the tenant. New
+// secrets and permissions take a while to take effect at Microsoft.
 func WaitReady(ctx context.Context, c *Client, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {

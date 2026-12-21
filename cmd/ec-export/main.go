@@ -1,10 +1,10 @@
-// Kommandot ec-export tar ut det som behövs för att snabbt bygga upp ett
-// företag igen ur dess befintliga, ännu friska miljö: användare, grupper och
-// datorer ur Active Directory och Entra ID, DNS-zoner och DHCP-intervall.
-// Resultatet är ett exportpaket som dirigenten läser in.
+// The command ec-export takes out what is needed to quickly rebuild a
+// company from its existing, still healthy environment: users, groups and
+// computers from Active Directory and Entra ID, DNS zones and DHCP ranges.
+// The result is an export package that the conductor reads in.
 //
-// Kör det i förväg, till exempel en gång i månaden, och förvara paketet
-// offline. Se docs/export.md.
+// Run it in advance, for example once a month, and keep the package
+// offline. See docs/export.md.
 package main
 
 import (
@@ -61,33 +61,39 @@ type options struct {
 
 func main() {
 	var o options
-	flag.StringVar(&o.out, "ut", "", "fil att skriva paketet till (standard emergencycompany-export-ÅÅÅÅMMDD.zip eller .ecx)")
-	flag.BoolVar(&o.encrypt, "krypterat", false, "kryptera paketet med en lösenfras (frågas efter, eller EC_EXPORT_LOSENFRAS)")
-	flag.BoolVar(&o.ad, "ad", false, "exportera ur Active Directory")
-	flag.StringVar(&o.adServer, "ad-server", "", "domänkontrollant (standard: slås upp i DNS för datorns domän)")
-	flag.StringVar(&o.adUser, "ad-anvandare", "", "konto att logga in med, till exempel anna@corp.exempel.se (standard på Windows: inloggad användare)")
-	flag.StringVar(&o.adBase, "ad-bas", "", "domänens DN, till exempel DC=corp,DC=exempel,DC=se (standard: från domänkontrollanten)")
-	flag.StringVar(&o.adTLS, "ad-tls", "ldaps", "ldaps (port 636), starttls eller ingen (port 389, bara med Windows-inloggning)")
-	flag.BoolVar(&o.adInsec, "ad-okontrollerat-cert", false, "godta domänkontrollantens certifikat utan kontroll")
-	flag.BoolVar(&o.adNoDNS, "ad-utan-dns", false, "hoppa över AD-integrerade DNS-zoner")
-	flag.BoolVar(&o.entra, "entra", false, "exportera ur Entra ID / Microsoft 365 (inloggning med enhetskod)")
-	flag.StringVar(&o.tenant, "entra-tenant", "organizations", "tenantens namn, till exempel foretaget.onmicrosoft.com")
-	flag.StringVar(&o.dhcpXML, "dhcp-xml", "", "fil från PowerShell: Export-DhcpServer -File dhcp.xml")
-	flag.StringVar(&o.dhcpSrv, "dhcp-server", "", "Windows DHCP-server att exportera från (kör Export-DhcpServer, bara på Windows)")
-	flag.Var(&o.axfr, "dns-axfr", "zon@server att hämta med zonöverföring, kan anges flera gånger")
-	flag.StringVar(&o.company, "foretag", "", "företagets namn, om det inte går att läsa ut")
-	flag.StringVar(&o.foretaget, "foretaget", "", "foretaget.yaml att ta med, till exempel ur en tidigare miljös miljörepo")
-	flag.BoolVar(&o.overwrite, "skriv-over", false, "skriv över utfilen om den finns")
-	flag.BoolVar(&o.showVers, "version", false, "visa versionen")
+	flag.StringVar(&o.out, "out", "", "file to write the package to (default emergencycompany-export-YYYYMMDD.zip or .ecx)")
+	flag.BoolVar(&o.encrypt, "encrypt", false, "encrypt the package with a passphrase (asked for, or EC_EXPORT_PASSPHRASE)")
+	flag.BoolVar(&o.ad, "ad", false, "export from Active Directory")
+	flag.StringVar(&o.adServer, "ad-server", "", "domain controller (default: looked up in DNS for the computer's domain)")
+	flag.StringVar(&o.adUser, "ad-user", "", "account to sign in with, for example anna@corp.exempel.se (default on Windows: the signed-in user)")
+	flag.StringVar(&o.adBase, "ad-base", "", "the domain's DN, for example DC=corp,DC=exempel,DC=se (default: from the domain controller)")
+	flag.StringVar(&o.adTLS, "ad-tls", "ldaps", "ldaps (port 636), starttls or none (port 389, only with Windows sign-in)")
+	flag.BoolVar(&o.adInsec, "ad-insecure-cert", false, "accept the domain controller's certificate without checking it")
+	flag.BoolVar(&o.adNoDNS, "ad-no-dns", false, "skip AD-integrated DNS zones")
+	flag.BoolVar(&o.entra, "entra", false, "export from Entra ID / Microsoft 365 (sign-in with a device code)")
+	flag.StringVar(&o.tenant, "entra-tenant", "organizations", "the tenant's name, for example foretaget.onmicrosoft.com")
+	flag.StringVar(&o.dhcpXML, "dhcp-xml", "", "file from PowerShell: Export-DhcpServer -File dhcp.xml")
+	flag.StringVar(&o.dhcpSrv, "dhcp-server", "", "Windows DHCP server to export from (runs Export-DhcpServer, only on Windows)")
+	flag.Var(&o.axfr, "dns-axfr", "zone@server to fetch with a zone transfer, can be given several times")
+	flag.StringVar(&o.company, "company", "", "the company's name, if it cannot be read out")
+	flag.StringVar(&o.foretaget, "foretaget", "", "foretaget.yaml to include, for example from an earlier environment's environment repo")
+	flag.BoolVar(&o.overwrite, "overwrite", false, "overwrite the output file if it exists")
+	flag.BoolVar(&o.showVers, "version", false, "show the version")
+	// The Swedish flag names from older versions still work.
+	for old, cur := range map[string]string{"ut": "out", "krypterat": "encrypt", "ad-anvandare": "ad-user", "ad-bas": "ad-base",
+		"ad-okontrollerat-cert": "ad-insecure-cert", "ad-utan-dns": "ad-no-dns", "foretag": "company", "skriv-over": "overwrite"} {
+		f := flag.Lookup(cur)
+		flag.Var(f.Value, old, "same as -"+cur)
+	}
 	flag.Usage = func() {
-		_, _ = fmt.Fprintf(flag.CommandLine.Output(), `ec-export %s – tar ut det som behövs för att bygga upp företaget igen.
+		_, _ = fmt.Fprintf(flag.CommandLine.Output(), `ec-export %s – exports what is needed to rebuild the company.
 
-Exempel:
-  ec-export -ad -dhcp-server dhcp01 -krypterat          (på en domänansluten Windows-dator)
+Examples:
+  ec-export -ad -dhcp-server dhcp01 -encrypt          (on a domain-joined Windows computer)
   ec-export -entra -entra-tenant foretaget.onmicrosoft.com
-  ec-export -ad -ad-server dc01.corp.exempel.se -ad-anvandare anna@corp.exempel.se -entra
+  ec-export -ad -ad-server dc01.corp.exempel.se -ad-user anna@corp.exempel.se -entra
 
-Flaggor:
+Flags:
 `, version.Version)
 		flag.PrintDefaults()
 	}
@@ -97,7 +103,7 @@ Flaggor:
 		return
 	}
 	if err := run(context.Background(), o); err != nil {
-		fmt.Fprintln(os.Stderr, "fel:", err)
+		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
@@ -107,7 +113,7 @@ func say(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }
 func run(ctx context.Context, o options) error {
 	if !o.ad && !o.entra && o.dhcpXML == "" && o.dhcpSrv == "" && len(o.axfr) == 0 {
 		flag.Usage()
-		return errors.New("ange vad som ska exporteras: -ad, -entra, -dhcp-xml, -dhcp-server eller -dns-axfr")
+		return errors.New("say what to export: -ad, -entra, -dhcp-xml, -dhcp-server or -dns-axfr")
 	}
 	ext := ".zip"
 	if o.encrypt {
@@ -117,7 +123,7 @@ func run(ctx context.Context, o options) error {
 		o.out = "emergencycompany-export-" + time.Now().Format("20060102") + ext
 	}
 	if _, err := os.Stat(o.out); err == nil && !o.overwrite {
-		return fmt.Errorf("%s finns redan (använd -skriv-over)", o.out)
+		return fmt.Errorf("%s already exists (use -overwrite)", o.out)
 	}
 	var pass string
 	if o.encrypt {
@@ -135,7 +141,7 @@ func run(ctx context.Context, o options) error {
 			return fmt.Errorf("active directory: %w", err)
 		}
 		b.Merge(ab)
-		say("  %d användare, %d grupper, %d datorer, %d DNS-zoner", len(ab.Users), len(ab.Groups), len(ab.Computers), len(ab.DNS))
+		say("  %d users, %d groups, %d computers, %d DNS zones", len(ab.Users), len(ab.Groups), len(ab.Computers), len(ab.DNS))
 	}
 	if o.entra {
 		say("Entra ID:")
@@ -144,7 +150,7 @@ func run(ctx context.Context, o options) error {
 			return fmt.Errorf("entra id: %w", err)
 		}
 		b.Merge(eb)
-		say("  %d användare, %d grupper, %d enheter, %d domäner", len(eb.Users), len(eb.Groups), len(eb.Computers), len(eb.Domains))
+		say("  %d users, %d groups, %d devices, %d domains", len(eb.Users), len(eb.Groups), len(eb.Computers), len(eb.Domains))
 	}
 	if o.dhcpSrv != "" || o.dhcpXML != "" {
 		say("DHCP:")
@@ -159,9 +165,9 @@ func run(ctx context.Context, o options) error {
 	for _, spec := range o.axfr {
 		zone, server, ok := strings.Cut(spec, "@")
 		if !ok || zone == "" || server == "" {
-			return fmt.Errorf("-dns-axfr ska vara zon@server, inte %q", spec)
+			return fmt.Errorf("-dns-axfr should be zone@server, not %q", spec)
 		}
-		say("DNS: zonöverföring av %s från %s", zone, server)
+		say("DNS: zone transfer of %s from %s", zone, server)
 		z, err := network.AXFR(zone, server)
 		if err != nil {
 			return err
@@ -183,7 +189,7 @@ func run(ctx context.Context, o options) error {
 		}
 		b.Foretaget = string(data)
 		b.Manifest.Sources = append(b.Manifest.Sources, "foretaget.yaml")
-		say("foretaget.yaml tas med (%d byte)", len(data))
+		say("foretaget.yaml is included (%d bytes)", len(data))
 	}
 
 	f, err := os.OpenFile(o.out, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -201,48 +207,52 @@ func run(ctx context.Context, o options) error {
 	say("")
 	fmt.Print(export.Report(b))
 	say("")
-	say("Exportpaketet är sparat i %s", abs)
+	say("The export package is saved in %s", abs)
 	if !o.encrypt {
-		say("Det innehåller personuppgifter och är inte krypterat. Överväg -krypterat.")
+		say("It contains personal data and is not encrypted. Consider -encrypt.")
 	}
 	return nil
 }
 
 func passphrase() (string, error) {
-	if p := os.Getenv("EC_EXPORT_LOSENFRAS"); p != "" {
-		return p, nil
+	for _, env := range []string{"EC_EXPORT_PASSPHRASE", "EC_EXPORT_LOSENFRAS"} {
+		if p := os.Getenv(env); p != "" {
+			return p, nil
+		}
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return "", errors.New("ange lösenfrasen i EC_EXPORT_LOSENFRAS när ec-export inte körs i en terminal")
+		return "", errors.New("give the passphrase in EC_EXPORT_PASSPHRASE when ec-export does not run in a terminal")
 	}
-	fmt.Fprint(os.Stderr, "Lösenfras för paketet (minst 12 tecken): ")
+	fmt.Fprint(os.Stderr, "Passphrase for the package (at least 12 characters): ")
 	a, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	if err != nil {
 		return "", err
 	}
 	if len([]rune(string(a))) < 12 {
-		return "", errors.New("lösenfrasen ska ha minst 12 tecken")
+		return "", errors.New("the passphrase must have at least 12 characters")
 	}
-	fmt.Fprint(os.Stderr, "Samma lösenfras igen: ")
+	fmt.Fprint(os.Stderr, "The same passphrase again: ")
 	b, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	if err != nil {
 		return "", err
 	}
 	if string(a) != string(b) {
-		return "", errors.New("lösenfraserna är olika")
+		return "", errors.New("the passphrases differ")
 	}
-	say("Spara lösenfrasen på ett annat ställe än paketet, till exempel i ett kuvert i kassaskåpet.")
+	say("Keep the passphrase somewhere other than the package, for example in an envelope in the safe.")
 	return string(a), nil
 }
 
-func readSecret(prompt, env string) (string, error) {
-	if v := os.Getenv(env); v != "" {
-		return v, nil
+func readSecret(prompt, env, legacyEnv string) (string, error) {
+	for _, e := range []string{env, legacyEnv} {
+		if v := os.Getenv(e); v != "" {
+			return v, nil
+		}
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return "", fmt.Errorf("ange lösenordet i %s när ec-export inte körs i en terminal", env)
+		return "", fmt.Errorf("give the password in %s when ec-export does not run in a terminal", env)
 	}
 	fmt.Fprint(os.Stderr, prompt)
 	b, err := term.ReadPassword(int(os.Stdin.Fd()))
@@ -250,7 +260,7 @@ func readSecret(prompt, env string) (string, error) {
 	return string(b), err
 }
 
-// adDomain gissar datorns AD-domän.
+// adDomain guesses the computer's AD domain.
 func adDomain(user string) string {
 	if _, d, ok := strings.Cut(user, "@"); ok {
 		return d
@@ -263,11 +273,11 @@ func adDomain(user string) string {
 
 func findDC(domain string) (string, error) {
 	if domain == "" {
-		return "", errors.New("ange domänkontrollanten med -ad-server")
+		return "", errors.New("give the domain controller with -ad-server")
 	}
 	_, srvs, err := net.LookupSRV("ldap", "tcp", "dc._msdcs."+domain)
 	if err != nil || len(srvs) == 0 {
-		return "", fmt.Errorf("hittar ingen domänkontrollant för %s i DNS; ange den med -ad-server", domain)
+		return "", fmt.Errorf("found no domain controller for %s in DNS; give it with -ad-server", domain)
 	}
 	return strings.TrimSuffix(srvs[0].Target, "."), nil
 }
@@ -284,46 +294,46 @@ func exportAD(o options) (*export.Bundle, error) {
 	if h, _, err := net.SplitHostPort(server); err == nil {
 		host = h
 	}
-	tlsCfg := &tls.Config{ServerName: host, InsecureSkipVerify: o.adInsec} //nolint:gosec // bara när teknikern ber om det
+	tlsCfg := &tls.Config{ServerName: host, InsecureSkipVerify: o.adInsec} //nolint:gosec // only when the technician asks for it
 	var conn *ldap.Conn
 	var err error
 	switch o.adTLS {
 	case "ldaps":
 		conn, err = ldap.DialURL("ldaps://"+withPort(server, "636"), ldap.DialWithTLSConfig(tlsCfg))
-	case "starttls", "ingen":
+	case "starttls", "none", "ingen": // ingen: older name for none
 		conn, err = ldap.DialURL("ldap://" + withPort(server, "389"))
 		if err == nil && o.adTLS == "starttls" {
 			err = conn.StartTLS(tlsCfg)
 		}
 	default:
-		return nil, fmt.Errorf("-ad-tls ska vara ldaps, starttls eller ingen")
+		return nil, fmt.Errorf("-ad-tls should be ldaps, starttls or none")
 	}
 	if err != nil {
-		return nil, fmt.Errorf("anslut till %s: %w (prova -ad-tls starttls, eller -ad-okontrollerat-cert om certifikatet kommer från en intern CA)", server, err)
+		return nil, fmt.Errorf("connect to %s: %w (try -ad-tls starttls, or -ad-insecure-cert if the certificate comes from an internal CA)", server, err)
 	}
 	defer func() { _ = conn.Close() }()
-	say("  ansluten till %s", server)
+	say("  connected to %s", server)
 
 	if o.adUser == "" {
 		if runtime.GOOS != "windows" {
-			return nil, errors.New("ange ett konto med -ad-anvandare (inloggning som aktuell användare fungerar bara på Windows)")
+			return nil, errors.New("give an account with -ad-user (signing in as the current user only works on Windows)")
 		}
 		if err := sspiBind(conn, host); err != nil {
-			return nil, fmt.Errorf("logga in som aktuell Windows-användare: %w", err)
+			return nil, fmt.Errorf("sign in as the current Windows user: %w", err)
 		}
 	} else {
-		if o.adTLS == "ingen" {
-			return nil, errors.New("lösenord skickas inte okrypterat; använd -ad-tls ldaps eller starttls")
+		if o.adTLS == "none" || o.adTLS == "ingen" {
+			return nil, errors.New("passwords are not sent unencrypted; use -ad-tls ldaps or starttls")
 		}
-		pw, err := readSecret("Lösenord för "+o.adUser+": ", "EC_AD_LOSENORD")
+		pw, err := readSecret("Password for "+o.adUser+": ", "EC_AD_PASSWORD", "EC_AD_LOSENORD")
 		if err != nil {
 			return nil, err
 		}
 		if err := conn.Bind(o.adUser, pw); err != nil {
-			return nil, fmt.Errorf("logga in som %s: %w", o.adUser, err)
+			return nil, fmt.Errorf("sign in as %s: %w", o.adUser, err)
 		}
 	}
-	return ad.Export(conn, ad.Options{Base: o.adBase, SkipDNS: o.adNoDNS, Progress: func(s string) { say("  läser %s", s) }})
+	return ad.Export(conn, ad.Options{Base: o.adBase, SkipDNS: o.adNoDNS, Progress: func(s string) { say("  reading %s", s) }})
 }
 
 func withPort(server, port string) string {
@@ -338,15 +348,15 @@ func exportEntra(ctx context.Context, o options) (*export.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	say("  Gå till %s och skriv in koden %s", dl.VerificationURI, dl.UserCode)
-	say("  Logga in med ett konto som får läsa katalogen (global läsare räcker).")
+	say("  Go to %s and enter the code %s", dl.VerificationURI, dl.UserCode)
+	say("  Sign in with an account that may read the directory (global reader is enough).")
 	tok, err := dl.Wait(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	say("  inloggad")
 	c := &m365.Client{Token: m365.StaticToken(tok)}
-	return entra.Export(ctx, c, func(s string) { say("  läser %s", s) })
+	return entra.Export(ctx, c, func(s string) { say("  reading %s", s) })
 }
 
 func exportDHCP(o options) ([]export.DHCPScope, string, error) {
@@ -354,7 +364,7 @@ func exportDHCP(o options) ([]export.DHCPScope, string, error) {
 	src := "dhcp:" + filepath.Base(file)
 	if o.dhcpSrv != "" {
 		if runtime.GOOS != "windows" {
-			return nil, "", errors.New("-dhcp-server fungerar bara på Windows; kör Export-DhcpServer på servern och använd -dhcp-xml")
+			return nil, "", errors.New("-dhcp-server only works on Windows; run Export-DhcpServer on the server and use -dhcp-xml")
 		}
 		dir, err := os.MkdirTemp("", "ec-export")
 		if err != nil {
@@ -362,7 +372,7 @@ func exportDHCP(o options) ([]export.DHCPScope, string, error) {
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
 		file = filepath.Join(dir, "dhcp.xml")
-		say("  kör Export-DhcpServer mot %s", o.dhcpSrv)
+		say("  running Export-DhcpServer against %s", o.dhcpSrv)
 		cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
 			"Export-DhcpServer -ComputerName $env:EC_DHCP_SERVER -File $env:EC_DHCP_FILE -Force")
 		cmd.Env = append(os.Environ(), "EC_DHCP_SERVER="+o.dhcpSrv, "EC_DHCP_FILE="+file)

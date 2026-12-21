@@ -1,5 +1,5 @@
-// Package version håller byggets version, satt via -ldflags vid bygge.
+// Package version holds the build's version, set via -ldflags at build time.
 package version
 
-// Version sätts vid bygge med -ldflags "-X github.com/clbi/emergencycompany/internal/version.Version=...".
+// Version is set at build time with -ldflags "-X github.com/clbi/emergencycompany/internal/version.Version=...".
 var Version = "dev"

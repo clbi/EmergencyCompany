@@ -42,8 +42,6 @@ The host becomes the company's router and firewall and runs all services as cont
 </tr>
 </table>
 
-The screenshots were taken before the conductor's GUI was translated to English, so they show Swedish labels.
-
 ## What's included
 
 | Area | Contents |

@@ -14,13 +14,13 @@ import (
 	"time"
 )
 
-// PowerShellClientID är Microsoft Graph PowerShells publika klient. Den
-// används bara för den första inloggningen med enhetskod, för att skapa
-// dirigentens egen appregistrering.
+// PowerShellClientID is Microsoft Graph PowerShell's public client. It
+// is only used for the first sign-in with a device code, to create
+// the conductor's own app registration.
 const PowerShellClientID = "14d82eec-204b-4c2f-b7e8-296a70dab67e"
 
-// SetupScopes är de delegerade behörigheter som den första inloggningen ber
-// om. De räcker för att skapa appregistreringen och ge den behörigheter.
+// SetupScopes are the delegated permissions the first sign-in asks
+// for. They are enough to create the app registration and give it permissions.
 var SetupScopes = []string{
 	"https://graph.microsoft.com/Application.ReadWrite.All",
 	"https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All",
@@ -30,7 +30,7 @@ var SetupScopes = []string{
 
 var tenantRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}\.onmicrosoft\.com$`)
 
-// ValidTenantDomain kontrollerar att s ser ut som foretaget.onmicrosoft.com.
+// ValidTenantDomain checks that s looks like foretaget.onmicrosoft.com.
 func ValidTenantDomain(s string) error {
 	if !tenantRE.MatchString(strings.ToLower(strings.TrimSpace(s))) {
 		return errors.New("enter the tenant name ending in .onmicrosoft.com, for example example.onmicrosoft.com")
@@ -38,7 +38,7 @@ func ValidTenantDomain(s string) error {
 	return nil
 }
 
-// TenantID slår upp tenantens ID från dess namn (foretaget.onmicrosoft.com).
+// TenantID looks up the tenant's ID from its name (foretaget.onmicrosoft.com).
 func TenantID(ctx context.Context, hc *http.Client, login, tenant string) (string, error) {
 	if hc == nil {
 		hc = http.DefaultClient
@@ -65,7 +65,7 @@ func TenantID(ctx context.Context, hc *http.Client, login, tenant string) (strin
 	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
 		return "", err
 	}
-	// Issuer är https://login.microsoftonline.com/{tenant-id}/v2.0.
+	// Issuer is https://login.microsoftonline.com/{tenant-id}/v2.0.
 	parts := strings.Split(strings.TrimSuffix(doc.Issuer, "/"), "/")
 	if len(parts) < 2 || len(parts[len(parts)-2]) != 36 {
 		return "", fmt.Errorf("unexpected answer from Microsoft's sign-in: %q", doc.Issuer)
@@ -73,7 +73,7 @@ func TenantID(ctx context.Context, hc *http.Client, login, tenant string) (strin
 	return parts[len(parts)-2], nil
 }
 
-// tokenResponse är svaret från tokenändpunkten.
+// tokenResponse is the answer from the token endpoint.
 type tokenResponse struct {
 	AccessToken string `json:"access_token"`
 	ExpiresIn   int    `json:"expires_in"`
@@ -106,9 +106,9 @@ func postForm(ctx context.Context, hc *http.Client, u string, form url.Values) (
 	return &t, resp.StatusCode, nil
 }
 
-// DeviceLogin är en pågående inloggning med enhetskod.
+// DeviceLogin is an ongoing sign-in with a device code.
 type DeviceLogin struct {
-	// UserCode skrivs in på VerificationURI av den som loggar in.
+	// UserCode is entered at VerificationURI by the person signing in.
 	UserCode        string
 	VerificationURI string
 	Expires         time.Time
@@ -120,7 +120,7 @@ type DeviceLogin struct {
 	interval   time.Duration
 }
 
-// StartDeviceLogin börjar en inloggning med enhetskod mot tenanten.
+// StartDeviceLogin starts a sign-in with a device code against the tenant.
 func StartDeviceLogin(ctx context.Context, hc *http.Client, login, tenant, clientID string, scopes []string) (*DeviceLogin, error) {
 	base := strings.TrimSuffix(login, "/") + "/" + url.PathEscape(tenant) + "/oauth2/v2.0/"
 	if hc == nil {
@@ -163,10 +163,10 @@ func StartDeviceLogin(ctx context.Context, hc *http.Client, login, tenant, clien
 	}, nil
 }
 
-// ErrLoginExpired betyder att ingen loggade in innan koden gick ut.
+// ErrLoginExpired means that nobody signed in before the code expired.
 var ErrLoginExpired = errors.New("the sign-in code expired before anyone signed in")
 
-// Wait väntar tills inloggningen är klar och ger en åtkomsttoken.
+// Wait waits until the sign-in is done and gives an access token.
 func (d *DeviceLogin) Wait(ctx context.Context, sleep func(context.Context, time.Duration) error) (string, error) {
 	if sleep == nil {
 		sleep = (&Client{}).sleep
@@ -202,19 +202,19 @@ func (d *DeviceLogin) Wait(ctx context.Context, sleep func(context.Context, time
 	}
 }
 
-// StaticToken ger alltid samma token.
+// StaticToken always gives the same token.
 func StaticToken(tok string) func(context.Context) (string, error) {
 	return func(context.Context) (string, error) { return tok, nil }
 }
 
-// AppCredentials är dirigentens egen appregistrering i tenanten.
+// AppCredentials is the conductor's own app registration in the tenant.
 type AppCredentials struct {
 	TenantID string
 	ClientID string
 	Secret   string
 }
 
-// TokenSource ger appens token (klientuppgifter) och förnyar den i tid.
+// TokenSource gives the app's token (client credentials) and renews it in time.
 func (a AppCredentials) TokenSource(hc *http.Client, login string) func(context.Context) (string, error) {
 	var (
 		mu     sync.Mutex

@@ -19,10 +19,10 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
-// mtu passar de flesta uppkopplingar, även över PPPoE.
+// mtu suits most connections, even over PPPoE.
 const mtu = 1420
 
-// PeerConfig är en motpart i tunneln.
+// PeerConfig is a peer in the tunnel.
 type PeerConfig struct {
 	PublicKey  wgtypes.Key
 	AllowedIPs []netip.Prefix
@@ -30,24 +30,24 @@ type PeerConfig struct {
 	Keepalive  int
 }
 
-// Device är ett WireGuard-gränssnitt.
+// Device is a WireGuard interface.
 type Device interface {
-	// Configure ersätter nyckel, port och alla motparter.
+	// Configure replaces the key, port and all peers.
 	Configure(key wgtypes.Key, port int, peers []PeerConfig) error
 	Close() error
-	// Kind är "kärnan" eller "wireguard-go".
+	// Kind is "kernel" or "wireguard-go".
 	Kind() string
 }
 
-// OpenDevice skapar gränssnittet name. Kärnans WireGuard används om den
-// finns; annars wireguard-go i processen (kräver /dev/net/tun).
+// OpenDevice creates the interface name. The kernel's WireGuard is used if
+// present; otherwise wireguard-go in the process (requires /dev/net/tun).
 func OpenDevice(name string, userspace bool, log *slog.Logger) (Device, error) {
 	if !userspace {
 		d, err := openKernel(name)
 		if err == nil {
 			return d, nil
 		}
-		log.Info("WireGuard i kärnan saknas, använder wireguard-go", "fel", err)
+		log.Info("WireGuard in the kernel is missing, using wireguard-go", "error", err)
 	}
 	return openUserspace(name)
 }
@@ -70,7 +70,7 @@ func openKernel(name string) (*kernelDevice, error) {
 		return nil, err
 	}
 	if l.Type() != "wireguard" {
-		return nil, fmt.Errorf("%s finns redan men är inte WireGuard", name)
+		return nil, fmt.Errorf("%s already exists but is not WireGuard", name)
 	}
 	c, err := wgctrl.New()
 	if err != nil {
@@ -80,7 +80,7 @@ func openKernel(name string) (*kernelDevice, error) {
 	return &kernelDevice{name: name, link: l, wg: c}, nil
 }
 
-func (d *kernelDevice) Kind() string { return "kärnan" }
+func (d *kernelDevice) Kind() string { return "kernel" }
 
 func (d *kernelDevice) Configure(key wgtypes.Key, port int, peers []PeerConfig) error {
 	cfg := wgtypes.Config{PrivateKey: &key, ListenPort: &port, ReplacePeers: true}
@@ -110,7 +110,7 @@ type userspaceDevice struct {
 func openUserspace(name string) (*userspaceDevice, error) {
 	t, err := tun.CreateTUN(name, mtu)
 	if err != nil {
-		return nil, fmt.Errorf("skapa tun-gränssnitt: %w", err)
+		return nil, fmt.Errorf("create tun interface: %w", err)
 	}
 	dev := device.NewDevice(t, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "wireguard-go: "))
 	return &userspaceDevice{dev: dev}, nil
@@ -118,7 +118,7 @@ func openUserspace(name string) (*userspaceDevice, error) {
 
 func (d *userspaceDevice) Kind() string { return "wireguard-go" }
 
-// Configure använder wireguard-go:s textprotokoll (UAPI).
+// Configure uses wireguard-go's text protocol (UAPI).
 func (d *userspaceDevice) Configure(key wgtypes.Key, port int, peers []PeerConfig) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "private_key=%s\nlisten_port=%d\nreplace_peers=true\n", hex.EncodeToString(key[:]), port)
@@ -145,7 +145,7 @@ func (d *userspaceDevice) Close() error {
 	return nil
 }
 
-// SetAddress ger gränssnittet adressen och slår på det.
+// SetAddress gives the interface the address and brings it up.
 func SetAddress(name string, addr netip.Prefix) error {
 	l, err := netlink.LinkByName(name)
 	if err != nil {

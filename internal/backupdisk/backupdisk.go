@@ -1,6 +1,6 @@
-// Package backupdisk listar USB-diskar på en värd och förbereder dem som
-// backupdiskar (ADR 0014): ett ext4-filsystem med etiketten EC-BACKUP-<n>
-// och en markeringsfil som backuplagret känner igen.
+// Package backupdisk lists USB disks on a host and prepares them as
+// backup disks (ADR 0014): an ext4 file system with the label EC-BACKUP-<n>
+// and a marker file that the backup store recognises.
 package backupdisk
 
 import (
@@ -16,36 +16,36 @@ import (
 	"time"
 )
 
-// LabelPrefix är början på backupdiskarnas etikett.
+// LabelPrefix is the start of the backup disks' label.
 const LabelPrefix = "EC-BACKUP-"
 
-// MarkerFile och Marker är samma som backuplagret läser
+// MarkerFile and Marker are the same as the backup store reads
 // (internal/services/backuplager).
 const MarkerFile = "ec-backupdisk.json"
 
-// Marker beskriver en förberedd backupdisk.
+// Marker describes a prepared backup disk.
 type Marker struct {
 	Label    string    `json:"label"`
 	Prepared time.Time `json:"prepared"`
 }
 
-// Disk är en USB-disk på värden.
+// Disk is a USB disk on the host.
 type Disk struct {
-	Device string `json:"device"` // till exempel /dev/sdb
+	Device string `json:"device"` // for example /dev/sdb
 	Size   int64  `json:"size"`
 	Model  string `json:"model,omitempty"`
-	// Label är etiketten på diskens filsystem, om det finns en.
+	// Label is the label of the disk's file system, if there is one.
 	Label string `json:"label,omitempty"`
-	// Mounted är sant om disken eller någon partition är monterad.
+	// Mounted is true if the disk or any partition is mounted.
 	Mounted bool `json:"mounted"`
-	// Backup är sant om disken redan är en backupdisk.
+	// Backup is true if the disk already is a backup disk.
 	Backup bool `json:"backup"`
 }
 
-// Runner kör ett program och ger dess utdata. Den byts ut i testerna.
+// Runner runs a program and returns its output. It is replaced in the tests.
 type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)
 
-// Exec kör programmet på riktigt.
+// Exec runs the program for real.
 func Exec(ctx context.Context, name string, args ...string) ([]byte, error) {
 	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
 	if err != nil {
@@ -97,7 +97,7 @@ func (d lsblkDev) label() string {
 	return ""
 }
 
-// List ger värdens USB-diskar.
+// List returns the host's USB disks.
 func List(ctx context.Context, run Runner) ([]Disk, error) {
 	out, err := run(ctx, "lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,MODEL,LABEL,TYPE,TRAN,MOUNTPOINT")
 	if err != nil {
@@ -123,12 +123,12 @@ func List(ctx context.Context, run Runner) ([]Disk, error) {
 
 var labelRE = regexp.MustCompile(`^EC-BACKUP-[0-9]{1,4}$`)
 
-// Prepare raderar disken och gör den till backupdisken label. Bara en
-// USB-disk som inte är monterad, eller en backupdisk som bara är monterad
-// som backupdisk, går att förbereda.
+// Prepare erases the disk and makes it the backup disk label. Only a
+// USB disk that is not mounted, or a backup disk that is only mounted
+// as a backup disk, can be prepared.
 func Prepare(ctx context.Context, run Runner, device, label string) error {
 	if !labelRE.MatchString(label) {
-		return fmt.Errorf("ogiltig etikett %q", label)
+		return fmt.Errorf("invalid label %q", label)
 	}
 	disks, err := List(ctx, run)
 	if err != nil {
@@ -141,13 +141,13 @@ func Prepare(ctx context.Context, run Runner, device, label string) error {
 		}
 	}
 	if disk == nil {
-		return fmt.Errorf("%s är ingen USB-disk på värden", device)
+		return fmt.Errorf("%s is not a USB disk on the host", device)
 	}
 	if disk.Mounted && !disk.Backup {
-		return fmt.Errorf("%s används (är monterad) och raderas inte", device)
+		return fmt.Errorf("%s is in use (mounted) and is not erased", device)
 	}
 	if disk.Mounted {
-		// En gammal backupdisk som sitter i: ta loss den först.
+		// An old backup disk that is plugged in: release it first.
 		if _, err := run(ctx, "systemctl", "stop", "ec-backupdisk@"+filepath.Base(device)+".service"); err != nil {
 			return err
 		}
@@ -156,8 +156,8 @@ func Prepare(ctx context.Context, run Runner, device, label string) error {
 	if _, err := run(ctx, "wipefs", "-a", device); err != nil {
 		return err
 	}
-	// Hela disken blir ett filsystem, utan partitionstabell; udev ser
-	// etiketten direkt på disken.
+	// The whole disk becomes one file system, without a partition table; udev sees
+	// the label directly on the disk.
 	if _, err := run(ctx, "mkfs.ext4", "-F", "-q", "-m", "0", "-L", label, device); err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func Prepare(ctx context.Context, run Runner, device, label string) error {
 	if werr != nil {
 		return werr
 	}
-	// Låt udev montera den som backupdisk.
+	// Let udev mount it as a backup disk.
 	_, _ = run(ctx, "udevadm", "trigger", "--action=add", device)
 	return nil
 }

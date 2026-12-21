@@ -60,9 +60,9 @@ func TestHTTP(t *testing.T) {
 		t.Fatalf("datornamn:\n%s\n%s", a1, a2)
 	}
 	if code, _ := get(t, h, "/svar/inte-en-mac"); code != 400 {
-		t.Fatalf("ogiltig MAC: %d", code)
+		t.Fatalf("invalid MAC: %d", code)
 	}
-	// Mediet: oberoende av skiftläge, men bara bootfilerna.
+	// The media: case-insensitive, but only the boot files.
 	if code, body := get(t, h, "/media/boot/bcd"); code != 200 || body != "Boot/BCD" {
 		t.Fatalf("bcd: %d %q", code, body)
 	}
@@ -71,10 +71,10 @@ func TestHTTP(t *testing.T) {
 			t.Errorf("%s: %d", p, code)
 		}
 	}
-	// Namnen finns kvar efter omstart.
+	// The names survive a restart.
 	m2, _ := OpenMachines(filepath.Join(dir, "datorer.json"), "PC-")
 	if n, _ := m2.Name("52:54:00:aa:bb:02"); n != "PC-0002" {
-		t.Fatalf("efter omstart: %s", n)
+		t.Fatalf("after restart: %s", n)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestTFTP(t *testing.T) {
 	}
 	if wt, err := c.Receive("hemlig", "octet"); err == nil {
 		if _, err := wt.WriteTo(io.Discard); err == nil {
-			t.Fatal("andra filer än iPXE delades ut")
+			t.Fatal("files other than iPXE were served")
 		}
 	}
 }
@@ -116,7 +116,7 @@ func TestSMBConfig(t *testing.T) {
 	c := s.Config()
 	for _, want := range []string{"interfaces = 10.20.0.16", "read only = yes", "valid users = installera", "path = /media", "map to guest = never"} {
 		if !strings.Contains(c, want) {
-			t.Errorf("smb.conf saknar %q", want)
+			t.Errorf("smb.conf is missing %q", want)
 		}
 	}
 }

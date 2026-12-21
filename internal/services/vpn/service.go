@@ -1,7 +1,7 @@
-// Package vpn är företagets VPN med WireGuard. Tjänsten körs på routern,
-// sätter upp gränssnittet (med kärnans WireGuard eller wireguard-go) och har
-// en sida där användarna, inloggade via identitetstjänsten, lägger till sina
-// datorer och telefoner och får en konfiguration med QR-kod.
+// Package vpn is the company's VPN with WireGuard. The service runs on the router,
+// sets up the interface (with the kernel's WireGuard or wireguard-go) and has
+// a page where the users, signed in via the identity service, add their
+// computers and phones and get a configuration with a QR code.
 package vpn
 
 import (
@@ -24,35 +24,35 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
-// Config är tjänstens config.json.
+// Config is the service's config.json.
 type Config struct {
-	// Interface är gränssnittets namn, standard "wg0".
+	// Interface is the interface's name, default "wg0".
 	Interface string `json:"interface,omitempty"`
-	// ListenPort är UDP-porten, standard 51820. Brandväggen måste öppna den.
+	// ListenPort is the UDP port, default 51820. The firewall must open it.
 	ListenPort int `json:"listenPort,omitempty"`
-	// Address är serverns adress och nätet i tunneln, t.ex. 10.99.0.1/24.
+	// Address is the server's address and the network in the tunnel, e.g. 10.99.0.1/24.
 	Address string `json:"address"`
-	// Endpoint är adressen klienterna ansluter till utifrån, t.ex.
+	// Endpoint is the address the clients connect to from outside, e.g.
 	// vpn.exempel.se:51820.
 	Endpoint string `json:"endpoint"`
-	// DNS är namnservrar för klienterna (routerns LAN-adress).
+	// DNS is the name servers for the clients (the router's LAN address).
 	DNS []string `json:"dns,omitempty"`
-	// Routes är näten klienterna når genom tunneln, t.ex. 10.20.0.0/24.
+	// Routes are the networks the clients reach through the tunnel, e.g. 10.20.0.0/24.
 	Routes []string `json:"routes"`
-	// Web är adressen för sidan, standard ":9443".
+	// Web is the address for the page, default ":9443".
 	Web string `json:"web,omitempty"`
-	// OIDC är inloggningen till sidan.
+	// OIDC is the sign-in to the page.
 	OIDC *oidcclient.Config `json:"oidc,omitempty"`
-	// Groups begränsar, om angivet, vilka som får använda VPN:et.
+	// Groups, if set, limits who may use the VPN.
 	Groups []string `json:"groups,omitempty"`
-	// MaxDevices är högsta antal enheter per användare, standard 5.
+	// MaxDevices is the most devices per user, default 5.
 	MaxDevices int `json:"maxDevices,omitempty"`
-	// Userspace tvingar wireguard-go även om kärnan har WireGuard.
+	// Userspace forces wireguard-go even if the kernel has WireGuard.
 	Userspace bool `json:"userspace,omitempty"`
-	// Computers är adressen för API:t där klienthanteringen lägger till
-	// företagets datorer (ADR 0018), till exempel 10.20.0.13:7444. Det kräver
-	// ett klientcertifikat från dirigentens CA (admin-ca.crt). Tomt betyder
-	// inget API.
+	// Computers is the address for the API where client management adds the
+	// company's computers (ADR 0018), for example 10.20.0.13:7444. It requires a
+	// client certificate from the conductor's CA (admin-ca.crt). Empty means no
+	// API.
 	Computers string `json:"computers,omitempty"`
 }
 
@@ -75,16 +75,16 @@ func (c *Config) defaults() {
 func (c Config) Settings() (netip.Prefix, ClientSettings, error) {
 	addr, err := netip.ParsePrefix(c.Address)
 	if err != nil || !addr.Addr().Is4() || addr.Bits() > 30 {
-		return addr, ClientSettings{}, fmt.Errorf("ogiltig address %q, ange t.ex. 10.99.0.1/24", c.Address)
+		return addr, ClientSettings{}, fmt.Errorf("invalid address %q, give e.g. 10.99.0.1/24", c.Address)
 	}
 	if c.Endpoint == "" || !strings.Contains(c.Endpoint, ":") {
-		return addr, ClientSettings{}, fmt.Errorf("endpoint måste vara värd:port, fick %q", c.Endpoint)
+		return addr, ClientSettings{}, fmt.Errorf("endpoint must be host:port, got %q", c.Endpoint)
 	}
 	s := ClientSettings{Endpoint: c.Endpoint, DNS: c.DNS, Routes: []netip.Prefix{addr.Masked()}}
 	for _, r := range c.Routes {
 		p, err := netip.ParsePrefix(r)
 		if err != nil {
-			return addr, s, fmt.Errorf("ogiltig route %q", r)
+			return addr, s, fmt.Errorf("invalid route %q", r)
 		}
 		s.Routes = append(s.Routes, p.Masked())
 		s.LAN = append(s.LAN, p.Masked())
@@ -92,7 +92,7 @@ func (c Config) Settings() (netip.Prefix, ClientSettings, error) {
 	return addr, s, nil
 }
 
-// LoadOrCreateKey läser serverns privata nyckel, eller skapar en.
+// LoadOrCreateKey reads the server's private key, or creates one.
 func LoadOrCreateKey(path string) (wgtypes.Key, error) {
 	b, err := os.ReadFile(path)
 	if err == nil {
@@ -108,7 +108,7 @@ func LoadOrCreateKey(path string) (wgtypes.Key, error) {
 	return k, os.WriteFile(path, []byte(k.String()+"\n"), 0o600)
 }
 
-// Tunnel är gränssnittet med enheterna från lagret.
+// Tunnel is the interface with the devices from the store.
 type Tunnel struct {
 	Store *Store
 	Key   wgtypes.Key
@@ -117,7 +117,7 @@ type Tunnel struct {
 	mu    sync.Mutex
 }
 
-// OpenTunnel skapar gränssnittet och lägger in alla enheter.
+// OpenTunnel creates the interface and adds all devices.
 func OpenTunnel(cfg Config, dataDir string, log *slog.Logger) (*Tunnel, ClientSettings, error) {
 	cfg.defaults()
 	addr, settings, err := cfg.Settings()
@@ -146,27 +146,27 @@ func OpenTunnel(cfg Config, dataDir string, log *slog.Logger) (*Tunnel, ClientSe
 		_ = dev.Close()
 		return nil, settings, err
 	}
-	log.Info("VPN-gränssnittet är uppe", "gränssnitt", cfg.Interface, "typ", dev.Kind(), "adress", addr.String(),
-		"port", cfg.ListenPort, "enheter", len(store.List("")), "publik_nyckel", key.PublicKey().String())
+	log.Info("the VPN interface is up", "interface", cfg.Interface, "type", dev.Kind(), "address", addr.String(),
+		"port", cfg.ListenPort, "devices", len(store.List("")), "public_key", key.PublicKey().String())
 	return t, settings, nil
 }
 
-// Apply lägger in lagrets enheter i gränssnittet.
+// Apply puts the store's devices into the interface.
 func (t *Tunnel) Apply() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.dev.Configure(t.Key, t.port, t.Store.PeerConfigs())
 }
 
-// Close tar bort gränssnittet.
+// Close removes the interface.
 func (t *Tunnel) Close() error { return t.dev.Close() }
 
-// Service är VPN-tjänsten. Den behöver värdens nätverk och NET_ADMIN, och
-// läser config.json, tls.crt och tls.key (sidans certifikat) och ca.crt
-// (företagets CA, för identitetstjänsten) från konfigurationskatalogen.
+// Service is the VPN service. It needs the host's network and NET_ADMIN, and
+// reads config.json, tls.crt and tls.key (the page's certificate) and ca.crt
+// (the company CA, for the identity service) from the configuration directory.
 var Service = svc.Service{
 	Name:        "vpn",
-	Description: "VPN med WireGuard och en sida där användarna lägger till enheter",
+	Description: "VPN with WireGuard and a page where the users add devices",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -185,7 +185,7 @@ var Service = svc.Service{
 			if b, err := env.File("ca.crt"); err == nil {
 				pool := x509.NewCertPool()
 				if !pool.AppendCertsFromPEM(b) {
-					return errors.New("ca.crt innehåller inget certifikat")
+					return errors.New("ca.crt contains no certificate")
 				}
 				hc.Transport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}
 			}
@@ -202,7 +202,7 @@ var Service = svc.Service{
 		if cfg.Computers != "" {
 			pool := x509.NewCertPool()
 			if b, err := env.File("admin-ca.crt"); err != nil || !pool.AppendCertsFromPEM(b) {
-				return errors.New("computers kräver admin-ca.crt")
+				return errors.New("computers requires admin-ca.crt")
 			}
 			servers = append(servers, &http.Server{Addr: cfg.Computers, Handler: ComputerHandler(tun.Store, settings, tun.Apply, env.Log),
 				ReadHeaderTimeout: 10 * time.Second, TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert},
@@ -212,7 +212,7 @@ var Service = svc.Service{
 		for _, s := range servers {
 			go func() { errc <- s.ListenAndServeTLS("", "") }()
 		}
-		env.Log.Info("sidan lyssnar", "adress", cfg.Web, "datorer", cfg.Computers)
+		env.Log.Info("the page is listening", "address", cfg.Web, "computers", cfg.Computers)
 		select {
 		case <-ctx.Done():
 			sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

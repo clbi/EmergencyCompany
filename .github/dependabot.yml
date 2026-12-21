@@ -1,6 +1,6 @@
-# Håller beroendena uppdaterade (ADR 0019). Mindre uppdateringar (patch och
-# minor) mergas automatiskt när CI går igenom, se dependabot-merge.yml.
-# Större versioner hoppas över här och syns i veckokontrollen (versioner.yml).
+# Keeps the dependencies up to date (ADR 0019). Smaller updates (patch and
+# minor) are merged automatically when CI passes, see dependabot-merge.yml.
+# Major versions are skipped here and show up in the weekly check (versioner.yml).
 version: 2
 updates:
   - package-ecosystem: gomod

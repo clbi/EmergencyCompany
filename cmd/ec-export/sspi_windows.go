@@ -7,7 +7,7 @@ import (
 	"github.com/go-ldap/ldap/v3/gssapi"
 )
 
-// sspiBind loggar in som den inloggade Windows-användaren med Kerberos.
+// sspiBind signs in as the signed-in Windows user with Kerberos.
 func sspiBind(conn *ldap.Conn, host string) error {
 	c, err := gssapi.NewSSPIClient()
 	if err != nil {

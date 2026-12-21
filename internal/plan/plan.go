@@ -1,8 +1,8 @@
-// Package plan är dirigentens planmotor. En plan är en graf av steg som körs i
-// beroendeordning, parallellt där det går. Ett steg kan pausa och ställa en
-// fråga till teknikern. Tillstånd och svar sparas så att en omstartad dirigent
-// kan återuppta planen; steg som var igång körs om och måste därför vara
-// idempotenta.
+// Package plan is the conductor's plan engine. A plan is a graph of steps that run in
+// dependency order, in parallel where possible. A step can pause and ask the
+// technician a question. State and answers are saved so that a restarted conductor
+// can resume the plan; steps that were running are rerun and must therefore be
+// idempotent.
 package plan
 
 import (
@@ -16,10 +16,10 @@ import (
 	"time"
 )
 
-// State är ett stegs tillstånd.
+// State is a step's state.
 type State string
 
-// Tillstånd för ett steg.
+// States of a step.
 const (
 	Pending State = "waiting"
 	Running State = "running"
@@ -28,7 +28,7 @@ const (
 	Failed  State = "failed"
 )
 
-// legacyStates är tillstånd som en äldre dirigent sparade på svenska.
+// legacyStates are states that an older conductor saved in Swedish.
 var legacyStates = map[State]State{
 	"väntar":         Pending,
 	"kör":            Running,
@@ -37,35 +37,35 @@ var legacyStates = map[State]State{
 	"misslyckat":     Failed,
 }
 
-// Step är en åtgärd i planen.
+// Step is an action in the plan.
 type Step struct {
 	ID        string
 	Title     string
 	DependsOn []string
-	// Reads är de delar av företagsbeskrivningen (foretaget.yaml, ADR 0022)
-	// som steget läser, till exempel "dns" eller "anvandare". När de ändras
-	// körs steget om vid avstämningen. Svar på frågor behöver inte stå här:
-	// stegen som ställt eller läst en fråga körs om när svaret ändras.
+	// Reads are the parts of the company description (foretaget.yaml, ADR 0022)
+	// that the step reads, for example "dns" or "anvandare". When they change
+	// the step is rerun at reconciliation. Answers to questions need not be listed here:
+	// the steps that asked or read a question are rerun when the answer changes.
 	Reads []string
 	Run   func(ctx context.Context, sc *StepContext) error
 }
 
-// Question är en fråga som ett steg ställer till teknikern.
+// Question is a question that a step asks the technician.
 type Question struct {
-	// ID måste vara unikt i planen. Svaret sparas under detta ID.
+	// ID must be unique in the plan. The answer is saved under this ID.
 	ID      string   `json:"id"`
 	Prompt  string   `json:"prompt"`
 	Help    string   `json:"help,omitempty"`
 	Default string   `json:"default,omitempty"`
 	Choices []string `json:"choices,omitempty"`
-	// Secret gör att svaret inte sparas, till exempel för engångskoder.
+	// Secret means that the answer is not saved, for example for one-time codes.
 	Secret bool `json:"secret,omitempty"`
-	// Validate kontrollerar ett svar innan det godtas. Den körs utan lås och
-	// får ta tid.
+	// Validate checks an answer before it is accepted. It runs without a lock and
+	// may take time.
 	Validate func(string) error `json:"-"`
 }
 
-// Status är ett stegs synliga tillstånd.
+// Status is a step's visible state.
 type Status struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
@@ -79,42 +79,42 @@ type Status struct {
 	Finished  time.Time `json:"finished,omitzero"`
 }
 
-// Event skickas till prenumeranter när ett steg ändras.
+// Event is sent to subscribers when a step changes.
 type Event struct {
 	Step Status `json:"step"`
 }
 
-// Engine kör en plan.
+// Engine runs a plan.
 type Engine struct {
 	steps []Step
 	byID  map[string]*Step
 	store Store
 	log   *slog.Logger
-	// ancestors är varje stegs alla förfäder, direkta och indirekta.
+	// ancestors are each step's ancestors, direct and indirect.
 	ancestors map[string][]string
 
 	mu      sync.Mutex
 	status  map[string]*Status
 	answers map[string]string
-	waiting map[string]chan string // fråge-ID -> väntande steg
+	waiting map[string]chan string // question ID -> waiting step
 	subs    map[chan Event]struct{}
 	retry   chan struct{}
-	// asked är varifrån besvarade frågor kommer, för ChangeAnswer.
+	// asked is where answered questions come from, for ChangeAnswer.
 	asked map[string]*Asked
-	// previous är svar som ändras; de blir förslag när frågan ställs igen.
+	// previous are answers being changed; they become suggestions when the question is asked again.
 	previous map[string]string
-	// cancels avbryter steg som körs, så att ChangeAnswer kan starta om dem.
+	// cancels cancel running steps, so that ChangeAnswer can restart them.
 	cancels map[string]context.CancelFunc
-	// resetting är steg som avbryts av ChangeAnswer och ska köras om.
+	// resetting are steps that ChangeAnswer cancels and that should be rerun.
 	resetting map[string]bool
 	reopened  chan struct{}
 
-	// WaitForRetry gör att Run väntar på Retry i stället för att returnera
-	// ErrFailed när planen stannat på misslyckade steg.
+	// WaitForRetry makes Run wait for Retry instead of returning
+	// ErrFailed when the plan has stopped on failed steps.
 	WaitForRetry bool
 }
 
-// New validerar planen och läser in sparat tillstånd från store.
+// New validates the plan and reads saved state from store.
 func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -186,7 +186,7 @@ func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
 				cur.Title, cur.DependsOn = e.byID[id].Title, e.byID[id].DependsOn
 				cur.Question = nil
 				if cur.State == Running || cur.State == Asking {
-					cur.State = Pending // avbrutet; körs om
+					cur.State = Pending // interrupted; is rerun
 				}
 			}
 		}
@@ -235,12 +235,12 @@ func (e *Engine) checkCycles() error {
 	return nil
 }
 
-// ErrFailed returneras av Run när minst ett steg misslyckats och inget mer kan köras.
+// ErrFailed is returned by Run when at least one step has failed and nothing more can run.
 var ErrFailed = errors.New("the plan stopped at failed steps")
 
-// Run kör planen tills alla steg är klara, tills inget mer kan köras på grund
-// av misslyckade steg, eller tills ctx avbryts. Om WaitForRetry är satt väntar
-// Run i stället på att ett misslyckat steg körs om via Retry.
+// Run runs the plan until all steps are done, until nothing more can run because
+// of failed steps, or until ctx is cancelled. If WaitForRetry is set,
+// Run instead waits for a failed step to be rerun via Retry.
 func (e *Engine) Run(ctx context.Context) error {
 	done := make(chan string)
 	running := 0
@@ -278,7 +278,7 @@ func (e *Engine) Run(ctx context.Context) error {
 		}
 		if running == 0 {
 			if anyFailed && e.WaitForRetry {
-				// Vänta på Retry eller avbrott.
+				// Wait for Retry or cancellation.
 				select {
 				case <-ctx.Done():
 					return ctx.Err()
@@ -302,9 +302,9 @@ func (e *Engine) Run(ctx context.Context) error {
 	}
 }
 
-// depsDone är sant när alla förfäder är klara. Normalt räcker de direkta
-// beroendena, men efter ChangeAnswer kan ett tidigare steg köras om medan
-// stegen efter det fortfarande är klara.
+// depsDone is true when all ancestors are done. Normally the direct
+// dependencies are enough, but after ChangeAnswer an earlier step can be rerun while
+// the steps after it are still done.
 func (e *Engine) depsDone(s *Step) bool {
 	for _, d := range e.ancestors[s.ID] {
 		if e.status[d].State != Done {
@@ -315,8 +315,8 @@ func (e *Engine) depsDone(s *Step) bool {
 }
 
 func (e *Engine) runStep(ctx context.Context, s *Step, done chan<- string) {
-	sc := &StepContext{e: e, id: s.ID, Log: e.log.With("steg", s.ID)}
-	sc.Log.Info("steg startar")
+	sc := &StepContext{e: e, id: s.ID, Log: e.log.With("step", s.ID)}
+	sc.Log.Info("step starting")
 	sctx, cancel := context.WithCancel(ctx)
 	e.mu.Lock()
 	e.cancels[s.ID] = cancel
@@ -339,30 +339,30 @@ func (e *Engine) runStep(ctx context.Context, s *Step, done chan<- string) {
 	st.Question = nil
 	switch {
 	case reset:
-		// Ett svar som steget använder har ändrats. Steget körs om.
+		// An answer the step uses has changed. The step is rerun.
 		st.State = Pending
 		st.Message, st.Error, st.Progress = "running again with the changed answer", "", 0
-		sc.Log.Info("steg körs om efter ändrat svar")
+		sc.Log.Info("step runs again after a changed answer")
 	case err != nil && ctx.Err() != nil:
-		// Planen avbröts, till exempel vid avstängning. Steget körs om nästa gång.
+		// The plan was cancelled, for example at shutdown. The step is rerun next time.
 		st.State = Pending
 		st.Message = "avbrutet"
-		sc.Log.Warn("steg avbrutet")
+		sc.Log.Warn("step cancelled")
 	case err != nil:
 		st.State = Failed
 		st.Error = err.Error()
-		sc.Log.Error("steg misslyckades", "fel", err)
+		sc.Log.Error("step failed", "error", err)
 	default:
 		st.State = Done
 		st.Progress = 1
-		sc.Log.Info("steg klart")
+		sc.Log.Info("step done")
 	}
 	e.changedLocked(s.ID)
 	e.mu.Unlock()
 	done <- s.ID
 }
 
-// Retry sätter ett misslyckat steg till väntande så att det körs igen.
+// Retry sets a failed step to pending so that it runs again.
 func (e *Engine) Retry(id string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -382,7 +382,7 @@ func (e *Engine) Retry(id string) error {
 	return nil
 }
 
-// Answer besvarar en öppen fråga.
+// Answer answers an open question.
 func (e *Engine) Answer(questionID, value string) error {
 	e.mu.Lock()
 	if _, ok := e.waiting[questionID]; !ok {
@@ -399,8 +399,8 @@ func (e *Engine) Answer(questionID, value string) error {
 	}
 	e.mu.Unlock()
 
-	// Valideringen kan ta tid (till exempel en parning över nätet) och körs
-	// därför utan lås.
+	// Validation can take time (for example a pairing over the network) and therefore
+	// runs without a lock.
 	if len(q.Choices) > 0 && !contains(q.Choices, value) {
 		return fmt.Errorf("the answer must be one of %v", q.Choices)
 	}
@@ -423,11 +423,11 @@ func (e *Engine) Answer(questionID, value string) error {
 	}
 	delete(e.waiting, questionID)
 	e.saveLocked()
-	ch <- value // buffrad, blockerar inte
+	ch <- value // buffered, does not block
 	return nil
 }
 
-// Snapshot returnerar alla stegs status i planens ordning.
+// Snapshot returns all steps' status in the plan's order.
 func (e *Engine) Snapshot() []Status {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -438,9 +438,9 @@ func (e *Engine) Snapshot() []Status {
 	return out
 }
 
-// Subscribe ger en kanal med ändringar. Anropa den returnerade funktionen för
-// att sluta prenumerera. Långsamma prenumeranter tappar händelser men kan
-// alltid läsa Snapshot.
+// Subscribe gives a channel with changes. Call the returned function to
+// stop subscribing. Slow subscribers lose events but can
+// always read Snapshot.
 func (e *Engine) Subscribe() (<-chan Event, func()) {
 	ch := make(chan Event, 64)
 	e.mu.Lock()
@@ -496,18 +496,18 @@ func (e *Engine) saveLocked() {
 		}
 	}
 	if err := e.store.Save(snap); err != nil {
-		e.log.Error("kunde inte spara planens tillstånd", "fel", err)
+		e.log.Error("could not save the plan's state", "error", err)
 	}
 }
 
-// StepContext ges till ett steg medan det körs.
+// StepContext is given to a step while it runs.
 type StepContext struct {
 	e   *Engine
 	id  string
 	Log *slog.Logger
 }
 
-// Progress rapporterar hur långt steget kommit (0–1) och vad det gör.
+// Progress reports how far the step has got (0–1) and what it is doing.
 func (sc *StepContext) Progress(fraction float64, message string) {
 	sc.e.mu.Lock()
 	defer sc.e.mu.Unlock()
@@ -517,15 +517,15 @@ func (sc *StepContext) Progress(fraction float64, message string) {
 	sc.e.changedLocked(sc.id)
 }
 
-// Ask ställer en fråga och väntar på svaret. Om frågan redan besvarats, till
-// exempel före en omstart, returneras det sparade svaret direkt.
+// Ask asks a question and waits for the answer. If the question has already been answered, for
+// example before a restart, the saved answer is returned at once.
 func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
 	e := sc.e
 	e.mu.Lock()
 	if v, ok := e.answers[q.ID]; ok {
 		if a := e.asked[q.ID]; a == nil {
-			// Svaret kom från företagsbeskrivningen (Preset): det första steget
-			// som frågar räknas som det som ställde frågan.
+			// The answer came from the company description (Preset): the first step
+			// that asks counts as the one that asked the question.
 			e.asked[q.ID] = &Asked{Step: sc.id, Prompt: q.Prompt, Choices: q.Choices}
 			e.saveLocked()
 		} else if a.Step != sc.id && !contains(a.Readers, sc.id) {
@@ -560,8 +560,8 @@ func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
 		e.mu.Unlock()
 		return v, nil
 	case <-ctx.Done():
-		// Steget kan ha avbrutit frågan själv (till exempel när det fått
-		// svaret på annat sätt) och fortsätter då att köra.
+		// The step may have cancelled the question itself (for example when it got
+		// the answer some other way) and then keeps running.
 		e.mu.Lock()
 		delete(e.waiting, q.ID)
 		if st.Question != nil && st.Question.ID == q.ID {
@@ -574,7 +574,7 @@ func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
 	}
 }
 
-// Answers returnerar alla sparade svar, sorterade efter fråge-ID.
+// Answers returns all saved answers, sorted by question ID.
 func (e *Engine) Answers() map[string]string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -599,21 +599,21 @@ func contains(xs []string, x string) bool {
 	return false
 }
 
-// Answered är en besvarad fråga som teknikern kan se och kanske ändra.
+// Answered is an answered question that the technician can see and perhaps change.
 type Answered struct {
 	ID      string   `json:"id"`
 	Prompt  string   `json:"prompt"`
 	Value   string   `json:"value"`
 	Choices []string `json:"choices,omitempty"`
 	Step    string   `json:"step"`
-	// Rerun är titlarna på stegen som körs om om svaret ändras.
+	// Rerun are the titles of the steps that are rerun if the answer changes.
 	Rerun []string `json:"rerun,omitempty"`
-	// Blocked säger varför svaret inte kan ändras, om det inte kan det.
+	// Blocked says why the answer cannot be changed, if it cannot.
 	Blocked string `json:"blocked,omitempty"`
 }
 
-// AnsweredQuestions ger de sparade svaren i planens ordning, med vad som
-// händer om de ändras. Hemliga svar sparas inte och syns inte.
+// AnsweredQuestions gives the saved answers in the plan's order, with what
+// happens if they change. Secret answers are not saved and are not shown.
 func (e *Engine) AnsweredQuestions() []Answered {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -652,10 +652,10 @@ func (e *Engine) title(id string) string {
 	return id
 }
 
-// affectedLocked ger stegen som måste köras om när svaret på questionID
-// ändras: steget som ställde frågan och stegen som läst svaret. Svaret kan inte
-// ändras om ett annat steg redan har kört klart med det, eller om något av
-// stegen arbetar just nu.
+// affectedLocked gives the steps that must be rerun when the answer to questionID
+// changes: the step that asked the question and the steps that read the answer. The answer cannot
+// be changed if another step has already finished with it, or if any of
+// the steps is working right now.
 func (e *Engine) affectedLocked(questionID string) ([]string, error) {
 	if _, ok := e.answers[questionID]; !ok {
 		return nil, fmt.Errorf("the question %q is not answered", questionID)
@@ -684,9 +684,9 @@ func (e *Engine) affectedLocked(questionID string) ([]string, error) {
 	return ids, nil
 }
 
-// ChangeAnswer tar bort svaret på questionID så att steget som ställde frågan
-// ställer den igen, med det gamla svaret som förslag. Steget och stegen som
-// läst svaret körs om; steg som väntar på svar avbryts först.
+// ChangeAnswer removes the answer to questionID so that the step that asked the question
+// asks it again, with the old answer as a suggestion. The step and the steps that
+// read the answer are rerun; steps waiting for answers are cancelled first.
 func (e *Engine) ChangeAnswer(questionID string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -713,7 +713,7 @@ func (e *Engine) ChangeAnswer(questionID string) error {
 			e.changedLocked(id)
 		}
 	}
-	e.log.Info("svar ändras", "fråga", questionID, "steg", ids)
+	e.log.Info("answer changing", "question", questionID, "steps", ids)
 	e.saveLocked()
 	for _, ch := range []chan struct{}{e.retry, e.reopened} {
 		select {
@@ -724,6 +724,6 @@ func (e *Engine) ChangeAnswer(questionID string) error {
 	return nil
 }
 
-// Reopened signalerar när ChangeAnswer gjort om steg till väntande. En Run som
-// redan returnerat (planen var klar) behöver då startas igen.
+// Reopened signals when ChangeAnswer has turned steps back to pending. A Run that
+// has already returned (the plan was done) then needs to be started again.
 func (e *Engine) Reopened() <-chan struct{} { return e.reopened }

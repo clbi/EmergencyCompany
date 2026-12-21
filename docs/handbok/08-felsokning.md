@@ -1,6 +1,6 @@
 # 8. Troubleshooting
 
-The conductor's error messages are in English. The installer's messages are in Swedish and are given as they appear, followed by their English meaning.
+The error messages of the conductor and the installer are in English.
 
 ## General
 
@@ -8,7 +8,7 @@ The conductor's error messages are in English. The installer's messages are in S
 - The conductor saves answers and state. Restarting the conductor or the host does no harm; the plan continues.
 - A wrong answer is changed under **Answered questions** on the Plan page, as long as no other step has finished with it (see [chapter 3](03-planen.md)). If the answer has already been used the list says by which steps, and then the conductor and host must be reinstalled.
 - Once socd is running all logs are there, searchable, including those from the build (they are buffered until socd answers).
-- The conductor and hosts are hardened ([ADR 0016](../adr/0016-hardning.md)). The conductor's GUI is reached only on port 8080 and everything else into the conductor is closed. The hosts only let in the host agent (7443) and the ports the services on them need. If a service doesn't answer from the network but is running: look for lines with `ec-brandvagg nekad` (denied) in the host's log in socd, where the blocked port shows. A local account is locked for 15 minutes after five wrong passwords, and an idle shell is logged out after 15 minutes.
+- The conductor and hosts are hardened ([ADR 0016](../adr/0016-hardning.md)). The conductor's GUI is reached only on port 8080 and everything else into the conductor is closed. The hosts only let in the host agent (7443) and the ports the services on them need. If a service doesn't answer from the network but is running: look for lines with `ec-firewall denied` (older versions: `ec-brandvagg nekad`) in the host's log in socd, where the blocked port shows. A local account is locked for 15 minutes after five wrong passwords, and an idle shell is logged out after 15 minutes.
 - When a service doesn't start, the step's error shows the last lines of the service's log. The whole log for each service is on the **Computers** page (*Show log*), even before socd is running. You never need a shell on the host.
 
 ## The installation
@@ -16,9 +16,9 @@ The conductor's error messages are in English. The installer's messages are in S
 | Symptom | Cause and remedy |
 |---|---|
 | The machine doesn't boot from the USB stick | UEFI is required and Secure Boot must be turned off. |
-| "hittade ingen disk att installera på" (found no disk to install on) | No internal disk is visible. Check the disk controller (RAID mode → AHCI/HBA). |
+| "found no disk to install on" | No internal disk is visible. Check the disk controller (RAID mode → AHCI/HBA). |
 | Boots from the USB stick but not from the disk after installation | The disk controller is missing in the initrd (for example hardware RAID). Use another machine. |
-| "en installation pågår redan på en annan skärm" (an installation is already running on another screen) | The installer runs both on the screen and on the serial port. Use the one that is already running. |
+| "an installation is already running on another screen" | The installer runs both on the screen and on the serial port. Use the one that is already running. |
 
 ## Pairing the host
 
@@ -59,5 +59,5 @@ The conductor's error messages are in English. The installer's messages are in S
 | "the domain controller is not responding" | Samba AD's first start takes a minute or so. **Try again**. |
 | The user can't sign in to a Samba AD computer | The password is changed in the directory and synced every minute. Wait a minute after a new password. |
 | No Windows VMs are installed | The host lacks virtualisation (VT-x/AMD-V in the firmware). |
-| A computer has *error* in the VPN column | The error is in the column Errors. *WireGuard för Windows är inte installerat ännu* (WireGuard for Windows is not installed yet) goes away after the next check-in at the office. If the tunnel doesn't come up from home: check that UDP 51820 reaches the router and that the address in the VPN step is the public one. |
+| A computer has *error* in the VPN column | The error is in the column Errors. *WireGuard for Windows is not installed yet* goes away after the next check-in at the office. If the tunnel doesn't come up from home: check that UDP 51820 reaches the router and that the address in the VPN step is the public one. |
 | A computer says *uppe* (up) although it is at the office | The computer can't find client management at its LAN address. Check that client management is running; the agent asks again within ten minutes. The tunnel works at the office too, but the traffic takes a detour through the router. |

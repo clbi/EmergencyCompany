@@ -15,15 +15,15 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/idp"
 )
 
-// Authenticator kontrollerar lösenord, t.ex. idp.LDAPDirectory.
+// Authenticator checks passwords, e.g. idp.LDAPDirectory.
 type Authenticator interface {
 	Authenticate(uid, password string) (idp.Identity, error)
 }
 
-// Client är en accesspunkt eller switch som får fråga servern.
+// Client is an access point or switch that may query the server.
 type Client struct {
 	Name string `json:"name"`
-	// Address är en IP-adress eller ett nät i CIDR-form.
+	// Address is an IP address or a network in CIDR form.
 	Address string `json:"address"`
 	Secret  string `json:"secret"`
 }
@@ -57,7 +57,7 @@ type Server struct {
 }
 
 type cached struct {
-	resp    []byte // nil medan begäran behandlas
+	resp    []byte // nil while the request is processed
 	expires time.Time
 }
 
@@ -73,8 +73,8 @@ type session struct {
 	outer    string
 }
 
-// NewServer skapar servern. groups begränsar, om angivet, vilka grupper
-// som får logga in.
+// NewServer creates the server. groups restricts, if given, which groups
+// may sign in.
 func NewServer(clients []Client, cert tls.Certificate, auth Authenticator, groups []string, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -86,17 +86,17 @@ func NewServer(clients []Client, cert tls.Certificate, auth Authenticator, group
 		if a, err := netip.ParseAddr(c.Address); err == nil {
 			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
 		} else if p, err = netip.ParsePrefix(c.Address); err != nil {
-			return nil, fmt.Errorf("klienten %s: ogiltig adress %q", c.Name, c.Address)
+			return nil, fmt.Errorf("the client %s: invalid address %q", c.Name, c.Address)
 		}
 		if len(c.Secret) < 16 {
-			return nil, fmt.Errorf("klienten %s: hemligheten måste vara minst 16 tecken", c.Name)
+			return nil, fmt.Errorf("the client %s: the secret must be at least 16 characters", c.Name)
 		}
 		s.clients = append(s.clients, clientEntry{c.Name, p.Masked(), []byte(c.Secret)})
 	}
 	s.tls = &tls.Config{
 		Certificates: []tls.Certificate{cert},
 		MinVersion:   tls.VersionTLS12,
-		// EAP-TTLS med TLS 1.3 (RFC 9427) stöds inte av alla klienter än.
+		// EAP-TTLS with TLS 1.3 (RFC 9427) is not supported by all clients yet.
 		MaxVersion:             tls.VersionTLS12,
 		SessionTicketsDisabled: true,
 	}
@@ -113,7 +113,7 @@ func (s *Server) client(addr netip.Addr) *clientEntry {
 	return nil
 }
 
-// Serve tar emot paket tills pc stängs.
+// Serve receives packets until pc is closed.
 func (s *Server) Serve(pc net.PacketConn) error {
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
@@ -157,8 +157,8 @@ func (s *Server) prune() {
 	}
 }
 
-// Handle behandlar ett paket och returnerar svaret, eller nil om paketet
-// ska ignoreras.
+// Handle processes a packet and returns the response, or nil if the packet
+// should be ignored.
 func (s *Server) Handle(raw []byte, from net.Addr) []byte {
 	ap, err := netip.ParseAddrPort(from.String())
 	if err != nil {
@@ -166,7 +166,7 @@ func (s *Server) Handle(raw []byte, from net.Addr) []byte {
 	}
 	cl := s.client(ap.Addr())
 	if cl == nil {
-		s.log.Warn("paket från okänd klient ignoreras", "från", ap.Addr().String())
+		s.log.Warn("packet from unknown client ignored", "from", ap.Addr().String())
 		return nil
 	}
 	req, err := parsePacket(raw)
@@ -174,14 +174,14 @@ func (s *Server) Handle(raw []byte, from net.Addr) []byte {
 		return nil
 	}
 	if !messageAuthenticatorOK(raw, cl.secret) {
-		s.log.Warn("paket med fel eller saknad Message-Authenticator ignoreras (fel hemlighet?)", "klient", cl.name)
+		s.log.Warn("packet with wrong or missing Message-Authenticator ignored (wrong secret?)", "client", cl.name)
 		return nil
 	}
 	key := ap.String() + string(req.id) + string(req.auth[:])
 	s.mu.Lock()
 	if c, ok := s.recent[key]; ok {
 		s.mu.Unlock()
-		return c.resp // omsändning: samma svar igen, eller inget om det pågår
+		return c.resp // retransmission: the same response again, or nothing if it is ongoing
 	}
 	s.recent[key] = &cached{expires: s.now().Add(duplicateTTL)}
 	s.mu.Unlock()
@@ -194,7 +194,7 @@ func (s *Server) Handle(raw []byte, from net.Addr) []byte {
 }
 
 func (s *Server) reject(req *packet, cl *clientEntry, eapID byte, why string, args ...any) []byte {
-	s.log.Info("inloggning nekad", append([]any{"orsak", why, "klient", cl.name, "enhet", string(req.get(attrCallingStationID))}, args...)...)
+	s.log.Info("sign-in denied", append([]any{"reason", why, "client", cl.name, "device", string(req.get(attrCallingStationID))}, args...)...)
 	return response(req, codeAccessReject, []attr{{attrEAPMessage, (&eapPacket{code: eapFailure, id: eapID}).marshal()}}, cl.secret)
 }
 
@@ -208,16 +208,16 @@ func (s *Server) challenge(req *packet, cl *clientEntry, state string, e *eapPac
 func (s *Server) handleAccess(req *packet, cl *clientEntry) []byte {
 	raw := req.joined(attrEAPMessage)
 	if raw == nil {
-		return s.reject(req, cl, 0, "bara EAP stöds")
+		return s.reject(req, cl, 0, "only EAP is supported")
 	}
 	e, err := parseEAP(raw)
 	if err != nil || e.code != eapResponse {
-		return s.reject(req, cl, 0, "ogiltigt EAP-paket")
+		return s.reject(req, cl, 0, "invalid EAP packet")
 	}
 	state := string(req.get(attrState))
 	if state == "" {
 		if e.typ != eapTypeIdentity {
-			return s.reject(req, cl, e.id, "EAP utan identitet")
+			return s.reject(req, cl, e.id, "EAP without identity")
 		}
 		return s.start(req, cl, e)
 	}
@@ -225,27 +225,27 @@ func (s *Server) handleAccess(req *packet, cl *clientEntry) []byte {
 	ss := s.sessions[state]
 	s.mu.Unlock()
 	if ss == nil || ss.client != cl.name {
-		return s.reject(req, cl, e.id, "okänd eller utgången session")
+		return s.reject(req, cl, e.id, "unknown or expired session")
 	}
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
 	ss.lastSeen = s.now()
 	if e.id != ss.eapID {
-		return s.reject(req, cl, e.id, "fel EAP-id")
+		return s.reject(req, cl, e.id, "wrong EAP id")
 	}
 	if e.typ == eapTypeNak {
 		s.endSession(state)
-		return s.reject(req, cl, e.id, "enheten stöder inte EAP-TTLS; välj TTLS med PAP i Wi-Fi-inställningarna", "användare", ss.outer)
+		return s.reject(req, cl, e.id, "the device does not support EAP-TTLS; choose TTLS with PAP in the Wi-Fi settings", "user", ss.outer)
 	}
 	if e.typ != eapTypeTTLS || len(e.data) < 1 {
 		s.endSession(state)
-		return s.reject(req, cl, e.id, "oväntad EAP-typ")
+		return s.reject(req, cl, e.id, "unexpected EAP type")
 	}
 	flags, data := e.data[0], e.data[1:]
 	if flags&ttlsLength != 0 {
 		if len(data) < 4 {
 			s.endSession(state)
-			return s.reject(req, cl, e.id, "ogiltigt TTLS-paket")
+			return s.reject(req, cl, e.id, "invalid TTLS packet")
 		}
 		data = data[4:]
 	}
@@ -253,14 +253,14 @@ func (s *Server) handleAccess(req *packet, cl *clientEntry) []byte {
 		ss.inBuf = append(ss.inBuf, data...)
 		if len(ss.inBuf) > maxTLSMessage {
 			s.endSession(state)
-			return s.reject(req, cl, e.id, "för stort TLS-meddelande")
+			return s.reject(req, cl, e.id, "TLS message too large")
 		}
 		return s.next(req, cl, state, ss)
 	}
 	full := append(ss.inBuf, data...)
 	ss.inBuf = nil
 	if len(full) == 0 {
-		// Kvittens på ett fragment från oss.
+		// Acknowledgement of a fragment from us.
 		if ss.outSent < len(ss.out) {
 			return s.next(req, cl, state, ss)
 		}
@@ -268,12 +268,12 @@ func (s *Server) handleAccess(req *packet, cl *clientEntry) []byte {
 			return s.finish(req, cl, state, ss, e.id)
 		}
 		s.endSession(state)
-		return s.reject(req, cl, e.id, "tomt TTLS-svar mitt i handskakningen")
+		return s.reject(req, cl, e.id, "empty TTLS response in the middle of the handshake")
 	}
 	out, res := ss.engine.step(full, stepTimeout)
 	if res != nil && res.err != nil {
 		s.endSession(state)
-		return s.reject(req, cl, e.id, "inloggningen misslyckades", "användare", res.user, "fel", res.err)
+		return s.reject(req, cl, e.id, "the sign-in failed", "user", res.user, "error", res.err)
 	}
 	if len(out) > 0 {
 		ss.out, ss.outSent = out, 0
@@ -292,14 +292,14 @@ func (s *Server) start(req *packet, cl *clientEntry, e *eapPacket) []byte {
 	if len(s.sessions) >= maxSessions {
 		s.mu.Unlock()
 		ss.engine.close()
-		return s.reject(req, cl, e.id, "för många pågående inloggningar")
+		return s.reject(req, cl, e.id, "too many ongoing sign-ins")
 	}
 	s.sessions[state] = ss
 	s.mu.Unlock()
 	return s.challenge(req, cl, state, &eapPacket{code: eapRequest, id: ss.eapID, typ: eapTypeTTLS, data: []byte{ttlsStart}})
 }
 
-// next skickar nästa fragment av ss.out, eller en tom kvittens.
+// next sends the next fragment of ss.out, or an empty acknowledgement.
 func (s *Server) next(req *packet, cl *clientEntry, state string, ss *session) []byte {
 	ss.eapID++
 	rest := ss.out[ss.outSent:]
@@ -329,7 +329,7 @@ func (s *Server) finish(req *packet, cl *clientEntry, state string, ss *session,
 	s.endSession(state)
 	r := ss.engine.finished
 	if r.err != nil {
-		return s.reject(req, cl, eapID, "inloggningen misslyckades", "användare", r.user, "fel", r.err)
+		return s.reject(req, cl, eapID, "the sign-in failed", "user", r.user, "error", r.err)
 	}
 	attrs := []attr{
 		{attrEAPMessage, (&eapPacket{code: eapSuccess, id: eapID}).marshal()},
@@ -337,7 +337,7 @@ func (s *Server) finish(req *packet, cl *clientEntry, state string, ss *session,
 		mppeKey(msMPPERecvKey, r.msk[:32], cl.secret, req.auth),
 		mppeKey(msMPPESendKey, r.msk[32:64], cl.secret, req.auth),
 	}
-	s.log.Info("inloggning godkänd", "användare", r.user, "klient", cl.name, "enhet", string(req.get(attrCallingStationID)))
+	s.log.Info("sign-in approved", "user", r.user, "client", cl.name, "device", string(req.get(attrCallingStationID)))
 	return response(req, codeAccessAccept, attrs, cl.secret)
 }
 
@@ -350,8 +350,8 @@ func (s *Server) endSession(state string) {
 	}
 }
 
-// inner kör fas 2 i tunneln: läser User-Name och User-Password och
-// kontrollerar dem mot katalogen.
+// inner runs phase 2 in the tunnel: reads User-Name and User-Password and
+// checks them against the directory.
 func (s *Server) inner(c *tls.Conn) result {
 	var buf []byte
 	tmp := make([]byte, 4096)
@@ -359,7 +359,7 @@ func (s *Server) inner(c *tls.Conn) result {
 	for {
 		n, err := c.Read(tmp)
 		if err != nil {
-			return result{err: fmt.Errorf("läs fas 2: %w", err)}
+			return result{err: fmt.Errorf("read phase 2: %w", err)}
 		}
 		buf = append(buf, tmp[:n]...)
 		u, p, ok, err := parseAVPs(buf)
@@ -371,18 +371,18 @@ func (s *Server) inner(c *tls.Conn) result {
 			break
 		}
 		if len(buf) > maxInnerBuffer {
-			return result{err: errors.New("för stort fas 2-meddelande")}
+			return result{err: errors.New("phase 2 message too large")}
 		}
 	}
 	if user == "" || password == "" {
-		return result{user: user, err: errors.New("användarnamn eller lösenord saknas i tunneln (använd PAP)")}
+		return result{user: user, err: errors.New("user name or password missing in the tunnel (use PAP)")}
 	}
 	id, err := s.auth.Authenticate(user, password)
 	if err != nil {
 		return result{user: user, err: err}
 	}
 	if len(s.groups) > 0 && !slices.ContainsFunc(id.Groups, func(g string) bool { return slices.Contains(s.groups, g) }) {
-		return result{user: id.UID, err: fmt.Errorf("inte medlem i någon av grupperna %v", s.groups)}
+		return result{user: id.UID, err: fmt.Errorf("not a member of any of the groups %v", s.groups)}
 	}
 	st := c.ConnectionState()
 	msk, err := st.ExportKeyingMaterial("ttls keying material", nil, 64)

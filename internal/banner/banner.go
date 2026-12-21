@@ -1,6 +1,6 @@
-// Package banner skriver meddelanden till maskinens skärmar, så att
-// teknikern ser till exempel parningskoden eller dirigentens adress utan att
-// logga in.
+// Package banner writes messages to the machine's screens, so that the
+// technician sees for example the pairing code or the conductor's address without
+// signing in.
 package banner
 
 import (
@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// Write skriver text till varje terminal i ttys (till exempel /dev/tty1 och
-// /dev/ttyS0) och till w. Terminaler som inte går att öppna hoppas över.
+// Write writes text to each terminal in ttys (for example /dev/tty1 and
+// /dev/ttyS0) and to w. Terminals that cannot be opened are skipped.
 func Write(w io.Writer, ttys []string, text string) {
 	if w != nil {
 		_, _ = io.WriteString(w, text)

@@ -1,9 +1,9 @@
 package main
 
-// Våra program från den signerade releasen (ADR 0021): dirigenten letar
-// efter en ny release varje natt och hämtar den. I underhållsfönstret får
-// värdarna programmen en i taget, sedan startas tjänsterna om med den nya
-// ec-svc och sist uppdaterar dirigenten sig själv.
+// Our programs from the signed release (ADR 0021): the conductor looks
+// for a new release every night and fetches it. In the maintenance window
+// the hosts get the programs one at a time, then the services are restarted with the new
+// ec-svc and last the conductor updates itself.
 
 import (
 	"context"
@@ -18,11 +18,11 @@ import (
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
-// programHour är när dirigenten letar efter en ny release, efter nattens
-// säkerhetsuppdateringar.
+// programHour is when the conductor looks for a new release, after the night's
+// security updates.
 const programHour = 4
 
-// programUpdates är den hämtade releasen.
+// programUpdates is the fetched release.
 type programUpdates struct {
 	log     *slog.Logger
 	dir     string
@@ -31,7 +31,7 @@ type programUpdates struct {
 
 	mu     sync.Mutex
 	staged *release.Manifest
-	// kernel är kärnan i den hämtade releasen, om den har någon.
+	// kernel is the kernel in the fetched release, if it has one.
 	kernel  string
 	checked time.Time
 	err     string
@@ -48,7 +48,7 @@ func newProgramUpdates(stateDir string, log *slog.Logger) *programUpdates {
 	return p
 }
 
-// Run letar efter en ny release en kvart efter start och sedan varje natt.
+// Run looks for a new release a quarter of an hour after start and then every night.
 func (p *programUpdates) Run(ctx context.Context) {
 	wait := 15 * time.Minute
 	for {
@@ -69,7 +69,7 @@ func (p *programUpdates) Run(ctx context.Context) {
 	}
 }
 
-// Check hämtar den senaste releasen om den är nyare än dirigenten.
+// Check fetches the latest release if it is newer than the conductor.
 func (p *programUpdates) Check(ctx context.Context) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
@@ -82,11 +82,11 @@ func (p *programUpdates) Check(ctx context.Context) {
 		p.err = "this build has no release key and does not update itself"
 	case err != nil:
 		p.err = err.Error()
-		p.log.Warn("kan inte hämta ny version av programmen", "fel", err)
+		p.log.Warn("cannot download a new version of the programs", "error", err)
 	default:
 		p.err = ""
 		if m != nil && (p.staged == nil || p.staged.Version != m.Version) {
-			p.log.Info("ny version av programmen hämtad, installeras i underhållsfönstret", "version", m.Version, "nu", p.current)
+			p.log.Info("new version of the programs downloaded, installed in the maintenance window", "version", m.Version, "now", p.current)
 		}
 		p.staged = m
 		p.kernel = ""
@@ -98,8 +98,8 @@ func (p *programUpdates) Check(ctx context.Context) {
 	}
 }
 
-// kernelOf är kärnans version i en hämtad release, tom om den inte har
-// någon kärna.
+// kernelOf is the kernel's version in a fetched release, empty if it has
+// no kernel.
 func kernelOf(b programuppdatering.Bundle) string {
 	if b.Kernel == "" {
 		return ""
@@ -108,7 +108,7 @@ func kernelOf(b programuppdatering.Bundle) string {
 	return v
 }
 
-// Staged ger den hämtade releasen, om den är nyare än dirigenten.
+// Staged gives the fetched release, if it is newer than the conductor.
 func (p *programUpdates) Staged() (programuppdatering.Bundle, *release.Manifest, bool) {
 	p.mu.Lock()
 	m := p.staged
@@ -123,7 +123,7 @@ func (p *programUpdates) Staged() (programuppdatering.Bundle, *release.Manifest,
 	return b, m, true
 }
 
-// Status är det sidan Datorer visar: den hämtade versionen och dess kärna.
+// Status is what the Computers page shows: the fetched version and its kernel.
 func (p *programUpdates) Status() (available, kernel string, checked time.Time, errText string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

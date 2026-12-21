@@ -1,18 +1,18 @@
-// Package firewall gör värden till router mellan företagets nät (LAN) och
-// internet (WAN). Den lägger nftables-regler via netlink:
+// Package firewall makes the host the router between the company network (LAN) and
+// the internet (WAN). It adds nftables rules via netlink:
 //
-//   - Inkommande från WAN nekas, utom svar på egen trafik, ICMP, DHCP-svar
-//     och de öppningar dirigenten bestämt (OpenPorts).
-//   - Trafik från LAN ut mot WAN tillåts och NAT:as (masquerade).
-//   - Trafik från WAN in mot LAN tillåts bara som svar eller via
-//     portvidarebefordringar (Forwards).
+//   - Incoming from WAN is denied, except replies to own traffic, ICMP, DHCP replies
+//     and the openings the conductor has decided (OpenPorts).
+//   - Traffic from LAN out to WAN is allowed and NATed (masquerade).
+//   - Traffic from WAN in to LAN is only allowed as replies or via
+//     port forwards (Forwards).
 //
-// Övrig trafik på värden (mellan containrar, VM:ar och LAN) lämnas orörd så
-// att brandväggen bara styr gränsen mot internet. Reglerna ligger kvar om
-// tjänsten stannar, så att gränsen inte öppnas av misstag.
+// Other traffic on the host (between containers, VMs and LAN) is left alone so
+// that the firewall only controls the border to the internet. The rules remain if
+// the service stops, so that the border is not opened by mistake.
 //
-// IP-forwarding slås på av värdagenten (Workload.IPForward), eftersom
-// /proc/sys är skrivskyddat i containern.
+// IP forwarding is turned on by the host agent (Workload.IPForward), since
+// /proc/sys is read-only in the container.
 package firewall
 
 import (
@@ -28,42 +28,42 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens konfiguration.
+// Config is the service's configuration.
 type Config struct {
-	// WAN är nätverkskortet mot internet, till exempel "enp1s0".
+	// WAN is the network card towards the internet, for example "enp1s0".
 	WAN string `json:"wan"`
-	// LAN är nätverkskortet mot företagets nät, till exempel "enp2s0".
+	// LAN is the network card towards the company network, for example "enp2s0".
 	LAN string `json:"lan"`
-	// LANAddress är routerns adress i LAN med prefix, till exempel
-	// "10.20.0.1/24". Den sätts på LAN-kortet om den saknas. Nätet som NAT:as
-	// räknas fram ur den.
+	// LANAddress is the router's address in the LAN with prefix, for example
+	// "10.20.0.1/24". It is set on the LAN card if it is missing. The network that is NATed
+	// is worked out from it.
 	LANAddress string `json:"lanAddress"`
-	// ServiceAddresses är fler adresser i LAN som sätts på LAN-kortet, för
-	// tjänster med egen adress (till exempel id och chatt), utan prefix.
+	// ServiceAddresses are more addresses in the LAN that are set on the LAN card, for
+	// services with their own address (for example id and chatt), without prefix.
 	ServiceAddresses []string `json:"serviceAddresses,omitempty"`
-	// OpenPorts är tjänster på värden som ska nås från internet.
+	// OpenPorts are services on the host that should be reachable from the internet.
 	OpenPorts []Port `json:"openPorts,omitempty"`
-	// Forwards skickar vidare trafik från internet till en dator i LAN.
+	// Forwards forward traffic from the internet to a computer in the LAN.
 	Forwards []Forward `json:"forwards,omitempty"`
 }
 
-// Port är en öppning i brandväggen.
+// Port is an opening in the firewall.
 type Port struct {
-	Proto string `json:"proto"` // "tcp" eller "udp"
+	Proto string `json:"proto"` // "tcp" or "udp"
 	Port  uint16 `json:"port"`
 }
 
-// Forward är en portvidarebefordring från WAN till en adress i LAN.
+// Forward is a port forward from WAN to an address in the LAN.
 type Forward struct {
 	Proto string `json:"proto"`
 	Port  uint16 `json:"port"`
-	// To är mål i LAN, till exempel "10.20.0.10:443". Utan port används Port.
+	// To is the target in the LAN, for example "10.20.0.10:443". Without a port, Port is used.
 	To string `json:"to"`
 }
 
 var ifnameRE = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,15}$`)
 
-// rules är en validerad konfiguration.
+// rules is a validated configuration.
 type rules struct {
 	wan, lan string
 	lanAddr  netip.Prefix
@@ -85,37 +85,37 @@ func protoNum(p string) (uint8, error) {
 	case "udp":
 		return 17, nil
 	}
-	return 0, fmt.Errorf("okänt protokoll %q, använd tcp eller udp", p)
+	return 0, fmt.Errorf("unknown protocol %q, use tcp or udp", p)
 }
 
 func (c Config) validate() (rules, error) {
 	var r rules
 	var errs []error
 	if !ifnameRE.MatchString(c.WAN) {
-		errs = append(errs, fmt.Errorf("ogiltigt WAN-kort %q", c.WAN))
+		errs = append(errs, fmt.Errorf("invalid WAN card %q", c.WAN))
 	}
 	if !ifnameRE.MatchString(c.LAN) {
-		errs = append(errs, fmt.Errorf("ogiltigt LAN-kort %q", c.LAN))
+		errs = append(errs, fmt.Errorf("invalid LAN card %q", c.LAN))
 	}
 	if c.WAN == c.LAN && c.WAN != "" {
-		errs = append(errs, errors.New("WAN och LAN kan inte vara samma kort"))
+		errs = append(errs, errors.New("WAN and LAN cannot be the same card"))
 	}
 	p, err := netip.ParsePrefix(c.LANAddress)
 	if err != nil || !p.Addr().Is4() || p.Bits() < 8 || p.Bits() > 30 || p.Addr() == p.Masked().Addr() {
-		errs = append(errs, fmt.Errorf("ogiltig LAN-adress %q, ange till exempel 10.20.0.1/24", c.LANAddress))
+		errs = append(errs, fmt.Errorf("invalid LAN address %q, give for example 10.20.0.1/24", c.LANAddress))
 	}
 	r.wan, r.lan, r.lanAddr = c.WAN, c.LAN, p
 	for _, a := range c.ServiceAddresses {
 		ad, err := netip.ParseAddr(a)
 		if err != nil || !p.Masked().Contains(ad) || ad == p.Addr() || ad == p.Masked().Addr() {
-			errs = append(errs, fmt.Errorf("tjänsteadressen %q ligger inte i LAN %s", a, p.Masked()))
+			errs = append(errs, fmt.Errorf("the service address %q is not in the LAN %s", a, p.Masked()))
 			continue
 		}
 		r.extra = append(r.extra, netip.PrefixFrom(ad, p.Bits()))
 	}
 	for _, o := range c.OpenPorts {
 		if _, err := protoNum(o.Proto); err != nil || o.Port == 0 {
-			errs = append(errs, fmt.Errorf("ogiltig öppning %s/%d", o.Proto, o.Port))
+			errs = append(errs, fmt.Errorf("invalid opening %s/%d", o.Proto, o.Port))
 			continue
 		}
 		r.open = append(r.open, Port{Proto: strings.ToLower(o.Proto), Port: o.Port})
@@ -123,20 +123,20 @@ func (c Config) validate() (rules, error) {
 	for _, f := range c.Forwards {
 		proto, err := protoNum(f.Proto)
 		if err != nil || f.Port == 0 {
-			errs = append(errs, fmt.Errorf("ogiltig vidarebefordring %s/%d", f.Proto, f.Port))
+			errs = append(errs, fmt.Errorf("invalid forward %s/%d", f.Proto, f.Port))
 			continue
 		}
 		to, err := netip.ParseAddrPort(f.To)
 		if err != nil {
 			a, aerr := netip.ParseAddr(f.To)
 			if aerr != nil {
-				errs = append(errs, fmt.Errorf("ogiltigt mål %q för %s/%d", f.To, f.Proto, f.Port))
+				errs = append(errs, fmt.Errorf("invalid target %q for %s/%d", f.To, f.Proto, f.Port))
 				continue
 			}
 			to = netip.AddrPortFrom(a, f.Port)
 		}
 		if !to.Addr().Is4() || !p.Contains(to.Addr()) {
-			errs = append(errs, fmt.Errorf("målet %s ligger inte i LAN %s", to.Addr(), p.Masked()))
+			errs = append(errs, fmt.Errorf("the target %s is not in the LAN %s", to.Addr(), p.Masked()))
 			continue
 		}
 		r.forwards = append(r.forwards, forward{proto: proto, port: f.Port, to: to})
@@ -144,11 +144,11 @@ func (c Config) validate() (rules, error) {
 	return r, errors.Join(errs...)
 }
 
-// Service är brandväggs- och routertjänsten. Den behöver värdens nätverk och
+// Service is the firewall and router service. It needs the host's network and
 // CAP_NET_ADMIN.
 var Service = svc.Service{
 	Name:        "firewall",
-	Description: "brandvägg och router mellan LAN och internet (nftables)",
+	Description: "firewall and router between the LAN and the internet (nftables)",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config
 		if err := env.Config(&cfg); err != nil {
@@ -160,29 +160,29 @@ var Service = svc.Service{
 		}
 		for _, name := range []string{r.wan, r.lan} {
 			if _, err := net.InterfaceByName(name); err != nil {
-				return fmt.Errorf("nätverkskortet %s finns inte: %w", name, err)
+				return fmt.Errorf("the network card %s does not exist: %w", name, err)
 			}
 		}
 		if err := ensureLANAddresses(r); err != nil {
-			return fmt.Errorf("kunde inte sätta LAN-adress: %w", err)
+			return fmt.Errorf("could not set the LAN address: %w", err)
 		}
 		if err := apply(r); err != nil {
-			return fmt.Errorf("kunde inte lägga brandväggsregler: %w", err)
+			return fmt.Errorf("could not add firewall rules: %w", err)
 		}
-		env.Log.Info("brandväggen är aktiv", "wan", r.wan, "lan", r.lan, "lanAdress", r.lanAddr.String(), "tjänsteadresser", len(r.extra),
-			"öppningar", len(r.open), "vidarebefordringar", len(r.forwards))
-		// systemd-networkd kan ta bort adresser den inte själv satt när den
-		// konfigurerar om kortet, så LAN-adressen kontrolleras regelbundet.
+		env.Log.Info("the firewall is active", "wan", r.wan, "lan", r.lan, "lanAddress", r.lanAddr.String(), "service_addresses", len(r.extra),
+			"openings", len(r.open), "forwards", len(r.forwards))
+		// systemd-networkd can remove addresses it did not set itself when it
+		// reconfigures the card, so the LAN address is checked regularly.
 		tick := time.NewTicker(30 * time.Second)
 		defer tick.Stop()
 		for {
 			select {
 			case <-ctx.Done():
-				env.Log.Info("tjänsten stannar, reglerna ligger kvar")
+				env.Log.Info("the service is stopping, the rules remain")
 				return nil
 			case <-tick.C:
 				if err := ensureLANAddresses(r); err != nil {
-					env.Log.Warn("kunde inte sätta LAN-adress", "fel", err)
+					env.Log.Warn("could not set the LAN address", "error", err)
 				}
 			}
 		}

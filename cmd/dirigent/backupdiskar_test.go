@@ -74,7 +74,7 @@ func TestBackupDisksAPI(t *testing.T) {
 	}
 	for _, c := range calls {
 		if strings.HasPrefix(c, "wipefs") || strings.HasPrefix(c, "mkfs") {
-			t.Fatalf("disken raderades: %v", calls)
+			t.Fatalf("the disk was erased: %v", calls)
 		}
 	}
 }

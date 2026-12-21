@@ -17,14 +17,14 @@ import (
 //go:embed static
 var static embed.FS
 
-// sharedPrefix är där personalens delade lösenord ligger.
+// sharedPrefix is where the staff's shared passwords are.
 const sharedPrefix = "delat/"
 
-// servicePrefix är där tjänsternas lösenord ligger. Administratörer kan
-// läsa dem på sidan, men inte ändra dem.
+// servicePrefix is where the services' passwords are. Administrators can
+// read them on the page, but not change them.
 const servicePrefix = "tjanster/"
 
-// web är personalens sida för delade lösenord.
+// web is the staff page for shared passwords.
 type web struct {
 	store  *Store
 	auth   *weblogin.Auth
@@ -43,7 +43,7 @@ func (w *web) isAdmin(r *http.Request) bool {
 
 func (w *web) register(mux *http.ServeMux) {
 	w.auth.Register(mux)
-	// Säger om användaren är administratör, så att sidan kan visa tjänsternas lösenord.
+	// Says whether the user is an administrator, so the page can show the services' passwords.
 	mux.HandleFunc("GET /api/behorighet", w.auth.API(func(rw http.ResponseWriter, r *http.Request, user string) {
 		writeJSON(rw, http.StatusOK, map[string]any{"user": user, "admin": w.isAdmin(r)})
 	}))
@@ -70,7 +70,7 @@ func asset(name, ctype string) http.HandlerFunc {
 	}
 }
 
-// sharedItem är en post i listan, utan värdet.
+// sharedItem is an entry in the list, without the value.
 type sharedItem struct {
 	Name      string    `json:"name"`
 	Title     string    `json:"title"`
@@ -106,7 +106,7 @@ func sharedPath(name string) (string, bool) {
 func (w *web) reveal(rw http.ResponseWriter, r *http.Request, user string) {
 	p, ok := sharedPath(r.PathValue("name"))
 	if !ok {
-		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "ogiltigt namn"})
+		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "invalid name"})
 		return
 	}
 	e, err := w.store.Get(p)
@@ -114,26 +114,26 @@ func (w *web) reveal(rw http.ResponseWriter, r *http.Request, user string) {
 		writeJSON(rw, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
 	}
-	w.log.Info("delat lösenord visat", "användare", user, "post", p)
+	w.log.Info("shared password shown", "user", user, "entry", p)
 	writeJSON(rw, http.StatusOK, map[string]string{"value": e.Value})
 }
 
 func (w *web) save(rw http.ResponseWriter, r *http.Request, user string) {
 	p, ok := sharedPath(r.PathValue("name"))
 	if !ok {
-		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "ogiltigt namn: använd a–z, 0–9 och bindestreck"})
+		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "invalid name: use a–z, 0–9 and hyphens"})
 		return
 	}
 	var b secretBody
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&b); err != nil {
-		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "ogiltig JSON"})
+		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
 	if b.Value == "" {
-		// Tomt värde betyder "behåll det gamla" vid redigering.
+		// An empty value means "keep the old one" when editing.
 		old, err := w.store.Get(p)
 		if errors.Is(err, ErrNotFound) {
-			writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "lösenord saknas"})
+			writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "password missing"})
 			return
 		}
 		b.Value = old.Value
@@ -144,36 +144,36 @@ func (w *web) save(rw http.ResponseWriter, r *http.Request, user string) {
 		writeJSON(rw, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	w.log.Info("delat lösenord sparat", "användare", user, "post", p)
+	w.log.Info("shared password saved", "user", user, "entry", p)
 	writeJSON(rw, http.StatusOK, map[string]string{"name": r.PathValue("name")})
 }
 
 func (w *web) remove(rw http.ResponseWriter, r *http.Request, user string) {
 	p, ok := sharedPath(r.PathValue("name"))
 	if !ok {
-		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "ogiltigt namn"})
+		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "invalid name"})
 		return
 	}
 	if err := w.store.Delete(p); err != nil {
 		writeJSON(rw, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
 	}
-	w.log.Info("delat lösenord borttaget", "användare", user, "post", p)
+	w.log.Info("shared password deleted", "user", user, "entry", p)
 	rw.WriteHeader(http.StatusNoContent)
 }
 
-// admin släpper bara igenom administratörer.
+// admin only lets administrators through.
 func (w *web) admin(fn func(http.ResponseWriter, *http.Request, string)) func(http.ResponseWriter, *http.Request, string) {
 	return func(rw http.ResponseWriter, r *http.Request, user string) {
 		if !w.isAdmin(r) {
-			writeJSON(rw, http.StatusForbidden, map[string]string{"error": "bara administratörer får se tjänsternas lösenord"})
+			writeJSON(rw, http.StatusForbidden, map[string]string{"error": "only administrators may see the services' passwords"})
 			return
 		}
 		fn(rw, r, user)
 	}
 }
 
-// listServices visar tjänsternas lösenord, utan värden.
+// listServices shows the services' passwords, without values.
 func (w *web) listServices(rw http.ResponseWriter, _ *http.Request, _ string) {
 	items := []sharedItem{}
 	for _, p := range w.store.List(servicePrefix) {
@@ -194,7 +194,7 @@ func (w *web) listServices(rw http.ResponseWriter, _ *http.Request, _ string) {
 func (w *web) revealService(rw http.ResponseWriter, r *http.Request, user string) {
 	p := servicePrefix + r.PathValue("path")
 	if !ValidPath(p) {
-		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "ogiltigt namn"})
+		writeJSON(rw, http.StatusBadRequest, map[string]string{"error": "invalid name"})
 		return
 	}
 	e, err := w.store.Get(p)
@@ -202,6 +202,6 @@ func (w *web) revealService(rw http.ResponseWriter, r *http.Request, user string
 		writeJSON(rw, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
 	}
-	w.log.Warn("tjänstelösenord visat", "användare", user, "post", p)
+	w.log.Warn("service password shown", "user", user, "entry", p)
 	writeJSON(rw, http.StatusOK, map[string]string{"value": e.Value})
 }

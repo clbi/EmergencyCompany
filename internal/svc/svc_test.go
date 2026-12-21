@@ -21,7 +21,7 @@ func TestRunAndConfig(t *testing.T) {
 	var got struct{ Port int }
 	services := []Service{
 		{Name: "ok", Run: func(_ context.Context, env *Env) error { return env.Config(&got) }},
-		{Name: "fel", Run: func(context.Context, *Env) error { return errors.New("trasig") }},
+		{Name: "fail", Run: func(context.Context, *Env) error { return errors.New("broken") }},
 		{Name: "strikt", Run: func(_ context.Context, env *Env) error {
 			var v struct{ Annat int }
 			return env.Config(&v)
@@ -31,20 +31,20 @@ func TestRunAndConfig(t *testing.T) {
 	if code := run([]string{"ok"}, services, &out); code != 0 || got.Port != 53 {
 		t.Fatalf("kod %d, port %d: %s", code, got.Port, out.String())
 	}
-	if code := run([]string{"fel"}, services, &out); code != 1 || !strings.Contains(out.String(), "trasig") {
+	if code := run([]string{"fail"}, services, &out); code != 1 || !strings.Contains(out.String(), "broken") {
 		t.Fatalf("kod %d: %s", code, out.String())
 	}
 	if code := run([]string{"strikt"}, services, &out); code != 1 {
-		t.Fatal("okänt fält i konfigurationen godtogs")
+		t.Fatal("unknown field in the configuration accepted")
 	}
-	if code := run([]string{"finns-inte"}, services, &out); code != 2 {
-		t.Fatal("okänd tjänst")
+	if code := run([]string{"does-not-exist"}, services, &out); code != 2 {
+		t.Fatal("unknown service")
 	}
-	// Tjänsterna loggar bara till stderr; värdagenten skickar vidare till socd.
+	// The services log only to stderr; the host agent forwards to socd.
 	if Exists(filepath.Join(dataDir, "logg")) {
-		t.Fatal("tjänsten ska inte buffra loggar själv")
+		t.Fatal("the service should not buffer logs itself")
 	}
-	if !strings.Contains(out.String(), `"msg":"tjänsten startar"`) {
-		t.Fatalf("ingen JSON-logg på stderr: %s", out.String())
+	if !strings.Contains(out.String(), `"msg":"the service is starting"`) {
+		t.Fatalf("no JSON log on stderr: %s", out.String())
 	}
 }

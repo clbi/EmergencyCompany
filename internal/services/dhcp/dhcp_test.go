@@ -50,7 +50,7 @@ func TestDoraAndPersistence(t *testing.T) {
 		t.Fatalf("offer: %v", offer)
 	}
 	if offer.Router()[0].String() != "10.20.0.1" || offer.DNS()[0].String() != "10.20.0.5" || offer.DomainName() != "exempel.se" {
-		t.Fatalf("alternativ saknas: %v", offer.Summary())
+		t.Fatalf("options missing: %v", offer.Summary())
 	}
 	ack := p.Handle(request(t, offer))
 	if ack == nil || ack.MessageType() != dhcpv4.MessageTypeAck || ack.YourIPAddr.String() != "10.20.0.100" {
@@ -60,7 +60,7 @@ func TestDoraAndPersistence(t *testing.T) {
 		t.Fatalf("lease-tid %v", ack.IPAddressLeaseTime(0))
 	}
 
-	// Samma klient får samma adress igen, även efter omstart.
+	// The same client gets the same address again, even after a restart.
 	p2, err := NewPool(cfg(), path, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestDoraAndPersistence(t *testing.T) {
 		t.Fatalf("fick %s", offer.YourIPAddr)
 	}
 
-	// En annan klient får nästa adress.
+	// Another client gets the next address.
 	offer = p2.Handle(discover(t, "52:54:00:00:00:02"))
 	if offer.YourIPAddr.String() != "10.20.0.101" {
 		t.Fatalf("fick %s", offer.YourIPAddr)
@@ -88,18 +88,18 @@ func TestReservationAndNak(t *testing.T) {
 	}
 	ack := p.Handle(request(t, offer))
 	if ack.MessageType() != dhcpv4.MessageTypeAck {
-		t.Fatal("reservationen godkändes inte")
+		t.Fatal("the reservation was not honoured")
 	}
 	if l := p.Leases(); len(l) != 1 || l[0].Hostname != "skrivare" {
 		t.Fatalf("%v", l)
 	}
 
-	// En annan klient får inte ta den reserverade adressen.
+	// Another client may not take the reserved address.
 	hw, _ := net.ParseMAC("52:54:00:00:00:03")
 	req, _ := dhcpv4.New(dhcpv4.WithHwAddr(hw), dhcpv4.WithMessageType(dhcpv4.MessageTypeRequest),
 		dhcpv4.WithOption(dhcpv4.OptRequestedIPAddress(net.ParseIP("10.20.0.20"))))
 	if r := p.Handle(req); r == nil || r.MessageType() != dhcpv4.MessageTypeNak {
-		t.Fatalf("väntade NAK: %v", r)
+		t.Fatalf("expected NAK: %v", r)
 	}
 }
 
@@ -110,7 +110,7 @@ func TestPoolExhaustionAndRelease(t *testing.T) {
 	for _, m := range macs {
 		o := p.Handle(discover(t, m))
 		if o == nil {
-			t.Fatalf("inget erbjudande för %s", m)
+			t.Fatalf("no offer for %s", m)
 		}
 		acks = append(acks, p.Handle(request(t, o)))
 	}
@@ -120,7 +120,7 @@ func TestPoolExhaustionAndRelease(t *testing.T) {
 	rel, _ := dhcpv4.NewReleaseFromACK(acks[0])
 	p.Handle(rel)
 	if o := p.Handle(discover(t, "52:54:00:00:00:04")); o == nil || o.YourIPAddr.String() != "10.20.0.100" {
-		t.Fatalf("frigjord adress återanvändes inte: %v", o)
+		t.Fatalf("released address was not reused: %v", o)
 	}
 }
 
@@ -128,12 +128,12 @@ func TestInvalidConfig(t *testing.T) {
 	bad := cfg()
 	bad.RangeEnd = "10.30.0.5"
 	if _, err := NewPool(bad, filepath.Join(t.TempDir(), "l.json"), nil); err == nil {
-		t.Fatal("adress utanför nätet godtogs")
+		t.Fatal("address outside the network accepted")
 	}
 	bad = cfg()
 	bad.Reservations = append(bad.Reservations, Reservation{MAC: "52:54:00:00:00:98", IP: "10.20.0.20"})
 	if _, err := NewPool(bad, filepath.Join(t.TempDir(), "l.json"), nil); err == nil {
-		t.Fatal("dubbel reservation godtogs")
+		t.Fatal("double reservation accepted")
 	}
 }
 
@@ -178,7 +178,7 @@ func TestNetBoot(t *testing.T) {
 	for _, tc := range cases {
 		offer := p.Handle(discover(t, "52:54:00:00:01:01", tc.mod))
 		if offer == nil {
-			t.Fatalf("%s: inget erbjudande", tc.name)
+			t.Fatalf("%s: no offer", tc.name)
 		}
 		if got := offer.BootFileNameOption(); got != tc.want {
 			t.Errorf("%s: bootfil %q, vill ha %q", tc.name, got, tc.want)
@@ -189,6 +189,6 @@ func TestNetBoot(t *testing.T) {
 	}
 	c.NetBoot = &NetBoot{Server: "x"}
 	if _, err := NewPool(c, filepath.Join(t.TempDir(), "l.json"), nil); err == nil {
-		t.Fatal("ogiltig netBoot godtogs")
+		t.Fatal("invalid netBoot accepted")
 	}
 }

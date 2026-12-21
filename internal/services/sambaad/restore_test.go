@@ -22,8 +22,8 @@ func TestNextNames(t *testing.T) {
 	}
 }
 
-// Samba vägrar ett namn som redan finns i backupen och lämnar en halv
-// katalog; då provas nästa namn.
+// Samba refuses a name that already exists in the backup and leaves a half
+// directory; then the next name is tried.
 func TestRestoreTriesNextName(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "samba")
 	var names []string
@@ -59,7 +59,7 @@ func TestRestoreTriesNextName(t *testing.T) {
 func TestRestoreFile(t *testing.T) {
 	dir := t.TempDir()
 	if RestoreFile(dir) != "" {
-		t.Fatal("fil utan backup")
+		t.Fatal("file without backup")
 	}
 	for _, f := range []string{"samba-backup-2026-12-19T01-00-00.tar.bz2", "samba-backup-2026-12-20T01-00-00.tar.bz2", "annat.txt"} {
 		_ = os.WriteFile(filepath.Join(dir, f), nil, 0o644)

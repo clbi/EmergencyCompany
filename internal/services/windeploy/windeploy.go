@@ -1,7 +1,7 @@
-// Package windeploy installerar Windows på fysiska datorer via nätverksboot
-// (se ADR 0008): TFTP med iPXE, HTTP med iPXE-skript, wimboot, Windows PE
-// och svarsfiler, och en skrivskyddad SMB-utdelning med installationsfilerna.
-// Tjänsten körs i Samba-avbilden, eftersom utdelningen kräver smbd.
+// Package windeploy installs Windows on physical computers via network boot
+// (see ADR 0008): TFTP with iPXE, HTTP with iPXE scripts, wimboot, Windows PE
+// and answer files, and a read-only SMB share with the installation files.
+// The service runs in the Samba image, because the share needs smbd.
 package windeploy
 
 import (
@@ -25,28 +25,28 @@ import (
 	"github.com/clbi/emergencycompany/internal/winunattend"
 )
 
-// Config är tjänstens konfiguration. Lösenorden ligger i /etc/ec:
-// share-password (SMB-kontot installera), admin-password och
-// join-password (för Samba AD).
+// Config is the service's configuration. The passwords are in /etc/ec:
+// share-password (the SMB account installera), admin-password and
+// join-password (for Samba AD).
 type Config struct {
-	// IP är adressen för TFTP, HTTP och SMB.
+	// IP is the address for TFTP, HTTP and SMB.
 	IP string `json:"ip"`
-	// MediaDir är det uppackade Windows-mediet, standard /media.
+	// MediaDir is the unpacked Windows media, by default /media.
 	MediaDir string `json:"mediaDir,omitempty"`
-	// IPXEDir har snponly.efi och undionly.kpxe, standard /ipxe.
+	// IPXEDir has snponly.efi and undionly.kpxe, by default /ipxe.
 	IPXEDir string `json:"ipxeDir,omitempty"`
-	// Wimboot är wimboot, standard /wimboot.
+	// Wimboot is wimboot, by default /wimboot.
 	Wimboot string `json:"wimboot,omitempty"`
-	// NamePrefix ger datornamnen, standard PC- (PC-0001, PC-0002 …).
+	// NamePrefix gives the computer names, by default PC- (PC-0001, PC-0002 …).
 	NamePrefix string `json:"namePrefix,omitempty"`
-	// Unattend är svarsfilens inställningar. Datornamn och lösenord fylls
-	// i av tjänsten.
+	// Unattend is the answer file's settings. Computer name and passwords are
+	// filled in by the service.
 	Unattend winunattend.Options `json:"unattend"`
 }
 
 func (c *Config) defaults() error {
 	if net.ParseIP(c.IP) == nil {
-		return errors.New("ip saknas")
+		return errors.New("ip missing")
 	}
 	def := func(s *string, v string) {
 		if *s == "" {
@@ -60,7 +60,7 @@ func (c *Config) defaults() error {
 	return nil
 }
 
-// Machine är en dator som startat via nätverket.
+// Machine is a computer that booted via the network.
 type Machine struct {
 	MAC   string    `json:"mac"`
 	Name  string    `json:"name"`
@@ -68,7 +68,7 @@ type Machine struct {
 	Last  time.Time `json:"last"`
 }
 
-// Machines ger datornamn per MAC-adress och minns dem.
+// Machines gives computer names per MAC address and remembers them.
 type Machines struct {
 	path   string
 	prefix string
@@ -76,7 +76,7 @@ type Machines struct {
 	byMAC  map[string]*Machine
 }
 
-// OpenMachines läser path.
+// OpenMachines reads path.
 func OpenMachines(path, prefix string) (*Machines, error) {
 	m := &Machines{path: path, prefix: prefix, byMAC: map[string]*Machine{}}
 	b, err := os.ReadFile(path)
@@ -96,11 +96,11 @@ func OpenMachines(path, prefix string) (*Machines, error) {
 	return m, nil
 }
 
-// Name ger datorns namn och delar ut nästa lediga om datorn är ny.
+// Name returns the computer's name and hands out the next free one if the computer is new.
 func (m *Machines) Name(mac string) (string, error) {
 	hw, err := net.ParseMAC(mac)
 	if err != nil {
-		return "", fmt.Errorf("ogiltig MAC-adress %q", mac)
+		return "", fmt.Errorf("invalid MAC address %q", mac)
 	}
 	key := hw.String()
 	m.mu.Lock()
@@ -123,7 +123,7 @@ func (m *Machines) Name(mac string) (string, error) {
 	return x.Name, m.saveLocked()
 }
 
-// List ger alla datorer.
+// List returns all computers.
 func (m *Machines) List() []Machine {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -149,13 +149,13 @@ func (m *Machines) saveLocked() error {
 	return os.Rename(tmp, m.path)
 }
 
-// ShareUser är SMB-kontot som Windows PE ansluter med.
+// ShareUser is the SMB account Windows PE connects with.
 const ShareUser = "installera"
 
-// NetBIOSName är SMB-serverns namn.
+// NetBIOSName is the SMB server's name.
 const NetBIOSName = "DEPLOY"
 
-// Server är HTTP-delen.
+// Server is the HTTP part.
 type Server struct {
 	Cfg           Config
 	Machines      *Machines
@@ -173,7 +173,7 @@ func (s *Server) log() *slog.Logger {
 func (s *Server) base() string { return "http://" + s.Cfg.IP }
 
 var ipxeTmpl = template.Must(template.New("ipxe").Parse(`#!ipxe
-echo EmergencyCompany: installerar Windows på ${net0/mac}
+echo EmergencyCompany: installing Windows on ${net0/mac}
 kernel {{.Base}}/wimboot gui
 initrd -n winpeshl.ini {{.Base}}/winpe/winpeshl.ini winpeshl.ini
 initrd -n installera.cmd {{.Base}}/winpe/installera.cmd installera.cmd
@@ -184,12 +184,12 @@ initrd {{.Base}}/media/sources/boot.wim boot.wim
 boot
 `))
 
-// winpeshl.ini startar nätverket och installationsskriptet i stället för
-// Setups vanliga fönster.
+// winpeshl.ini starts the network and the installation script instead of
+// Setup's usual window.
 const winpeshl = "[LaunchApps]\r\n%SYSTEMROOT%\\System32\\wpeinit.exe\r\n%SYSTEMROOT%\\System32\\cmd.exe, /c %SYSTEMROOT%\\System32\\installera.cmd\r\n"
 
 var installTmpl = template.Must(template.New("cmd").Parse(`@echo off
-echo EmergencyCompany: ansluter till installationsfilerna på {{.IP}}
+echo EmergencyCompany: connecting to the installation files on {{.IP}}
 :igen
 net use Z: \\{{.IP}}\windows "{{.Password}}" /user:{{.NetBIOS}}\{{.User}}
 if errorlevel 1 (
@@ -201,11 +201,11 @@ Z:\setup.exe /unattend:X:\Windows\System32\autounattend.xml
 
 var macPath = regexp.MustCompile(`^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$`)
 
-// Handler är HTTP-API:t som iPXE och Windows PE hämtar från.
+// Handler is the HTTP API that iPXE and Windows PE fetch from.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /boot.ipxe", func(w http.ResponseWriter, r *http.Request) {
-		s.log().Info("dator startar via nätverket", "från", r.RemoteAddr)
+		s.log().Info("computer booting via the network", "from", r.RemoteAddr)
 		w.Header().Set("Content-Type", "text/plain")
 		_ = ipxeTmpl.Execute(w, map[string]string{"Base": s.base()})
 	})
@@ -223,7 +223,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /svar/{mac}", func(w http.ResponseWriter, r *http.Request) {
 		mac := r.PathValue("mac")
 		if !macPath.MatchString(mac) {
-			http.Error(w, "ogiltig MAC-adress", http.StatusBadRequest)
+			http.Error(w, "invalid MAC address", http.StatusBadRequest)
 			return
 		}
 		name, err := s.Machines.Name(mac)
@@ -235,15 +235,15 @@ func (s *Server) Handler() http.Handler {
 		o.ComputerName = name
 		b, err := winunattend.Generate(o)
 		if err != nil {
-			s.log().Error("svarsfilen kunde inte skapas", "fel", err)
+			s.log().Error("the answer file could not be created", "error", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		s.log().Info("svarsfil utdelad", "mac", mac, "namn", name, "från", r.RemoteAddr)
+		s.log().Info("answer file handed out", "mac", mac, "name", name, "from", r.RemoteAddr)
 		w.Header().Set("Content-Type", "application/xml")
 		_, _ = w.Write(b)
 	})
-	// Bara det Windows PE behöver; resten nås via SMB.
+	// Only what Windows PE needs; the rest is reached via SMB.
 	mux.HandleFunc("GET /media/{p...}", func(w http.ResponseWriter, r *http.Request) {
 		p := path.Clean("/" + r.PathValue("p"))
 		f := s.mediaFile(p)
@@ -260,8 +260,8 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// mediaFile hittar en fil i mediet utan hänsyn till skiftläge (Windows-
-// medier blandar Boot och boot), men bara under boot/ och sources/boot.wim.
+// mediaFile finds a file in the media regardless of case (Windows
+// media mix Boot and boot), but only under boot/ and sources/boot.wim.
 func (s *Server) mediaFile(p string) string {
 	lp := strings.ToLower(p)
 	if !strings.HasPrefix(lp, "/boot/") && lp != "/sources/boot.wim" {

@@ -86,7 +86,7 @@ sudo make image-test     # boots the image and installs on an empty disk, see im
 sudo -E make image-e2e   # after sudo make image
 ```
 
-[e2e/e2e.py](e2e/e2e.py) installs the image as conductor and host in QEMU, connects them with bridges for the company network and the internet, runs the whole plan via the conductor's API and then checks from a client: DHCP, DNS, internet, LDAP, the chat with passkey, VPN, the vault, socd, Wi-Fi via RADIUS and that the firewall stops traffic from outside. Requires KVM; the tools needed are listed in the script. Runs every night in GitHub Actions (the workflow Hela återställningen, "the whole restore"), which saves console logs and screenshots.
+[e2e/e2e.py](e2e/e2e.py) installs the image as conductor and host in QEMU, connects them with bridges for the company network and the internet, runs the whole plan via the conductor's API and then checks from a client: DHCP, DNS, internet, LDAP, the chat with passkey, VPN, the vault, socd, Wi-Fi via RADIUS and that the firewall stops traffic from outside. Requires KVM; the tools needed are listed in the script. Runs every night in GitHub Actions (the workflow *Full rebuild*), which saves console logs and screenshots.
 
 ## Known limitations
 

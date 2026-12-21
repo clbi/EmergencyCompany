@@ -15,14 +15,14 @@ import (
 	"time"
 )
 
-// Microsoft hämtar en nedladdningslänk till vanlig Windows 11 på samma sätt
-// som Microsofts nedladdningssida (och skriptet Fido,
-// github.com/pbatard/Fido): sessionen godkänns först hos vlscppe och ov-df,
-// sedan ger software-download-connector språkversionerna och länken.
-// Länken gäller ett dygn. Microsoft ändrar ibland flödet; då slutar det här
-// fungera och teknikern får klistra in en länk själv.
+// Microsoft fetches a download link to ordinary Windows 11 the same way
+// as Microsoft's download page (and the script Fido,
+// github.com/pbatard/Fido): the session is first approved at vlscppe and ov-df,
+// then software-download-connector gives the language versions and the link.
+// The link is valid for a day. Microsoft sometimes changes the flow; then this stops
+// working and the technician has to paste a link themselves.
 //
-// Fälten är adresser och byts ut i tester; tomma betyder Microsofts.
+// The fields are addresses and are replaced in tests; empty means Microsoft's.
 type Microsoft struct {
 	Page      string // the download page with the editions
 	Tags      string // vlscppe.microsoft.com/tags
@@ -30,9 +30,9 @@ type Microsoft struct {
 	Connector string // www.microsoft.com/software-download-connector/api
 }
 
-// Värden som Microsofts nedladdningssida använder (samma som Fido).
-// Windows11Language är språket för SourceWindows11: engelska (en-GB),
-// samma som Evaluation. Tangentbord och format blir ändå svenska.
+// Values that Microsoft's download page uses (the same as Fido).
+// Windows11Language is the language for SourceWindows11: English (en-GB),
+// the same as Evaluation. Keyboard and formats are still Swedish.
 const Windows11Language = "English International"
 
 const (
@@ -40,8 +40,8 @@ const (
 	msProfileID  = "606624d44113"
 	msInstanceID = "560dc9f3-1aa5-4a2f-b63c-9e18f8d0e175"
 	msReferer    = "https://www.microsoft.com/software-download/windows11"
-	// msEditionFallback är utgåvan "Windows 11 (multi-edition ISO for x64
-	// devices)" i 26H2, om sidan inte kan läsas.
+	// msEditionFallback is the edition "Windows 11 (multi-edition ISO for x64
+	// devices)" in 26H2, if the page cannot be read.
 	msEditionFallback = 3813
 )
 
@@ -81,8 +81,8 @@ func msErr(errs []msError) error {
 	return errors.New(errs[0].Value)
 }
 
-// Windows11Link ger en nedladdningslänk till Windows 11, 64 bitar, på
-// språket language med Microsofts engelska namn, till exempel
+// Windows11Link gives a download link to Windows 11, 64-bit, in
+// the language language with Microsoft's English name, for example
 // Windows11Language.
 func (m Microsoft) Windows11Link(ctx context.Context, client *http.Client, language string) (string, error) {
 	u := m.urls()

@@ -16,38 +16,38 @@ import (
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
-// Config är tjänstens konfiguration. Certifikaten ligger i /etc/ec som
-// tls.crt, tls.key (serverns) och ca.crt (dirigentens CA).
+// Config is the service's configuration. The certificates are in /etc/ec as
+// tls.crt, tls.key (the server's) and ca.crt (the conductor's CA).
 type Config struct {
 	Domain string `json:"domain"`
-	// Listen är LDAP utan TLS, standard ":389". "-" stänger av. Flera
-	// adresser skiljs med komma, till exempel när Samba AD har 389 på en
-	// egen adress på samma värd.
+	// Listen is LDAP without TLS, default ":389". "-" turns it off. Several
+	// addresses are separated by commas, for example when Samba AD has 389 on its
+	// own address on the same host.
 	Listen string `json:"listen,omitempty"`
-	// ListenTLS är LDAPS, standard ":636", och kan också ha flera adresser.
+	// ListenTLS is LDAPS, default ":636", and can also have several addresses.
 	ListenTLS string `json:"listenTLS,omitempty"`
-	// AdminListen är admin-API:t, standard ":7389".
+	// AdminListen is the admin API, default ":7389".
 	AdminListen    string `json:"adminListen,omitempty"`
 	AllowAnonymous bool   `json:"allowAnonymous,omitempty"`
-	// ServiceAccounts får binda och läsa hela katalogen, till exempel
-	// identitetstjänsten. Lösenorden anges som argon2id-hashar (HashPassword).
+	// ServiceAccounts may bind and read the whole directory, for example
+	// the identity service. The passwords are given as argon2id hashes (HashPassword).
 	ServiceAccounts []ServiceAccount `json:"serviceAccounts,omitempty"`
-	// SyncClients är namnen på klientcertifikat (från dirigentens CA) som
-	// får hämta NT-hashar och nya lösenord via /v1/sync, till exempel
-	// Samba AD (se ADR 0008).
+	// SyncClients are the names of client certificates (from the conductor's CA) that
+	// may fetch NT hashes and new passwords via /v1/sync, for example
+	// Samba AD (see ADR 0008).
 	SyncClients []string `json:"syncClients,omitempty"`
 }
 
-// ServiceAccount är ett tjänstekonto, cn=<Name>,ou=services,<bas>.
+// ServiceAccount is a service account, cn=<Name>,ou=services,<base>.
 type ServiceAccount struct {
 	Name         string `json:"name"`
 	PasswordHash string `json:"passwordHash"`
 }
 
-// Service är LDAP-tjänsten.
+// Service is the LDAP service.
 var Service = svc.Service{
 	Name:        "ldap",
-	Description: "katalog med företagets användare och grupper",
+	Description: "directory with the company's users and groups",
 	Run:         run,
 }
 
@@ -57,7 +57,7 @@ func run(ctx context.Context, env *svc.Env) error {
 		return err
 	}
 	if cfg.Domain == "" {
-		return errors.New("domain saknas")
+		return errors.New("domain is missing")
 	}
 	def := func(s *string, v string) {
 		if *s == "" {
@@ -75,11 +75,11 @@ func run(ctx context.Context, env *svc.Env) error {
 	dir.SyncClients = cfg.SyncClients
 	cert, err := tls.X509KeyPair(must(env.File("tls.crt")), must(env.File("tls.key")))
 	if err != nil {
-		return fmt.Errorf("läs certifikat: %w", err)
+		return fmt.Errorf("read certificates: %w", err)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(must(env.File("ca.crt"))) {
-		return errors.New("ca.crt saknas eller är ogiltig")
+		return errors.New("ca.crt is missing or invalid")
 	}
 
 	ls := NewLDAPServer(dir, cfg.Domain, cfg.AllowAnonymous, env.Log)
@@ -123,7 +123,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	go func() { errc <- admin.ListenAndServeTLS("", "") }()
 	stops = append(stops, func() { _ = admin.Close() })
 
-	env.Log.Info("lyssnar", "ldap", cfg.Listen, "ldaps", cfg.ListenTLS, "admin", cfg.AdminListen, "bas", BaseDN(cfg.Domain))
+	env.Log.Info("listening", "ldap", cfg.Listen, "ldaps", cfg.ListenTLS, "admin", cfg.AdminListen, "base", BaseDN(cfg.Domain))
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()

@@ -1,6 +1,6 @@
-// Package ad tar ut användare, grupper, datorer och AD-integrerade DNS-zoner
-// ur Active Directory över LDAP. Det räcker med ett vanligt domänkonto; inget
-// ändras i AD.
+// Package ad takes users, groups, computers and AD-integrated DNS zones
+// out of Active Directory over LDAP. An ordinary domain account is enough; nothing
+// is changed in AD.
 package ad
 
 import (
@@ -16,24 +16,24 @@ import (
 	"github.com/clbi/emergencycompany/internal/export"
 )
 
-// Searcher är det ur *ldap.Conn som används.
+// Searcher is what is used from *ldap.Conn.
 type Searcher interface {
 	SearchWithPaging(req *ldap.SearchRequest, pagingSize uint32) (*ldap.SearchResult, error)
 }
 
 // Options styr exporten.
 type Options struct {
-	// Base är domänens DN. Tom betyder defaultNamingContext från RootDSE.
+	// Base is the domain's DN. Empty means defaultNamingContext from RootDSE.
 	Base string
-	// SkipDNS hoppar över DNS-zonerna.
+	// SkipDNS skips the DNS zones.
 	SkipDNS bool
-	// Progress får lägesmeddelanden.
+	// Progress gets progress messages.
 	Progress func(string)
 }
 
 const pageSize = 500
 
-// Export tar ut allt ur AD.
+// Export takes everything out of AD.
 func Export(s Searcher, opt Options) (*export.Bundle, error) {
 	progress := opt.Progress
 	if progress == nil {
@@ -49,9 +49,9 @@ func Export(s Searcher, opt Options) (*export.Bundle, error) {
 	}
 	if base == "" {
 		if err != nil {
-			return nil, fmt.Errorf("läs RootDSE: %w", err)
+			return nil, fmt.Errorf("read RootDSE: %w", err)
 		}
-		return nil, errors.New("hittar inte domänens DN; ange den med -ad-bas")
+		return nil, errors.New("cannot find the domain's DN; give it with -ad-base")
 	}
 	if root == "" {
 		root = base
@@ -61,14 +61,14 @@ func Export(s Searcher, opt Options) (*export.Bundle, error) {
 	b.Manifest.Sources = []string{"ad:" + domain}
 	b.Manifest.Suggestions.ADDomain = domain
 
-	progress("användare")
+	progress("users")
 	users, err := search(s, base, ldap.ScopeWholeSubtree, "(&(objectCategory=person)(objectClass=user))",
 		"sAMAccountName", "userPrincipalName", "givenName", "sn", "displayName", "mail", "proxyAddresses",
 		"title", "department", "company", "physicalDeliveryOfficeName", "telephoneNumber", "mobile",
 		"employeeID", "manager", "userAccountControl", "lastLogonTimestamp", "isCriticalSystemObject",
 		"servicePrincipalName", "objectSid")
 	if err != nil {
-		return nil, fmt.Errorf("läs användare: %w", err)
+		return nil, fmt.Errorf("read users: %w", err)
 	}
 	uidByDN := map[string]string{}
 	taken := map[string]bool{}
@@ -95,7 +95,7 @@ func Export(s Searcher, opt Options) (*export.Bundle, error) {
 		}
 		u.UID = unique(export.UID(sam, u.GivenName, u.Surname), taken)
 		if u.UID == "" {
-			b.Warn(fmt.Sprintf("AD-kontot %q fick inget giltigt användarnamn och togs inte med", sam))
+			b.Warn(fmt.Sprintf("the AD account %q got no valid user name and was not included", sam))
 			continue
 		}
 		uac, _ := strconv.Atoi(e.GetAttributeValue("userAccountControl"))
@@ -113,7 +113,7 @@ func Export(s Searcher, opt Options) (*export.Bundle, error) {
 		uidByDN[strings.ToLower(e.DN)] = u.UID
 		b.Users = append(b.Users, u)
 	}
-	// Chefer pekar på DN; slå upp efter att alla fått användarnamn.
+	// Managers point to DNs; look them up after everyone has a user name.
 	byUID := map[string]int{}
 	for i, u := range b.Users {
 		byUID[u.UID] = i
@@ -129,7 +129,7 @@ func Export(s Searcher, opt Options) (*export.Bundle, error) {
 	groups, err := search(s, base, ldap.ScopeWholeSubtree, "(objectClass=group)",
 		"cn", "sAMAccountName", "description", "mail", "groupType", "member", "isCriticalSystemObject", "objectSid")
 	if err != nil {
-		return nil, fmt.Errorf("läs grupper: %w", err)
+		return nil, fmt.Errorf("read groups: %w", err)
 	}
 	groupByDN := map[string]*ldap.Entry{}
 	for _, e := range groups {
@@ -172,7 +172,7 @@ func Export(s Searcher, opt Options) (*export.Bundle, error) {
 		}
 		rid := sidRID(e.GetRawAttributeValue("objectSid"))
 		switch {
-		case rid == 512: // Domain Admins blir den nya miljöns administratörer.
+		case rid == 512: // Domain Admins become the new environment's administrators.
 			g.Name = "admins"
 		case strings.EqualFold(e.GetAttributeValue("isCriticalSystemObject"), "TRUE"),
 			strings.Contains(strings.ToLower(e.DN), ",cn=builtin,"),
@@ -183,7 +183,7 @@ func Export(s Searcher, opt Options) (*export.Bundle, error) {
 			g.Name = export.GroupName(name)
 		}
 		if g.Name == "" {
-			b.Warn(fmt.Sprintf("AD-gruppen %q fick inget giltigt gruppnamn och togs inte med", name))
+			b.Warn(fmt.Sprintf("the AD group %q got no valid group name and was not included", name))
 			continue
 		}
 		g.Name = unique(g.Name, gtaken)
@@ -194,7 +194,7 @@ func Export(s Searcher, opt Options) (*export.Bundle, error) {
 	comps, err := search(s, base, ldap.ScopeWholeSubtree, "(objectClass=computer)",
 		"name", "dNSHostName", "operatingSystem", "operatingSystemVersion", "userAccountControl", "lastLogonTimestamp")
 	if err != nil {
-		return nil, fmt.Errorf("läs datorer: %w", err)
+		return nil, fmt.Errorf("read computers: %w", err)
 	}
 	for _, e := range comps {
 		uac, _ := strconv.Atoi(e.GetAttributeValue("userAccountControl"))
@@ -249,7 +249,7 @@ func isSystemUser(sam string, e *ldap.Entry) bool {
 		len(e.GetAttributeValues("servicePrincipalName")) > 0
 }
 
-// unique ger name, eller name2, name3 ... om det redan är taget.
+// unique gives name, or name2, name3 ... if it is already taken.
 func unique(name string, taken map[string]bool) string {
 	if name == "" {
 		return ""
@@ -262,7 +262,7 @@ func unique(name string, taken map[string]bool) string {
 	return cand
 }
 
-// DNSName gör DC=corp,DC=exempel,DC=se till corp.exempel.se.
+// DNSName turns DC=corp,DC=exempel,DC=se into corp.exempel.se.
 func DNSName(dn string) string {
 	var parts []string
 	for _, rdn := range strings.Split(dn, ",") {
@@ -281,7 +281,7 @@ func parentOf(dn string) string {
 	return ""
 }
 
-// fileTime tolkar AD:s tidsstämplar (100 ns sedan 1601).
+// fileTime interprets AD's timestamps (100 ns since 1601).
 func fileTime(s string) *time.Time {
 	v, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || v <= 0 || v == 0x7fffffffffffffff {
@@ -291,7 +291,7 @@ func fileTime(s string) *time.Time {
 	return &t
 }
 
-// sidRID ger den sista delen (RID) av en binär SID, 0 om den inte går att läsa.
+// sidRID gives the last part (RID) of a binary SID, 0 if it cannot be read.
 func sidRID(sid []byte) uint32 {
 	if len(sid) < 12 {
 		return 0

@@ -20,18 +20,18 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/vpn"
 )
 
-// Hela vägen på Linux: VPN-tjänsten i en nätverksnamnrymd och agentens
-// tunnel (wireguard-go och ip) i en annan, med en TCP-anslutning genom
-// tunneln till routerns LAN-adress. Kräver root, ip och /dev/net/tun.
+// All the way on Linux: the VPN service in one network namespace and the agent's
+// tunnel (wireguard-go and ip) in another, with a TCP connection through
+// the tunnel to the router's LAN address. Requires root, ip and /dev/net/tun.
 func TestUnixTunnelEndToEnd(t *testing.T) {
 	if os.Geteuid() != 0 {
-		t.Skip("kräver root")
+		t.Skip("requires root")
 	}
 	if _, err := os.Stat("/dev/net/tun"); err != nil {
-		t.Skip("saknar /dev/net/tun")
+		t.Skip("lacks /dev/net/tun")
 	}
 	if _, err := exec.LookPath("ip"); err != nil {
-		t.Skip("saknar ip")
+		t.Skip("lacks ip")
 	}
 	ip := func(args ...string) {
 		t.Helper()
@@ -47,7 +47,7 @@ func TestUnixTunnelEndToEnd(t *testing.T) {
 	ip("link", "add", "eck-s", "netns", "ecka-s", "type", "veth", "peer", "eck-c", "netns", "ecka-c")
 	ip("-n", "ecka-s", "addr", "add", "192.168.232.1/24", "dev", "eck-s")
 	ip("-n", "ecka-c", "addr", "add", "192.168.232.2/24", "dev", "eck-c")
-	// Routerns LAN, som datorn ska nå genom tunneln.
+	// The router's LAN, which the computer should reach through the tunnel.
 	ip("-n", "ecka-s", "addr", "add", "10.21.0.1/32", "dev", "lo")
 	for _, l := range [][2]string{{"ecka-s", "eck-s"}, {"ecka-c", "eck-c"}, {"ecka-s", "lo"}, {"ecka-c", "lo"}} {
 		ip("-n", l[0], "link", "set", l[1], "up")
@@ -92,7 +92,7 @@ func TestUnixTunnelEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("datorn: %v\n%s", err, out)
 	}
-	if !strings.Contains(string(out), "hej från kontoret") || !strings.Contains(string(out), "tunneln borta") {
+	if !strings.Contains(string(out), "hello from the office") || !strings.Contains(string(out), "tunnel gone") {
 		t.Fatalf("datorn:\n%s", out)
 	}
 	t.Logf("%s", out)
@@ -116,14 +116,14 @@ func kaServer(dir string) {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	tun, _, err := vpn.OpenTunnel(cfg, dir, log)
 	if err != nil {
-		log.Error("server", "fel", err)
+		log.Error("server", "error", err)
 		os.Exit(1)
 	}
 	defer func() { _ = tun.Close() }()
-	// Datorn ska nå routerns LAN, inte bara tunnelns adress.
+	// The computer should reach the router's LAN, not just the tunnel's address.
 	l, err := net.Listen("tcp", "10.21.0.1:7777")
 	if err != nil {
-		log.Error("listen", "fel", err)
+		log.Error("listen", "error", err)
 		os.Exit(1)
 	}
 	for {
@@ -131,13 +131,13 @@ func kaServer(dir string) {
 		if err != nil {
 			return
 		}
-		_, _ = io.WriteString(c, "hej från kontoret")
+		_, _ = io.WriteString(c, "hello from the office")
 		_ = c.Close()
 	}
 }
 
-// kaClient är agenten: den läser vpn.json som efter en omstart, ser att
-// den är utanför kontoret och sätter upp tunneln.
+// kaClient is the agent: it reads vpn.json as after a restart, sees that
+// it is outside the office and sets up the tunnel.
 func kaClient(dir string) {
 	fail := func(msg string, err error) {
 		println(msg, err.Error())
@@ -157,7 +157,7 @@ func kaClient(dir string) {
 		if err == nil {
 			b, _ := io.ReadAll(c)
 			_ = c.Close()
-			println("svar genom tunneln:", string(b))
+			println("answer through the tunnel:", string(b))
 			lastErr = nil
 			break
 		}
@@ -167,16 +167,16 @@ func kaClient(dir string) {
 	if lastErr != nil {
 		out, _ := exec.Command("ip", "route").CombinedOutput()
 		println(string(out))
-		fail("anslut genom tunneln", lastErr)
+		fail("connect through the tunnel", lastErr)
 	}
-	// På kontoret tas tunneln ner och gränssnittet försvinner.
+	// At the office the tunnel is taken down and the interface disappears.
 	a.Addrs = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("10.21.0.50")} }
 	a.Probe = func(context.Context, string, string) error { return nil }
 	a.vpnStep(ctx)
 	if _, err := net.InterfaceByName(TunnelName); err == nil {
-		fail("tunneln finns kvar", errorString("på kontoret"))
+		fail("the tunnel remains", errorString("at the office"))
 	}
-	println("tunneln borta på kontoret:", a.vpnReport().State)
+	println("tunnel gone at the office:", a.vpnReport().State)
 	os.Exit(0)
 }
 

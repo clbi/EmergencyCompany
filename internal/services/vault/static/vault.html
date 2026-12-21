@@ -1,49 +1,49 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Valvet – delade lösenord</title>
+<title>The vault – shared passwords</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/vault.js" defer></script>
 </head>
 <body class="page">
 <header>
-  <h1>Delade lösenord</h1>
+  <h1>Shared passwords</h1>
   <span id="me"></span>
-  <button id="logout" class="ghost" type="button">Logga ut</button>
+  <button id="logout" class="ghost" type="button">Sign out</button>
 </header>
 <main>
   <div class="bar">
-    <input id="search" type="search" placeholder="Sök" aria-label="Sök">
-    <button id="new" type="button">Nytt lösenord</button>
+    <input id="search" type="search" placeholder="Search" aria-label="Search">
+    <button id="new" type="button">New password</button>
   </div>
   <p id="msg" class="err" role="alert"></p>
   <ul id="list" class="entries"></ul>
-  <p id="empty" hidden>Inga delade lösenord än. Lägg till det första med <b>Nytt lösenord</b>.</p>
+  <p id="empty" hidden>No shared passwords yet. Add the first one with <b>New password</b>.</p>
 
   <section id="services-card" hidden>
-    <h2>Tjänsternas lösenord</h2>
-    <p><small>Lösenord som installationen skapade, till exempel Windows lokala administratör och Samba AD:s Administrator. Bara gruppen admins ser dem. De kan inte ändras här, och varje visning larmar i socd.</small></p>
+    <h2>The services' passwords</h2>
+    <p><small>Passwords the installation created, for example the Windows local administrator and the Samba AD Administrator. Only the admins group sees them. They cannot be changed here, and every view raises an alert in socd.</small></p>
     <ul id="services" class="entries"></ul>
   </section>
 
   <dialog id="edit">
     <form id="form" method="dialog">
-      <h2 id="edit-title">Nytt lösenord</h2>
-      <label>Namn <input name="title" required maxlength="80" placeholder="t.ex. Wi-Fi för gäster"></label>
-      <label>Användarnamn <input name="username" autocomplete="off"></label>
-      <label>Lösenord
+      <h2 id="edit-title">New password</h2>
+      <label>Name <input name="title" required maxlength="80" placeholder="e.g. Guest Wi-Fi"></label>
+      <label>Username <input name="username" autocomplete="off"></label>
+      <label>Password
         <span class="row"><input name="value" autocomplete="new-password" type="text">
-        <button id="gen" type="button" class="ghost">Slumpa</button></span>
-        <small id="keep" hidden>Lämna tomt för att behålla det nuvarande.</small>
+        <button id="gen" type="button" class="ghost">Generate</button></span>
+        <small id="keep" hidden>Leave empty to keep the current one.</small>
       </label>
-      <label>Webbadress <input name="url" type="url" placeholder="https://"></label>
-      <label>Anteckning <textarea name="note" rows="2"></textarea></label>
+      <label>Web address <input name="url" type="url" placeholder="https://"></label>
+      <label>Note <textarea name="note" rows="2"></textarea></label>
       <p id="form-msg" class="err"></p>
       <div class="row end">
-        <button type="button" id="cancel" class="ghost">Avbryt</button>
-        <button type="submit">Spara</button>
+        <button type="button" id="cancel" class="ghost">Cancel</button>
+        <button type="submit">Save</button>
       </div>
     </form>
   </dialog>

@@ -15,8 +15,8 @@ import (
 )
 
 func TestGUIFlow(t *testing.T) {
-	e, err := plan.New([]plan.Step{{ID: "namn", Title: "Företagsnamn", Run: func(ctx context.Context, sc *plan.StepContext) error {
-		_, err := sc.Ask(ctx, plan.Question{ID: "foretag", Prompt: "Vad heter företaget?"})
+	e, err := plan.New([]plan.Step{{ID: "namn", Title: "Company name", Run: func(ctx context.Context, sc *plan.StepContext) error {
+		_, err := sc.Ask(ctx, plan.Question{ID: "foretag", Prompt: "What is the company called?"})
 		return err
 	}}}, nil, nil)
 	if err != nil {
@@ -25,7 +25,7 @@ func TestGUIFlow(t *testing.T) {
 	srv := httptest.NewServer(Handler(e, nil))
 	defer srv.Close()
 
-	// Sidan serveras med säkerhetshuvuden.
+	// The page is served with security headers.
 	resp, err := http.Get(srv.URL + "/")
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestGUIFlow(t *testing.T) {
 		t.Fatalf("index: %s %v", resp.Status, resp.Header)
 	}
 
-	// Händelseströmmen börjar med en ögonblicksbild.
+	// The event stream starts with a snapshot.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/events", nil)
@@ -56,22 +56,22 @@ func TestGUIFlow(t *testing.T) {
 				return name, v
 			}
 		}
-		t.Fatal("strömmen tog slut")
+		t.Fatal("the stream ended")
 		return "", ""
 	}
 	if name, _ := next(); name != "snapshot" {
-		t.Fatalf("första händelsen var %q", name)
+		t.Fatalf("the first event was %q", name)
 	}
 
 	runErr := make(chan error, 1)
 	go func() { runErr <- e.Run(context.Background()) }()
 
-	// Vänta på frågan via strömmen.
+	// Wait for the question via the stream.
 	deadline := time.After(5 * time.Second)
 	for asked := false; !asked; {
 		select {
 		case <-deadline:
-			t.Fatal("ingen fråga")
+			t.Fatal("no question")
 		default:
 		}
 		_, data := next()
@@ -88,8 +88,8 @@ func TestGUIFlow(t *testing.T) {
 		_ = r.Body.Close()
 		return r.StatusCode
 	}
-	if c := post(`{"questionId":"finns-inte","value":"x"}`); c != http.StatusUnprocessableEntity {
-		t.Fatalf("okänd fråga gav %d", c)
+	if c := post(`{"questionId":"does-not-exist","value":"x"}`); c != http.StatusUnprocessableEntity {
+		t.Fatalf("unknown question gave %d", c)
 	}
 	if c := post(`{"questionId":"foretag","value":"Exempel AB"}`); c != http.StatusNoContent {
 		t.Fatalf("svar gav %d", c)
@@ -106,7 +106,7 @@ func TestGUIFlow(t *testing.T) {
 		t.Fatalf("steg: %+v", steps)
 	}
 
-	// Besvarade frågor syns och kan ändras.
+	// Answered questions are shown and can be changed.
 	r, _ = http.Get(srv.URL + "/api/answers")
 	var answered []plan.Answered
 	_ = json.NewDecoder(r.Body).Decode(&answered)
@@ -122,14 +122,14 @@ func TestGUIFlow(t *testing.T) {
 		_ = r.Body.Close()
 		return r.StatusCode
 	}
-	if c := change("finns-inte"); c != http.StatusConflict {
-		t.Fatalf("ändra okänd fråga gav %d", c)
+	if c := change("does-not-exist"); c != http.StatusConflict {
+		t.Fatalf("changing an unknown question gave %d", c)
 	}
 	if c := change("foretag"); c != http.StatusNoContent {
-		t.Fatalf("ändra gav %d", c)
+		t.Fatalf("change gave %d", c)
 	}
 	if s := e.Snapshot()[0]; s.State != plan.Pending {
-		t.Fatalf("steget ska köras om: %+v", s)
+		t.Fatalf("the step should be rerun: %+v", s)
 	}
 }
 

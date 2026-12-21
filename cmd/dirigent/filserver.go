@@ -19,14 +19,14 @@ func filserverSteps(env *Env) []plan.Step {
 	}
 }
 
-// filserverStep driftsätter filservern på filer.<domän> (ADR 0013).
+// filserverStep deploys the file server on filer.<domain> (ADR 0013).
 func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
 		return err
 	}
-	// Klientcertifikatet för katalogen utfärdas av dirigentens CA, som är den
-	// enda katalogens admin-API litar på.
+	// The client certificate for the directory is issued by the conductor's CA, which is the
+	// only one the directory's admin API trusts.
 	crt, key, err := env.internalClientCert("filserver")
 	if err != nil {
 		return err
@@ -58,13 +58,13 @@ func (env *Env) filserverStep(ctx context.Context, sc *plan.StepContext) error {
 		return withLog(ctx, s.Client, "filserver", fmt.Errorf("the file server is not responding on %s:445: %w", ip, err))
 	}
 	host := s.name("filer")
-	sc.Progress(1, fmt.Sprintf(`Filservern är igång på \\%s. Varje grupp i katalogen har en utdelning med samma namn (till exempel \\%s\ekonomi), och alla har \\%s\gemensam och sin egen \\%s\hem. Logga in med användarnamn och lösenord från katalogen. Lägg till personer i en grupp under Användare för att ge dem åtkomst.`,
+	sc.Progress(1, fmt.Sprintf(`The file server is running on \\%s. Each group in the directory has a share with the same name (for example \\%s\ekonomi), and everyone has \\%s\gemensam and their own \\%s\hem. Sign in with the user name and password from the directory. Add people to a group under Users to give them access.`,
 		host, host, host, host))
 	return nil
 }
 
-// workgroup är arbetsgruppen som Windows visar, gjord av domänens första
-// del: foretaget.se blir FORETAGET.
+// workgroup is the workgroup Windows shows, made from the domain's first
+// part: foretaget.se becomes FORETAGET.
 func workgroup(domain string) string {
 	w := strings.ToUpper(strings.SplitN(domain, ".", 2)[0])
 	var b strings.Builder

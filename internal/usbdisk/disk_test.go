@@ -19,7 +19,7 @@ func TestParseLsblk(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(d) != 2 || d[0].Path != "/dev/sda" || d[1].Path != "/dev/sdb" || d[1].Size != 16000000000 || d[0].Model != "SanDisk Ultra" {
-		t.Fatalf("fel diskar: %+v", d)
+		t.Fatalf("wrong disks: %+v", d)
 	}
 	m, err := LsblkMounts([]byte(in))
 	if err != nil || len(m) != 3 {
@@ -36,11 +36,11 @@ func TestParseWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(d) != 1 || d[0].ID != "2" || d[0].Path != `\\.\PhysicalDrive2` {
-		t.Fatalf("fel diskar: %+v", d)
+		t.Fatalf("wrong disks: %+v", d)
 	}
 	d, err = ParseWindows([]byte(`{"Number":1,"FriendlyName":"X","Size":8000000000,"BusType":7,"IsSystem":false,"IsBoot":false,"IsReadOnly":false}`))
 	if err != nil || len(d) != 1 {
-		t.Fatalf("ett objekt: %+v %v", d, err)
+		t.Fatalf("one object: %+v %v", d, err)
 	}
 	if d, _ := ParseWindows(nil); len(d) != 0 {
 		t.Fatal("tomt")
@@ -87,6 +87,6 @@ func TestDiskutil(t *testing.T) {
 		t.Fatalf("info: %+v %v %v", d, ok, err)
 	}
 	if _, ok, _ := ParseDiskutilInfo([]byte(`<plist><dict><key>DeviceIdentifier</key><string>disk0</string><key>Internal</key><true/><key>WholeDisk</key><true/><key>TotalSize</key><integer>5</integer></dict></plist>`)); ok {
-		t.Fatal("intern disk godtogs")
+		t.Fatal("internal disk accepted")
 	}
 }

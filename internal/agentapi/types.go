@@ -1,5 +1,5 @@
-// Package agentapi definierar API:t mellan dirigent och värdagent: HTTP med
-// JSON över ömsesidig TLS (se ADR 0002), och en klient för dirigenten.
+// Package agentapi defines the API between conductor and host agent: HTTP with
+// JSON over mutual TLS (see ADR 0002), and a client for the conductor.
 package agentapi
 
 import (
@@ -8,30 +8,30 @@ import (
 	"time"
 )
 
-// Kind är typen av arbetslast.
+// Kind is the type of workload.
 type Kind string
 
-// Typer av arbetslast.
+// Types of workload.
 const (
 	Container Kind = "container"
 	VM        Kind = "vm"
 )
 
-// Port publicerar en port från arbetslasten på värden.
+// Port publishes a port from the workload on the host.
 type Port struct {
-	// HostIP begränsar porten till en av värdens adresser; tom betyder alla.
+	// HostIP restricts the port to one of the host's addresses; empty means all.
 	HostIP    string `json:"hostIP,omitempty"`
 	Host      int    `json:"host"`
 	Container int    `json:"container"`
-	Protocol  string `json:"protocol,omitempty"` // tcp (standard) eller udp
+	Protocol  string `json:"protocol,omitempty"` // tcp (default) or udp
 }
 
-// Inbound är inkommande portar till en arbetslast på värden.
+// Inbound are incoming ports to a workload on the host.
 type Inbound struct {
 	Ports []InboundPort `json:"ports"`
 }
 
-// ErrInvalidPort betyder en port utanför 1–65535 eller okänt protokoll.
+// ErrInvalidPort means a port outside 1–65535 or an unknown protocol.
 var ErrInvalidPort = errors.New("invalid port")
 
 // Validate kontrollerar portarna.
@@ -47,18 +47,18 @@ func (in *Inbound) Validate() error {
 	return nil
 }
 
-// InboundPort är en port eller ett portintervall som släpps in.
+// InboundPort is a port or a port range that is let in.
 type InboundPort struct {
-	Protocol string `json:"protocol"` // tcp eller udp
+	Protocol string `json:"protocol"` // tcp or udp
 	Port     int    `json:"port"`
-	// To är sista porten i ett intervall; 0 betyder bara Port.
+	// To is the last port in a range; 0 means only Port.
 	To int `json:"to,omitempty"`
 }
 
-// TCP och UDP ger inkommande portar.
+// TCP and UDP give incoming ports.
 func TCP(ports ...int) []InboundPort { return inbound("tcp", ports) }
 
-// UDP ger inkommande UDP-portar.
+// UDP gives incoming UDP ports.
 func UDP(ports ...int) []InboundPort { return inbound("udp", ports) }
 
 func inbound(proto string, ports []int) []InboundPort {
@@ -69,33 +69,33 @@ func inbound(proto string, ports []int) []InboundPort {
 	return out
 }
 
-// Volume monterar en katalog på värden i en container.
+// Volume mounts a directory on the host in a container.
 type Volume struct {
 	Host      string `json:"host"`
 	Container string `json:"container"`
 	ReadOnly  bool   `json:"readOnly,omitempty"`
-	// Propagation är monteringens spridning, till exempel "rslave" så att
-	// en disk som monteras på värden efter start syns i containern.
+	// Propagation is the mount's propagation, for example "rslave" so that
+	// a disk mounted on the host after start is visible in the container.
 	Propagation string `json:"propagation,omitempty"`
 }
 
-// Workload beskriver en tjänst som ska köras på värden. Att skicka samma
-// Workload igen är ofarligt (idempotent).
+// Workload describes a service that should run on the host. Sending the same
+// Workload again is harmless (idempotent).
 type Workload struct {
 	Name  string `json:"name"`
 	Kind  Kind   `json:"kind"`
-	Image string `json:"image,omitempty"` // containerimage, eller sökväg till qcow2-disk för VM
+	Image string `json:"image,omitempty"` // container image, or path to a qcow2 disk for a VM
 
-	// Service kör en av de inbyggda tjänsterna (ec-svc <Service>) från värdens
-	// rotkatalog för tjänster, i stället för en containerimage. Det kräver
-	// varken registry eller internet (se ADR 0005). Anges även Image körs
-	// tjänsten i den avbilden, med ec-svc inmonterad på /ec-svc, för tjänster
-	// som behöver andra program (till exempel Samba).
+	// Service runs one of the built-in services (ec-svc <Service>) from the host's
+	// root directory for services, instead of a container image. It requires
+	// neither a registry nor the internet (see ADR 0005). If Image is also given the
+	// service runs in that image, with ec-svc mounted at /ec-svc, for services
+	// that need other programs (for example Samba).
 	Service string `json:"service,omitempty"`
-	// Files skrivs av värdagenten och monteras skrivskyddat på /etc/ec i
-	// containern. Nycklarna är filnamn utan kataloger.
+	// Files are written by the host agent and mounted read-only at /etc/ec in
+	// the container. The keys are file names without directories.
 	Files map[string]string `json:"files,omitempty"`
-	// Data ger containern en beständig katalog på /data.
+	// Data gives the container a persistent directory at /data.
 	Data bool `json:"data,omitempty"`
 
 	// Container
@@ -105,296 +105,296 @@ type Workload struct {
 	Volumes      []Volume          `json:"volumes,omitempty"`
 	HostNetwork  bool              `json:"hostNetwork,omitempty"`
 	Capabilities []string          `json:"capabilities,omitempty"`
-	// IPForward slår på IPv4-forwarding på värden innan containern startar
-	// (för brandvägg och router). Kräver HostNetwork.
+	// IPForward turns on IPv4 forwarding on the host before the container starts
+	// (for firewall and router). Requires HostNetwork.
 	IPForward bool `json:"ipForward,omitempty"`
-	// Network kopplar containern till ett eget podman-nät där containrarna
-	// når varandra med namn (ec-<namn>). Nätet skapas vid behov.
+	// Network connects the container to its own podman network where the containers
+	// reach each other by name (ec-<name>). The network is created when needed.
 	Network string `json:"network,omitempty"`
-	// Owner är UID som äger /etc/ec och /data, för images som inte kör
-	// som root (till exempel Mattermost).
+	// Owner is the UID that owns /etc/ec and /data, for images that do not run
+	// as root (for example Mattermost).
 	Owner int `json:"owner,omitempty"`
-	// Hosts läggs till i containerns /etc/hosts (namn -> adress), för namn
-	// i företagets domän som värdens egen DNS inte känner till.
+	// Hosts are added to the container's /etc/hosts (name -> address), for names
+	// in the company's domain that the host's own DNS does not know.
 	Hosts map[string]string `json:"hosts,omitempty"`
-	// Devices är enheter från värden, till exempel /dev/net/tun.
+	// Devices are devices from the host, for example /dev/net/tun.
 	Devices []string `json:"devices,omitempty"`
-	// Inbound är portarna som värdens brandvägg ska släppa in till en
-	// arbetslast med HostNetwork (ADR 0016). Nil betyder att arbetslasten
-	// inte har sagt vilka portar den behöver, och då står värdens brandvägg
-	// öppen så att inget slutar fungera.
+	// Inbound are the ports the host's firewall should let in to a
+	// workload with HostNetwork (ADR 0016). Nil means that the workload
+	// has not said which ports it needs, and then the host's firewall stays
+	// open so that nothing stops working.
 	Inbound *Inbound `json:"inbound,omitempty"`
 
 	// VM
 	MemoryMB int    `json:"memoryMB,omitempty"`
 	CPUs     int    `json:"cpus,omitempty"`
 	Bridge   string `json:"bridge,omitempty"`
-	// DiskGB skapar en ny tom disk när Image är tom.
+	// DiskGB creates a new empty disk when Image is empty.
 	DiskGB int `json:"diskGB,omitempty"`
-	// InstallISO installerar VM:en från en ISO på värden (till exempel
-	// Windows-mediet) i stället för att starta en färdig disk.
+	// InstallISO installs the VM from an ISO on the host (for example
+	// the Windows medium) instead of starting a ready-made disk.
 	InstallISO string `json:"installISO,omitempty"`
-	// InstallFiles läggs på en extra cd-skiva, till exempel autounattend.xml.
+	// InstallFiles are put on an extra CD, for example autounattend.xml.
 	InstallFiles map[string]string `json:"installFiles,omitempty"`
-	// Windows ger UEFI med Secure Boot, TPM 2.0 och enheter som Windows har
-	// drivrutiner för (SATA och e1000e).
+	// Windows gives UEFI with Secure Boot, TPM 2.0 and devices that Windows has
+	// drivers for (SATA and e1000e).
 	Windows bool `json:"windows,omitempty"`
-	// MAC är nätverkskortets adress, till exempel för en fast DHCP-adress.
+	// MAC is the network card's address, for example for a fixed DHCP address.
 	MAC string `json:"mac,omitempty"`
 }
 
-// State är en arbetslasts tillstånd.
+// State is a workload's state.
 type State string
 
-// Tillstånd för arbetslaster.
+// States for workloads.
 const (
 	Running State = "running"
 	Stopped State = "stopped"
 	Missing State = "missing"
 )
 
-// WorkloadStatus är en arbetslasts aktuella tillstånd.
+// WorkloadStatus is a workload's current state.
 type WorkloadStatus struct {
 	Name   string `json:"name"`
 	Kind   Kind   `json:"kind"`
 	Image  string `json:"image,omitempty"`
 	State  State  `json:"state"`
 	Detail string `json:"detail,omitempty"`
-	// Restarts är hur många gånger containern startats om efter att ha
-	// avslutats. Ökar den kraschar tjänsten.
+	// Restarts is how many times the container has been restarted after
+	// exiting. If it increases, the service is crashing.
 	Restarts int `json:"restarts,omitempty"`
 }
 
-// Logs är en arbetslasts senaste loggrader (GET /v1/workloads/{namn}/logs).
+// Logs are a workload's latest log lines (GET /v1/workloads/{name}/logs).
 type Logs struct {
 	Name string `json:"name"`
 	Text string `json:"text"`
 }
 
-// HostInfo beskriver värden.
+// HostInfo describes the host.
 type HostInfo struct {
 	Hostname string `json:"hostname"`
 	Version  string `json:"version"`
 	CPUs     int    `json:"cpus"`
 	MemoryMB int    `json:"memoryMB"`
-	Kinds    []Kind `json:"kinds"` // vilka typer av arbetslast värden kan köra
-	// Interfaces är fysiska kort och bryggor.
+	Kinds    []Kind `json:"kinds"` // which types of workload the host can run
+	// Interfaces are physical cards and bridges.
 	Interfaces []Interface `json:"interfaces,omitempty"`
-	// Nameservers är värdens DNS-servrar (till exempel från internetleverantören).
+	// Nameservers are the host's DNS servers (for example from the internet provider).
 	Nameservers []string `json:"nameservers,omitempty"`
-	// Updates är värdens säkerhetsuppdateringar (ADR 0021).
+	// Updates are the host's security updates (ADR 0021).
 	Updates *UpdateStatus `json:"updates,omitempty"`
 }
 
-// UpdateStatus är en maskins säkerhetsuppdateringar (ADR 0021).
+// UpdateStatus is a machine's security updates (ADR 0021).
 type UpdateStatus struct {
-	// Apt är falskt på en maskin som installerats från en image utan apt;
-	// den uppdateras bara med ett nytt USB-minne.
+	// Apt is false on a machine installed from an image without apt;
+	// it is only updated with a new USB stick.
 	Apt bool `json:"apt"`
-	// LastUpgrade är när unattended-upgrades senast kördes, och LastRefresh
-	// när paketlistorna senast hämtades.
+	// LastUpgrade is when unattended-upgrades last ran, and LastRefresh
+	// when the package lists were last fetched.
 	LastUpgrade time.Time `json:"lastUpgrade,omitzero"`
 	LastRefresh time.Time `json:"lastRefresh,omitzero"`
-	// RebootRequired betyder att ett uppdaterat paket kräver omstart, som
-	// dirigenten gör i underhållsfönstret. RebootPackages är paketen.
+	// RebootRequired means that an updated package requires a restart, which
+	// the conductor does in the maintenance window. RebootPackages are the packages.
 	RebootRequired bool     `json:"rebootRequired,omitempty"`
 	RebootPackages []string `json:"rebootPackages,omitempty"`
-	// PendingWorkloads är arbetslaster som har en nyare avbild eller ec-svc
-	// än den de startade med, och som startas om i underhållsfönstret.
+	// PendingWorkloads are workloads that have a newer image or ec-svc
+	// than the one they started with, and that are restarted in the maintenance window.
 	PendingWorkloads []string `json:"pendingWorkloads,omitempty"`
-	// Kernel är kärnan som körs (uname -r). KernelInstalled är den senaste
-	// kärnan som installerats från en release (issue #146), tom om maskinen
-	// har kvar kärnan från USB-minnet.
+	// Kernel is the running kernel (uname -r). KernelInstalled is the latest
+	// kernel installed from a release (issue #146), empty if the machine
+	// still has the kernel from the USB stick.
 	Kernel          string `json:"kernel,omitempty"`
 	KernelInstalled string `json:"kernelInstalled,omitempty"`
 }
 
-// KernelFailed säger om den senast installerade kärnan inte startade:
-// maskinen har startat om sedan den installerades men kör en annan kärna,
-// eftersom systemd-boot gick tillbaka till den förra.
+// KernelFailed says whether the most recently installed kernel did not start:
+// the machine has restarted since it was installed but runs another kernel,
+// because systemd-boot fell back to the previous one.
 func (s UpdateStatus) KernelFailed() bool {
 	return s.KernelInstalled != "" && s.Kernel != "" && s.Kernel != s.KernelInstalled && !s.RebootRequired
 }
 
-// Interface är ett nätverkskort på värden.
+// Interface is a network card on the host.
 type Interface struct {
 	Name         string   `json:"name"`
 	MAC          string   `json:"mac,omitempty"`
-	Addresses    []string `json:"addresses,omitempty"` // IPv4 med prefix
+	Addresses    []string `json:"addresses,omitempty"` // IPv4 with prefix
 	Up           bool     `json:"up"`
 	DefaultRoute bool     `json:"defaultRoute,omitempty"`
 }
 
-// Logging talar om var värden ska skicka sina loggar (socd) och med vilket
-// klientcertifikat. Alla fält är PEM utom adresserna.
+// Logging tells where the host should send its logs (socd) and with which
+// client certificate. All fields are PEM except the addresses.
 type Logging struct {
-	// Address är socd:s syslog-mottagning, till exempel 10.20.0.15:6514.
+	// Address is socd's syslog receiver, for example 10.20.0.15:6514.
 	Address string `json:"address"`
-	// ServerName är namnet i socd:s servercertifikat.
+	// ServerName is the name in socd's server certificate.
 	ServerName string `json:"serverName"`
 	CA         string `json:"ca"`
 	Cert       string `json:"cert"`
 	Key        string `json:"key"`
 }
 
-// CCCP är var värden ska skicka sina CCCP-rapporter (PUT /v1/cccp, ADR 0017).
+// CCCP is where the host should send its CCCP reports (PUT /v1/cccp, ADR 0017).
 type CCCP struct {
-	// Server är CCCP-serverns adress, till exempel https://cccp.exempel.se.
+	// Server is the CCCP server's address, for example https://cccp.exempel.se.
 	Server string `json:"server"`
-	// Token är serverns registreringstoken.
+	// Token is the server's registration token.
 	Token string `json:"token"`
-	// CA är företagets CA (PEM).
+	// CA is the company CA (PEM).
 	CA string `json:"ca"`
-	// Address är serverns IP-adress, som värden lägger i /etc/hosts.
+	// Address is the server's IP address, which the host puts in /etc/hosts.
 	Address string `json:"address,omitempty"`
 }
 
-// Error är ett felsvar från värdagenten.
+// Error is an error response from the host agent.
 type Error struct {
 	Message string `json:"error"`
 }
 
 func (e *Error) Error() string { return e.Message }
 
-// MediaRequest ber värden hämta och packa upp ett installationsmedium,
-// till exempel en Windows-ISO (se ADR 0008).
+// MediaRequest asks the host to download and unpack an installation medium,
+// for example a Windows ISO (see ADR 0008).
 type MediaRequest struct {
-	// Source är en https-länk eller en sökväg på värden.
+	// Source is an https link or a path on the host.
 	Source string `json:"source"`
-	// SHA256 kontrolleras om den anges.
+	// SHA256 is checked if it is given.
 	SHA256 string `json:"sha256,omitempty"`
 }
 
-// Tillstånd för media.
+// States for media (wire values, kept from older versions).
 const (
 	MediaPreparing = "förbereds"
 	MediaReady     = "klart"
 	MediaFailed    = "misslyckades"
 )
 
-// MediaStatus är ett mediums tillstånd på värden.
+// MediaStatus is a medium's state on the host.
 type MediaStatus struct {
 	Name   string `json:"name"`
 	Source string `json:"source"`
 	State  string `json:"state"`
 	Detail string `json:"detail,omitempty"`
-	// Progress är 0–1 under hämtningen.
+	// Progress is 0–1 during the download.
 	Progress float64 `json:"progress,omitempty"`
-	// ISO är sökvägen till ISO-filen och Dir den uppackade katalogen.
+	// ISO is the path to the ISO file and Dir the unpacked directory.
 	ISO string `json:"iso,omitempty"`
 	Dir string `json:"dir,omitempty"`
-	// Language är Windows-mediets språk enligt sources/lang.ini, till exempel sv-SE.
+	// Language is the Windows medium's language according to sources/lang.ini, for example sv-SE.
 	Language string `json:"language,omitempty"`
 }
 
-// BackupMethod är hur en arbetslasts data läses så att backupen blir hel
-// (se ADR 0014).
+// BackupMethod is how a workload's data is read so that the backup is consistent
+// (see ADR 0014).
 type BackupMethod string
 
-// Sätt att ta backup.
+// Ways to take a backup.
 const (
-	// BackupPause pausar containern (podman pause) medan /data läses.
+	// BackupPause pauses the container (podman pause) while /data is read.
 	BackupPause BackupMethod = "paus"
-	// BackupLive läser /data medan containern kör, till exempel filservern.
+	// BackupLive reads /data while the container runs, for example the file server.
 	BackupLive BackupMethod = "utan-paus"
-	// BackupPgDump tar en pg_dump i containern i stället för databasfilerna.
+	// BackupPgDump takes a pg_dump in the container instead of the database files.
 	BackupPgDump BackupMethod = "pg_dump"
-	// BackupSamba tar `samba-tool domain backup offline` i containern.
+	// BackupSamba takes `samba-tool domain backup offline` in the container.
 	BackupSamba BackupMethod = "samba"
 )
 
-// BackupRequest ber värden ta backup av sina arbetslaster med restic till
-// backuplagret.
+// BackupRequest asks the host to back up its workloads with restic to
+// the backup store.
 type BackupRequest struct {
-	// Repository är restic-förrådet, till exempel
+	// Repository is the restic repository, for example
 	// rest:https://backup.exempel.se/foretag/.
 	Repository string `json:"repository"`
-	// Password är förrådets lösenord (återställningsnyckeln).
+	// Password is the repository's password (the recovery key).
 	Password string `json:"password"`
-	// CA är företagets CA som backuplagrets certifikat kontrolleras mot, och
-	// Cert och Key värdens klientcertifikat för backuplagret. Alla är PEM.
+	// CA is the company CA that the backup store's certificate is checked against, and
+	// Cert and Key the host's client certificate for the backup store. All are PEM.
 	CA   string `json:"ca,omitempty"`
 	Cert string `json:"cert,omitempty"`
 	Key  string `json:"key,omitempty"`
-	// PlanVersion är dirigentens planversion, som backupen märks med.
+	// PlanVersion is the conductor's plan version, which the backup is tagged with.
 	PlanVersion string `json:"planVersion,omitempty"`
-	// Workloads är arbetslasterna som ska med. Tom betyder alla containrar
-	// på värden som har /data, med det sätt som passar arbetslasten.
+	// Workloads are the workloads to include. Empty means all containers
+	// on the host that have /data, with the way that suits the workload.
 	Workloads []BackupWorkload `json:"workloads,omitempty"`
 }
 
-// BackupWorkload är en arbetslast som ska med i backupen. Utan Method väljs
-// sättet efter namnet (se vardbackup.MethodFor).
+// BackupWorkload is a workload to include in the backup. Without Method the
+// way is chosen by the name (see vardbackup.MethodFor).
 type BackupWorkload struct {
 	Name   string       `json:"name"`
 	Method BackupMethod `json:"method,omitempty"`
 }
 
-// Tillstånd för backuper.
+// States for backups (wire values, kept from older versions).
 const (
 	BackupRunning = "kör"
 	BackupDone    = "klar"
 	BackupFailed  = "misslyckades"
 )
 
-// BackupStatus är tillståndet för värdens senaste backup.
+// BackupStatus is the state of the host's latest backup.
 type BackupStatus struct {
-	// State är tom om värden inte tagit någon backup sedan den startade.
+	// State is empty if the host has not taken a backup since it started.
 	State    string           `json:"state,omitempty"`
 	Started  time.Time        `json:"started,omitzero"`
 	Finished time.Time        `json:"finished,omitzero"`
 	Results  []WorkloadBackup `json:"results,omitempty"`
 }
 
-// WorkloadBackup är resultatet för en arbetslast.
+// WorkloadBackup is the result for a workload.
 type WorkloadBackup struct {
 	Name   string       `json:"name"`
 	Method BackupMethod `json:"method"`
 	State  string       `json:"state"`
 	Detail string       `json:"detail,omitempty"`
-	// Snapshot är restic-ögonblicksbildens id.
+	// Snapshot is the restic snapshot's id.
 	Snapshot string `json:"snapshot,omitempty"`
-	// FilesChanged är nya och ändrade filer sedan förra backupen, och Bytes
-	// hur mycket som lades till i förrådet.
+	// FilesChanged are new and changed files since the previous backup, and Bytes
+	// how much was added to the repository.
 	FilesChanged int64     `json:"filesChanged"`
 	Bytes        int64     `json:"bytes"`
 	Seconds      float64   `json:"seconds"`
 	Finished     time.Time `json:"finished"`
 }
 
-// RestoreRequest ber värden återställa en arbetslasts data från en
-// ögonblicksbild (ADR 0014). Förrådet och nycklarna anges som för backup.
+// RestoreRequest asks the host to restore a workload's data from a
+// snapshot (ADR 0014). The repository and the keys are given as for backup.
 type RestoreRequest struct {
 	BackupRequest
-	// Workload är arbetslasten och Snapshot ögonblicksbildens id.
+	// Workload is the workload and Snapshot the snapshot's id.
 	Workload string `json:"workload"`
 	Snapshot string `json:"snapshot"`
-	// Path är en mapp under arbetslastens /data, till exempel
-	// utdelningar/ekonomi/Avtal. Den läses tillbaka till en ny mapp
-	// (återställt-<datum>) bredvid, och inget skrivs över. Tom betyder hela
-	// /data: arbetslasten stoppas, den nuvarande datan sparas undan och
-	// ersätts, och arbetslasten startas igen.
+	// Path is a folder under the workload's /data, for example
+	// utdelningar/ekonomi/Avtal. It is read back to a new folder
+	// (restored-<date>) next to it, and nothing is overwritten. Empty means all of
+	// /data: the workload is stopped, the current data is set aside and
+	// replaced, and the workload is started again.
 	Path string `json:"path,omitempty"`
 }
 
-// RestoreResult är resultatet av en återställning.
+// RestoreResult is the result of a restore.
 type RestoreResult struct {
-	// Target är där datan hamnade, på värden.
+	// Target is where the data ended up, on the host.
 	Target string `json:"target"`
-	// Previous är där den tidigare datan sparades undan, vid hel
-	// återställning.
+	// Previous is where the earlier data was set aside, in a full
+	// restore.
 	Previous string `json:"previous,omitempty"`
 }
 
-// FirewallTable är en tabell i värdens nftables, som nft skriver ut den.
+// FirewallTable is a table in the host's nftables, as nft prints it.
 type FirewallTable struct {
 	Family string `json:"family"`
 	Name   string `json:"name"`
 	Rules  string `json:"rules"`
 }
 
-// Firewall är brandväggens verkliga läge på värden (GET /v1/brandvagg), för
-// dirigentens kontroll av avvikelser (ADR 0022).
+// Firewall is the firewall's actual state on the host (GET /v1/brandvagg), for
+// the conductor's check of deviations (ADR 0022).
 type Firewall struct {
 	Tables []FirewallTable `json:"tables"`
 }

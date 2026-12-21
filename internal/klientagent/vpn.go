@@ -1,11 +1,11 @@
 package klientagent
 
-// Datorns VPN-tunnel (ADR 0018). Agenten håller tunneln uppe hela tiden,
-// från start och oavsett vem som är inloggad, utom när datorn sitter på
-// kontorets nät (kabel eller Wi-Fi). Kontoret känns igen på att datorn har
-// en adress i kontorets nät och att klienthanteringen svarar på sin
-// LAN-adress med ett certifikat från företagets CA; en adress i samma nät på
-// ett hotell räcker alltså inte.
+// The computer's VPN tunnel (ADR 0018). The agent keeps the tunnel up all the time,
+// from start and regardless of who is signed in, except when the computer is on
+// the office network (cable or Wi-Fi). The office is recognised by the computer having
+// an address in the office network and client management answering on its
+// LAN address with a certificate from the company CA; an address in the same network at
+// a hotel is therefore not enough.
 
 import (
 	"context"
@@ -26,47 +26,47 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
-// Tunnel är datorns WireGuard-tunnel på en plattform.
+// Tunnel is the computer's WireGuard tunnel on a platform.
 type Tunnel interface {
-	// Up startar tunneln med inställningen, eller ändrar den om den redan
-	// är uppe.
+	// Up starts the tunnel with the setting, or changes it if it is already
+	// up.
 	Up(ctx context.Context, key wgtypes.Key, v klientapi.VPN) error
-	// Down tar ner tunneln. Den gör inget om tunneln redan är nere.
+	// Down takes the tunnel down. It does nothing if the tunnel is already down.
 	Down(ctx context.Context) error
-	// Interface är tunnelns gränssnitt, som inte räknas när agenten letar
-	// efter kontorets nät.
+	// Interface is the tunnel's interface, which does not count when the agent looks
+	// for the office network.
 	Interface() string
 }
 
-// Filer och tider för tunneln.
+// Files and times for the tunnel.
 const (
 	vpnKeyFile = "vpn.key"
-	// vpnFile är senaste inställningen, så att tunneln kommer upp efter en
-	// omstart utanför kontoret innan agenten kan checka in.
+	// vpnFile is the latest setting, so that the tunnel comes up after a
+	// restart outside the office before the agent can check in.
 	vpnFile = "vpn.json"
-	// TunnelName är gränssnittets namn på Linux och tunnelns på Windows.
+	// TunnelName is the interface's name on Linux and the tunnel's on Windows.
 	TunnelName = "ec-vpn"
-	// vpnTick är hur ofta agenten ser efter om datorn bytt nät.
+	// vpnTick is how often the agent checks whether the computer has changed network.
 	vpnTick = 10 * time.Second
-	// vpnRecheck är hur ofta agenten frågar igen om den har en adress i
-	// kontorets nät men inte fick svar, ifall det var tillfälligt.
+	// vpnRecheck is how often the agent asks again if it has an address in
+	// the office network but got no answer, in case it was temporary.
 	vpnRecheck   = 10 * time.Minute
 	probeTimeout = 4 * time.Second
 )
 
-// vpnState är tunnelns läge i agenten.
+// vpnState is the tunnel's state in the agent.
 type vpnState struct {
 	mu      sync.Mutex
 	cfg     *klientapi.VPN
 	changed chan struct{}
 	status  klientapi.VPNStatus
 
-	// Bara i loopen.
+	// Only in the loop.
 	fingerprint string
 	checked     time.Time
 	office      bool
 	up          bool
-	applied     string // inställningen som tunneln har, som JSON
+	applied     string // the setting the tunnel has, as JSON
 }
 
 func (a *Agent) vpn() *vpnState {
@@ -82,7 +82,7 @@ func (a *Agent) vpn() *vpnState {
 	return a.vpnSt
 }
 
-// vpnKey läser tunnelns privata nyckel, eller skapar den.
+// vpnKey reads the tunnel's private key, or creates it.
 func (a *Agent) vpnKey() (wgtypes.Key, error) {
 	p := filepath.Join(a.Dir, vpnKeyFile)
 	if b, err := os.ReadFile(p); err == nil {
@@ -97,15 +97,15 @@ func (a *Agent) vpnKey() (wgtypes.Key, error) {
 	return k, os.WriteFile(p, []byte(k.String()+"\n"), 0o600)
 }
 
-// vpnReport är tunnelns läge till incheckningen, eller nil om datorn inte
-// kan ha någon tunnel.
+// vpnReport is the tunnel's state for the check-in, or nil if the computer
+// cannot have a tunnel.
 func (a *Agent) vpnReport() *klientapi.VPNStatus {
 	if a.Tunnel == nil {
 		return nil
 	}
 	key, err := a.vpnKey()
 	if err != nil {
-		a.fail("VPN-nyckel: %v", err)
+		a.fail("VPN key: %v", err)
 		return nil
 	}
 	st := a.vpn()
@@ -116,7 +116,7 @@ func (a *Agent) vpnReport() *klientapi.VPNStatus {
 	return &s
 }
 
-// setVPN sparar inställningen från en incheckning och väcker loopen.
+// setVPN saves the setting from a check-in and wakes the loop.
 func (a *Agent) setVPN(v *klientapi.VPN) {
 	if a.Tunnel == nil {
 		return
@@ -133,7 +133,7 @@ func (a *Agent) setVPN(v *klientapi.VPN) {
 	if v == nil {
 		_ = os.Remove(p)
 	} else if err := os.WriteFile(p, []byte(mustJSON(*v)), 0o600); err != nil {
-		a.fail("spara VPN-inställningen: %v", err)
+		a.fail("save the VPN setting: %v", err)
 	}
 	select {
 	case st.changed <- struct{}{}:
@@ -146,7 +146,7 @@ func mustJSON(v any) string {
 	return string(b)
 }
 
-// runVPN håller tunneln i rätt läge tills ctx avbryts.
+// runVPN keeps the tunnel in the right state until ctx is cancelled.
 func (a *Agent) runVPN(ctx context.Context) {
 	if a.Tunnel == nil {
 		return
@@ -158,9 +158,9 @@ func (a *Agent) runVPN(ctx context.Context) {
 		a.vpnStep(ctx)
 		select {
 		case <-ctx.Done():
-			// Tunneln får vara kvar när agenten stoppas: på Windows har
-			// WireGuard en egen tjänst, och på Mac och Linux försvinner
-			// den med processen.
+			// The tunnel may stay when the agent stops: on Windows
+			// WireGuard has its own service, and on Mac and Linux it disappears
+			// with the process.
 			return
 		case <-t.C:
 		case <-st.changed:
@@ -168,7 +168,7 @@ func (a *Agent) runVPN(ctx context.Context) {
 	}
 }
 
-// vpnStep är ett varv i loopen: se efter var datorn är och sätt tunneln.
+// vpnStep is one round of the loop: see where the computer is and set the tunnel.
 func (a *Agent) vpnStep(ctx context.Context) {
 	st := a.vpn()
 	st.mu.Lock()
@@ -178,7 +178,7 @@ func (a *Agent) vpnStep(ctx context.Context) {
 	if cfg == nil {
 		if st.up || st.applied != "" {
 			if err := a.Tunnel.Down(ctx); err != nil {
-				a.log().Warn("kunde inte ta ner VPN-tunneln", "fel", err)
+				a.log().Warn("could not take down the VPN tunnel", "error", err)
 			}
 			st.up, st.applied, st.fingerprint = false, "", ""
 		}
@@ -192,24 +192,24 @@ func (a *Agent) vpnStep(ctx context.Context) {
 	if fp != st.fingerprint || (candidate && !st.office && now.Sub(st.checked) >= vpnRecheck) {
 		office := false
 		if candidate {
-			// Frågan ska gå direkt på nätet och inte genom tunneln.
+			// The query should go directly on the network and not through the tunnel.
 			if st.up {
 				if err := a.Tunnel.Down(ctx); err != nil {
-					a.log().Warn("kunde inte ta ner VPN-tunneln", "fel", err)
+					a.log().Warn("could not take down the VPN tunnel", "error", err)
 				}
 				st.up = false
 			}
 			err := a.probeOffice(ctx, cfg.Probe, cfg.ProbeName)
 			office = err == nil
 			if err != nil && st.fingerprint != fp {
-				a.log().Info("adress i kontorets nät men klienthanteringen svarar inte där, VPN-tunneln behövs", "fel", err)
+				a.log().Info("address in the office network but client management does not answer there, the VPN tunnel is needed", "error", err)
 			}
 		}
 		if office != st.office || st.fingerprint == "" {
 			if office {
-				a.log().Info("på kontorets nät, VPN-tunneln behövs inte")
+				a.log().Info("on the office network, the VPN tunnel is not needed")
 			} else {
-				a.log().Info("utanför kontoret, VPN-tunneln ska vara uppe")
+				a.log().Info("outside the office, the VPN tunnel should be up")
 			}
 		}
 		st.fingerprint, st.office, st.checked = fp, office, now
@@ -217,7 +217,7 @@ func (a *Agent) vpnStep(ctx context.Context) {
 	if st.office {
 		if st.up {
 			if err := a.Tunnel.Down(ctx); err != nil {
-				a.log().Warn("kunde inte ta ner VPN-tunneln", "fel", err)
+				a.log().Warn("could not take down the VPN tunnel", "error", err)
 			}
 			st.up = false
 		}
@@ -238,7 +238,7 @@ func (a *Agent) vpnStep(ctx context.Context) {
 		return
 	}
 	st.up, st.applied = true, want
-	a.log().Info("VPN-tunneln är uppe", "adress", cfg.Address, "server", cfg.Endpoint)
+	a.log().Info("the VPN tunnel is up", "address", cfg.Address, "server", cfg.Endpoint)
 	a.setVPNStatus(klientapi.VPNUp, cfg.Address, nil)
 }
 
@@ -254,7 +254,7 @@ func (a *Agent) setVPNStatus(state, addr string, err error) {
 		return
 	}
 	if err != nil && st.status.Error != msg {
-		a.log().Warn("VPN-tunneln kom inte upp", "fel", err)
+		a.log().Warn("the VPN tunnel did not come up", "error", err)
 	}
 	st.status = klientapi.VPNStatus{State: state, Address: addr, Error: msg, Since: a.now().UTC().Truncate(time.Second)}
 }
@@ -266,7 +266,7 @@ func (a *Agent) now() time.Time {
 	return time.Now()
 }
 
-// localAddrs är datorns IPv4-adresser på andra gränssnitt än tunneln.
+// localAddrs is the computer's IPv4 addresses on other interfaces than the tunnel.
 func (a *Agent) localAddrs(tunnel string) []netip.Addr {
 	if a.Addrs != nil {
 		return a.Addrs()
@@ -290,7 +290,7 @@ func (a *Agent) localAddrs(tunnel string) []netip.Addr {
 	return out
 }
 
-// inOffice säger om någon adress ligger i kontorets nät.
+// inOffice says whether any address is in the office network.
 func inOffice(addrs []netip.Addr, office []string) bool {
 	for _, o := range office {
 		p, err := netip.ParsePrefix(o)
@@ -306,14 +306,14 @@ func inOffice(addrs []netip.Addr, office []string) bool {
 	return false
 }
 
-// probeOffice frågar klienthanteringen på dess LAN-adress. Den lyckas bara
-// om certifikatet är utfärdat av företagets CA för rätt namn.
+// probeOffice asks client management on its LAN address. It succeeds only
+// if the certificate is issued by the company CA for the right name.
 func (a *Agent) probeOffice(ctx context.Context, addr, name string) error {
 	if a.Probe != nil {
 		return a.Probe(ctx, addr, name)
 	}
 	if addr == "" || name == "" {
-		return errors.New("klienthanteringen har inte sagt hur kontoret känns igen")
+		return errors.New("client management has not said how the office is recognised")
 	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -325,8 +325,8 @@ func (a *Agent) probeOffice(ctx context.Context, addr, name string) error {
 	return c.Close()
 }
 
-// WGQuickConfig är tunneln i wg-quick-format, som WireGuard för Windows
-// läser.
+// WGQuickConfig is the tunnel in wg-quick format, which WireGuard for Windows
+// reads.
 func WGQuickConfig(key wgtypes.Key, v klientapi.VPN) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[Interface]\nPrivateKey = %s\nAddress = %s/32\n", key, v.Address)

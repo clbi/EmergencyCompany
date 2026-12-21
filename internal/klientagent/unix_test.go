@@ -54,7 +54,7 @@ func TestLinuxConfigure(t *testing.T) {
 		t.Fatal(errs)
 	}
 	if !strings.Contains(read(t, root, "/usr/local/share/ca-certificates/ec-foretags-ca.crt"), "BEGIN CERTIFICATE") {
-		t.Error("CA:n saknas")
+		t.Error("the CA is missing")
 	}
 	if !strings.Contains(read(t, root, "/etc/apt/apt.conf.d/52ec-uppdateringar"), `Unattended-Upgrade "1"`) ||
 		!strings.Contains(read(t, root, "/etc/systemd/system/apt-daily-upgrade.timer.d/ec-klient.conf"), "*-*-* 03:00") {
@@ -63,32 +63,32 @@ func TestLinuxConfigure(t *testing.T) {
 	nm := read(t, root, "/etc/NetworkManager/system-connections/ec-F_retaget.nmconnection")
 	for _, want := range []string{"ssid=Företaget", "eap=ttls;", "phase2-auth=pap", "domain-suffix-match=radius.exempel.se", "ca-cert=" + PublicCA, "password-flags=1"} {
 		if !strings.Contains(nm, want) {
-			t.Errorf("NetworkManager saknar %q", want)
+			t.Errorf("NetworkManager lacks %q", want)
 		}
 	}
 	if st, _ := os.Stat(filepath.Join(root, "/etc/NetworkManager/system-connections/ec-F_retaget.nmconnection")); st.Mode().Perm() != 0o600 {
-		t.Errorf("NetworkManager-filen har läge %v", st.Mode())
+		t.Errorf("the NetworkManager file has mode %v", st.Mode())
 	}
 	if ff := read(t, root, "/etc/firefox/policies/policies.json"); !strings.Contains(ff, `"ImportEnterpriseRoots": true`) || !strings.Contains(ff, "https://id.exempel.se") {
 		t.Errorf("Firefox: %s", ff)
 	}
 	if !strings.Contains(read(t, root, "/etc/opt/chrome/policies/managed/emergencycompany.json"), "https://id.exempel.se") {
-		t.Error("Chrome-bokmärken")
+		t.Error("Chrome bookmarks")
 	}
-	if !strings.Contains(read(t, root, "/etc/xdg/autostart/ec-klient-anvandare.desktop"), BinPath+" anvandare") {
+	if !strings.Contains(read(t, root, "/etc/xdg/autostart/ec-klient-anvandare.desktop"), BinPath+" user") {
 		t.Error("autostart")
 	}
 	want := []string{"update-ca-certificates", "systemctl daemon-reload", "nmcli connection reload"}
 	if strings.Join(f.ran, "|") != strings.Join(want, "|") {
-		t.Errorf("körde %q, väntade %q", f.ran, want)
+		t.Errorf("ran %q, expected %q", f.ran, want)
 	}
-	// Inget har ändrats, så inget körs igen.
+	// Nothing has changed, so nothing runs again.
 	f.ran = nil
 	if errs := u.Configure(context.Background(), testInstructions); len(errs) > 0 || len(f.ran) > 0 {
-		t.Errorf("andra gången: %v %q", errs, f.ran)
+		t.Errorf("second time: %v %q", errs, f.ran)
 	}
 
-	// Inloggningshjälpen lägger till bokmärken en gång och CA:n i NSS.
+	// The sign-in helper adds bookmarks once and the CA to NSS.
 	home := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(home, ".config", "gtk-3.0"), 0o700)
 	_ = os.WriteFile(filepath.Join(home, ".config", "gtk-3.0", "bookmarks"), []byte("file:///home/a/Dokument"), 0o644)
@@ -101,9 +101,9 @@ func TestLinuxConfigure(t *testing.T) {
 	}
 	bm := read(t, home, ".config/gtk-3.0/bookmarks")
 	if bm != "file:///home/a/Dokument\nsmb://filer.exempel.se/gemensam Gemensam\nsmb://filer.exempel.se/hem Hem\n" {
-		t.Errorf("bokmärken: %q", bm)
+		t.Errorf("bookmarks: %q", bm)
 	}
-	// Den låtsade NSS-databasen glömmer, så CA:n läggs in båda gångerna.
+	// The pretend NSS database forgets, so the CA is added both times.
 	if len(hf.ran) != 4 || !strings.Contains(hf.ran[0], " -L ") || !strings.Contains(hf.ran[1], " -A ") {
 		t.Errorf("certutil: %q", hf.ran)
 	}
@@ -114,7 +114,7 @@ func TestLinuxConfigureWithoutTools(t *testing.T) {
 	u := &Unix{OS: klientapi.Linux, Root: t.TempDir(), Run: f.run, Has: f.has}
 	errs := u.Configure(context.Background(), testInstructions)
 	if len(errs) != 3 {
-		t.Fatalf("väntade fel för CA, uppdateringar och Wi-Fi: %v", errs)
+		t.Fatalf("expected errors for CA, updates and Wi-Fi: %v", errs)
 	}
 }
 
@@ -128,7 +128,7 @@ func TestMacConfigure(t *testing.T) {
 	ran := strings.Join(f.ran, "\n")
 	for _, want := range []string{"security verify-cert -c", "AutomaticallyInstallMacOSUpdates -bool true", "com.apple.commerce AutoUpdate -bool true"} {
 		if !strings.Contains(ran, want) {
-			t.Errorf("körde inte %q:\n%s", want, ran)
+			t.Errorf("did not run %q:\n%s", want, ran)
 		}
 	}
 	if strings.Contains(ran, "nmcli") {
@@ -137,18 +137,18 @@ func TestMacConfigure(t *testing.T) {
 	if !strings.Contains(read(t, root, "/Library/LaunchAgents/se.emergencycompany.ec-klient-anvandare.plist"), "anvandare") {
 		t.Error("LaunchAgent")
 	}
-	// macOS litar inte på CA:n: felet säger vad användaren ska göra.
+	// macOS does not trust the CA: the error says what the user should do.
 	f.fail = map[string]bool{"security verify-cert": true}
 	errs := u.Configure(context.Background(), testInstructions)
-	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "profilen") {
-		t.Errorf("fel: %v", errs)
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "the profile") {
+		t.Errorf("error: %v", errs)
 	}
 	home := t.TempDir()
 	if err := (&User{OS: klientapi.Darwin, Home: home, Root: root}).Apply(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(read(t, home, "Filservern/Gemensam.inetloc"), "smb://filer.exempel.se/gemensam") {
-		t.Error("genväg till utdelningen")
+		t.Error("shortcut to the share")
 	}
 }
 
@@ -160,17 +160,17 @@ func TestLinuxUpdatesEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(read(t, root, "/etc/apt/apt.conf.d/52ec-uppdateringar"), `Origins-Pattern { "origin=*"; }`) {
-		t.Error("tredjepartsarkiven uppdateras inte")
+		t.Error("the third-party repositories are not updated")
 	}
 	tm := read(t, root, "/etc/systemd/system/ec-flatpak-uppdatering.timer")
 	if !strings.Contains(tm, "OnCalendar=*-*-* 02:00") || !strings.Contains(tm, "WantedBy=timers.target") || strings.Contains(tm, "OnCalendar=\n") {
 		t.Errorf("Flatpak-timern:\n%s", tm)
 	}
 	if !strings.Contains(read(t, root, "/etc/systemd/system/ec-flatpak-uppdatering.service"), "flatpak update --system --noninteractive -y") {
-		t.Error("Flatpak-tjänsten")
+		t.Error("the Flatpak service")
 	}
 	if got := strings.Join(f.ran, "\n"); !strings.Contains(got, "systemctl enable --now ec-flatpak-uppdatering.timer") {
-		t.Errorf("timern slogs inte på:\n%s", got)
+		t.Errorf("the timer was not enabled:\n%s", got)
 	}
 }
 
@@ -178,11 +178,11 @@ func TestLinuxRebootRequired(t *testing.T) {
 	root := t.TempDir()
 	u := &Unix{OS: klientapi.Linux, Root: root, Has: func(string) bool { return false }}
 	if u.RebootRequired(context.Background()) {
-		t.Fatal("omstart utan /run/reboot-required")
+		t.Fatal("restart without /run/reboot-required")
 	}
 	_ = os.MkdirAll(filepath.Join(root, "run"), 0o755)
 	_ = os.WriteFile(filepath.Join(root, "run/reboot-required"), nil, 0o644)
 	if !u.RebootRequired(context.Background()) {
-		t.Fatal("/run/reboot-required syns inte")
+		t.Fatal("/run/reboot-required is not seen")
 	}
 }

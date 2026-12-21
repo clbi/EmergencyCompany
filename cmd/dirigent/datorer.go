@@ -1,8 +1,8 @@
 package main
 
-// Sidan Datorer: parade värdar med deras tjänster och loggar, värdar på
-// nätet som kan paras (fler än en värd, se issue #101), och datorerna i
-// klienthanteringen (issue #99).
+// The Computers page: paired hosts with their services and logs, hosts on the
+// network that can be paired (more than one host, see issue #101), and the
+// computers in client management (issue #99).
 
 import (
 	"context"
@@ -26,7 +26,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
-// hostNotes är vad som hänt med värdar som parats från sidan Datorer.
+// hostNotes is what has happened with hosts paired from the Computers page.
 type hostNotes struct {
 	mu sync.Mutex
 	m  map[string]string
@@ -47,12 +47,12 @@ func (n *hostNotes) get(host string) string {
 	return n.m[host]
 }
 
-// hostView är en parad värd på sidan Datorer.
+// hostView is a paired host on the Computers page.
 type hostView struct {
 	Name   string    `json:"name"`
 	Addr   string    `json:"addr"`
 	Paired time.Time `json:"paired"`
-	// Router är den först parade värden, som kör planens tjänster.
+	// Router is the first paired host, which runs the plan's services.
 	Router    bool                      `json:"router"`
 	Online    bool                      `json:"online"`
 	Info      *agentapi.HostInfo        `json:"info,omitempty"`
@@ -61,38 +61,38 @@ type hostView struct {
 	Note      string                    `json:"note,omitempty"`
 }
 
-// conductorView är dirigenten själv på sidan Datorer (ADR 0021).
+// conductorView is the conductor itself on the Computers page (ADR 0021).
 type conductorView struct {
 	Version string                `json:"version"`
 	Updates agentapi.UpdateStatus `json:"updates"`
-	// Maintenance är nästa underhållsfönster, då omstarter görs.
+	// Maintenance is the next maintenance window, when restarts are done.
 	Maintenance time.Time `json:"maintenance"`
-	// Available är en hämtad nyare version av programmen, som installeras i
-	// underhållsfönstret. Checked är när dirigenten senast letade och
-	// ReleaseError varför det inte gick.
+	// Available is a downloaded newer version of the programs, installed in the
+	// maintenance window. Checked is when the conductor last looked and
+	// ReleaseError why it did not work.
 	Available string `json:"available,omitempty"`
-	// AvailableKernel är kärnan i den hämtade versionen (issue #146).
+	// AvailableKernel is the kernel in the downloaded version (issue #146).
 	AvailableKernel string    `json:"availableKernel,omitempty"`
 	Checked         time.Time `json:"checked,omitzero"`
 	ReleaseError    string    `json:"releaseError,omitempty"`
 }
 
-// computersView är allt sidan Datorer visar.
+// computersView is everything the Computers page shows.
 type computersView struct {
 	Conductor conductorView `json:"conductor"`
 	Hosts     []hostView    `json:"hosts"`
-	// Candidates är värdar som annonserar sig på nätet men inte är parade.
+	// Candidates are hosts that announce themselves on the network but are not paired.
 	Candidates []pairing.Found `json:"candidates"`
-	// Clients är datorerna i klienthanteringen. ClientsNote säger varför
-	// de inte kan visas, om de inte kan det.
+	// Clients are the computers in client management. ClientsNote says why they
+	// cannot be shown, if they cannot.
 	Clients     []klientapi.Client `json:"clients"`
 	ClientsNote string             `json:"clientsNote,omitempty"`
 }
 
 func (env *Env) stepDone(id string) bool { return env.StepDone != nil && env.StepDone(id) }
 
-// computers samlar sidan Datorer. Värdarna frågas parallellt med kort
-// tidsgräns, så att en avstängd värd inte gör sidan långsam.
+// computers gathers the Computers page. The hosts are asked in parallel with
+// a short time limit, so a switched-off host does not make the page slow.
 func (env *Env) computers(ctx context.Context) computersView {
 	v := computersView{Hosts: []hostView{}, Candidates: []pairing.Found{}, Clients: []klientapi.Client{}}
 	v.Conductor = conductorView{Version: version.Version, Maintenance: nextMaintenance(time.Now())}
@@ -158,7 +158,7 @@ func (env *Env) computers(ctx context.Context) computersView {
 	return v
 }
 
-// clients hämtar datorerna från klienthanteringens API för dirigenten.
+// clients fetches the computers from client management's API for the conductor.
 func (env *Env) clients(ctx context.Context) ([]klientapi.Client, error) {
 	var out []klientapi.Client
 	if err := env.klientGet(ctx, "/v1/klienter", &out); err != nil {
@@ -168,7 +168,7 @@ func (env *Env) clients(ctx context.Context) ([]klientapi.Client, error) {
 	return out, nil
 }
 
-// klientGet läser från klienthanteringens API för dirigenten.
+// klientGet reads from client management's API for the conductor.
 func (env *Env) klientGet(ctx context.Context, path string, out any) error {
 	s, err := env.savedSite(ctx, false)
 	if err != nil {
@@ -195,11 +195,11 @@ func (env *Env) klientGet(ctx context.Context, path string, out any) error {
 
 var validClientID = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
-// klientAdminPort är klienthanteringens API för dirigenten (klient.Config.AdminPort).
+// klientAdminPort is client management's API for the conductor (klient.Config.AdminPort).
 const klientAdminPort = "7444"
 
-// afterPair gör en värd som parats från sidan Datorer klar: den väntar på
-// värdagenten och kopplar in loggningen till socd om socd är igång (ADR 0009).
+// afterPair finishes a host paired from the Computers page: it waits for the
+// host agent and connects the logging to socd if socd is running (ADR 0009).
 func (env *Env) afterPair(ctx context.Context, host string) {
 	c, err := env.Hosts.Client(host)
 	if err != nil {
@@ -227,7 +227,7 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 		env.hostNotes.set(host, "paired, but the logs could not be connected to socd: "+err.Error()+". Run the step Logging and alerts again.")
 		return
 	}
-	// CCCP-granskningen kopplas in om CCCP-servern finns (ADR 0017).
+	// The CCCP audit is connected if the CCCP server exists (ADR 0017).
 	extra := ""
 	if env.stepDone("cccp") {
 		if err := env.hostCCCP(ctx, s, host); err != nil {
@@ -253,9 +253,9 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 	env.hostNotes.set(host, note("paired and sending its logs to socd"))
 }
 
-// pickHost frågar vilken värd ett steg ska köra på när fler än en är parad,
-// till exempel för Windows-VM:ar eller backuplagret. Med en enda värd blir
-// det den, utan fråga. Svaret sparas under questionID.
+// pickHost asks which host a step should run on when more than one is
+// paired, for example for Windows VMs or the backup store. With a single host
+// it is that one, without asking. The answer is saved under questionID.
 func (env *Env) pickHost(ctx context.Context, sc *plan.StepContext, questionID, prompt string) (string, *agentapi.Client, error) {
 	hs := env.Hosts.List()
 	if len(hs) == 0 {
@@ -287,7 +287,7 @@ func (env *Env) pickHost(ctx context.Context, sc *plan.StepContext, questionID, 
 	return name, c, err
 }
 
-// computersAPI är sidan Datorers API under /api/datorer.
+// computersAPI is the Computers page's API under /api/datorer.
 func (env *Env) computersAPI(ctx context.Context) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/datorer", func(w http.ResponseWriter, r *http.Request) {
@@ -311,7 +311,7 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 		go env.afterPair(ctx, name)
 		writeJSONResponse(w, http.StatusCreated, map[string]string{"name": name})
 	})
-	// Administratörslösenordet och BitLocker-nyckeln för en dator (ADR 0016).
+	// The administrator password and BitLocker key for a computer (ADR 0016).
 	mux.HandleFunc("GET /api/datorer/klienter/{id}/hemligheter", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if !validClientID.MatchString(id) {

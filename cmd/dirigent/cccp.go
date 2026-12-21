@@ -15,19 +15,19 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/vault"
 )
 
-// CCCP-serverns databas: samma PostgreSQL-avbild som chatten, i en egen
-// container på podman-nätet ec.
+// The CCCP server's database: the same PostgreSQL image as the chat, in its own
+// container on the podman network ec.
 const (
 	cccpDB      = "cccp-db"
 	postgresUID = 70
 )
 
-// cccpRedirect är CCCP-serverns återhoppsadress i identitetstjänsten.
+// cccpRedirect is the CCCP server's redirect address in the identity service.
 func cccpRedirect(s *site) string { return "https://" + s.name("cccp") + "/auth/callback" }
 
-// cccpStep driftsätter CCCP-servern på cccp.<domän> och låter dirigenten och
-// alla värdar skicka sina CCCP-rapporter dit (ADR 0017). Klienterna får
-// inställningarna från klienthanteringen.
+// cccpStep deploys the CCCP server on cccp.<domain> and lets the conductor and
+// all hosts send their CCCP reports there (ADR 0017). The clients get
+// the settings from client management.
 func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
@@ -104,9 +104,9 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	}); err != nil {
 		return withLog(ctx, s.Client, "cccp", fmt.Errorf("the CCCP server is not responding: %w", err))
 	}
-	if err := env.vaultPut(ctx, s, "delat/cccp", vault.Entry{Title: "CCCP-servern (reservkonto)", Username: "admin", Value: adminpw,
-		URL: "https://" + s.name("cccp"), Note: "Logga in med passkey via inloggningstjänsten (gruppen " + adminGroup + "). Kontot admin är en reserv om inloggningstjänsten inte fungerar.",
-		Updated: time.Now().UTC(), UpdatedBy: "dirigenten"}); err != nil {
+	if err := env.vaultPut(ctx, s, "delat/cccp", vault.Entry{Title: "CCCP server (fallback account)", Username: "admin", Value: adminpw,
+		URL: "https://" + s.name("cccp"), Note: "Sign in with a passkey via the sign-in service (group " + adminGroup + "). The account admin is a fallback if the sign-in service does not work.",
+		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err
 	}
 
@@ -115,7 +115,7 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	var failed []string
 	if env.CCCP != nil {
 		if err := env.CCCP.Configure(set); err != nil {
-			failed = append(failed, "dirigenten: "+err.Error())
+			failed = append(failed, "conductor: "+err.Error())
 		}
 	}
 	for _, h := range env.Hosts.List() {
@@ -131,19 +131,19 @@ func (env *Env) cccpStep(ctx context.Context, sc *plan.StepContext) error {
 	return nil
 }
 
-// cccpToken är CCCP-serverns registreringstoken.
+// cccpToken is the CCCP server's registration token.
 func (env *Env) cccpToken() (string, error) {
 	return env.Secrets.get("cccp.registrering", randomSecret)
 }
 
-// cccpSettings är inställningarna för dirigenten och värdarna. Deras egen DNS
-// känner inte till företagets domän, så de får också serverns adress.
+// cccpSettings are the settings for the conductor and the hosts. Their own DNS
+// does not know the company's domain, so they also get the server's address.
 func (env *Env) cccpSettings(s *site, caPEM, token string) cccpscan.Settings {
 	return cccpscan.Settings{Server: "https://" + s.name("cccp"), Token: token, CA: caPEM, Address: s.svc("cccp")}
 }
 
-// hostCCCP låter värden granska sig själv och skicka rapporten till
-// CCCP-servern.
+// hostCCCP lets the host audit itself and send the report to the
+// CCCP server.
 func (env *Env) hostCCCP(ctx context.Context, s *site, host string) error {
 	caPEM, _, err := env.companyCA()
 	if err != nil {
