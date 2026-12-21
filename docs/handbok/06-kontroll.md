@@ -31,7 +31,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 - [ ] An installed computer has the name `PC-000n` and can be signed in to with an account from the directory (Samba AD) or the work account (Entra ID).
 - [ ] The computer is shown with logs in socd.
 - [ ] The computer has a time in the column *Hardened* on the Computers page and no hardening error. Hardening runs once a day and after every new version ([ADR 0016](../adr/0016-hardning.md)). Mac and Linux computers are checked the same way.
-- [ ] The Windows computer shows *krypterad* (encrypted) or *krypteras* (encrypting) under BitLocker. The password for the local administrator account `ec-admin` and the BitLocker key are shown with *Show* on the same row; the built-in administrator is disabled.
+- [ ] The Windows computer shows *encrypted* or *encrypting* under BitLocker. The password for the local administrator account `ec-admin` and the BitLocker key are shown with *Show* on the same row; the built-in administrator is disabled.
 - [ ] On the Computers page the column *VPN* says *at the office* for a computer on the office network. If it is taken home (or connected to a mobile hotspot) it says *up* with an address within a minute or so, and `https://chatt.<domain>` can be opened.
 
 ## Microsoft 365 (if chosen)

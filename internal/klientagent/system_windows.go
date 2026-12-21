@@ -237,7 +237,7 @@ if ($v.ProtectionStatus -eq 'Off' -and $v.VolumeStatus -eq 'FullyEncrypted') { R
 	case len(f) == 2 && f[0] == "FullyEncrypted":
 		return "encrypted", nil
 	case len(f) == 2 && f[0] == "EncryptionInProgress":
-		return "krypteras (" + f[1] + " %)", nil
+		return "encrypting (" + f[1] + " %)", nil
 	default:
 		return out, nil
 	}
