@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -249,8 +250,9 @@ func TestDirigentOtherCardsOff(t *testing.T) {
 	}
 	// systemd-networkd takes the first matching file in name order: the LAN
 	// card's file must come before, the image's DHCP file after.
-	if !("10-ec.network" < "11-ec-other.network" && "11-ec-other.network" < "90-dhcp.network") {
-		t.Fatal("file order")
+	order := []string{"10-ec.network", "11-ec-other.network", "90-dhcp.network"}
+	if !sort.StringsAreSorted(order) {
+		t.Fatalf("file order: %v", order)
 	}
 	one := Config{Role: Dirigent, Hostname: "dirigent", Network: Network{Address: SuggestedAddress(Dirigent)}}
 	if _, ok := one.Files()["etc/systemd/network/11-ec-other.network"]; ok {
