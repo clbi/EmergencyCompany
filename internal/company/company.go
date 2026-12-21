@@ -151,6 +151,8 @@ type ClientPolicy struct {
 	Updates  ClientUpdates   `yaml:"uppdateringar" json:"uppdateringar"`
 	Registry []RegistryValue `yaml:"register,omitempty" json:"register,omitempty"`
 	Programs []Program       `yaml:"program,omitempty" json:"program,omitempty"`
+	// Apps are winget ids of programs for the Windows computers (ADR 0027).
+	Apps []string `yaml:"apps,omitempty" json:"apps,omitempty"`
 	// CheckinMinutes is the time between the computers' check-ins, default 5.
 	CheckinMinutes int `yaml:"incheckning,omitempty" json:"incheckning,omitempty"`
 }
@@ -428,6 +430,13 @@ func (f *Description) check() []string {
 			}
 			program[p.key()] = true
 		}
+		apps := map[string]bool{}
+		for _, id := range f.Clients.Apps {
+			if apps[id] {
+				errs = append(errs, fmt.Sprintf("klienter.apps: %q appears twice", id))
+			}
+			apps[id] = true
+		}
 	}
 	return append(errs, f.checkApps()...)
 }
@@ -478,6 +487,7 @@ func (f *Description) normalize() {
 	slices.Sort(f.Backup.Disks)
 	if f.Clients != nil {
 		slices.SortFunc(f.Clients.Programs, func(a, b Program) int { return strings.Compare(a.key(), b.key()) })
+		slices.Sort(f.Clients.Apps)
 	}
 }
 

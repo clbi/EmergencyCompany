@@ -113,8 +113,8 @@ func (env *Env) appsView(ctx context.Context) appsView {
 // errNoApp means that the app is not in the file.
 var errNoApp = errors.New("there is no app with this name")
 
-// editApps changes the apps in the file on main as who, and starts the reconciliation.
-func (m *envStore) editApps(ctx context.Context, who company.Author, change func(f *company.Description) error) error {
+// edit changes the file on main as who, and starts the reconciliation.
+func (m *envStore) edit(ctx context.Context, who company.Author, change func(f *company.Description) error) error {
 	_, err := m.editMain(ctx, who, false, func(cur []byte) ([]byte, string, error) {
 		f, err := company.Parse(cur)
 		if err != nil {
@@ -157,6 +157,30 @@ func (env *Env) redeployApps() {
 	}
 }
 
+// editFile answers a request to change the company description on behalf of
+// who, for the pages that edit a part of it.
+func (env *Env) editFile(w http.ResponseWriter, r *http.Request, who string, change func(f *company.Description) error) {
+	fail := func(code int, err error) {
+		httpjson.Write(w, code, map[string]string{"error": err.Error()})
+	}
+	if env.Env == nil {
+		fail(http.StatusServiceUnavailable, errors.New("the environment repo is not available (is git missing?)"))
+		return
+	}
+	err := env.Env.edit(context.WithoutCancel(r.Context()), env.Env.author(who), change)
+	var invalid *company.ValidationError
+	switch {
+	case errors.Is(err, errNoApp):
+		fail(http.StatusNotFound, err)
+	case errors.As(err, &invalid):
+		fail(http.StatusUnprocessableEntity, errors.New(strings.Join(invalid.Problem, "; ")))
+	case err != nil:
+		fail(http.StatusConflict, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // appsAPI is the Apps page's API under /api/apps. Changes of the apps are
 // commits in the environment repo; the values of secrets and the sign-ins to
 // registries are only kept in the conductor and are never given out.
@@ -175,22 +199,7 @@ func (env *Env) appsAPI(user func(*http.Request) string) http.Handler {
 		return true
 	}
 	edit := func(w http.ResponseWriter, r *http.Request, change func(f *company.Description) error) {
-		if env.Env == nil {
-			fail(w, http.StatusServiceUnavailable, errors.New("the environment repo is not available (is git missing?)"))
-			return
-		}
-		err := env.Env.editApps(context.WithoutCancel(r.Context()), env.Env.author(user(r)), change)
-		var invalid *company.ValidationError
-		switch {
-		case errors.Is(err, errNoApp):
-			fail(w, http.StatusNotFound, err)
-		case errors.As(err, &invalid):
-			fail(w, http.StatusUnprocessableEntity, errors.New(strings.Join(invalid.Problem, "; ")))
-		case err != nil:
-			fail(w, http.StatusConflict, err)
-		default:
-			w.WriteHeader(http.StatusNoContent)
-		}
+		env.editFile(w, r, user(r), change)
 	}
 	mux.HandleFunc("GET /api/apps", func(w http.ResponseWriter, r *http.Request) {
 		httpjson.Write(w, http.StatusOK, env.appsView(r.Context()))

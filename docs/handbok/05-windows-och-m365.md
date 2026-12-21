@@ -61,9 +61,31 @@ When the step **Windows: network installation** is done:
 3. Boot from the network (PXE, often F12).
 4. **Everything on the computer's disk is erased.** The computer is installed without questions, gets the name `PC-0001`, `PC-0002` …, is joined according to the choice above and registered in client management. Count on 20–40 minutes.
 
+### Physical computers from a USB stick
+
+For computers that cannot boot from the network, or where Secure Boot should stay on. You need a Windows computer to make the stick, and the same Windows 11 ISO as the host uses. The steps **Windows: Samba AD** and **Windows: client management** must be done.
+
+1. Open the **Computers** page and press *Download the settings* under **Windows from a USB stick**. Tick *Erase the computer's first disk without asking* only if the stick will never be put in a computer with something to keep. Otherwise Windows Setup asks for the disk.
+2. Get [unattended-installer](https://github.com/clbi/unattended-installer), version 1.2.0 or later.
+3. Run this in PowerShell as administrator, with the stick's number from `Get-Disk`. **Everything on the stick is erased.**
+
+   ```powershell
+   .\windows\New-WindowsUsb.ps1 -IsoPath C:\Win11.iso -DiskNumber 2 -ConfigPath .\emergencycompany.json
+   ```
+
+4. Connect the new computer to the company switch with a cable and boot from the stick. It has to be on the company network during the whole installation.
+
+The computer gets a name from Windows (`DESKTOP-…`) but is otherwise like one installed over the network. The stick can be used for several computers. **The settings file and the stick hold the password of the computers' administrator account and of the account that joins them to the domain**: delete the file, and erase the stick when you are done.
+
 ### Virtual computers
 
 **How many Windows computers should be installed as VMs on …?** 0–20. Each VM gets 4 GB memory, 2 processors and 64 GB disk on the host. Requires virtualisation in the host's processor; otherwise the step is skipped.
+
+### Programs
+
+Tick the programs the Windows computers should have under **Programs for the Windows computers** on the **Computers** page, and press *Save*. Others can be added with their winget id. All Windows computers get them, also those already installed. They are installed in the background once the computer has checked in, so it takes a while before they are there, and are updated every night. A program that is no longer ticked is not uninstalled.
+
+The column *Programs* in the list of computers shows how many are installed, and *Errors* why one is not. A program added by its id fails every time if it only has an installer for one user at a time.
 
 ### Client management
 

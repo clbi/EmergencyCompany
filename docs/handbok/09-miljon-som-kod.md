@@ -19,11 +19,12 @@ The domain (`foretag.doman`), the network (`natverk.subnat`) and the Windows joi
 
 ### Programs and policies for the computers
 
-Client management's policy is set only in the file, under `klienter`. Without it the computers install updates automatically at 03:00. For example:
+Client management's policy is under `klienter` in the file. The Computers page edits `apps`, the programs from winget for the Windows computers ([chapter 5](05-windows-och-m365.md)); the rest is set only in the file. Without it the computers install updates automatically at 03:00. For example:
 
 ```yaml
 klienter:
   uppdateringar: {automatiska: true, timme: 3, skjutUppFunktion: 30}
+  apps: [Mozilla.Firefox, 7zip.7zip]
   register:
     - {nyckel: 'SOFTWARE\Policies\Microsoft\Edge', namn: HomepageLocation, typ: string, varde: 'https://intra.contoso.se'}
   program:
@@ -31,7 +32,7 @@ klienter:
     - {namn: firefox.pkg, plattform: darwin, finnsFil: /Applications/Firefox.app}
 ```
 
-A program uploaded to client management needs no `url` and `sha256`. Every program needs `finnsNyckel` (Windows) or `finnsFil`, so that it is not installed again at every check-in. The built-in hardening ([ADR 0016](../adr/0016-hardning.md)) is always on and is not in the file.
+`program` is for your own packages and for Mac. A program uploaded to client management needs no `url` and `sha256`. Every program needs `finnsNyckel` (Windows) or `finnsFil`, so that it is not installed again at every check-in. The built-in hardening ([ADR 0016](../adr/0016-hardning.md)) is always on and is not in the file.
 
 ### VPN devices and backup disks
 

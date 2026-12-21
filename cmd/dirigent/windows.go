@@ -60,6 +60,8 @@ const sambaImageDefault = "ghcr.io/clbi/emergencycompany/samba:latest"
 const (
 	secretSambaActive = "windows.sambaad.aktiv"
 	secretNetBoot     = "windows.natverksboot.aktiv"
+	// secretSetupSHA256 is the checksum of client management's setup.ps1.
+	secretSetupSHA256 = "klient.setup.sha256"
 )
 
 // Paths on the host that windeploy gets mounted.
@@ -330,28 +332,14 @@ func (env *Env) clientMgmtStep(ctx context.Context, sc *plan.StepContext) error 
 	}
 	// The answer files lock the installation script with its SHA-256.
 	sc.Progress(0.7, "getting the install script")
-	hc, err := env.companyClient(s)
-	if err != nil {
-		return err
-	}
 	var sum string
-	if err := waitFor(ctx, time.Minute, func() error {
-		resp, err := hc.Get(url + "/setup.ps1")
-		if err != nil {
-			return err
-		}
-		defer func() { _ = resp.Body.Close() }()
-		b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		if err != nil || resp.StatusCode != http.StatusOK {
-			return fmt.Errorf("setup.ps1: %s %v", resp.Status, err)
-		}
-		h := sha256.Sum256(b)
-		sum = hex.EncodeToString(h[:])
-		return nil
+	if err := waitFor(ctx, time.Minute, func() (err error) {
+		sum, err = env.setupScriptSHA256(ctx, s)
+		return err
 	}); err != nil {
 		return withLog(ctx, s.Client, "klient", fmt.Errorf("client management is not responding: %w", err))
 	}
-	if _, err := env.Secrets.set("klient.setup.sha256", sum); err != nil {
+	if _, err := env.Secrets.set(secretSetupSHA256, sum); err != nil {
 		return err
 	}
 	// The policy in config.json only applies the first time; after that the
@@ -367,8 +355,32 @@ func (env *Env) clientMgmtStep(ctx context.Context, sc *plan.StepContext) error 
 		updates = fmt.Sprintf("install updates automatically at %02d:00", policy.Updates.Hour)
 	}
 	sc.Progress(1, fmt.Sprintf("Client management is running on %s. The computers %s, get %d programs and send their logs to socd.",
-		url, updates, len(policy.Packages)))
+		url, updates, len(policy.Packages)+len(policy.Apps)))
 	return nil
+}
+
+// setupScriptSHA256 is the checksum of client management's setup.ps1, which the
+// answer files fetch.
+func (env *Env) setupScriptSHA256(ctx context.Context, s *conductor.Site) (string, error) {
+	hc, err := env.companyClient(s)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+s.Name(conductor.SvcClients)+"/setup.ps1", nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("setup.ps1: %s %v", resp.Status, err)
+	}
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:]), nil
 }
 
 // defaultClientPolicy is client management's policy when foretaget.yaml has none.
@@ -390,6 +402,7 @@ func (env *Env) clientPolicy(ctx context.Context) (clientapi.Policy, error) {
 		p.Packages = append(p.Packages, clientapi.Package{Name: x.Name, Platform: x.Platform, URL: x.URL, SHA256: x.SHA256,
 			Args: x.Args, DetectKey: x.DetectKey, DetectFile: x.DetectFile, Upgrade: x.Upgrade})
 	}
+	p.Apps = c.Apps
 	if err := clientmgmt.Validate(p); err != nil {
 		return p, fmt.Errorf("klienter in %s: %w", company.FileName, err)
 	}
@@ -494,26 +507,33 @@ func prepareMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client,
 	}
 }
 
-// unattendBase is the answer file's settings except the computer name.
-func (env *Env) unattendBase(ctx context.Context, sc *plan.StepContext, s *conductor.Site, media agentapi.MediaStatus) (winunattend.Options, error) {
-	j, err := joinChoice(ctx, sc)
-	if err != nil {
-		return winunattend.Options{}, err
-	}
+// unattendOptions is the answer file's settings except the computer name. join
+// is joinSamba or joinEntra and setupSHA256 the checksum of setup.ps1.
+func (env *Env) unattendOptions(s *conductor.Site, join string, media agentapi.MediaStatus, setupSHA256 string) (winunattend.Options, error) {
 	adminPw, err := env.Secrets.get("windows.administrator", conductor.RandomSecret)
 	if err != nil {
 		return winunattend.Options{}, err
 	}
 	o := winunattend.Options{Organization: s.Company, UILanguage: media.Language, AdminPassword: adminPw,
 		Evaluation: media.Source == winmedia.SourceWindows11Eval,
-		SetupURL:   "http://" + s.Svc(conductor.SvcClients) + "/setup.ps1", SetupSHA256: env.Secrets.value("klient.setup.sha256")}
-	if j == joinSamba {
+		SetupURL:   "http://" + s.Svc(conductor.SvcClients) + "/setup.ps1", SetupSHA256: setupSHA256}
+	if join == joinSamba {
 		o.Join, o.Domain, o.JoinUser, o.JoinPassword = winunattend.SambaAD, s.Realm(), sambaad.JoinAccount, env.Secrets.value("sambaad.ec-join")
 	} else {
 		o.Join = winunattend.Entra
 	}
+	return o, nil
+}
+
+// unattendBase is unattendOptions with the administrator's password also saved
+// in the vault.
+func (env *Env) unattendBase(ctx context.Context, s *conductor.Site, join string, media agentapi.MediaStatus, setupSHA256 string) (winunattend.Options, error) {
+	o, err := env.unattendOptions(s, join, media, setupSHA256)
+	if err != nil {
+		return winunattend.Options{}, err
+	}
 	if err := env.vaultPut(ctx, s, "tjanster/windows-administrator", vault.Entry{Title: "Windows: local administrator",
-		Username: "Administrator", Value: adminPw, Note: "The built-in administrator on all Windows computers the conductor has installed.",
+		Username: "Administrator", Value: o.AdminPassword, Note: "The built-in administrator on all Windows computers the conductor has installed.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return winunattend.Options{}, err
 	}
@@ -530,7 +550,11 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, "No Windows media, so the network installation does not start.")
 		return nil
 	}
-	o, err := env.unattendBase(ctx, sc, s, media)
+	j, err := joinChoice(ctx, sc)
+	if err != nil {
+		return err
+	}
+	o, err := env.unattendBase(ctx, s, j, media, env.Secrets.value(secretSetupSHA256))
 	if err != nil {
 		return err
 	}
@@ -619,7 +643,11 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 			return fmt.Errorf("%s: %w", host, err)
 		}
 	}
-	o, err := env.unattendBase(ctx, sc, s, media)
+	j, err := joinChoice(ctx, sc)
+	if err != nil {
+		return err
+	}
+	o, err := env.unattendBase(ctx, s, j, media, env.Secrets.value(secretSetupSHA256))
 	if err != nil {
 		return err
 	}

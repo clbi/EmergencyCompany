@@ -117,6 +117,9 @@ func flatten(f *Description) map[string]string {
 		for _, p := range c.Programs {
 			put("klienter.program", p.key(), p)
 		}
+		for _, id := range c.Apps {
+			m["klienter.apps/"+id] = id
+		}
 	}
 	return m
 }
@@ -188,6 +191,9 @@ func unflatten(m map[string]string) (*Description, error) {
 			err = json.Unmarshal([]byte(v), &x)
 			c := f.clients()
 			c.Programs = append(c.Programs, x)
+		case prefix == "klienter.apps":
+			c := f.clients()
+			c.Apps = append(c.Apps, v)
 		default:
 			return nil, fmt.Errorf("unknown field %s", k)
 		}
