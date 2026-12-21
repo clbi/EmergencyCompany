@@ -113,6 +113,8 @@ jobs:
           sudo chown "$(id -u):$(id -g)" release/ec-karna-linux-amd64.tar.zst
           # ec-usb, which creates the USB stick from the technician's computer (scripts/usb.sh and usb.ps1).
           make usb BIN=release VERSION=${{ steps.behov.outputs.tagg }} RELEASE_PUBKEY=${{ steps.pub.outputs.nyckel }}
+          # ec-export, which a company runs in advance (docs/export.md).
+          make export BIN=release VERSION=${{ steps.behov.outputs.tagg }}
           ls -lh release
       - name: Sign
         if: steps.behov.outputs.bygg == 'ja'
@@ -121,7 +123,7 @@ jobs:
         run: |
           go run ./cmd/ec-release manifest -version ${{ steps.behov.outputs.tagg }} -commit "$GITHUB_SHA" \
             -raw out/emergencycompany.raw -out release \
-            release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst release/ec-karna-linux-amd64.tar.zst release/ec-usb-*
+            release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst release/ec-karna-linux-amd64.tar.zst release/ec-usb-* release/ec-export-*
           go run ./cmd/ec-release verify -key ${{ steps.pub.outputs.nyckel }} release
           cat release/manifest.json
       - name: Publish

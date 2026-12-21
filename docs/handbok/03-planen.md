@@ -10,11 +10,13 @@ Below, each question is given as it appears in the GUI.
 
 ## Start with the export package
 
-If you have an export package: open the **Export package** page before you answer anything. Choose the file and enter the passphrase if it is encrypted (`.ecx`). The company's name and domain are then filled in as suggestions for the questions.
+If you have an export package: open the **Export package** page before you answer anything. Choose the file and enter the passphrase if it is encrypted (`.ecx`). If the USB stick got packages from the automatic collection, they are already listed under *Packages from the scheduled collection*: enter the passphrase and press **Load and start** on the newest one from **before** the attack. The accounts are then created as soon as the directory is running, and the initial passwords are shown at the top of the page. The company's name and domain are then filled in as suggestions for the questions.
 
 The network is not suggested from the package but from the installation's addresses. If the conductor or host is in the old network, the page shows a warning and suggests another network; then reinstall them in that network if the old network is still on the same cable.
 
 The page also shows internal DNS names that pointed to the old network, DHCP reservations (often printers), computers per operating system and the checklist of what is gathered by hand.
+
+**Crisis documents** on the same page lists the documents from the package. Read the crisis plan and the insurance policy first. Documents can also be added there without a package. The ones ticked under *On the intranet* are published as soon as the intranet is running; go through the choices, since the package may be old.
 
 ## The questions, step by step
 
@@ -37,7 +39,7 @@ The conductor looks for hosts on the network. The step shows "looking for hosts 
 ### Firewall and router
 
 - **Which network card on … goes to the company's new network (LAN)?** The suggestion is the card the conductor reaches the host on. The computers are connected here and get their address via DHCP.
-- **Which network card on … goes to the internet (WAN)?** The suggestion is the card that has a route to the internet. Everything that comes in here is stopped by the firewall, except VPN (UDP 51820). The card the conductor reaches the host on is refused, since it is on the company network.
+- **Which network card on … goes to the internet (WAN)?** The suggestion is the card that has a route to the internet. Everything that comes in here is stopped by the firewall, except VPN (UDP 51820) and the receiver for collected packages (TCP 7446), which can be turned off on the Export package page. The card the conductor reaches the host on is refused, since it is on the company network.
 
 If the host has only one card the step fails with "the router needs two". Plug in a USB network adapter, restart the host and press **Try again**.
 

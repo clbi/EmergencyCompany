@@ -87,6 +87,9 @@ func Write(w io.Writer, b *Bundle, passphrase string) error {
 			return err
 		}
 	}
+	if err := writeDocuments(b.Documents, add, addJSON); err != nil {
+		return err
+	}
 	if err := zw.Close(); err != nil {
 		return err
 	}
@@ -177,6 +180,9 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 		}
 		b.Company = string(data)
 	}
+	if b.Documents, err = readDocuments(files); err != nil {
+		return nil, err
+	}
 	if b.Manifest.Format != Format {
 		return nil, errors.New("the file is not an export package from ec-export")
 	}
@@ -242,7 +248,7 @@ const (
 )
 
 // IsEncrypted says whether data is an encrypted package.
-func IsEncrypted(data []byte) bool { return bytes.HasPrefix(data, encMagic) }
+func IsEncrypted(data []byte) bool { return bytes.HasPrefix(data, encMagic) || isSealed(data) }
 
 func gcmFor(passphrase string, salt []byte) (cipher.AEAD, error) {
 	key, err := scrypt.Key([]byte(passphrase), salt, scryptN, 8, 1, 32)
@@ -274,8 +280,11 @@ func Encrypt(data []byte, passphrase string) ([]byte, error) {
 	return gcm.Seal(out, nonce, data, encMagic), nil
 }
 
-// Decrypt decrypts a package that Encrypt wrote.
+// Decrypt decrypts a package that Encrypt or Seal wrote.
 func Decrypt(data []byte, passphrase string) ([]byte, error) {
+	if isSealed(data) {
+		return unseal(data, passphrase)
+	}
 	if !IsEncrypted(data) || len(data) < len(encMagic)+saltLen+12 {
 		return nil, errors.New("not an encrypted export package")
 	}

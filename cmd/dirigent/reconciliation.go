@@ -256,11 +256,7 @@ func (m *envStore) reconcileOnce(ctx context.Context) {
 	// The firewall's state after a rerun router is the new correct one.
 	for _, id := range ids {
 		if id == "router" {
-			m.loadDeviations()
-			m.deviations.mu.Lock()
-			m.deviations.baseFW = map[string]string{}
-			m.saveDeviationsLocked()
-			m.deviations.mu.Unlock()
+			m.forgetFirewall()
 		}
 	}
 	m.CheckSoon()

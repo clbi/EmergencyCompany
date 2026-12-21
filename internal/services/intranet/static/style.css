@@ -26,6 +26,7 @@ article p { margin:0; }
 article p:last-child:has(.button) { margin-top:auto; padding-top:.4rem; }
 code { font:0.9em ui-monospace, monospace; overflow-wrap:anywhere; }
 dl { margin:0; } dt { font-size:.85rem; color:var(--muted); } dd { margin:0 0 .35rem; }
+article ul { margin:0; padding-left:1.1rem; overflow-wrap:anywhere; } li .help { display:block; margin:0; }
 #settings-form { max-width:32rem; }
 @media (max-width: 40rem) {
   thead { display:none; }
@@ -34,7 +35,7 @@ dl { margin:0; } dt { font-size:.85rem; color:var(--muted); } dd { margin:0 0 .3
   td { padding:.15rem 0; border:0; } td:empty { display:none; }
 }
 @media print {
-  header nav, header button, #me, .bar, .noprint, #services { display:none !important; }
+  header nav, header button, #me, .bar, .noprint, #services, #documents { display:none !important; }
   body { background:none; font-size:11pt; } header { padding:0; } main { padding:0; max-width:none; }
   a { color:inherit; text-decoration:none; } tr { break-inside:avoid; }
 }

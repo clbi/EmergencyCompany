@@ -38,6 +38,8 @@ type Env struct {
 	Phones *phoneprofile.Capability
 	// Export is the read-in export package from ec-export, if any.
 	Export *exportStore
+	// Documents are the crisis documents, some of them for the intranet (ADR 0028).
+	Documents *documents
 	// Log is the conductor's log. Nil in tests.
 	Log *slog.Logger
 	// Plan is the plan, for the GUI's pages and the background jobs outside
@@ -167,7 +169,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, append(append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...), appsSteps(env)...)...)
+	}, append(append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...), append(appsSteps(env), intakeSteps(env)...)...)...)
 	return addPlacementReads(withWindows(env, steps))
 }
 

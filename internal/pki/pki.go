@@ -27,6 +27,9 @@ type CA struct {
 	Key  *ecdsa.PrivateKey
 }
 
+// ConductorName is the name in the conductor's client certificate.
+const ConductorName = "dirigent"
+
 // NewCA creates a new CA with a name shown in the certificates.
 func NewCA(name string) (*CA, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/jimlambrt/gldap"
 
+	"github.com/clbi/emergencycompany/internal/docstore"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
@@ -58,7 +59,11 @@ func newTestServer(t *testing.T, g Guide, d directory) (*server, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newServer(g, []string{"admins"}, d, st, nil, nil), path
+	docs, err := docstore.Open(filepath.Join(t.TempDir(), "documents"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newServer(g, []string{"admins"}, d, st, docs, nil, nil), path
 }
 
 func TestPagesNeedSignIn(t *testing.T) {

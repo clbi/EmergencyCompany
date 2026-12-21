@@ -48,7 +48,7 @@ usb:
 export:
 	for p in windows/amd64 linux/amd64 darwin/arm64; do \
 		GOOS=$${p%/*} GOARCH=$${p#*/} CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" \
-			-o $(BIN)/ec-export-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-export; \
+			-o $(BIN)/ec-export-$${p%/*}-$${p#*/}$$( [ $${p%/*} = windows ] && echo .exe ) ./cmd/ec-export || exit 1; \
 	done
 
 # The client agent and socd-agent for the company's Windows computers (ADR 0008).

@@ -82,6 +82,19 @@ func (m *envStore) loadDeviations() {
 	}
 }
 
+// forgetFirewall makes the next check take the firewall's rules as the
+// correct ones.
+func (m *envStore) forgetFirewall() {
+	if m == nil {
+		return
+	}
+	m.loadDeviations()
+	m.deviations.mu.Lock()
+	defer m.deviations.mu.Unlock()
+	m.deviations.baseFW = map[string]string{}
+	m.saveDeviationsLocked()
+}
+
 func (m *envStore) saveDeviationsLocked() {
 	b, _ := json.MarshalIndent(deviationFile{Firewall: m.deviations.baseFW}, "", "  ")
 	if err := os.WriteFile(filepath.Join(m.env.StateDir, deviationsFile), b, 0o600); err != nil {

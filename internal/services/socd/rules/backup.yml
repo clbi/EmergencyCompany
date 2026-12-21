@@ -131,3 +131,17 @@ where:
   app: [ec-backuplager, backuplager]
 regex:
   message: '^(?:backup disk removed|backupdisk urtagen)'
+---
+id: ec-insamling-saknas
+title: "The scheduled collection does not reach the receiver"
+description: >-
+  The scheduled collection in ec-export (ADR 0029) has not sent a package to
+  the receiver in three days, or the receiver does not answer. Check the Automatic step in the guide on the computer that
+  collects. Until it works again, the newest package gets older every day.
+severity: high
+tags: [backup]
+where:
+  app: dirigent
+regex:
+  message: '^(?:no collected package has arrived|the receiver for collected packages is not answering)'
+suppress: 12h

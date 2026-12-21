@@ -4,6 +4,7 @@
 
 The **Users** page works as soon as the step **User directory (LDAP)** is done. There are three ways:
 
+- **From a collected package**: *Load and start* on the Export package page creates the accounts and shows the initial passwords there.
 - **From the export package**: the button *Get the users from the export package* shows a preview. Inactive accounts and built-in accounts are not included.
 - **From CSV**: a file with a header row, first name and last name, optional username, email, phone, role and groups. Semicolon, comma or tab as separator. If the username is missing, `firstname.lastname` is suggested.
 - **One at a time**: first name, last name, username, email, phone number and role, *Create and generate password*.
@@ -43,6 +44,8 @@ The computer or phone must trust the company CA, otherwise the browser shows cer
 - The phone numbers and roles come from the **Users** page. Users from the export package already have them if they were in AD or Entra ID.
 - Enter the chat team's name once under **Settings** at the bottom of the page (members of `admins` see it). The contact list then links straight to a chat with each person. The name is the part after `chatt.<domain>/` in the address when the chat is open.
 - *Print the list* gives a copy on paper, for when the network is down.
+
+The documents ticked under *Crisis documents* on the Export package page are shown there too, under Documents. Take the tick away and the document disappears from the intranet within a minute.
 
 An environment built before the intranet existed needs the steps Firewall and router, DNS and Sign-in service rerun before the step Intranet with contact list. The decisions are in [ADR 0027](../adr/0027-intranet.md).
 

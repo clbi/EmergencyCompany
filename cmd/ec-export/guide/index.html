@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prepare for a crisis – EmergencyCompany</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header>
+  <h1>Prepare for a crisis</h1>
+  <p>Collect what the company needs to be rebuilt after an attack. Nothing is changed in your systems, and nothing leaves this computer unless you turn on automatic collection.</p>
+  <nav id="steps" aria-label="Steps">
+    <button data-step="start">1. Start</button>
+    <button data-step="systems">2. Users and network</button>
+    <button data-step="documents">3. Documents</button>
+    <button data-step="finish">4. Save</button>
+    <button data-step="auto">5. Automatic</button>
+  </nav>
+</header>
+<main>
+  <div id="lost" class="error" role="alert" hidden>The guide has been closed. Start ec-export again to continue.</div>
+
+  <section id="start">
+    <h2>Have you done this before?</h2>
+    <p>Open the latest package to keep its documents and only update what has changed. Otherwise go straight to the next step.</p>
+    <form id="previous-form" class="row">
+      <label>Earlier package <input type="file" id="previous-file" accept=".ecx,.zip" required></label>
+      <label>Passphrase, if it is encrypted <input type="password" id="previous-pass" autocomplete="off"></label>
+      <button type="submit">Open</button>
+    </form>
+    <p class="error" id="previous-error" role="alert"></p>
+    <p class="ok" id="previous-ok" role="status"></p>
+    <h2>What you need</h2>
+    <ul>
+      <li>About half an hour, on a computer in the company's network.</li>
+      <li>An ordinary account in the domain and, for Microsoft 365, one that may read the directory.</li>
+      <li>The documents you would miss if the file server was gone tomorrow. If you don't have them, you can write them here.</li>
+      <li>A USB stick to keep the package on, away from the network.</li>
+    </ul>
+    <div class="next"><button class="primary" data-go="systems">Next: users and network</button></div>
+  </section>
+
+  <section id="systems" hidden>
+    <h2>Users and network</h2>
+    <p>Read the ones the company uses and skip the rest. Passwords are never collected; everyone gets new ones after a rebuild.</p>
+
+    <form class="card" data-source="ad">
+      <h3>Active Directory <span class="state"></span></h3>
+      <p class="help">Users, groups, computers and internal DNS names.</p>
+      <p class="help windows">Leave the account empty to use the account you are signed in to Windows with.</p>
+      <div class="row">
+        <label>Domain controller <input name="server" placeholder="found automatically" autocomplete="off"></label>
+        <label>Account <input name="user" placeholder="anna@corp.example.com" autocomplete="off"></label>
+        <label>Password <input name="password" type="password" autocomplete="off"></label>
+      </div>
+      <details><summary>If the connection fails</summary>
+        <div class="row">
+          <label>Connection <select name="tls"><option value="ldaps">LDAPS (port 636)</option><option value="starttls">StartTLS (port 389)</option><option value="none">Unencrypted, only with the Windows account</option></select></label>
+          <label class="check"><input type="checkbox" name="insecure"> Accept a certificate this computer doesn't trust</label>
+        </div>
+      </details>
+      <div class="result"></div>
+      <button type="submit">Read Active Directory</button> <button type="button" class="stop" hidden>Stop</button>
+    </form>
+
+    <form class="card" data-source="entra">
+      <h3>Microsoft 365 / Entra ID <span class="state"></span></h3>
+      <p class="help">Users, groups, devices, domains and licences. You sign in on Microsoft's page with a code.</p>
+      <div class="row"><label>Tenant <input name="tenant" placeholder="company.onmicrosoft.com (optional)" autocomplete="off"></label></div>
+      <div class="result"></div>
+      <button type="submit">Read Microsoft 365</button> <button type="button" class="stop" hidden>Stop</button>
+    </form>
+
+    <form class="card" data-source="dhcp">
+      <h3>DHCP <span class="state"></span></h3>
+      <p class="help">Address ranges and reserved addresses, for example for printers. Run <code>Export-DhcpServer -File dhcp.xml</code> on a Windows DHCP server and choose the file.</p>
+      <div class="row">
+        <label>File from Export-DhcpServer <input name="file" type="file" accept=".xml"></label>
+        <label class="windows">or read directly from the server <input name="server" placeholder="dhcp01" autocomplete="off"></label>
+      </div>
+      <div class="result"></div>
+      <button type="submit">Read DHCP</button> <button type="button" class="stop" hidden>Stop</button>
+    </form>
+
+    <form class="card" data-source="dns">
+      <h3>Other DNS servers <span class="state"></span></h3>
+      <p class="help">Only if internal names are in another DNS server than Active Directory's, and it allows zone transfers from this computer.</p>
+      <div class="row"><label>Zones, one per line <textarea name="zones" rows="2" placeholder="example.com@10.0.0.53"></textarea></label></div>
+      <div class="result"></div>
+      <button type="submit">Read DNS</button> <button type="button" class="stop" hidden>Stop</button>
+    </form>
+    <div class="next"><button data-go="start">Back</button> <button class="primary" data-go="documents">Next: documents</button></div>
+  </section>
+
+  <section id="documents" hidden>
+    <h2>Documents to have at hand</h2>
+    <p>Add a file, or write the document here. Choose which ones all staff should be able to read on the intranet after a rebuild. The others are only seen by the technicians who rebuild the company.</p>
+    <p class="note">Don't add passwords. Keep them in a sealed envelope in the safe or in a password manager you can reach from outside.</p>
+    <p id="progress" role="status"></p>
+    <p class="error" id="documents-error" role="alert"></p>
+    <input type="file" id="add-file" multiple hidden>
+    <div id="kinds"></div>
+    <div class="next"><button data-go="systems">Back</button> <button class="primary" data-go="finish">Next: save</button></div>
+  </section>
+
+  <section id="finish" hidden>
+    <h2>Save the package</h2>
+    <dl id="overview"></dl>
+    <div id="warnings"></div>
+    <form id="save-form">
+      <div class="row">
+        <label>Company name <input id="company" autocomplete="off"></label>
+        <label class="wide">Folder, preferably on a USB stick <input id="folder" required autocomplete="off"></label>
+        <label>File name <input id="file-name" required autocomplete="off"></label>
+      </div>
+      <div class="row" id="pass-row">
+        <label>Passphrase, at least 12 characters <input id="pass" type="password" autocomplete="new-password"></label>
+        <label>The same passphrase again <input id="pass2" type="password" autocomplete="new-password"></label>
+      </div>
+      <p class="help">Write the passphrase down and keep it somewhere other than the package, for example in an envelope in the safe. Without it nobody can open the package.</p>
+      <label class="check"><input type="checkbox" id="plain"> Save without encryption (anyone who finds the package can read it)</label>
+      <p class="error" id="save-error" role="alert"></p>
+      <button type="submit" class="primary" id="save">Save the package</button>
+      <button type="button" id="overwrite" hidden>Replace the existing file</button>
+    </form>
+    <div id="saved" class="card" hidden>
+      <h3>The package is saved</h3>
+      <p><code id="saved-file"></code></p>
+      <ul>
+        <li>Remove the USB stick and lock it in, together with the EmergencyCompany stick.</li>
+        <li>Run the guide again once a month and when people join or leave. Open this package in step 1 and the documents come along.</li>
+      </ul>
+      <button id="quit">Close the guide</button>
+    </div>
+    <h3>Still to collect by hand</h3>
+    <ul id="checklist"></ul>
+    <div class="next"><button data-go="documents">Back</button> <button data-go="auto">Next: collect automatically</button></div>
+  </section>
+
+  <section id="auto" hidden>
+    <h2>Collect automatically every day</h2>
+    <p>This computer collects users and network every day, adds the documents from step 3, and puts the package where you choose. It keeps no passphrase, so whoever takes over the computer cannot open the packages.</p>
+    <p class="note" id="auto-admin" hidden>Start ec-export as an administrator to set this up: right-click the program in Windows and choose Run as administrator, or use sudo on Linux and Mac.</p>
+    <div id="auto-status" class="card" hidden>
+      <h3>Latest run</h3>
+      <div id="auto-result"></div>
+      <p class="help">If you change the documents in step 3, save again below.</p>
+      <div class="buttons"><button type="button" id="auto-run">Run now</button> <button type="button" id="auto-off">Turn off and remove from this computer</button></div>
+    </div>
+    <form id="auto-form">
+      <fieldset id="auto-fields">
+        <div class="card">
+          <h3>What to read</h3>
+          <label class="check"><input type="checkbox" id="a-ad"> Active Directory</label>
+          <div class="row sub" data-for="a-ad">
+            <label>Domain controller <input id="a-ad-server" placeholder="found automatically" autocomplete="off"></label>
+            <label>Account <input id="a-ad-user" autocomplete="off"></label>
+            <label>Password <input id="a-ad-password" type="password" autocomplete="off"></label>
+            <p class="help windows">Leave the account empty on a computer in the domain. The computer's own account is then used, and no password is saved.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="a-entra"> Microsoft 365 / Entra ID</label>
+          <div class="row sub" data-for="a-entra">
+            <label>Tenant <input id="a-entra-tenant" placeholder="company.onmicrosoft.com" autocomplete="off"></label>
+            <label>Application ID <input id="a-entra-client" autocomplete="off"></label>
+            <label>Client secret <input id="a-entra-secret" type="password" autocomplete="off"></label>
+            <p class="help">Nobody is there to sign in, so an app registration in Entra ID is needed, with the application permission Directory.Read.All and admin consent.</p>
+          </div>
+          <label class="check windows"><input type="checkbox" id="a-dhcp"> Windows DHCP</label>
+          <div class="row sub" data-for="a-dhcp"><label>DHCP server <input id="a-dhcp-server" placeholder="dhcp01" autocomplete="off"></label></div>
+          <label class="check"><input type="checkbox" id="a-dns"> Other DNS servers</label>
+          <div class="row sub" data-for="a-dns"><label>Zones, one per line <textarea id="a-dns-zones" rows="2" placeholder="example.com@10.0.0.53"></textarea></label></div>
+        </div>
+        <div class="card">
+          <h3>Where to put the packages</h3>
+          <p class="help">Choose at least one place that an attacker in the company's network cannot reach.</p>
+          <label class="check"><input type="checkbox" id="a-usb"> EmergencyCompany USB sticks that are plugged in</label>
+          <div class="sub" data-for="a-usb"><p class="help">The stick then has both the installation and the latest package. Use two and swap them, so that one is always unplugged. For another stick, put an empty file named <code>emergencycompany.usb</code> on it.</p></div>
+          <label class="check"><input type="checkbox" id="a-s3"> A separate S3 bucket</label>
+          <div class="row sub" data-for="a-s3">
+            <label>Address <input id="a-s3-endpoint" placeholder="https://s3.eu-north-1.amazonaws.com" autocomplete="off"></label>
+            <label>Region <input id="a-s3-region" placeholder="eu-north-1" autocomplete="off"></label>
+            <label>Bucket <input id="a-s3-bucket" autocomplete="off"></label>
+            <label>Folder in the bucket <input id="a-s3-prefix" placeholder="optional" autocomplete="off"></label>
+            <label>Access key <input id="a-s3-access" autocomplete="off"></label>
+            <label>Secret key <input id="a-s3-secret" type="password" autocomplete="off"></label>
+            <p class="help">Use an account of its own that has nothing to do with the company's other sign-ins, a key that may only add objects (s3:PutObject), and Object Lock on the bucket.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="a-intake"> An EmergencyCompany installation that is already running</label>
+          <div class="row sub" data-for="a-intake">
+            <label>Code from the conductor <input id="a-intake-code" type="password" autocomplete="off"></label>
+            <p class="help">Copy the code from the conductor's Export package page. The receiver only takes in packages; nothing can be read or deleted from here.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="a-folder"> A folder</label>
+          <div class="row sub" data-for="a-folder"><label>Folder <input id="a-folder-path" autocomplete="off"></label></div>
+        </div>
+        <div class="row">
+          <label>Every day at <input id="a-time" type="time" value="03:30" required></label>
+          <label><span id="a-pass-label">Passphrase, at least 12 characters</span> <input id="a-pass" type="password" autocomplete="new-password"></label>
+          <label>The same passphrase again <input id="a-pass2" type="password" autocomplete="new-password"></label>
+        </div>
+        <p class="help">Write the passphrase down and keep it somewhere other than the packages. Without it nobody can open them.</p>
+        <p class="error" id="auto-error" role="alert"></p>
+        <button type="submit" class="primary" id="auto-on">Turn on and run now</button>
+      </fieldset>
+    </form>
+    <div class="next"><button data-go="finish">Back</button></div>
+  </section>
+</main>
+
+<dialog id="editor" aria-labelledby="editor-title">
+  <form id="editor-form">
+    <h2 id="editor-title"></h2>
+    <label>Text <textarea id="editor-text" rows="18"></textarea></label>
+    <p class="error" id="editor-error" role="alert"></p>
+    <div class="buttons"><button type="submit" class="primary">Done</button> <button type="button" id="editor-cancel">Cancel</button></div>
+  </form>
+</dialog>
+<script src="guide.js"></script>
+</body>
+</html>

@@ -75,7 +75,7 @@ func clientCert(dir string, ca *pki.CA) (tls.Certificate, error) {
 	if c, err := tls.LoadX509KeyPair(crt, key); err == nil {
 		return c, nil
 	}
-	c, err := ca.IssueKeyPair("dirigent", pki.Client, nil, 10*365*24*time.Hour)
+	c, err := ca.IssueKeyPair(pki.ConductorName, pki.Client, nil, 10*365*24*time.Hour)
 	if err != nil {
 		return tls.Certificate{}, err
 	}

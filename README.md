@@ -60,7 +60,7 @@ It works without preparation too, but then the first day goes to finding compute
 | Level | What you have ready | What is left when it happens |
 |---|---|---|
 | **1. The kit** (a few hours) | USB stick, two computers or one, a switch, and an export package with users and groups | Install, answer the questions, onboard |
-| **2. Installed computer** | The same, with EmergencyCompany already installed and all questions answered on a separate computer | Start it if it is off, update the users, onboard |
+| **2. Installed computer** | The same, with EmergencyCompany already installed and all questions answered on a separate computer, whose receiver gets a new package every day | Start it if it is off, press *Load and start* on the latest package, onboard |
 | **3. Rehearsed** | The same, and a few people have signed in, connected a computer and a phone, and used the chat | The same, but nobody does it for the first time |
 
 **We recommend at least level 1 for everyone, and level 2 if a day's standstill is expensive.** One computer is enough: the role *Conductor and host on the same machine* needs 6 cores, 12 GB memory, 80 GB disk and two network cards (recommended 8 cores, 32 GB and 512 GB SSD).
@@ -69,6 +69,7 @@ For level 2, the computer must not be possible to reach from the ordinary networ
 
 - Give it its own switch and its own way out to the internet. Never join it to the ordinary domain, and don't reuse any passwords.
 - Leave it on, or start it at least every other week and leave it on from Saturday evening to Sunday noon. It then installs its updates (Sundays at 05:00) and renews its certificates, which are valid for 90 days.
+- Let the collector in the ordinary network [send its packages](docs/export.md#automatic-collection) to the computer's receiver over the internet. It only works one way: from the ordinary network nothing can be read or changed.
 - Don't move the company's email (the MX records) to it in advance. That is done if something happens.
 
 Level 2 uses the ordinary installation. That it works after having been turned off for a long time has not been tested yet.
@@ -90,7 +91,7 @@ Level 2 uses the ordinary installation. That it works after having been turned o
    irm https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.ps1 | iex
    ```
 
-3. **Take out users, groups, DNS and DHCP** with [`ec-export`](docs/export.md) from Active Directory and Entra ID. It changes nothing and takes no passwords. Repeat it every month. A guide that also gathers crisis documents, and scheduled collection to a USB stick, separate S3 storage or a receiver that only accepts data, are being built.
+3. **Take out users, groups, DNS and DHCP** with [`ec-export`](docs/export.md) from Active Directory and Entra ID. It opens a guide in the web browser that also gathers crisis documents, which can be published on the intranet. It changes nothing and takes no passwords. Then let the guide's last step [collect every day](docs/export.md#automatic-collection), encrypted, to a USB stick, separate S3 storage or a level 2 installation, whose receiver only accepts data. Otherwise repeat it every month.
 4. **Gather what no program can find:** sign-in to the domain registrar, the internet provider's details, the contact list with **private** phone numbers and email addresses, insurance and important suppliers. Print it.
 5. **Decide who does what.** Who may decide to start, who is the technician, and how do you reach all employees when the ordinary email and chat are down?
 6. **Lock it away offline.** The USB stick and the export package in one place, the package's passphrase in another.
@@ -219,8 +220,8 @@ The host becomes the company's router and firewall and runs all services as cont
 | Computers and phones | Windows via network install or as a VM, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |
 | Security | Hardening according to CCCP's baseline, logs and alerts in socd, compliance auditing of all machines |
 | Backup | Nightly backup to a store that cannot be deleted, rotating backup disks, locked cloud copy, restore of everything from the USB stick |
+| Preparation | Guide that collects users, groups, DNS, DHCP and crisis documents, daily collection to USB, S3 or a one-way receiver |
 | Operations | Signed releases, security updates every night and restarts in a maintenance window, the environment as code, own apps as containers |
-| Being built | Guided and scheduled collection of users and crisis documents |
 
 The base environment needs no licences. Microsoft 365 and Windows are options and need their own.
 
@@ -245,7 +246,7 @@ The whole restore from the USB stick is tested every night in QEMU (see [image/e
 - `cmd/ec-svc`: our own services (DNS, DHCP, directory, sign-in, vault and more)
 - `cmd/ec-install`: the installer on the USB stick
 - `cmd/ec-klient`: the agent on the Windows, Mac and Linux computers
-- `cmd/ec-export`: takes users, groups, DNS and DHCP out of the company's existing environment in advance (see [docs/export.md](docs/export.md))
+- `cmd/ec-export`: guide that takes users, groups, DNS and DHCP out of the company's existing environment in advance and collects crisis documents, once or every day by itself (see [docs/export.md](docs/export.md))
 - `cmd/ec-release`: signed releases
 - `cmd/ec-usb`: writes the latest release to a USB stick from Linux, macOS or Windows (started by the one-liners in [scripts/usb.sh](scripts/usb.sh) and [scripts/usb.ps1](scripts/usb.ps1))
 - `image/`: the USB image

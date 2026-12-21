@@ -7,7 +7,7 @@
 // plain text. It can be encrypted with a passphrase (see Encrypt).
 //
 // Passwords, password hashes, BitLocker keys and other secrets are
-// never included. The users get new passwords and passkeys in the new environment.
+// never exported. The users get new passwords and passkeys in the new environment.
 package export
 
 import (
@@ -37,6 +37,8 @@ type Bundle struct {
 	// Company is a company.yaml (ADR 0022) that the conductor reads in as
 	// the desired environment, for example from an earlier environment's environment repo.
 	Company string `json:"foretaget,omitempty"`
+	// Documents are the crisis documents from the guide.
+	Documents []Document `json:"documents,omitempty"`
 }
 
 // Manifest beskriver paketet.
@@ -302,6 +304,7 @@ func (b *Bundle) Merge(o *Bundle) {
 	b.DHCP = append(b.DHCP, o.DHCP...)
 	b.Domains = append(b.Domains, o.Domains...)
 	b.Licenses = append(b.Licenses, o.Licenses...)
+	b.Documents = append(b.Documents, o.Documents...)
 	b.Normalize()
 }
 
@@ -364,4 +367,62 @@ func union(a, b []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Update fills in what was not collected this time from an earlier package:
+// the documents, company.yaml, and each of the directory, DHCP and other DNS
+// servers that has no new data. Users who have left must not come back, so the
+// earlier directory is only used when neither AD nor Entra ID was read.
+func (b *Bundle) Update(prev *Bundle) {
+	has := func(m Manifest, kind string) bool {
+		for _, s := range m.Sources {
+			if strings.HasPrefix(s, kind+":") {
+				return true
+			}
+		}
+		return false
+	}
+	date := prev.Manifest.Created.Format("2006-01-02")
+	ad, entra := has(b.Manifest, "ad"), has(b.Manifest, "entra")
+	keep := map[string]bool{"ad": !ad && !entra, "entra": !ad && !entra, "dhcp": len(b.DHCP) == 0}
+	if keep["ad"] {
+		b.Users, b.Groups, b.Computers = prev.Users, prev.Groups, prev.Computers
+		b.Domains, b.Licenses = prev.Domains, prev.Licenses
+		if len(b.Users) > 0 {
+			b.Warn("The users and groups come from the package made on " + date + " and were not read again.")
+		}
+	} else {
+		for kind, name := range map[string]string{"ad": "Active Directory", "entra": "Entra ID"} {
+			if has(prev.Manifest, kind) && !has(b.Manifest, kind) {
+				b.Warn("The package made on " + date + " also had data from " + name + ". It was not read this time and is not included.")
+			}
+		}
+	}
+	if keep["dhcp"] {
+		b.DHCP = prev.DHCP
+	}
+	zones := map[string]bool{}
+	for _, z := range b.DNS {
+		zones[z.Name] = true
+	}
+	for _, z := range prev.DNS {
+		if !zones[z.Name] && (z.Source != "ad" || keep["ad"]) {
+			b.DNS = append(b.DNS, z)
+			keep[z.Source] = true
+		}
+	}
+	for _, s := range prev.Manifest.Sources {
+		kind, _, _ := strings.Cut(s, ":")
+		if keep[kind] || keep[s] {
+			b.Manifest.Sources = union(b.Manifest.Sources, []string{s})
+		}
+	}
+	s, ps := &b.Manifest.Suggestions, prev.Manifest.Suggestions
+	fill(&s.Company, ps.Company)
+	fill(&s.Domain, ps.Domain)
+	fill(&s.Subnet, ps.Subnet)
+	fill(&s.ADDomain, ps.ADDomain)
+	fill(&s.TenantDomain, ps.TenantDomain)
+	fill(&b.Company, prev.Company)
+	b.Documents = append(b.Documents, prev.Documents...)
 }
