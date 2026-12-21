@@ -121,4 +121,3 @@ func (p Paths) Nameservers() []string {
 	}
 	return nil
 }
-

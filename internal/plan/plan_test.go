@@ -63,8 +63,8 @@ func TestRejectsInvalidPlans(t *testing.T) {
 	r := &recorder{}
 	cases := map[string][]Step{
 		"unknown dependency": {r.step("a", "x")},
-		"dubblett":       {r.step("a"), r.step("a")},
-		"cykel":          {r.step("a", "b"), r.step("b", "c"), r.step("c", "a")},
+		"dubblett":           {r.step("a"), r.step("a")},
+		"cykel":              {r.step("a", "b"), r.step("b", "c"), r.step("c", "a")},
 	}
 	for name, steps := range cases {
 		if _, err := New(steps, nil, nil); err == nil {
