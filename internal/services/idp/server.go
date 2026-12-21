@@ -106,6 +106,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+b+"/api/v4/user", s.gitlabUser)
 	mux.HandleFunc("GET "+b+"/logout", s.logout)
 	mux.HandleFunc("GET "+b+"/konto", s.account)
+	// The service's root goes to the account page, where the user signs in
+	// and creates passkeys; people type https://id.<domain> by hand.
+	mux.HandleFunc("GET "+b+"/{$}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, b+"/konto", http.StatusFound)
+	})
 	mux.HandleFunc("POST "+b+"/passkey/login/begin", s.passkeyLoginBegin)
 	mux.HandleFunc("POST "+b+"/passkey/login/finish", s.passkeyLoginFinish)
 	mux.HandleFunc("POST "+b+"/passkey/register/begin", s.passkeyRegisterBegin)
