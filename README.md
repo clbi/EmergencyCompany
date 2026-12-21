@@ -90,7 +90,7 @@ Level 2 uses the ordinary installation. That it works after having been turned o
    irm https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.ps1 | iex
    ```
 
-3. **Take out users, groups, DNS and DHCP** with [`ec-export`](docs/export.md) from Active Directory and Entra ID. It changes nothing and takes no passwords. Repeat it every month. A guide that also gathers crisis documents, and scheduled collection to a USB stick, separate S3 storage or a receiver that only accepts data, are being built.
+3. **Take out users, groups, DNS and DHCP** with [`ec-export`](docs/export.md) from Active Directory and Entra ID. It opens a guide in the web browser that also gathers crisis documents, which can be published on the intranet. It changes nothing and takes no passwords. Then let the guide's last step [collect every day](docs/export.md#automatic-collection), encrypted, to a USB stick, separate S3 storage or a level 2 installation, whose receiver only accepts data. Otherwise repeat it every month.
 4. **Gather what no program can find:** sign-in to the domain registrar, the internet provider's details, the contact list with **private** phone numbers and email addresses, insurance and important suppliers. Print it.
 5. **Decide who does what.** Who may decide to start, who is the technician, and how do you reach all employees when the ordinary email and chat are down?
 6. **Lock it away offline.** The USB stick and the export package in one place, the package's passphrase in another.
@@ -218,8 +218,9 @@ The host becomes the company's router and firewall and runs all services as cont
 | Computers and phones | Windows via network install or as a VM, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |
 | Security | Hardening according to CCCP's baseline, logs and alerts in socd, compliance auditing of all machines |
 | Backup | Nightly backup to a store that cannot be deleted, rotating backup disks, locked cloud copy, restore of everything from the USB stick |
+| Preparation | Guide that collects users, groups, DNS, DHCP and crisis documents, daily collection to USB, S3 or a one-way receiver |
 | Operations | Signed releases, security updates every night and restarts in a maintenance window, the environment as code, own apps as containers |
-| Being built | Crisis intranet with a contact list and a guide to the services, guided and scheduled collection of users and crisis documents |
+| Being built | Crisis intranet with a contact list and a guide to the services |
 
 The base environment needs no licences. Microsoft 365 and Windows are options and need their own.
 
