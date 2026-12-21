@@ -336,7 +336,7 @@ func setupForgejo(ctx context.Context, api *forgejoAPI, companyName, adminTeam, 
 	repo := "/repos/" + gitOrg + "/" + gitRepo
 	if err := api.do(ctx, http.MethodGet, repo, nil, nil); errors.Is(err, errNotFound) {
 		if err := api.do(ctx, http.MethodPost, "/orgs/"+gitOrg+"/repos", map[string]any{"name": gitRepo,
-			"description": "The companyName's desired environment (foretaget.yaml). Change it with a pull request.",
+			"description": "The companyName's desired environment (company.yaml). Change it with a pull request.",
 			"private":     false, "default_branch": company.Branch, "auto_init": false}, nil); err != nil {
 			return err
 		}
@@ -468,7 +468,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := protectMain(ctx, api); err != nil {
 		return err
 	}
-	if err := env.vaultPut(ctx, s, "delat/git", vault.Entry{Title: "Git server (the conductor's account)", Username: gitserver.ConductorUser, Value: pw,
+	if err := env.vaultPut(ctx, s, "tjanster/git-conductor-account", vault.Entry{Title: "Git server (the conductor's account)", Username: gitserver.ConductorUser, Value: pw,
 		URL: web, Note: "Sign in with a passkey via the sign-in service. The group " + conductor.AdminGroup + " may write in the environment repo. The conductor's account is used by the conductor and is a fallback if the sign-in service does not work.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err

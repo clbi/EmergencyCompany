@@ -20,11 +20,11 @@ The files are embedded in the binaries, so a rebuild from the USB stick does not
 
 ### Programs
 
-- `klienter.apps` in `foretaget.yaml` lists winget ids. The Computers page edits the list with checkboxes; every change is a commit ([ADR 0022](0022-miljon-som-kod.md)).
+- `clients.apps` in `company.yaml` lists winget ids. The Computers page edits the list with checkboxes; every change is a commit ([ADR 0022](0022-miljon-som-kod.md)).
 - The client agent installs them, not the answer file. The programs are therefore the same however the computer was installed, and a change reaches the computers already in use.
 - The agent runs as SYSTEM and installs for all users. Programs with only a per-user installer (Slack, Discord and Spotify in the list) are not offered here; a stick for a private computer still offers them.
 - A failed program is tried again after an hour and, after five failures, once a day. The chosen programs are upgraded once a day at the hour for updates. A program that is taken off the list is not uninstalled.
-- `klienter.program` remains, for the company's own packages and for Mac.
+- `clients.programs` remains, for the company's own packages and for Mac.
 
 ### USB stick
 

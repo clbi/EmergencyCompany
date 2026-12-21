@@ -21,7 +21,7 @@ What can be rebuilt from the USB stick (the programs, the configuration the cond
 | Samba AD | `sambaad` `/data` via `samba-tool domain backup offline` | every night | Computer accounts and GPOs. The users come from the directory anyway |
 | Client management | `klient` `/data` | every night | The clients' keys and policies |
 | socd | `socd` `/data` | every night | The logs are needed to investigate an attack afterwards |
-| The Git server | `git` `/data` | every night | The environment repo with `foretaget.yaml` and its history (ADR 0022) |
+| The Git server | `git` `/data` | every night | The environment repo with `company.yaml` and its history (ADR 0022) |
 | The CCCP server | Postgres via `pg_dump`, the files in `cccp` `/data` | every night | The audit history of all computers (ADR 0017) |
 
 DHCP leases and Windows media (`windeploy`, `/var/lib/emergencycompany/media`) are not included; they are recreated.
@@ -47,7 +47,7 @@ DHCP leases and Windows media (`windeploy`, `/var/lib/emergencycompany/media`) a
 
 ### Keys
 
-- The repositories' password is created by the conductor and shown **once** as a **recovery key** (24 words from a list of 256 Swedish words without å, ä and ö, i.e. 192 bits; the step *Backup: återställningsnyckel* waits until the technician has confirmed that it is printed) which the technician prints and hands to the company's management, together with the export package's passphrase. It is also in the vault under `delat/backup`, but the vault is in the backup, so the printed key is the one that counts.
+- The repositories' password is created by the conductor and shown **once** as a **recovery key** (24 words from a list of 256 Swedish words without å, ä and ö, i.e. 192 bits; the step *Backup: återställningsnyckel* waits until the technician has confirmed that it is printed) which the technician prints and hands to the company's management, together with the export package's passphrase. It is also in the vault under `tjanster/backup-recovery-key`, which only `admins` can see (it was shared with all staff under `delat/` until 2026-12-21), but the vault is in the backup, so the printed key is the one that counts.
 - The PKI's CA key goes into the backup like the other data, protected by restic's encryption with the recovery key. An attacker who can read the backup disk but doesn't have the key can't read the CA key and so can't issue certificates. (An earlier version of this ADR said the CA key would be encrypted once more with the recovery key; with the same key that adds no protection, so it was dropped, 2026-12-21.)
 
 ### How a backup is taken

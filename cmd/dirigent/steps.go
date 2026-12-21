@@ -125,7 +125,7 @@ func Steps(env *Env) []plan.Step {
 			ID:        "router",
 			Title:     "Firewall and router",
 			DependsOn: []string{"natverk"},
-			Reads:     []string{"brandvagg"},
+			Reads:     []string{"firewall"},
 			Run:       env.router,
 		},
 		{
@@ -148,11 +148,11 @@ func Steps(env *Env) []plan.Step {
 			Run:       env.ldap,
 		},
 		{
-			// The directory's users and groups follow foretaget.yaml (ADR 0022).
+			// The directory's users and groups follow company.yaml (ADR 0022).
 			ID:        "anvandare",
 			Title:     "Directory users and groups",
 			DependsOn: []string{"ldap"},
-			Reads:     []string{"anvandare", "grupper"},
+			Reads:     []string{"users", "groups"},
 			Run:       env.applyUsers,
 		},
 		{

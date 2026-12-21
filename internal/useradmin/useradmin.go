@@ -107,7 +107,7 @@ func Handler(c Config) http.Handler {
 			return nil, err
 		}
 		if err := c.UserDeleted(ctx, uid); err != nil {
-			return nil, fmt.Errorf("the user is deleted, but their phones and other devices are still in the VPN; remove them from vpn.enheter in foretaget.yaml: %w", err)
+			return nil, fmt.Errorf("the user is deleted, but their phones and other devices are still in the VPN; remove them from vpn.enheter in company.yaml: %w", err)
 		}
 		return nil, nil
 	})

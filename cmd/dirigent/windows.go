@@ -78,7 +78,7 @@ func windowsSteps(env *Env, fileServer bool) []plan.Step {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
 		{ID: "klienthantering", Title: "Windows: client management", DependsOn: []string{"windows", "pki", "socd", "cccp", "vpn", "chatt"},
-			Reads: []string{"klienter"}, Run: env.clientMgmtStep},
+			Reads: []string{"clients"}, Run: env.clientMgmtStep},
 		{ID: "windowsmedia", Title: "Windows: installation media", DependsOn: []string{"windows"}, Run: env.mediaStep},
 		{ID: "windeploy", Title: "Windows: network installation", DependsOn: []string{"windowsmedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
 		{ID: "windowsvm", Title: "Windows: virtual computers", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
@@ -344,7 +344,7 @@ func (env *Env) clientMgmtStep(ctx context.Context, sc *plan.StepContext) error 
 	}
 	// The policy in config.json only applies the first time; after that the
 	// file's policy is given to the running client management.
-	sc.Progress(0.9, "giving client management the policy from foretaget.yaml")
+	sc.Progress(0.9, "giving client management the policy from company.yaml")
 	if err := waitFor(ctx, time.Minute, func() error {
 		return env.adminCall(ctx, http.MethodPut, clientAdmin, "/v1/policy", policy, nil)
 	}); err != nil {
@@ -383,10 +383,10 @@ func (env *Env) setupScriptSHA256(ctx context.Context, s *conductor.Site) (strin
 	return hex.EncodeToString(h[:]), nil
 }
 
-// defaultClientPolicy is client management's policy when foretaget.yaml has none.
+// defaultClientPolicy is client management's policy when company.yaml has none.
 var defaultClientPolicy = clientapi.Policy{Updates: clientapi.UpdatePolicy{Automatic: true, Hour: 3}}
 
-// clientPolicy is client management's policy from foretaget.yaml (ADR 0022).
+// clientPolicy is client management's policy from company.yaml (ADR 0022).
 func (env *Env) clientPolicy(ctx context.Context) (clientapi.Policy, error) {
 	f := env.desired(ctx)
 	if f == nil || f.Clients == nil {
@@ -404,7 +404,7 @@ func (env *Env) clientPolicy(ctx context.Context) (clientapi.Policy, error) {
 	}
 	p.Apps = c.Apps
 	if err := clientmgmt.Validate(p); err != nil {
-		return p, fmt.Errorf("klienter in %s: %w", company.FileName, err)
+		return p, fmt.Errorf("clients in %s: %w", company.FileName, err)
 	}
 	return p, nil
 }
@@ -414,7 +414,7 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	dl, err := sc.Ask(ctx, plan.Question{ID: "windows.hamta", Prompt: "Should the host download Windows 11 from Microsoft?",
+	dl, err := sc.Ask(ctx, plan.Question{ID: "windows.download", Prompt: "Should the host download Windows 11 from Microsoft?",
 		Help: "The host downloads the ISO (6–7 GB) itself, so it needs internet. " +
 			"Ordinary Windows 11 is in English (keyboard and formats become Swedish) and needs a licence per computer to activate; the link is fetched from Microsoft's download page, and that can stop working when Microsoft changes the page. " +
 			"Windows 11 Enterprise Evaluation is also in English and needs no licence but stops working after 90 days: an emergency solution, not for production. " +
@@ -603,7 +603,7 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 		return nil
 	}
 	// With several hosts the technician chooses which one runs the VMs.
-	host, c, err := env.pickHost(ctx, sc, "windows.vmvard", "Which host should run the Windows VMs?")
+	host, c, err := env.pickHost(ctx, sc, "windows.vmHost", "Which host should run the Windows VMs?")
 	if err != nil {
 		return err
 	}
@@ -619,7 +619,7 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, host+" cannot run VMs, so no Windows VMs are installed.")
 		return nil
 	}
-	v, err := sc.Ask(ctx, plan.Question{ID: "windows.vmantal", Prompt: "How many Windows computers should be installed as VMs on " + host + "?",
+	v, err := sc.Ask(ctx, plan.Question{ID: "windows.vmCount", Prompt: "How many Windows computers should be installed as VMs on " + host + "?",
 		Help: "Each VM gets 4 GB memory, 2 processors and 64 GB disk. Enter 0 if all computers are installed over the network.", Default: "0",
 		Validate: func(v string) error {
 			n, err := strconv.Atoi(strings.TrimSpace(v))

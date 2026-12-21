@@ -24,7 +24,7 @@ Companies often have some Mac and Linux computers next to Windows. They must be 
 ### The company CA and passkey sign-in
 
 - Linux: the CA is added with `update-ca-certificates` (Debian, Ubuntu) or `update-ca-trust` (Fedora, RHEL). Firefox gets a policy (`/etc/firefox/policies/policies.json`) that installs the CA and trusts the system's CAs. Chrome and Chromium on Linux read the user's NSS database, so the sign-in helper (below) adds the CA there with `certutil` if it exists.
-- Mac: macOS requires a human to approve new root certificates. `install.sh` is run with sudo in Terminal and adds the CA with `security add-trusted-cert`, and the profile `foretaget.mobileconfig` contains it too. The agent only checks that macOS trusts the CA and otherwise reports an error saying that the profile must be approved.
+- Mac: macOS requires a human to approve new root certificates. `install.sh` is run with sudo in Terminal and adds the CA with `security add-trusted-cert`, and the profile `company.mobileconfig` contains it too. The agent only checks that macOS trusts the CA and otherwise reports an error saying that the profile must be approved.
 - Sign-in with passkey happens in the browser against the identity service, as for all other services. On Mac the iCloud keychain or a phone is used; on Linux a phone (via QR code) or a security key, since Linux lacks built-in passkey storage. The sign-in to the computer itself still happens with the computer's local account.
 - The browsers on Linux get bookmarks to the sign-in, the chat, the vault and the VPN page in the folder **Företaget** (The company).
 
@@ -32,7 +32,7 @@ Companies often have some Mac and Linux computers next to Windows. They must be 
 
 - Wi-Fi uses the same EAP-TTLS with PAP as in [ADR 0007](0007-fas3-tjanster-pa-routern.md). The computer only trusts the server name `radius.<domain>` from the company CA.
 - Linux: the agent adds the network to NetworkManager (`/etc/NetworkManager/system-connections/`). The password is owned by the user, so NetworkManager asks for the name and password from the directory the first time.
-- Mac: Wi-Fi cannot be configured silently without MDM. Client management serves the profile `foretaget.mobileconfig` (CA and Wi-Fi, unsigned), which `install.sh` opens and the user approves in System Settings.
+- Mac: Wi-Fi cannot be configured silently without MDM. Client management serves the profile `company.mobileconfig` (CA and Wi-Fi, unsigned), which `install.sh` opens and the user approves in System Settings.
 
 ### The file server and VPN
 

@@ -10,7 +10,7 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 
-const labels = { "foretag.namn": "Company name", "foretag.doman": "Company domain" };
+const labels = { "company.name": "Company name", "company.domain": "Company domain" };
 const kinds = { security: "security", distribution: "distribution", m365: "M365 group", team: "team" };
 
 function facts(dl, pairs) {

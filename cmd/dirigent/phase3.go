@@ -348,6 +348,11 @@ func (env *Env) vaultPut(ctx context.Context, s *conductor.Site, path string, e 
 	return env.vaultCall(ctx, s, http.MethodPut, path, b, http.StatusOK)
 }
 
+// formerlyShared are entries that older versions shared with all staff under
+// delat/. Only the administrators may see them, so the vault step removes the
+// shared copies; the values are among the services' passwords under tjanster/.
+var formerlyShared = []string{"socd", "backup", "git", "cccp"}
+
 // vaultDelete removes an entry from the vault, if it exists.
 func (env *Env) vaultDelete(ctx context.Context, s *conductor.Site, path string) error {
 	return env.vaultCall(ctx, s, http.MethodDelete, path, nil, http.StatusNoContent, http.StatusNotFound)
@@ -423,6 +428,11 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 			continue
 		}
 		if err := env.vaultPut(ctx, s, "tjanster/"+strings.ReplaceAll(n, ".", "/"), vault.Entry{Value: env.Secrets.value(n), Note: "created by the conductor"}); err != nil {
+			return err
+		}
+	}
+	for _, n := range formerlyShared {
+		if err := env.vaultDelete(ctx, s, "delat/"+n); err != nil {
 			return err
 		}
 	}
@@ -503,7 +513,7 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	endpoint, err := sc.Ask(ctx, plan.Question{
-		ID:      "vpn.adress",
+		ID:      "vpn.address",
 		Prompt:  "Which address reaches the VPN from the internet?",
 		Help:    fmt.Sprintf("The company's public IP address or a name that points to it. The firewall lets UDP %d through to the router.", vpnPort),
 		Default: wanAddress(s),

@@ -1,4 +1,4 @@
-// Package miljo is the company description foretaget.yaml (ADR 0022): the whole
+// Package miljo is the company description company.yaml (ADR 0022): the whole
 // desired environment in one file, without secrets. The package reads, validates and
 // writes the file, compares two versions and saves it in the environment repo.
 package company
@@ -15,23 +15,23 @@ import (
 )
 
 // FileName is the company description's name in the environment repo.
-const FileName = "foretaget.yaml"
+const FileName = "company.yaml"
 
 // Version is the version of the format that the package writes and reads.
-const Version = 1
+const Version = 2
 
-// Schema is the JSON Schema for the file. docs/foretaget.schema.json is a copy.
+// Schema is the JSON Schema for the file. docs/company.schema.json is a copy.
 //
-//go:embed foretaget.schema.json
+//go:embed company.schema.json
 var Schema []byte
 
 // Description is the whole desired environment.
 type Description struct {
 	Version  int      `yaml:"version" json:"version"`
-	Company  Company  `yaml:"foretag" json:"foretag"`
-	Network  Network  `yaml:"natverk,omitempty" json:"natverk,omitzero"`
+	Company  Company  `yaml:"company" json:"company"`
+	Network  Network  `yaml:"network,omitempty" json:"network,omitzero"`
 	DNS      DNS      `yaml:"dns,omitempty" json:"dns,omitzero"`
-	Firewall Firewall `yaml:"brandvagg,omitempty" json:"brandvagg,omitzero"`
+	Firewall Firewall `yaml:"firewall,omitempty" json:"firewall,omitzero"`
 	VPN      VPN      `yaml:"vpn,omitempty" json:"vpn,omitzero"`
 	Wifi     Wifi     `yaml:"wifi,omitempty" json:"wifi,omitzero"`
 	Windows  Windows  `yaml:"windows,omitempty" json:"windows,omitzero"`
@@ -39,48 +39,48 @@ type Description struct {
 	Backup   Backup   `yaml:"backup,omitempty" json:"backup,omitzero"`
 	// Clients is client management's policy for the company's computers.
 	// Without it client management keeps its default: automatic updates at 03:00.
-	Clients *ClientPolicy `yaml:"klienter,omitempty" json:"klienter,omitempty"`
+	Clients *ClientPolicy `yaml:"clients,omitempty" json:"clients,omitempty"`
 	// Hosts are the paired hosts and the services on them.
-	Hosts []Host `yaml:"varder,omitempty" json:"varder,omitempty"`
+	Hosts []Host `yaml:"hosts,omitempty" json:"hosts,omitempty"`
 	// Apps are the company's own containers (ADR 0026).
 	Apps   []App   `yaml:"apps,omitempty" json:"apps,omitempty"`
-	Groups []Group `yaml:"grupper,omitempty" json:"grupper,omitempty"`
-	Users  []User  `yaml:"anvandare,omitempty" json:"anvandare,omitempty"`
+	Groups []Group `yaml:"groups,omitempty" json:"groups,omitempty"`
+	Users  []User  `yaml:"users,omitempty" json:"users,omitempty"`
 	// Secrets are the names of the secrets in the conductor's vault. The values
 	// are never in the file.
-	Secrets []string `yaml:"hemligheter,omitempty" json:"hemligheter,omitempty"`
+	Secrets []string `yaml:"secrets,omitempty" json:"secrets,omitempty"`
 }
 
 // Company is the company's name and domain.
 type Company struct {
-	Name   string `yaml:"namn,omitempty" json:"namn,omitempty"`
-	Domain string `yaml:"doman,omitempty" json:"doman,omitempty"`
+	Name   string `yaml:"name,omitempty" json:"name,omitempty"`
+	Domain string `yaml:"domain,omitempty" json:"domain,omitempty"`
 }
 
 // Network is the company network and the router's network cards.
 type Network struct {
-	Subnet string `yaml:"subnat,omitempty" json:"subnat,omitempty"`
+	Subnet string `yaml:"subnet,omitempty" json:"subnet,omitempty"`
 	LAN    string `yaml:"lan,omitempty" json:"lan,omitempty"`
 	WAN    string `yaml:"wan,omitempty" json:"wan,omitempty"`
 }
 
 // DNS is the company's own records, in addition to those the plan adds itself.
 type DNS struct {
-	Records []DNSPost `yaml:"poster,omitempty" json:"poster,omitempty"`
+	Records []DNSPost `yaml:"records,omitempty" json:"records,omitempty"`
 }
 
 // DNSPost is a record in the company's zone. Namn is relative to the domain, or
 // fully qualified if it ends with a dot.
 type DNSPost struct {
-	Name  string `yaml:"namn" json:"namn"`
-	Type  string `yaml:"typ" json:"typ"`
-	Value string `yaml:"varde" json:"varde"`
+	Name  string `yaml:"name" json:"name"`
+	Type  string `yaml:"type" json:"type"`
+	Value string `yaml:"value" json:"value"`
 	TTL   int    `yaml:"ttl,omitempty" json:"ttl,omitempty"`
 }
 
 // Firewall is what is opened from the internet in addition to the VPN.
 type Firewall struct {
-	Open []Port `yaml:"oppna,omitempty" json:"oppna,omitempty"`
+	Open []Port `yaml:"open,omitempty" json:"open,omitempty"`
 }
 
 // Port is a port that is opened from the internet.
@@ -91,20 +91,20 @@ type Port struct {
 
 // VPN is the VPN's public address and the users' own devices.
 type VPN struct {
-	Address string `yaml:"adress,omitempty" json:"adress,omitempty"`
+	Address string `yaml:"address,omitempty" json:"address,omitempty"`
 	// Devices are the devices the users have added on the VPN page. The
 	// conductor writes the list; a device that is removed from the file is
 	// removed from the VPN. The company's computers are not here; client
 	// management keeps their tunnels (ADR 0018).
-	Devices []VPNDevice `yaml:"enheter,omitempty" json:"enheter,omitempty"`
+	Devices []VPNDevice `yaml:"devices,omitempty" json:"devices,omitempty"`
 }
 
 // VPNDevice is a user's device in the VPN, for example a phone.
 type VPNDevice struct {
 	ID        string `yaml:"id" json:"id"`
-	User      string `yaml:"anvandare" json:"anvandare"`
-	Name      string `yaml:"namn" json:"namn"`
-	PublicKey string `yaml:"nyckel" json:"nyckel"`
+	User      string `yaml:"user" json:"user"`
+	Name      string `yaml:"name" json:"name"`
+	PublicKey string `yaml:"publicKey" json:"publicKey"`
 }
 
 // key identifies the device in diffs and merges.
@@ -117,18 +117,18 @@ type Wifi struct {
 
 // Windows is how the Windows computers are joined and how many run as VMs.
 type Windows struct {
-	Join    string `yaml:"anslutning,omitempty" json:"anslutning,omitempty"`
-	VMCount string `yaml:"vmantal,omitempty" json:"vmantal,omitempty"`
+	Join    string `yaml:"join,omitempty" json:"join,omitempty"`
+	VMCount string `yaml:"vmCount,omitempty" json:"vmCount,omitempty"`
 	// Download is where the Windows installation media comes from.
-	Download string `yaml:"hamta,omitempty" json:"hamta,omitempty"`
+	Download string `yaml:"download,omitempty" json:"download,omitempty"`
 }
 
 // M365 is the Microsoft 365 option.
 type M365 struct {
-	Choice  string `yaml:"val,omitempty" json:"val,omitempty"`
+	Choice  string `yaml:"choice,omitempty" json:"choice,omitempty"`
 	Tenant  string `yaml:"tenant,omitempty" json:"tenant,omitempty"`
-	License string `yaml:"licens,omitempty" json:"licens,omitempty"`
-	Country string `yaml:"land,omitempty" json:"land,omitempty"`
+	License string `yaml:"license,omitempty" json:"license,omitempty"`
+	Country string `yaml:"country,omitempty" json:"country,omitempty"`
 	// Passkey is whether the users sign in to Microsoft 365 with their
 	// passkey (the domain is federated to the identity service, ADR 0011).
 	Passkey string `yaml:"passkey,omitempty" json:"passkey,omitempty"`
@@ -136,56 +136,56 @@ type M365 struct {
 
 // Backup is the backup's schedule, cloud copy and disks.
 type Backup struct {
-	Time   string `yaml:"klockslag,omitempty" json:"klockslag,omitempty"`
-	Cloud  string `yaml:"moln,omitempty" json:"moln,omitempty"`
-	Bucket string `yaml:"hink,omitempty" json:"hink,omitempty"`
+	Time   string `yaml:"time,omitempty" json:"time,omitempty"`
+	Cloud  string `yaml:"cloud,omitempty" json:"cloud,omitempty"`
+	Bucket string `yaml:"bucket,omitempty" json:"bucket,omitempty"`
 	// Disks are the labels of the backup disks that have been prepared. The
 	// conductor writes the list; the disks themselves are prepared on the
 	// Backup page, since that needs the disk in the backup host.
-	Disks []string `yaml:"diskar,omitempty" json:"diskar,omitempty"`
+	Disks []string `yaml:"disks,omitempty" json:"disks,omitempty"`
 }
 
 // ClientPolicy is what client management makes the company's computers do
 // (ADR 0008, 0015 and 0016 for the built-in hardening, which is not here).
 type ClientPolicy struct {
-	Updates  ClientUpdates   `yaml:"uppdateringar" json:"uppdateringar"`
-	Registry []RegistryValue `yaml:"register,omitempty" json:"register,omitempty"`
-	Programs []Program       `yaml:"program,omitempty" json:"program,omitempty"`
+	Updates  ClientUpdates   `yaml:"updates" json:"updates"`
+	Registry []RegistryValue `yaml:"registry,omitempty" json:"registry,omitempty"`
+	Programs []Program       `yaml:"programs,omitempty" json:"programs,omitempty"`
 	// Apps are winget ids of programs for the Windows computers (ADR 0030).
 	Apps []string `yaml:"apps,omitempty" json:"apps,omitempty"`
 	// CheckinMinutes is the time between the computers' check-ins, default 5.
-	CheckinMinutes int `yaml:"incheckning,omitempty" json:"incheckning,omitempty"`
+	CheckinMinutes int `yaml:"checkinMinutes,omitempty" json:"checkinMinutes,omitempty"`
 }
 
 // ClientUpdates is when the computers install updates. The deferrals only
 // apply to Windows.
 type ClientUpdates struct {
-	Automatic        bool `yaml:"automatiska" json:"automatiska"`
-	Hour             int  `yaml:"timme" json:"timme"`
-	DeferFeatureDays int  `yaml:"skjutUppFunktion,omitempty" json:"skjutUppFunktion,omitempty"`
-	DeferQualityDays int  `yaml:"skjutUppKvalitet,omitempty" json:"skjutUppKvalitet,omitempty"`
+	Automatic        bool `yaml:"automatic" json:"automatic"`
+	Hour             int  `yaml:"hour" json:"hour"`
+	DeferFeatureDays int  `yaml:"deferFeatureDays,omitempty" json:"deferFeatureDays,omitempty"`
+	DeferQualityDays int  `yaml:"deferQualityDays,omitempty" json:"deferQualityDays,omitempty"`
 }
 
 // RegistryValue is a value under HKLM\SOFTWARE or HKLM\SYSTEM on the Windows
 // computers.
 type RegistryValue struct {
-	Key   string `yaml:"nyckel" json:"nyckel"`
-	Name  string `yaml:"namn" json:"namn"`
-	Type  string `yaml:"typ" json:"typ"`
-	Value string `yaml:"varde" json:"varde"`
+	Key   string `yaml:"key" json:"key"`
+	Name  string `yaml:"name" json:"name"`
+	Type  string `yaml:"type" json:"type"`
+	Value string `yaml:"value" json:"value"`
 }
 
 // Program is a program that should be installed on the computers. A program
 // uploaded to client management needs no url and sha256.
 type Program struct {
-	Name       string   `yaml:"namn" json:"namn"`
-	Platform   string   `yaml:"plattform,omitempty" json:"plattform,omitempty"`
+	Name       string   `yaml:"name" json:"name"`
+	Platform   string   `yaml:"platform,omitempty" json:"platform,omitempty"`
 	URL        string   `yaml:"url,omitempty" json:"url,omitempty"`
 	SHA256     string   `yaml:"sha256,omitempty" json:"sha256,omitempty"`
-	Args       []string `yaml:"argument,omitempty" json:"argument,omitempty"`
-	DetectKey  string   `yaml:"finnsNyckel,omitempty" json:"finnsNyckel,omitempty"`
-	DetectFile string   `yaml:"finnsFil,omitempty" json:"finnsFil,omitempty"`
-	Upgrade    bool     `yaml:"uppgradera,omitempty" json:"uppgradera,omitempty"`
+	Args       []string `yaml:"arguments,omitempty" json:"arguments,omitempty"`
+	DetectKey  string   `yaml:"detectKey,omitempty" json:"detectKey,omitempty"`
+	DetectFile string   `yaml:"detectFile,omitempty" json:"detectFile,omitempty"`
+	Upgrade    bool     `yaml:"upgrade,omitempty" json:"upgrade,omitempty"`
 }
 
 // key identifies the program in diffs and merges.
@@ -196,7 +196,7 @@ func (p Program) key() string {
 	return p.Platform + "/" + p.Name
 }
 
-// MovableServices are the services that varder[].tjanster can place on any
+// MovableServices are the services that hosts[].services can place on any
 // host (ADR 0024). A service that is listed under no host runs on the router,
 // the first paired host. The router's own services (firewall, DNS, NTP, DHCP,
 // the directory, RADIUS and the VPN) and the backup store, which is tied to
@@ -204,7 +204,7 @@ func (p Program) key() string {
 var MovableServices = []string{"pki", "idp", "valv", "chatt", "socd", "cccp", "git",
 	"filserver", "sambaad", "klienthantering", "windeploy"}
 
-// Placement gives the host for each service listed under varder[].tjanster.
+// Placement gives the host for each service listed under hosts[].services.
 func (f *Description) Placement() map[string]string {
 	out := map[string]string{}
 	for _, v := range f.Hosts {
@@ -217,35 +217,35 @@ func (f *Description) Placement() map[string]string {
 
 // Host is a paired host.
 type Host struct {
-	Name     string   `yaml:"namn" json:"namn"`
-	Address  string   `yaml:"adress,omitempty" json:"adress,omitempty"`
-	Services []string `yaml:"tjanster,omitempty" json:"tjanster,omitempty"`
+	Name     string   `yaml:"name" json:"name"`
+	Address  string   `yaml:"address,omitempty" json:"address,omitempty"`
+	Services []string `yaml:"services,omitempty" json:"services,omitempty"`
 }
 
 // Group is a group in the directory. The members are listed with the users. Each
 // group gets a share on the file server (ADR 0013).
 type Group struct {
-	Name        string `yaml:"namn" json:"namn"`
-	Description string `yaml:"beskrivning,omitempty" json:"beskrivning,omitempty"`
+	Name        string `yaml:"name" json:"name"`
+	Description string `yaml:"description,omitempty" json:"description,omitempty"`
 }
 
 // User is a user in the directory. Passwords and passkeys are never
 // in the file.
 type User struct {
-	Username    string   `yaml:"anvandarnamn" json:"anvandarnamn"`
-	GivenName   string   `yaml:"fornamn,omitempty" json:"fornamn,omitempty"`
-	Surname     string   `yaml:"efternamn,omitempty" json:"efternamn,omitempty"`
-	DisplayName string   `yaml:"visningsnamn,omitempty" json:"visningsnamn,omitempty"`
-	Email       string   `yaml:"epost,omitempty" json:"epost,omitempty"`
-	Disabled    bool     `yaml:"avstangd,omitempty" json:"avstangd,omitempty"`
-	Groups      []string `yaml:"grupper,omitempty" json:"grupper,omitempty"`
+	Username    string   `yaml:"username" json:"username"`
+	GivenName   string   `yaml:"givenName,omitempty" json:"givenName,omitempty"`
+	Surname     string   `yaml:"surname,omitempty" json:"surname,omitempty"`
+	DisplayName string   `yaml:"displayName,omitempty" json:"displayName,omitempty"`
+	Email       string   `yaml:"email,omitempty" json:"email,omitempty"`
+	Disabled    bool     `yaml:"disabled,omitempty" json:"disabled,omitempty"`
+	Groups      []string `yaml:"groups,omitempty" json:"groups,omitempty"`
 }
 
 // Field is a field in the file that is the answer to one of the plan's questions.
 type Field struct {
 	// Question is the question's ID in the plan.
 	Question string
-	// Path is the field's place in the file, for example "foretag.doman".
+	// Path is the field's place in the file, for example "company.domain".
 	Path string
 	// Fixed means that the field cannot be changed in a running environment without
 	// reinstalling.
@@ -263,23 +263,23 @@ func (fl Field) Set(f *Description, v string) { *fl.ref(f) = v }
 // example about restore and pairing, belong to the installation and not
 // to the desired environment.
 var Answers = []Field{
-	{Question: "foretag.namn", Path: "foretag.namn", ref: func(f *Description) *string { return &f.Company.Name }},
-	{Question: "foretag.doman", Path: "foretag.doman", Fixed: true, ref: func(f *Description) *string { return &f.Company.Domain }},
-	{Question: "natverk.subnat", Path: "natverk.subnat", Fixed: true, ref: func(f *Description) *string { return &f.Network.Subnet }},
-	{Question: "natverk.lan", Path: "natverk.lan", ref: func(f *Description) *string { return &f.Network.LAN }},
-	{Question: "natverk.wan", Path: "natverk.wan", ref: func(f *Description) *string { return &f.Network.WAN }},
-	{Question: "vpn.adress", Path: "vpn.adress", ref: func(f *Description) *string { return &f.VPN.Address }},
+	{Question: "company.name", Path: "company.name", ref: func(f *Description) *string { return &f.Company.Name }},
+	{Question: "company.domain", Path: "company.domain", Fixed: true, ref: func(f *Description) *string { return &f.Company.Domain }},
+	{Question: "network.subnet", Path: "network.subnet", Fixed: true, ref: func(f *Description) *string { return &f.Network.Subnet }},
+	{Question: "network.lan", Path: "network.lan", ref: func(f *Description) *string { return &f.Network.LAN }},
+	{Question: "network.wan", Path: "network.wan", ref: func(f *Description) *string { return &f.Network.WAN }},
+	{Question: "vpn.address", Path: "vpn.address", ref: func(f *Description) *string { return &f.VPN.Address }},
 	{Question: "wifi.ssid", Path: "wifi.ssid", ref: func(f *Description) *string { return &f.Wifi.SSID }},
-	{Question: "windows.anslutning", Path: "windows.anslutning", Fixed: true, ref: func(f *Description) *string { return &f.Windows.Join }},
-	{Question: "windows.vmantal", Path: "windows.vmantal", ref: func(f *Description) *string { return &f.Windows.VMCount }},
-	{Question: "m365.val", Path: "m365.val", ref: func(f *Description) *string { return &f.M365.Choice }},
+	{Question: "windows.join", Path: "windows.join", Fixed: true, ref: func(f *Description) *string { return &f.Windows.Join }},
+	{Question: "windows.vmCount", Path: "windows.vmCount", ref: func(f *Description) *string { return &f.Windows.VMCount }},
+	{Question: "m365.choice", Path: "m365.choice", ref: func(f *Description) *string { return &f.M365.Choice }},
 	{Question: "m365.tenant", Path: "m365.tenant", ref: func(f *Description) *string { return &f.M365.Tenant }},
-	{Question: "m365.licens", Path: "m365.licens", ref: func(f *Description) *string { return &f.M365.License }},
-	{Question: "m365.land", Path: "m365.land", ref: func(f *Description) *string { return &f.M365.Country }},
+	{Question: "m365.license", Path: "m365.license", ref: func(f *Description) *string { return &f.M365.License }},
+	{Question: "m365.country", Path: "m365.country", ref: func(f *Description) *string { return &f.M365.Country }},
 	{Question: "m365.passkey", Path: "m365.passkey", ref: func(f *Description) *string { return &f.M365.Passkey }},
-	{Question: "windows.hamta", Path: "windows.hamta", ref: func(f *Description) *string { return &f.Windows.Download }},
-	{Question: "backup.moln", Path: "backup.moln", ref: func(f *Description) *string { return &f.Backup.Cloud }},
-	{Question: "backup.moln.hink", Path: "backup.hink", ref: func(f *Description) *string { return &f.Backup.Bucket }},
+	{Question: "windows.download", Path: "windows.download", ref: func(f *Description) *string { return &f.Windows.Download }},
+	{Question: "backup.cloud", Path: "backup.cloud", ref: func(f *Description) *string { return &f.Backup.Cloud }},
+	{Question: "backup.cloud.bucket", Path: "backup.bucket", ref: func(f *Description) *string { return &f.Backup.Bucket }},
 }
 
 // FieldForQuestion gives the field that answers the question, if any.
@@ -318,6 +318,10 @@ func New() *Description { return &Description{Version: Version} }
 
 // Parse reads and validates a company description.
 func Parse(b []byte) (*Description, error) {
+	b, err := upgrade(b)
+	if err != nil {
+		return nil, err
+	}
 	j, err := parseAny(b)
 	if err != nil {
 		return nil, err
@@ -358,7 +362,7 @@ func NewAnswer(fraga, v string) string {
 		if v == "inget" {
 			return "none"
 		}
-	case "m365.val", "backup.moln":
+	case "m365.choice", "backup.cloud":
 		if n, ok := oldAnswers[v]; ok {
 			return n
 		}
@@ -380,37 +384,37 @@ func (f *Description) check() []string {
 	grupper := map[string]bool{}
 	for _, g := range f.Groups {
 		if grupper[g.Name] {
-			errs = append(errs, fmt.Sprintf("grupper: %q appears twice", g.Name))
+			errs = append(errs, fmt.Sprintf("groups: %q appears twice", g.Name))
 		}
 		grupper[g.Name] = true
 	}
 	anv := map[string]bool{}
 	for _, a := range f.Users {
 		if anv[a.Username] {
-			errs = append(errs, fmt.Sprintf("anvandare: %q appears twice", a.Username))
+			errs = append(errs, fmt.Sprintf("users: %q appears twice", a.Username))
 		}
 		anv[a.Username] = true
 		for _, g := range a.Groups {
 			if !grupper[g] {
-				errs = append(errs, fmt.Sprintf("anvandare: %s is a member of the group %q, which is not under grupper", a.Username, g))
+				errs = append(errs, fmt.Sprintf("users: %s is a member of the group %q, which is not under groups", a.Username, g))
 			}
 		}
 	}
-	varder := map[string]bool{}
+	seenHosts := map[string]bool{}
 	placed := map[string]string{}
 	for _, v := range f.Hosts {
-		if varder[v.Name] {
-			errs = append(errs, fmt.Sprintf("varder: %q appears twice", v.Name))
+		if seenHosts[v.Name] {
+			errs = append(errs, fmt.Sprintf("hosts: %q appears twice", v.Name))
 		}
-		varder[v.Name] = true
+		seenHosts[v.Name] = true
 		for _, t := range v.Services {
 			switch {
 			case !slices.Contains(MovableServices, t):
-				errs = append(errs, fmt.Sprintf("varder: %s: the service %q cannot be placed on a host; choose among %s", v.Name, t, strings.Join(MovableServices, ", ")))
+				errs = append(errs, fmt.Sprintf("hosts: %s: the service %q cannot be placed on a host; choose among %s", v.Name, t, strings.Join(MovableServices, ", ")))
 			case placed[t] == v.Name:
-				errs = append(errs, fmt.Sprintf("varder: %s: the service %q appears twice", v.Name, t))
+				errs = append(errs, fmt.Sprintf("hosts: %s: the service %q appears twice", v.Name, t))
 			case placed[t] != "":
-				errs = append(errs, fmt.Sprintf("varder: the service %q is on both %s and %s", t, placed[t], v.Name))
+				errs = append(errs, fmt.Sprintf("hosts: the service %q is on both %s and %s", t, placed[t], v.Name))
 			}
 			placed[t] = v.Name
 		}
@@ -418,7 +422,7 @@ func (f *Description) check() []string {
 	enheter := map[string]bool{}
 	for _, d := range f.VPN.Devices {
 		if enheter[d.ID] {
-			errs = append(errs, fmt.Sprintf("vpn.enheter: %q appears twice", d.ID))
+			errs = append(errs, fmt.Sprintf("vpn.devices: %q appears twice", d.ID))
 		}
 		enheter[d.ID] = true
 	}
@@ -426,14 +430,14 @@ func (f *Description) check() []string {
 		program := map[string]bool{}
 		for _, p := range f.Clients.Programs {
 			if program[p.key()] {
-				errs = append(errs, fmt.Sprintf("klienter.program: %q appears twice", p.key()))
+				errs = append(errs, fmt.Sprintf("clients.programs: %q appears twice", p.key()))
 			}
 			program[p.key()] = true
 		}
 		apps := map[string]bool{}
 		for _, id := range f.Clients.Apps {
 			if apps[id] {
-				errs = append(errs, fmt.Sprintf("klienter.apps: %q appears twice", id))
+				errs = append(errs, fmt.Sprintf("clients.apps: %q appears twice", id))
 			}
 			apps[id] = true
 		}

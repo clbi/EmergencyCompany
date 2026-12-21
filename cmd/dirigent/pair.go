@@ -44,7 +44,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 			byLabel[labels[i]] = f
 		}
 		choice, err := sc.Ask(ctx, plan.Question{
-			ID:      "vard.val",
+			ID:      "host.choice",
 			Prompt:  "Several hosts were found. Which should be paired first?",
 			Help:    "The first host becomes the router and runs the services, so choose the machine with two network cards. You add the others on the Computers page.",
 			Choices: labels,
@@ -61,7 +61,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	_, err = sc.Ask(ctx, plan.Question{
-		ID:     "vard.kod",
+		ID:     "host.code",
 		Prompt: fmt.Sprintf("Enter the code shown on the screen of the host %s (%s)", target.Hostname, host),
 		Help:   "The code has six digits. It proves that the right machine is being paired.",
 		Secret: true,

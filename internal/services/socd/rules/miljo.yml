@@ -1,11 +1,11 @@
 # Base rules for EmergencyCompany: the environment as code (ADR 0022). The
-# conductor logs when a reconciliation against foretaget.yaml does not go
+# conductor logs when a reconciliation against company.yaml does not go
 # through, at most once per version of the file.
 id: ec-avstamning-misslyckades
-title: "The reconciliation against foretaget.yaml ({{commit}}) failed"
+title: "The reconciliation against company.yaml ({{commit}}) failed"
 description: >-
   The conductor could not make the environment like the latest version of
-  foretaget.yaml: the file is invalid, changes something that cannot be
+  company.yaml: the file is invalid, changes something that cannot be
   changed in production (for example the domain), or a step failed. The error
   is in the log line and on the conductor's Environment page. The environment
   stays as in the last reconciled version until the error is fixed or the
@@ -37,7 +37,7 @@ title: "A change in the conductor's GUI collided with a change on the git server
 description: >-
   A change made in the GUI could not be brought into the environment repo,
   because the same thing was changed on the git server at the same time. The
-  change applies in the environment but not in foretaget.yaml. It is shown as
+  change applies in the environment but not in company.yaml. It is shown as
   a deviation; make it again in the GUI or with a pull request.
 severity: medium
 tags: [environment]
@@ -47,10 +47,10 @@ regex:
   message: '^the change in the GUI collided with a change on the git server'
 ---
 id: ec-avvikelse
-title: "Deviation from foretaget.yaml: {{id}}"
+title: "Deviation from company.yaml: {{id}}"
 description: >-
   The conductor's check has found something in the environment that does not
-  match foretaget.yaml, for example a firewall rule or a user added past the
+  match company.yaml, for example a firewall rule or a user added past the
   conductor, or a service that is not running. The conductor never fixes it on
   its own. On the Deviations page an administrator chooses Fix (the
   environment becomes like the file) or Take into the repo (the file becomes
@@ -63,9 +63,9 @@ regex:
   message: '^deviation(?: .*)? id=(?P<id>\S+)'
 ---
 id: ec-startfil
-title: "foretaget.yaml on the USB stick could not be read in"
+title: "company.yaml on the USB stick could not be read in"
 description: >-
-  The conductor found a foretaget.yaml on the USB stick at the first start but
+  The conductor found a company.yaml on the USB stick at the first start but
   could not make it the desired environment: the file is invalid or sets the
   domain or the network to something other than what the environment was
   installed with. The error is in the log line. Fix the file and read it in on
@@ -75,4 +75,4 @@ tags: [environment]
 where:
   app: dirigent
 regex:
-  message: '^foretaget\.yaml on the USB stick could not be read in'
+  message: '^(?:company|foretaget)\.yaml on the USB stick could not be read in'

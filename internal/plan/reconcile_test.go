@@ -30,7 +30,7 @@ func (c *counter) get(id string) []string {
 func reconcilePlan(c *counter) []Step {
 	return []Step{
 		{ID: "foretag", Title: "The company", Run: func(ctx context.Context, sc *StepContext) error {
-			v, err := sc.Ask(ctx, Question{ID: "foretag.namn", Prompt: "Namn?"})
+			v, err := sc.Ask(ctx, Question{ID: "company.name", Prompt: "Namn?"})
 			c.add("foretag", v)
 			return err
 		}},
@@ -39,7 +39,7 @@ func reconcilePlan(c *counter) []Step {
 			return nil
 		}},
 		{ID: "dns", Title: "DNS", DependsOn: []string{"router"}, Reads: []string{"dns"}, Run: func(ctx context.Context, sc *StepContext) error {
-			v, err := sc.Ask(ctx, Question{ID: "foretag.namn"})
+			v, err := sc.Ask(ctx, Question{ID: "company.name"})
 			c.add("dns", v)
 			return err
 		}},
@@ -70,7 +70,7 @@ func TestReconcileRunsOnlyAffectedSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The answer is in the file: the question is never asked.
-	e.Preset(map[string]string{"foretag.namn": "Contoso"})
+	e.Preset(map[string]string{"company.name": "Contoso"})
 	runUntilDone(t, e)
 
 	// A user changes: only the step that reads the users is rerun.
@@ -96,7 +96,7 @@ func TestReconcileRunsOnlyAffectedSteps(t *testing.T) {
 
 	// A changed answer reruns the step that asked the question and the steps that read
 	// it, with the new answer and without asking.
-	ids, err = e.Reconcile(Change{Answers: map[string]string{"foretag.namn": "Fabrikam"}, Paths: []string{"foretag.namn"}})
+	ids, err = e.Reconcile(Change{Answers: map[string]string{"company.name": "Fabrikam"}, Paths: []string{"company.name"}})
 	if err != nil || strings.Join(ids, ",") != "foretag,dns" {
 		t.Fatalf("reconcile: %v %v", ids, err)
 	}
@@ -111,7 +111,7 @@ func TestReconcileRunsOnlyAffectedSteps(t *testing.T) {
 		t.Errorf("the router was rerun")
 	}
 	// No change: nothing is rerun.
-	if ids := e.Affected(Change{Answers: map[string]string{"foretag.namn": "Fabrikam"}}); len(ids) != 0 {
+	if ids := e.Affected(Change{Answers: map[string]string{"company.name": "Fabrikam"}}); len(ids) != 0 {
 		t.Errorf("unchanged answer gave %v", ids)
 	}
 }
@@ -130,7 +130,7 @@ func TestReconcileAnswersOpenQuestion(t *testing.T) {
 		done <- e.Run(ctx)
 	}()
 	waitState(t, e, "foretag", Asking)
-	if _, err := e.Reconcile(Change{Answers: map[string]string{"foretag.namn": "Contoso"}}); err != nil {
+	if _, err := e.Reconcile(Change{Answers: map[string]string{"company.name": "Contoso"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
@@ -139,7 +139,7 @@ func TestReconcileAnswersOpenQuestion(t *testing.T) {
 	if got := c.get("dns"); len(got) == 0 || got[len(got)-1] != "Contoso" {
 		t.Errorf("dns fick %v", got)
 	}
-	if ids := e.Affected(Change{Answers: map[string]string{"foretag.namn": "X"}}); strings.Join(ids, ",") != "foretag,dns" {
+	if ids := e.Affected(Change{Answers: map[string]string{"company.name": "X"}}); strings.Join(ids, ",") != "foretag,dns" {
 		t.Errorf("affected = %v", ids)
 	}
 }
@@ -150,7 +150,7 @@ func TestRerun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.Preset(map[string]string{"foretag.namn": "Contoso"})
+	e.Preset(map[string]string{"company.name": "Contoso"})
 	runUntilDone(t, e)
 	if err := e.Rerun([]string{"router"}); err != nil {
 		t.Fatal(err)

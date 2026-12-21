@@ -10,7 +10,7 @@ The company's phones need the company CA, the Wi-Fi and the VPN. Real MDM needs 
 
 - On the Users page the technician ticks *Email a phone profile with instructions* for the people who are to have one, or presses *Phone* on an existing user. The profile can also be shown and downloaded in the GUI, for when there is no mail server.
 - An iPhone gets one `.mobileconfig` with the CA, the Wi-Fi (EAP-TTLS with the username filled in) and a WireGuard tunnel. Android has no such format, so an Android phone gets a WireGuard file, the CA and written steps for the Wi-Fi.
-- Each profile is a device of its own in the VPN, visible on the user's VPN page and in `foretaget.yaml`. The conductor makes the key, sends only the public one to the VPN service and does not save the private one. A lost profile is replaced by a new one.
+- Each profile is a device of its own in the VPN, visible on the user's VPN page and in `company.yaml`. The conductor makes the key, sends only the public one to the VPN service and does not save the private one. A lost profile is replaced by a new one.
 - If the email cannot be sent, the device is removed from the VPN again. If the user is deleted, all their own devices are removed.
 - The email goes through a mail server the technician enters (SMTP), always encrypted and with a verified certificate. The settings are in `mail.json` in the conductor's state and the password is among its secrets.
 - The email never contains the password. It is handed over separately, as before.
