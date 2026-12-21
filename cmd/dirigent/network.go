@@ -108,6 +108,30 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 	return s, nil
 }
 
+// siteOn is the site s seen from another host, to deploy there.
+func (env *Env) siteOn(ctx context.Context, s *conductor.Site, host string) (*conductor.Site, error) {
+	if host == "" || host == s.Host {
+		return s, nil
+	}
+	h, ok := env.Hosts.Get(host)
+	if !ok {
+		return nil, fmt.Errorf("the host %s is not paired", host)
+	}
+	out := *s
+	out.Host = h.Name
+	var err error
+	if out.HostIP, _, err = net.SplitHostPort(h.APIAddr); err != nil {
+		return nil, err
+	}
+	if out.Client, err = env.Hosts.Client(h.Name); err != nil {
+		return nil, err
+	}
+	if out.Info, err = out.Client.Info(ctx); err != nil {
+		return nil, fmt.Errorf("could not reach the host %s: %w", h.Name, err)
+	}
+	return &out, nil
+}
+
 // interfaceLabel shows a card for the technician.
 func interfaceLabel(i agentapi.Interface) string {
 	l := i.Name
@@ -367,6 +391,12 @@ func (env *Env) ldap(ctx context.Context, sc *plan.StepContext) error {
 // deployLDAP starts (or restarts) the directory with the service accounts
 // that exist and waits for the admin API.
 func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conductor.Site) error {
+	// The directory stays on the router, also when the step that calls this
+	// deploys its own service on another host (ADR 0024).
+	s, err := env.siteOn(ctx, s, s.RouterHost)
+	if err != nil {
+		return err
+	}
 	// The certificate is issued by the conductor's CA, which is also the only CA
 	// the admin API trusts for client certificates. It is saved so the directory
 	// is not restarted needlessly when the step runs again.
@@ -376,8 +406,10 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conduct
 	}
 	cfg := ldap.Config{Domain: s.Domain, SyncClients: env.ldapSyncClients()}
 	cfg.Listen, cfg.ListenTLS = env.ldapListen(s)
-	if h := env.Secrets.value("ldap.idp.hash"); h != "" {
-		cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: "idp", PasswordHash: h})
+	for _, name := range []string{"idp", "intranet"} {
+		if h := env.Secrets.value("ldap." + name + ".hash"); h != "" {
+			cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: name, PasswordHash: h})
+		}
 	}
 	sc.Progress(0.2, "starting the directory for "+ldap.BaseDN(s.Domain))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
@@ -394,6 +426,17 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conduct
 		return withLog(ctx, s.Client, "ldap", fmt.Errorf("the directory is not responding: %w", err))
 	}
 	return env.Directory.SetAdminURL(url)
+}
+
+// ldapAccount gives the password of a service's account in the directory. The
+// account exists once deployLDAP has run.
+func (env *Env) ldapAccount(name string) (string, error) {
+	pw, err := env.Secrets.get("ldap."+name, conductor.RandomSecret)
+	if err != nil {
+		return "", err
+	}
+	_, err = env.Secrets.get("ldap."+name+".hash", func() (string, error) { return ldap.HashPassword(pw) })
+	return pw, err
 }
 
 // internalCert gives a certificate from the conductor's CA, saved among the

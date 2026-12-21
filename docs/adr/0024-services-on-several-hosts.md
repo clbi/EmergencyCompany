@@ -8,11 +8,11 @@ ADR 0006 puts all services on the first paired host, the router. Later hosts cou
 
 ## Decision
 
-- `hosts[].services` places a service on a host. The services that can be placed are `pki`, `idp`, `valv`, `chatt`, `socd`, `cccp`, `git`, `filserver`, `sambaad`, `klienthantering` and `windeploy` (the plan step's ID). A service listed under no host runs on the router.
+- `hosts[].services` places a service on a host. The services that can be placed are `pki`, `idp`, `valv`, `chatt`, `socd`, `cccp`, `git`, `filserver`, `sambaad`, `klienthantering`, `windeploy` and `intranet` (the plan step's ID). A service listed under no host runs on the router.
 - The router's own services stay on the router: the firewall, DNS, NTP, DHCP, the directory, RADIUS and the VPN (they listen on the router's address or need the WAN card). So does the backup store, which is tied to the backup disks.
 - A service is listed under one host at most; the file is rejected otherwise.
 - The diff gives a change `plats.<service>` for each service that moves. The service's step reads `plats.<service>` and the router step reads `plats`, so a move reruns only them, in dependency order.
-- A service keeps its own address (`.10`–`.22`) when it moves, so DNS and the clients need no change. The router's firewall service keeps the addresses of the services on the router and takes the others off its LAN card. On every other host the service `addresses` (workload `addresses`) keeps the addresses of the services placed there, on the card with the host's own address, and takes off the others. The other hosts let go of an address before the router takes it.
+- A service keeps its own address (`.10`–`.23`) when it moves, so DNS and the clients need no change. The router's firewall service keeps the addresses of the services on the router and takes the others off its LAN card. On every other host the service `addresses` (workload `addresses`) keeps the addresses of the services placed there, on the card with the host's own address, and takes off the others. The other hosts let go of an address before the router takes it.
 - When a step deploys a workload that last ran on another host, the conductor
   1. backs the workload up on the old host (the same restic backup as at night),
   2. removes it there; its `/data` stays,

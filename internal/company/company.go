@@ -200,7 +200,7 @@ func (p Program) key() string {
 // the directory, RADIUS and the VPN) and the backup store, which is tied to
 // the backup disks, stay on the router and cannot be listed.
 var MovableServices = []string{"pki", "idp", "valv", "chatt", "socd", "cccp", "git",
-	"filserver", "sambaad", "klienthantering", "windeploy"}
+	"filserver", "sambaad", "klienthantering", "windeploy", "intranet"}
 
 // Placement gives the host for each service listed under hosts[].services.
 func (f *Description) Placement() map[string]string {
@@ -235,6 +235,8 @@ type User struct {
 	Surname     string   `yaml:"surname,omitempty" json:"surname,omitempty"`
 	DisplayName string   `yaml:"displayName,omitempty" json:"displayName,omitempty"`
 	Email       string   `yaml:"email,omitempty" json:"email,omitempty"`
+	Phone       string   `yaml:"phone,omitempty" json:"phone,omitempty"`
+	Title       string   `yaml:"title,omitempty" json:"title,omitempty"`
 	Disabled    bool     `yaml:"disabled,omitempty" json:"disabled,omitempty"`
 	Groups      []string `yaml:"groups,omitempty" json:"groups,omitempty"`
 }

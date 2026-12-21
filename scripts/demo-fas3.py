@@ -30,7 +30,7 @@ spec = importlib.util.spec_from_file_location("fas2", os.path.join(os.path.dirna
 fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, bg, step, answer = fas2.W, fas2.sh, fas2.ns, fas2.bg, fas2.step, fas2.answer
-fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db", "socd", "cccp", "cccp-db"]
+fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db", "socd", "cccp", "cccp-db", "intranet"]
 SHOTS = os.environ.get("EC_DEMO_SKARMBILDER", f"{W}/bilder")
 
 

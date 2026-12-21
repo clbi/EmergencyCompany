@@ -127,6 +127,13 @@ async function signedIn(page, url) {
     }
     save();
 
+    // The intranet
+    await signedIn(page, `https://intranet.${domain}/`);
+    await page.waitForSelector('#list tbody tr');
+    const names = await page.$$eval('#list tbody tr td:last-child', (tds) => tds.map((td) => td.textContent));
+    check(names.includes('@' + user), `intranet: the contact list has ${names.join(', ')}`);
+    await shot(page, 'intranet');
+
     // 4. socd
     {
       await page.goto(`https://soc.${domain}/login`);

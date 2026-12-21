@@ -65,6 +65,7 @@ func phase3Steps(env *Env) []plan.Step {
 		{ID: "socd", Title: "Logging and alerts (socd)", DependsOn: []string{"valv"}, Run: env.socdStep},
 		{ID: "cccp", Title: "Compliance and vulnerabilities (CCCP)", DependsOn: []string{"valv"}, Run: env.cccpCap().Step},
 		{ID: "git", Title: "Git server for the environment repo (Forgejo)", DependsOn: []string{"valv"}, Run: env.gitStep},
+		{ID: "intranet", Title: "Intranet with contact list", DependsOn: []string{"idp", "chatt", "vpn", "filserver", "m365val"}, Run: env.intranetStep},
 		{ID: "fas3klar", Title: "Sign-in and services are ready", DependsOn: []string{"klart", "radius", "vpn", "chatt", "socd", "cccp"}, Run: env.phase3Summary},
 	}
 }
@@ -245,14 +246,16 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	// Service account in the directory for lookups when someone signs in with a passkey.
-	pw, err := env.Secrets.get("ldap.idp", conductor.RandomSecret)
+	pw, err := env.ldapAccount("idp")
 	if err != nil {
 		return err
 	}
-	if _, err := env.Secrets.get("ldap.idp.hash", func() (string, error) { return ldap.HashPassword(pw) }); err != nil {
+	// The intranet reads the contact list with an account of its own. It is
+	// added here too, so that the directory is only restarted once.
+	if _, err := env.ldapAccount("intranet"); err != nil {
 		return err
 	}
-	sc.Progress(0.1, "adding the identity service account to the directory")
+	sc.Progress(0.1, "adding the services' accounts to the directory")
 	if err := env.deployLDAP(ctx, sc, s); err != nil {
 		return err
 	}
@@ -285,6 +288,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		{"cccp", "CCCP (compliance and vulnerabilities)", []string{cccp.Redirect(s)}, false, []string{conductor.AdminGroup}},
 		{"socd", "socd (logs and alerts)", []string{"https://" + s.Name(conductor.SvcSOC) + socdsvc.CallbackPath}, false, []string{conductor.AdminGroup}},
 		{"git", "the git server (environment repo)", []string{gitRedirect(s)}, false, nil},
+		{"intranet", "the intranet", []string{"https://" + s.Name(conductor.SvcIntranet) + "/oidc/callback"}, false, nil},
 	}
 	for _, a := range apps {
 		if len(a.redirects) == 0 {

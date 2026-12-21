@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -23,8 +24,11 @@ type User struct {
 	Surname     string `json:"surname"`
 	DisplayName string `json:"displayName,omitempty"`
 	Mail        string `json:"mail,omitempty"`
-	UIDNumber   int    `json:"uidNumber"`
-	Disabled    bool   `json:"disabled,omitempty"`
+	// Phone and Title (the person's role) are shown in the intranet's contact list.
+	Phone     string `json:"phone,omitempty"`
+	Title     string `json:"title,omitempty"`
+	UIDNumber int    `json:"uidNumber"`
+	Disabled  bool   `json:"disabled,omitempty"`
 	// PasswordHash is an argon2id hash in PHC format. It is never handed out by the API.
 	PasswordHash string `json:"passwordHash,omitempty"`
 	// NTHash is MD4 of the password in UTF-16LE, hex-encoded, for Samba AD (see
@@ -49,6 +53,9 @@ var (
 var (
 	uidRE   = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,31}$`)
 	groupRE = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
+	// phoneRE is lenient, since numbers come from the old environment and can
+	// have an extension or a word: one line with at least one digit.
+	phoneRE = regexp.MustCompile(`^[^\x00-\x1f]{0,40}[0-9][^\x00-\x1f]{0,40}$`)
 )
 
 // First numbers for POSIX ids, far above system users.
@@ -57,6 +64,9 @@ const (
 	firstGIDNumber = 20000
 	usersGIDNumber = 10000
 )
+
+// maxTitle is the longest role, as in Active Directory.
+const maxTitle = 128
 
 // MinPasswordLength is the shortest allowed password.
 const MinPasswordLength = 10
@@ -170,6 +180,13 @@ func (d *Directory) PutUser(u User) (User, error) {
 	u.Mail = strings.TrimSpace(u.Mail)
 	if u.Mail != "" && !strings.Contains(u.Mail, "@") {
 		return User{}, fmt.Errorf("%w: invalid email address %q", ErrBadRequest, u.Mail)
+	}
+	u.Phone, u.Title = strings.TrimSpace(u.Phone), strings.TrimSpace(u.Title)
+	if u.Phone != "" && !phoneRE.MatchString(u.Phone) {
+		return User{}, fmt.Errorf("%w: invalid phone number %q", ErrBadRequest, u.Phone)
+	}
+	if len([]rune(u.Title)) > maxTitle || strings.ContainsFunc(u.Title, unicode.IsControl) {
+		return User{}, fmt.Errorf("%w: the role must be one line of at most %d characters", ErrBadRequest, maxTitle)
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

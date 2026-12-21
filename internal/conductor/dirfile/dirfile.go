@@ -45,7 +45,7 @@ func FromDirectory(users []ldap.User, groups []ldap.Group) ([]company.Group, []c
 		gs := member[u.UID]
 		slices.Sort(gs)
 		fu = append(fu, company.User{Username: u.UID, GivenName: u.GivenName, Surname: u.Surname,
-			DisplayName: u.DisplayName, Email: u.Mail, Disabled: u.Disabled, Groups: gs})
+			DisplayName: u.DisplayName, Email: u.Mail, Phone: u.Phone, Title: u.Title, Disabled: u.Disabled, Groups: gs})
 	}
 	return fg, fu
 }
@@ -86,7 +86,7 @@ func Wanted(f *company.Description) []company.User {
 // ToDirectory is the file's user as a directory user.
 func ToDirectory(a company.User) ldap.User {
 	return ldap.User{UID: a.Username, GivenName: a.GivenName, Surname: a.Surname, DisplayName: DisplayName(a),
-		Mail: a.Email, Disabled: a.Disabled}
+		Mail: a.Email, Phone: a.Phone, Title: a.Title, Disabled: a.Disabled}
 }
 
 // Apply makes the directory like f, given what it has now, and gives the

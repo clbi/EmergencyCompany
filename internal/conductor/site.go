@@ -52,13 +52,15 @@ const (
 	SvcBackup  ServiceName = "backup"
 	SvcCCCP    ServiceName = "cccp"
 	SvcGit     ServiceName = "git"
+	// SvcIntranet is the staff's start page with the contact list.
+	SvcIntranet ServiceName = "intranet"
 	// SvcRadius is a name on the router's address, not an own address.
 	SvcRadius ServiceName = "radius"
 )
 
 // ServiceNames are the services with their own address, in order from .10.
 // The order must not change: it gives the addresses.
-var ServiceNames = []ServiceName{SvcID, SvcChat, SvcVault, SvcVPN, SvcPKI, SvcSOC, SvcDeploy, SvcAD, SvcClients, SvcFiles, SvcBackup, SvcCCCP, SvcGit}
+var ServiceNames = []ServiceName{SvcID, SvcChat, SvcVault, SvcVPN, SvcPKI, SvcSOC, SvcDeploy, SvcAD, SvcClients, SvcFiles, SvcBackup, SvcCCCP, SvcGit, SvcIntranet}
 
 // PlanAddresses works out the addresses in subnet. The router gets the first address.
 // DHCP hands out .100–.249 in a /24 and the equivalent in larger networks; in

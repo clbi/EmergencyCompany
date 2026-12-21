@@ -196,6 +196,21 @@ func (r *Repo) Show(ctx context.Context, commit string) (string, error) {
 // against: the state the environment actually has.
 const Reconciled = "refs/ec/avstamd"
 
+// Exported is the reference to the state the conductor last wrote while main had
+// changes that were not reconciled. It descends from Reconciled and is
+// not part of main; once main is reconciled it is no longer used.
+const Exported = "refs/ec/exported"
+
+// SetExported records content as the state the conductor wrote on top of base.
+func (r *Repo) SetExported(ctx context.Context, base string, content []byte, when time.Time) error {
+	c, err := r.commitObject(ctx, base, content, Author{Name: "Conductor", Email: "dirigenten@emergencycompany.invalid"},
+		"The conductor's state", when)
+	if err != nil {
+		return err
+	}
+	return r.SetRef(ctx, Exported, c)
+}
+
 // ErrConflict means that a change could not be made on top of the changes that
 // have come to main since, because the same item (a field, a user, a
 // DNS record) has been changed on both sides.

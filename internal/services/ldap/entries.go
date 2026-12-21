@@ -76,6 +76,12 @@ func (d *Directory) Entries(base, domain string) []Entry {
 		if u.Mail != "" {
 			attrs["mail"] = []string{u.Mail}
 		}
+		if u.Phone != "" {
+			attrs["telephonenumber"] = []string{u.Phone}
+		}
+		if u.Title != "" {
+			attrs["title"] = []string{u.Title}
+		}
 		if u.Disabled {
 			attrs["nsaccountlock"] = []string{"TRUE"}
 		}

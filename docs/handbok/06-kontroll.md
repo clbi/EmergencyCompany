@@ -20,6 +20,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 - [ ] You can sign in at `https://id.<domain>` with an initial password and create a passkey.
 - [ ] `https://chatt.<domain>`: sign-in with passkey works. You are administrator there (first to sign in).
 - [ ] A computer with the client agent has got the Mattermost program within a few minutes. It opens `https://chatt.<domain>` directly, without anyone typing the address.
+- [ ] `https://intranet.<domain>`: an ordinary user can sign in, the contact list has phone numbers and roles, and a name in the Chat column opens a chat with that person.
 - [ ] `https://valv.<domain>`: the entry for RADIUS exists, and a member of `admins` sees *The services' passwords*.
 - [ ] The **Computers** page in the conductor: all hosts answer and no services are red. The bars for CPU and memory on each host show the load right now and turn red at 90 %; a host that stays there needs fewer services or more memory.
 - [ ] Wi-Fi: a phone connects with username and password (EAP-TTLS, PAP).

@@ -86,6 +86,10 @@ _Avoid_: MDM profile (there is no MDM).
 The company CA, the Wi-Fi and a VPN device of its own for one user's phone, emailed with instructions or handed over from the Users page (ADR 0025).
 _Avoid_: MDM profile (there is no MDM).
 
+**Intranet** (_intranät_)
+The staff's start page at `intranet.<domain>`: a guide to the services and the **contact list**, which shows the people in the directory with role, phone number, email and chat name (ADR 0027).
+_Avoid_: portal, dashboard.
+
 **Hardening** (_härdning_)
 The security settings every machine gets when it is deployed: the conductor and hosts via the USB image, the clients via client management. The yardstick is that CCCP's `baseline` profile passes, with known deviations in ADR 0016.
 _Avoid_: security baseline, GPO.

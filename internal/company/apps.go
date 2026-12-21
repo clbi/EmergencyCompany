@@ -52,7 +52,7 @@ func (a App) HasName() bool { return a.Port != 0 || len(a.Ports) > 0 }
 
 // ReservedNames are names in the company's zone that an app cannot have,
 // because the plan uses them.
-var ReservedNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp", "git",
+var ReservedNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp", "git", "intranet",
 	"radius", "gw", "dns", "ntp", "ldap", "localhost"}
 
 // reservedPorts are used on the hosts' own addresses: the app proxy, the

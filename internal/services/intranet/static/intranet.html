@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Company}} – intranet</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/intranet.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>{{.Company}}</h1>
+  <nav aria-label="On this page"><a href="#contacts">Contacts</a> <a href="#services">Services</a></nav>
+  <span id="me">{{.User}}</span>
+  <button id="logout" class="ghost" type="button">Sign out</button>
+</header>
+<main>
+<section id="contacts">
+  <h2>Contacts</h2>
+  <div class="bar">
+    <input id="search" type="search" placeholder="Search name, role or phone number" aria-label="Search contacts">
+    <button id="print" class="ghost" type="button">Print the list</button>
+  </div>
+  <p class="help noprint">Print the list and keep it on paper, in case the network is down.</p>
+  <p id="msg" class="err" role="alert"></p>
+  <table id="list" hidden>
+    <thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Email</th>{{if .Chat}}<th>Chat</th>{{end}}</tr></thead>
+    <tbody></tbody>
+  </table>
+  <p id="none" class="help" hidden>No one matches the search.</p>
+  {{if .Chat}}{{if not .ChatTeam}}<p class="help noprint">To write to someone, open <a href="{{.Chat}}">the chat</a>, press Ctrl+K (Cmd+K on a Mac) and enter the name from the Chat column.</p>{{end}}
+  <p class="help noprint">A person can be found in the chat once they have signed in there the first time.</p>{{end}}
+  <p class="help noprint">Is something wrong or missing? Ask IT to change it.</p>
+</section>
+
+<section id="services">
+  <h2>Services and how to use them</h2>
+  <div class="cards">
+    <article>
+      <h3>Your account</h3>
+      <p>One account for everything. The first time, sign in with your username and the initial password you got from IT, and create a passkey when you are asked. After that you sign in with your face, your fingerprint or your computer's PIN.</p>
+      <p>Add a passkey on each device you use, so that you are not locked out if you lose one.</p>
+      <p><a class="button" href="{{.SignIn}}/konto">My account and passkeys</a></p>
+    </article>
+    {{if .Chat}}<article>
+      <h3>Chat</h3>
+      <p>For messages, groups and files between colleagues. Choose <b>GitLab</b> on the sign-in page; it takes you to the company's own sign-in.</p>
+      <p>The company's computers already have the Mattermost program. On a phone, install the app Mattermost and enter the address <code>{{.Chat}}</code>.</p>
+      <p><a class="button" href="{{.Chat}}">Open the chat</a></p>
+    </article>{{end}}
+    {{if .Microsoft365}}<article>
+      <h3>Email, calendar and Teams</h3>
+      <p>In Microsoft 365. Sign in with your work email address.</p>
+      <p><a class="button" href="https://outlook.office.com">Open the email</a> <a href="https://teams.microsoft.com">Teams</a></p>
+    </article>{{end}}
+    {{if .FileServer}}<article>
+      <h3>Files</h3>
+      <p>Sign in with your username and password (not the passkey).</p>
+      <dl>
+        <dt>Shared with everyone</dt><dd><code>\\{{.FileServer}}\gemensam</code></dd>
+        <dt>Only you</dt><dd><code>\\{{.FileServer}}\hem</code></dd>
+        <dt>Your group</dt><dd><code>\\{{.FileServer}}\</code> and the group's name</dd>
+      </dl>
+      <p><b>Windows:</b> paste the address in File Explorer's address bar. <b>Mac:</b> press Cmd+K in Finder and enter <code>smb://{{.FileServer}}</code>.</p>
+    </article>{{end}}
+    {{if .Vault}}<article>
+      <h3>Shared passwords</h3>
+      <p>The vault keeps passwords that several people use, for example for a supplier's website. Everyone in the company can see and change them, so keep your personal passwords elsewhere.</p>
+      <p><a class="button" href="{{.Vault}}">Open the vault</a></p>
+    </article>{{end}}
+    {{if .VPN}}<article>
+      <h3>Working outside the office (VPN)</h3>
+      <p>The company's computers connect by themselves, so you don't need to do anything.</p>
+      <p>For your own phone: install the app WireGuard, add the phone on the VPN page and scan the code. Do it while you are at the office, and turn the VPN on when you are elsewhere.</p>
+      <p><a class="button" href="{{.VPN}}">Add a phone to the VPN</a></p>
+    </article>{{end}}
+    {{if .WiFi}}<article>
+      <h3>Wi-Fi</h3>
+      <p>Choose the network <b>{{.WiFi}}</b> and sign in with your username and password. The company's computers connect by themselves.</p>
+      <p>If an Android phone asks: EAP method TTLS, phase 2 PAP, the company's CA certificate and the domain <code>{{.WiFiServer}}</code>.</p>
+    </article>{{end}}
+    {{if .Devices}}<article>
+      <h3>Your own phone or computer</h3>
+      <p>Your own devices warn about the company's pages until they have the company certificate. Open the page below on the device, on the company network, and follow the steps.</p>
+      <p><a class="button" href="{{.Devices}}">Set up a device</a></p>
+    </article>{{end}}
+  </div>
+</section>
+
+{{if .Admin}}<section id="settings" class="noprint">
+  <h2>Settings</h2>
+  <p class="help">Only administrators see this. Phone numbers and roles are changed on the conductor's Users page.</p>
+  <form id="settings-form">
+    <label for="team">The team's name in the chat</label>
+    <p class="help" id="team-help">With it the contact list links straight to a chat with each person. It is the part after {{host .Chat}}/ in the address when you have the chat open.</p>
+    <div class="bar"><input id="team" value="{{.ChatTeam}}" autocomplete="off" aria-describedby="team-help"><button type="submit">Save</button></div>
+    <p id="settings-msg" role="status"></p>
+  </form>
+</section>{{end}}
+</main>
+</body>
+</html>

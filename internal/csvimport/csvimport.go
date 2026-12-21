@@ -2,7 +2,7 @@
 // got from the company's payroll system or a spreadsheet.
 //
 // Columns (the header row decides the order; case and åäö do not matter):
-// first name, last name, username (optional), email (optional), groups (optional),
+// first name, last name, and optionally username, email, phone, role and groups,
 // in English or Swedish. The separator can be semicolon (Swedish Excel), comma or tab.
 // Groups are separated by comma, vertical bar or space.
 package csvimport
@@ -28,6 +28,8 @@ type Row struct {
 	GivenName   string   `json:"givenName"`
 	Surname     string   `json:"surname"`
 	Mail        string   `json:"mail"`
+	Phone       string   `json:"phone,omitempty"`
+	Title       string   `json:"title,omitempty"`
 	Groups      []string `json:"groups"`
 	Errors      []string `json:"errors,omitempty"`
 	GeneratedID bool     `json:"generatedUid,omitempty"`
@@ -41,6 +43,8 @@ var columns = map[string][]string{
 	"surname":   {"efternamn", "surname", "lastname", "last name", "sn"},
 	"uid":       {"användarnamn", "anvandarnamn", "uid", "username", "användare", "login"},
 	"mail":      {"e-post", "epost", "email", "e-mail", "mail", "e-postadress"},
+	"phone":     {"telefon", "telefonnummer", "mobil", "mobilnummer", "mobiltelefon", "phone", "phone number", "telephone", "mobile"},
+	"title":     {"titel", "roll", "befattning", "title", "job title", "role"},
 	"groups":    {"grupper", "grupp", "groups", "group", "avdelning"},
 }
 
@@ -107,7 +111,8 @@ func Parse(r io.Reader, domain string) ([]Row, error) {
 		if strings.Join(rec, "") == "" {
 			continue // tom rad
 		}
-		row := Row{Line: line, GivenName: get("givenName"), Surname: get("surname"), UID: strings.ToLower(get("uid")), Mail: get("mail")}
+		row := Row{Line: line, GivenName: get("givenName"), Surname: get("surname"), UID: strings.ToLower(get("uid")), Mail: get("mail"),
+			Phone: get("phone"), Title: get("title")}
 		if row.GivenName == "" {
 			row.Errors = append(row.Errors, "first name is missing")
 		}

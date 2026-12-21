@@ -195,7 +195,7 @@ func Import(ctx context.Context, d Directory, rows []csvimport.Row) ([]ImportRes
 			out = append(out, res)
 			continue
 		}
-		_, err := d.PutUser(ctx, ldap.User{UID: row.UID, GivenName: row.GivenName, Surname: row.Surname, Mail: row.Mail})
+		_, err := d.PutUser(ctx, ldap.User{UID: row.UID, GivenName: row.GivenName, Surname: row.Surname, Mail: row.Mail, Phone: row.Phone, Title: row.Title})
 		if err == nil {
 			res.Password, err = setNewPassword(ctx, d, row.UID)
 		}

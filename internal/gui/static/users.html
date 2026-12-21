@@ -23,6 +23,8 @@
       <label>Last name <input name="surname" required autocomplete="off"></label>
       <label>Username <input name="uid" required pattern="[a-z][a-z0-9._\-]{0,31}" autocomplete="off"></label>
       <label>Email <input name="mail" type="email" autocomplete="off"></label>
+      <label>Phone number <input name="phoneNumber" type="tel" maxlength="80" autocomplete="off"></label>
+      <label>Role <input name="title" maxlength="128" autocomplete="off" placeholder="e.g. Finance manager"></label>
       <fieldset id="user-groups"><legend>Groups</legend></fieldset>
       <label class="check"><input name="disabled" type="checkbox"> Disabled</label>
       <fieldset id="phone-new"><legend>Phone</legend>
@@ -60,7 +62,7 @@
 
   <section class="card">
     <h2>Users</h2>
-    <table id="users"><thead><tr><th>Username</th><th>Name</th><th>Email</th><th>Groups</th><th></th></tr></thead><tbody></tbody></table>
+    <table id="users"><thead><tr><th>Username</th><th>Name</th><th>Email</th><th>Phone number</th><th>Role</th><th>Groups</th><th></th></tr></thead><tbody></tbody></table>
   </section>
 
   <section class="card">
@@ -76,7 +78,7 @@
 
   <section class="card" id="exportpaket">
     <h2>Import from CSV</h2>
-    <p class="help">A header row with first name and last name, and optionally username, email and groups. Semicolon, comma or tab as separator. Without a username, firstname.lastname is suggested.</p>
+    <p class="help">A header row with first name and last name, and optionally username, email, phone, role and groups. Semicolon, comma or tab as separator. Without a username, firstname.lastname is suggested.</p>
     <div class="inline">
       <input type="file" id="csv" accept=".csv,.txt,text/csv" aria-label="CSV file">
       <button id="from-export" hidden>Get the users from the export package</button>

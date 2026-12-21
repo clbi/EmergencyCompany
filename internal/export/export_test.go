@@ -15,7 +15,7 @@ func sample() *Bundle {
 	b.Manifest.Suggestions = Suggestions{Company: "Exempel AB", Domain: "exempel.se", Subnet: "10.0.0.0/24"}
 	b.Users = []User{
 		{UID: "anna.svensson", GivenName: "Anna", Surname: "Svensson", Mail: "anna@exempel.se", Sources: []string{"ad"}},
-		{UID: "bertil", GivenName: "Bertil", Surname: "Åberg", Mail: "bertil@exempel.se", Groups: []string{"ekonomi"}, Sources: []string{"ad"}},
+		{UID: "bertil", GivenName: "Bertil", Surname: "Åberg", Mail: "bertil@exempel.se", Phone: "08-1", Mobile: "070-2", Title: "Finance manager", Groups: []string{"ekonomi"}, Sources: []string{"ad"}},
 		{UID: "krbtgt", System: true, Sources: []string{"ad"}},
 		{UID: "gammal", GivenName: "Gam", Surname: "Mal", Disabled: true, Sources: []string{"ad"}},
 		{UID: "svc", DisplayName: "svc", Sources: []string{"ad"}},
@@ -83,6 +83,9 @@ func TestRoundTripAndCSV(t *testing.T) {
 	}
 	if rows[1].UID != "bertil" || rows[1].Surname != "Åberg" || strings.Join(rows[1].Groups, ",") != "ekonomi" {
 		t.Fatalf("bertil: %+v", rows[1])
+	}
+	if rows[1].Phone != "070-2" || rows[1].Title != "Finance manager" {
+		t.Fatalf("bertil's mobile number and role: %+v", rows[1])
 	}
 	if strings.Contains(string(data), "domain-users") {
 		t.Fatal("built-in groups should not be in the CSV")

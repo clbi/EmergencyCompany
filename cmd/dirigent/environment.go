@@ -181,7 +181,10 @@ func (env *Env) removeVPNDevices(ctx context.Context, old, cur *company.Descript
 // The state is compared with the last reconciled version, not with main: if
 // main has changed without having been reconciled yet, for example by a pull
 // request, the conductor's change is redone on top of main (ADR 0022) so the
-// other change is not overwritten.
+// other change is not overwritten. Until main is reconciled, the next change is
+// compared with what the conductor wrote last (company.Exported), so that two
+// changes of its own to the same item, such as the services on a host, do not
+// clash with each other.
 func (m *envStore) Sync(ctx context.Context, who company.Author) (string, error) {
 	return m.sync(ctx, who, true)
 }
@@ -202,6 +205,9 @@ func (m *envStore) sync(ctx context.Context, who company.Author, katalog bool) (
 	avst, err := m.repo.Head(ctx, company.Reconciled)
 	if err == nil {
 		base = avst
+		if exp, err := m.repo.Head(ctx, company.Exported); err == nil && avst != head && m.repo.IsAncestor(ctx, avst, exp) {
+			base = exp
+		}
 	}
 	baseDoc := company.New()
 	if base != "" {
@@ -236,6 +242,8 @@ func (m *envStore) sync(ctx context.Context, who company.Author, katalog bool) (
 		if err := m.repo.SetRef(ctx, company.Reconciled, c); err != nil {
 			return "", err
 		}
+	} else if err := m.repo.SetExported(ctx, base, b, m.now()); err != nil {
+		return "", err
 	}
 	m.KickRemote()
 	m.log.Info("environment repo", "commit", c[:12], "author", who.Name, "change", strings.SplitN(msg, "\n", 2)[0])
