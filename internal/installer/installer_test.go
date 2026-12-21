@@ -265,3 +265,18 @@ func TestDirigentOtherCardsOff(t *testing.T) {
 		}
 	}
 }
+
+func TestBootEntries(t *testing.T) {
+	out := "BootCurrent: 0005\nTimeout: 1 seconds\nBootOrder: 0004,0003,0005,0000\n" +
+		"Boot0000* UEFI Shell\tFvVol(...)\n" +
+		"Boot0003* EmergencyCompany\tHD(1,GPT,...)/File(\\EFI\\systemd\\systemd-bootx64.efi)\n" +
+		"Boot0004* EmergencyCompany\tHD(1,GPT,...)/File(\\EFI\\systemd\\systemd-bootx64.efi)\n" +
+		"Boot0005* UEFI: SanDisk USB, Partition 1\tPciRoot(...)\n" +
+		"Boot0006  EmergencyCompany Old\tHD(...)\n" +
+		"Boot000A EmergencyCompany\n"
+	got := bootEntries(out, "EmergencyCompany")
+	want := []string{"0003", "0004", "000A"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}

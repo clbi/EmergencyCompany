@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -117,9 +118,44 @@ func (in *Installer) InstallFrom(ctx context.Context, src Source, bootDisk, targ
 	// Add a boot entry in the firmware so the machine boots from the disk even
 	// if it does not look for \EFI\BOOT\BOOTX64.EFI itself. Firmware that
 	// cannot be written to is not an error; it usually finds the disk anyway.
+	// Remove the entries earlier installations made first: --create always
+	// adds a new one, so every reinstallation left one more EmergencyCompany
+	// in the firmware's boot menu.
+	if out, err := exec.CommandContext(ctx, "efibootmgr").Output(); err == nil {
+		for _, num := range bootEntries(string(out), bootLabel) {
+			_ = in.Run(ctx, "efibootmgr", "--quiet", "--bootnum", num, "--delete-bootnum")
+		}
+	}
 	_ = in.Run(ctx, "efibootmgr", "--create", "--disk", "/dev/"+target, "--part", "1",
-		"--label", "EmergencyCompany", "--loader", `\EFI\systemd\systemd-bootx64.efi`)
+		"--label", bootLabel, "--loader", `\EFI\systemd\systemd-bootx64.efi`)
 	return nil
+}
+
+// bootLabel is the name of the firmware boot entry the installer creates.
+const bootLabel = "EmergencyCompany"
+
+// bootEntries gives the numbers of the boot entries called label in the
+// output of efibootmgr, lines such as "Boot0003* EmergencyCompany\tHD(...)".
+func bootEntries(out, label string) []string {
+	var nums []string
+	for _, line := range strings.Split(out, "\n") {
+		rest, ok := strings.CutPrefix(line, "Boot")
+		if !ok || len(rest) < 5 {
+			continue
+		}
+		num := rest[:4]
+		if _, err := strconv.ParseUint(num, 16, 16); err != nil {
+			continue
+		}
+		name := strings.TrimPrefix(rest[4:], "*")
+		if i := strings.IndexByte(name, '\t'); i >= 0 {
+			name = name[:i]
+		}
+		if strings.TrimSpace(name) == label {
+			nums = append(nums, num)
+		}
+	}
+	return nums
 }
 
 // rootPartition finds the root partition on target by its GPT type.
