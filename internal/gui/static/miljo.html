@@ -29,7 +29,9 @@
     <p class="help">Hela företagets önskade miljö, utan hemligheter. <span id="head" class="mono"></span></p>
     <p id="fel" class="err" hidden></p>
     <pre id="fil" class="log"></pre>
-  </section>
+    <h3>Läs in en foretaget.yaml</h3>
+    <p class="help">Till exempel från en tidigare miljö. Filen blir den önskade miljön och stäms av som vilken ändring som helst; planen frågar bara om det som inte står i den. Domänen och nätet kan bara sättas om de inte redan är satta. En fil som heter foretaget.yaml på USB-minnet läses in av sig själv när dirigenten startar första gången.</p>
+    <p><input type="file" id="lasin" accept=".yaml,.yml,text/yaml"> <button id="lasin-knapp" type="button">Läs in</button></p>
 </main>
 <script src="miljo.js"></script>
 <script src="nav.js"></script>

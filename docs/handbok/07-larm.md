@@ -25,6 +25,11 @@ Egna regler läggs i `/data/rules/` bredvid grundreglerna och lämnas orörda vi
 | hög | **SSH-bruteforce mot {värd}** / **Ny lokal användare på {värd}** | Ska inte hända på en värd. Utred som intrång. |
 | hög | **Omstarten av {värd} i underhållsfönstret misslyckades** | Maskinen kom inte tillbaka efter omstarten söndag 05.00, och underhållet avbröts. Kontrollera maskinen på plats; välj den förra posten i startmenyn om den nya inte startar. |
 | hög | **Uppdateringen av {tjänst} på {värd} misslyckades** | Tjänsten fick en ny avbild eller version i underhållsfönstret men startade inte. Läs tjänstens logg på sidan Datorer. |
+| hög | **Avvikelse från foretaget.yaml: {id}** | Miljön skiljer sig från filen, till exempel brandväggen eller katalogen ändrad förbi dirigenten. Se sidan Avvikelser och [Miljön som kod](09-miljon-som-kod.md#avvikelser). |
+| hög | **foretaget.yaml på USB-minnet kunde inte läsas in** | Rätta filen och läs in den på sidan Miljön, eller svara på planens frågor som vanligt. |
+| hög | **Avstämningen mot foretaget.yaml ({commit}) misslyckades** | En ändring i filen gick inte att genomföra, eller rörde ett fast fält. Se sidan Miljön; backa om det behövs. |
+| medel | **{användare} ändrade miljön på git-servern ({commit})** | Information om att `main` ändrats. Kontrollera att det var avsiktligt. |
+| medel | **En ändring i dirigentens GUI krockade med en ändring på git-servern** | Git-servern vann. Gör om GUI-ändringen som larmet nämner. |
 | medel | **{värd} har inte fått säkerhetsuppdateringar på tre dygn** | Oftast saknas internet. Se sidan Datorer och `/var/log/unattended-upgrades/` på maskinen. |
 | medel | **{användare} försökte logga in i dirigenten utan att vara administratör** | Ofarligt om det var en nyfiken användare. |
 | medel | **Ny SSH-inloggning** / **Fel lösenord till sudo på {värd}** | Kontrollera vem som var inne. |

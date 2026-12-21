@@ -140,6 +140,8 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	} else {
 		env.Miljo = mstore
 		mstore.eng = eng
+		// En foretaget.yaml på USB-minnet läses in vid första starten.
+		mstore.importStartfil(ctx)
 		// Planens frågor besvaras från filen när svaret finns där.
 		if f, head, err := mstore.current(ctx); err == nil && head != "" {
 			eng.Preset(f.SvarIFilen())
@@ -171,7 +173,7 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	})
 	mux.Handle("/api/m365", auth.Wrap(env.m365API()))
 	mux.Handle("/api/m365/", auth.Wrap(env.m365API()))
-	exportAPI := auth.Wrap(env.exportAPI(func() string { return eng.Answers()["foretag.doman"] }))
+	exportAPI := auth.Wrap(env.exportAPI(func() string { return eng.Answers()["foretag.doman"] }, auth.User))
 	mux.Handle("/api/export", exportAPI)
 	mux.Handle("GET /api/backup", auth.Wrap(backupAPI(bs)))
 	mux.Handle("/api/backup/diskar", auth.Wrap(env.backupDisksAPI()))

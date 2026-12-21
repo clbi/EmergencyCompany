@@ -54,6 +54,7 @@ type options struct {
 	dhcpSrv   string
 	axfr      multi
 	company   string
+	foretaget string
 	showVers  bool
 	overwrite bool
 }
@@ -75,6 +76,7 @@ func main() {
 	flag.StringVar(&o.dhcpSrv, "dhcp-server", "", "Windows DHCP-server att exportera från (kör Export-DhcpServer, bara på Windows)")
 	flag.Var(&o.axfr, "dns-axfr", "zon@server att hämta med zonöverföring, kan anges flera gånger")
 	flag.StringVar(&o.company, "foretag", "", "företagets namn, om det inte går att läsa ut")
+	flag.StringVar(&o.foretaget, "foretaget", "", "foretaget.yaml att ta med, till exempel ur en tidigare miljös miljörepo")
 	flag.BoolVar(&o.overwrite, "skriv-over", false, "skriv över utfilen om den finns")
 	flag.BoolVar(&o.showVers, "version", false, "visa versionen")
 	flag.Usage = func() {
@@ -173,6 +175,15 @@ func run(ctx context.Context, o options) error {
 	}
 	if o.company != "" {
 		b.Manifest.Suggestions.Company = o.company
+	}
+	if o.foretaget != "" {
+		data, err := os.ReadFile(o.foretaget)
+		if err != nil {
+			return err
+		}
+		b.Foretaget = string(data)
+		b.Manifest.Sources = append(b.Manifest.Sources, "foretaget.yaml")
+		say("foretaget.yaml tas med (%d byte)", len(data))
 	}
 
 	f, err := os.OpenFile(o.out, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)

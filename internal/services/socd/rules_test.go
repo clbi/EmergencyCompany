@@ -127,6 +127,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 	rec("dirigent", "ERROR", "ändringen i GUI:t krockade med en ändring på git-servern", map[string]any{"commit": "abcdef012345", "ändring": "x", "av": "anna", "component": "dirigent"})
 	rec("dirigent", "WARN", "avvikelse", map[string]any{"kontroll": "brandväggen", "id": "brandvaggen/router", "beskrivning": "Brandväggen på router har ändrats förbi dirigenten", "component": "dirigent"})
 	rec("dirigent", "ERROR", "avstämningen misslyckades", map[string]any{"commit": "0123456789ab", "fel": "foretag.doman kan inte ändras", "component": "dirigent"})
+	rec("dirigent", "ERROR", "foretaget.yaml på USB-minnet kunde inte läsas in", map[string]any{"fel": "ogiltig fil", "component": "dirigent"})
 	for range 3 {
 		rec("ec-backuplager", "WARN", "nekad klient", map[string]any{"från": "10.20.0.66:4444", "component": "backuplager"})
 	}
@@ -170,6 +171,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"eva ändrade miljön på git-servern (abcdef012345)",
 		"En ändring i dirigentens GUI krockade med en ändring på git-servern",
 		"Avvikelse från foretaget.yaml: brandvaggen/router",
+		"foretaget.yaml på USB-minnet kunde inte läsas in",
 	}
 	var alerts string
 	deadline := time.Now().Add(15 * time.Second)

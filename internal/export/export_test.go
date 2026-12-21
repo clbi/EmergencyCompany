@@ -31,7 +31,9 @@ func sample() *Bundle {
 func TestRoundTripAndCSV(t *testing.T) {
 	for _, pass := range []string{"", "en lång lösenfras"} {
 		var buf bytes.Buffer
-		if err := Write(&buf, sample(), pass); err != nil {
+		in := sample()
+		in.Foretaget = "version: 1\nforetag:\n  namn: Exempel AB\n"
+		if err := Write(&buf, in, pass); err != nil {
 			t.Fatal(err)
 		}
 		if got := IsEncrypted(buf.Bytes()); got != (pass != "") {
@@ -48,6 +50,9 @@ func TestRoundTripAndCSV(t *testing.T) {
 		b, err := Read(buf.Bytes(), pass)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if b.Foretaget != in.Foretaget {
+			t.Fatalf("foretaget.yaml = %q", b.Foretaget)
 		}
 		if b.Manifest.Suggestions.Domain != "exempel.se" || len(b.Users) != 5 || len(b.DNS) != 1 {
 			t.Fatalf("paketet: %+v", b.Manifest)

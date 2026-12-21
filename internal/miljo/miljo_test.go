@@ -169,6 +169,11 @@ func TestDiff(t *testing.T) {
 	if f := Fasta(got); len(f) != 1 || f[0].Sokvag != "foretag.doman" {
 		t.Errorf("fasta = %v", f)
 	}
+	// Att sätta en domän som saknas är att svara på planens fråga.
+	tom := Ny()
+	if f := Fasta(Diff(tom, b)); len(f) != 0 {
+		t.Errorf("fasta från tom fil = %v", f)
+	}
 	if m := Meddelande(got); !strings.HasPrefix(m, "Ändra foretag.doman") || !strings.Contains(m, "- Lägg till användaren bo i ekonomi") {
 		t.Errorf("meddelande = %q", m)
 	}

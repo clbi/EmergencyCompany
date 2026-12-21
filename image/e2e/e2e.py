@@ -31,7 +31,10 @@ Kontrollerna:
   * i webbläsaren: chatten med lösenord, sedan passkey, sedan bara passkey;
     VPN-enhet från självbetjäningen; delade lösenord ur valvet; loggar i socd;
   * Wi-Fi-inloggning med EAP-TTLS mot RADIUS (rätt och fel lösenord);
-  * brandväggen stoppar trafik från internet, och VPN:et släpper in.
+  * brandväggen stoppar trafik från internet, och VPN:et släpper in;
+  * miljön byggs från en foretaget.yaml (ADR 0022): planen frågar inte om
+    det som står i filen, användaren och DNS-posten i filen finns, och en ny
+    avstämning efteråt ändrar ingenting och hittar inga avvikelser.
 
 Kräver root, KVM (fungerar utan men tar timmar), qemu-system-x86, OVMF,
 dnsmasq, iptables, busybox, ldap-utils, eapoltest, wireguard-tools,
@@ -94,6 +97,30 @@ ANSWERS = {
     "windows.media": "hoppa över",
     "wifi.ssid": "Exempel",
 }
+
+# Företagsbeskrivningen som miljön byggs från. Planen ska inte fråga om det
+# som står här.
+FORETAGET = f"""version: 1
+foretag:
+  namn: Exempel AB
+  doman: {DOMAIN}
+natverk:
+  subnat: 10.20.0.0/24
+grupper:
+  - namn: ekonomi
+    beskrivning: Ekonomiavdelningen
+anvandare:
+  - anvandarnamn: anna.svensson
+    fornamn: Anna
+    efternamn: Svensson
+    grupper: [ekonomi]
+dns:
+  poster:
+    - namn: intranat
+      typ: A
+      varde: 10.20.0.50
+"""
+I_FILEN = ["foretag.namn", "foretag.doman", "natverk.subnat"]
 
 ANSWERED = {}  # svaren som gavs, per fråga
 procs = []
@@ -470,17 +497,62 @@ def main():
     check(out in ("200", "302", "303"), f"inloggning med koden från skärmen (HTTP {out})")
     api("GET", "/api/steps")
 
+    from_file()
     run_plan(code)
     info(f"från USB-minnet till färdig miljö: {int(time.time() - t0)} s")
+    check_file()
     u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "newPassword": True})
     pw = u["password"]
-    info("anna.svensson har lagts till via GUI:t")
+    info("anna.svensson har fått ett lösenord via GUI:t")
 
     client(pw)
     secrets = browser(pw)
     wifi(pw, secrets.get("wifi-radius", ""))
     internet()
     finish(t0)
+
+
+def from_file():
+    step("foretaget.yaml läses in innan planen körs")
+    open(f"{W}/foretaget.yaml", "w").write(FORETAGET)
+    rc, out = curl("-b", f"{W}/cookies.txt", "-X", "POST", "-H", "Content-Type: application/yaml",
+                   "--data-binary", f"@{W}/foretaget.yaml", "-w", "\n%{http_code}", GUI + "/api/miljo/fil")
+    out, _, code = out.rpartition("\n")
+    if rc != 0 or code != "200":
+        fail(f"POST /api/miljo/fil: curl {rc}, HTTP {code}: {out[:500]}")
+    info(f"inläst som {json.loads(out)['commit'][:12]}")
+
+
+def check_file():
+    step("miljön stämmer med foretaget.yaml")
+    asked = [q for q in I_FILEN if q in ANSWERED]
+    check(not asked, f"planen frågade inte om det som står i filen ({', '.join(asked) or 'inget frågat'})")
+    users = {u["uid"]: u for u in api("GET", "/api/katalog/users") or []}
+    anna = users.get("anna.svensson") or {}
+    check(anna.get("givenName") == "Anna", f"användaren i filen finns i katalogen: {anna.get('uid', 'saknas')}")
+    groups = {g["cn"]: g for g in api("GET", "/api/katalog/groups") or []}
+    check("anna.svensson" in (groups.get("ekonomi") or {}).get("members", []), "gruppen i filen finns, med anna.svensson")
+    out = ns("ec-adm", f"busybox nslookup intranat.{DOMAIN} {ROUTER}", check=False)
+    ips = re.findall(r"Address:\s+([0-9.]+)", out)
+    check("10.20.0.50" in ips, f"DNS-posten i filen: intranat.{DOMAIN} -> {', '.join(ips) or '?'}")
+
+    # En ny avstämning efteråt ska inte ändra något.
+    def settled():
+        a = api("GET", "/api/miljo/avstamningar")
+        running = [x for x in a.get("lista") or [] if x.get("tillstand") == "kör"]
+        return a if a.get("main") and a["main"] == a.get("avstamd") and not running else None
+    a = wait_for(settled, "avstämningen blir klar", 600)
+    before = a["main"]
+    api("POST", "/api/miljo/avstam")
+    time.sleep(5)
+    a = api("GET", "/api/miljo/avstamningar")
+    check(a["main"] == before == a["avstamd"], f"en ny avstämning ändrar inget (main {a['main'][:12]}, avstämd {a['avstamd'][:12]})")
+    steps = api("GET", "/api/steps")
+    check(all(s["state"] == "klart" for s in steps), "alla steg är fortfarande klara efter avstämningen")
+    api("POST", "/api/miljo/avvikelser/kontrollera")
+    d = api("GET", "/api/miljo/avvikelser")
+    check(not d.get("lista"), f"inga avvikelser från filen: {[x['titel'] for x in d.get('lista') or []]}")
+    check(not d.get("fel"), f"kontrollerna gick att köra: {d.get('fel')}")
 
 
 def client(pw):

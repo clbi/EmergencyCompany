@@ -50,6 +50,8 @@ type miljoStore struct {
 	checkNow  chan struct{}
 	checks    []kontroll // ersätter kontrollerna i tester
 	dnsServer string     // ersätter företagets DNS i tester
+	// usbFil ersätter läsningen av foretaget.yaml från USB-minnet i tester.
+	usbFil func(context.Context) ([]byte, error)
 }
 
 func openMiljo(env *Env, log *slog.Logger) (*miljoStore, error) {
@@ -351,6 +353,7 @@ func (m *miljoStore) api(user func(*http.Request) string) http.Handler {
 	})
 	m.avstamningAPI(mux, user)
 	m.avvikelserAPI(mux, user)
+	m.lasInAPI(mux, user)
 	return mux
 }
 
