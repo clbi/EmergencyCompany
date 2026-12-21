@@ -28,7 +28,7 @@ Preferably make changes in a branch of your own and open a pull request against 
 
 The review is also a status check (*dirigenten*, the conductor) that must be green before `main` accepts the merge. If someone makes a change in the GUI meanwhile, the GUI change is redone on top of `main`. If they clash (the same field changed in both places) the Git server wins, and the alert *A change in the conductor's GUI collided with a change on the git server* says which GUI change must be redone.
 
-A push directly to `main` is blocked for everyone except the conductor. Every merged change is logged, and socd shows *{användare} ändrade miljön på git-servern* ({user} changed the environment on the Git server).
+A push directly to `main` is blocked for everyone except the conductor. Every merged change is logged, and socd shows *{user} changed the environment on the git server*.
 
 ## Deviations
 

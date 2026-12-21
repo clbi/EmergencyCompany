@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// List ger de externa fysiska diskarna.
+// List returns the external physical disks.
 func List() ([]Disk, error) {
 	out, err := exec.Command("diskutil", "list", "-plist", "external", "physical").Output()
 	if err != nil {
@@ -30,7 +30,7 @@ func List() ([]Disk, error) {
 	return disks, nil
 }
 
-// Open avmonterar disken och öppnar den råa enheten för skrivning.
+// Open unmounts the disk and opens the raw device for writing.
 func Open(d Disk) (*os.File, error) {
 	if o, err := exec.Command("diskutil", "unmountDisk", "force", "/dev/"+d.ID).CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("avmontera %s: %s", d.ID, strings.TrimSpace(string(o)))
@@ -38,7 +38,7 @@ func Open(d Disk) (*os.File, error) {
 	return os.OpenFile(d.Path, os.O_WRONLY, 0)
 }
 
-// Done matar ut disken när imagen är skriven.
+// Done ejects the disk when the image is written.
 func Done(d Disk) error {
 	_ = exec.Command("diskutil", "eject", "/dev/"+d.ID).Run()
 	return nil

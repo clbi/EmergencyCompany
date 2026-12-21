@@ -29,7 +29,7 @@ The addresses in the network are in the [network map](natverkskarta.svg), and ho
 1. Bring the USB stick, two machines (conductor and a host with **two network cards**), your own switch and preferably the export package with its passphrase.
 2. Disconnect the old network. The new network is built on its own switch.
 3. Decide the IP network before you install, for example `10.20.0.0/24`. The host gets `.2`, the conductor `.3`, the router becomes `.1`.
-4. Boot the host from the USB stick, choose **Värd** (Host), static address `10.20.0.2/24`, choose the LAN card. Restart without the USB stick.
+4. Boot the host from the USB stick, choose **Host**, static address `10.20.0.2/24`, choose the LAN card. Restart without the USB stick.
 5. Boot the conductor, choose **Dirigent** (Conductor), static address `10.20.0.3/24`, gateway and DNS `10.20.0.1`. Restart without the USB stick.
 6. The GUI is shown on the conductor's screen. Load the export package on the **Export package** page first, then answer the questions under **Plan**. Answer `natverk.subnat` with the same network you installed with.
 7. Enter the pairing code from the host's screen when the conductor asks for it.

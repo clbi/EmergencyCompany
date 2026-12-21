@@ -1,12 +1,12 @@
-// Command ec-usb skapar USB-minnet: det hämtar den senaste signerade
-// releasen, kontrollerar den och skriver imagen direkt till ett USB-minne.
-// Det körs på teknikerns egen dator (Linux, macOS eller Windows) och startas
-// av en enradare, se scripts/usb.sh och scripts/usb.ps1.
+// Command ec-usb creates the USB stick: it downloads the latest signed
+// release, checks it and writes the image directly to a USB stick.
+// It runs on the technician's own computer (Linux, macOS or Windows) and is started
+// by a one-liner, see scripts/usb.sh and scripts/usb.ps1.
 //
-//	ec-usb [-disk enhet]
+//	ec-usb [-disk device]
 //
-// Utan -disk visas USB-minnena att välja bland. -disk kan också vara en
-// vanlig fil, till exempel för att testa.
+// Without -disk the USB sticks are listed to choose from. -disk can also be an
+// ordinary file, for example for testing.
 package main
 
 import (
@@ -29,9 +29,9 @@ import (
 )
 
 func main() {
-	disk := flag.String("disk", "", "enhet eller fil att skriva till i stället för att välja")
-	base := flag.String("url", "", "releasesidan (för test)")
-	key := flag.String("key", "", "publik releasenyckel, base64 (för test)")
+	disk := flag.String("disk", "", "device or file to write to instead of choosing")
+	base := flag.String("url", "", "the release page (for tests)")
+	key := flag.String("key", "", "public release key, base64 (for tests)")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -42,8 +42,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "\nFel:", err)
 	}
 	if runtime.GOOS == "windows" {
-		// Fönstret stängs annars innan teknikern hinner läsa.
-		fmt.Print("\nTryck Enter för att stänga.")
+		// Otherwise the window closes before the technician has time to read.
+		fmt.Print("\nPress Enter to close.")
 		_, _ = in.ReadString('\n')
 	}
 	if err != nil {
@@ -54,13 +54,13 @@ func main() {
 func run(ctx context.Context, in *bufio.Reader, diskPath string, c *release.Client) error {
 	fmt.Printf("EmergencyCompany – skapa USB-minnet (ec-usb %s)\n\n", version.Version)
 	if runtime.GOOS != "windows" && os.Geteuid() != 0 && !isRegularFile(diskPath) {
-		return errors.New("kör som root (sudo)")
+		return errors.New("run as root (sudo)")
 	}
 
-	fmt.Println("Hämtar uppgifter om den senaste versionen …")
+	fmt.Println("Fetching details of the latest version …")
 	m, err := c.Latest(ctx)
 	if err != nil {
-		return fmt.Errorf("hämta den senaste releasen: %w", err)
+		return fmt.Errorf("fetch the latest release: %w", err)
 	}
 	fmt.Printf("Senaste version: %s (byggd %s), %s okomprimerad.\n\n", m.Version, m.Built.Local().Format("2006-01-02 15:04"), usbdisk.HumanSize(m.Image.Size))
 
@@ -69,10 +69,10 @@ func run(ctx context.Context, in *bufio.Reader, diskPath string, c *release.Clie
 		return err
 	}
 	if !isRegularFile(d.Path) {
-		fmt.Printf("\nALLT på %s raderas.\nSkriv ja för att fortsätta: ", d)
+		fmt.Printf("\nEVERYTHING on %s is erased.\nType yes to continue: ", d)
 		ans, _ := in.ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(ans)); a != "ja" && a != "yes" {
-			return errors.New("avbrutet, inget har skrivits")
+			return errors.New("cancelled, nothing has been written")
 		}
 	}
 
@@ -83,7 +83,7 @@ func run(ctx context.Context, in *bufio.Reader, diskPath string, c *release.Clie
 		f, err = usbdisk.Open(d)
 	}
 	if err != nil {
-		return fmt.Errorf("öppna %s: %w", d.Path, err)
+		return fmt.Errorf("open %s: %w", d.Path, err)
 	}
 	defer func() { _ = f.Close() }()
 
@@ -93,24 +93,24 @@ func run(ctx context.Context, in *bufio.Reader, diskPath string, c *release.Clie
 	}
 	defer func() { _ = img.Close() }()
 
-	fmt.Printf("\nHämtar och skriver %s till %s …\n", m.Version, d.ID)
+	fmt.Printf("\nDownloading and writing %s to %s …\n", m.Version, d.ID)
 	p := newProgress(m.Image.Size)
 	if err := usbdisk.Write(f, img, m.Image.Size, p.update); err != nil {
 		fmt.Println()
-		return fmt.Errorf("%w\nUSB-minnet är inte färdigt och går inte att starta från. Kör igen", err)
+		return fmt.Errorf("%w\nThe USB stick is not finished and cannot be booted from. Run again", err)
 	}
 	if err := f.Close(); err != nil {
 		return err
 	}
 	_ = usbdisk.Done(d)
-	fmt.Printf("\n\nKlart. USB-minnet har EmergencyCompany %s och är kontrollerat mot den signerade versionsfilen.\n", m.Version)
+	fmt.Printf("\n\nDone. The USB stick has EmergencyCompany %s and is checked against the signed version file.\n", m.Version)
 	if !isRegularFile(d.Path) {
-		fmt.Println("Ta ut det och starta företagets datorer från det (se handboken, kapitel 2).")
+		fmt.Println("Unplug it and boot the company's computers from it (see the handbook, chapter 2).")
 	}
 	return nil
 }
 
-// choose låter teknikern välja USB-minnet.
+// choose lets the technician choose the USB stick.
 func choose(in *bufio.Reader, diskPath string, need int64) (usbdisk.Disk, error) {
 	if diskPath != "" {
 		d := usbdisk.Disk{ID: diskPath, Path: diskPath}
@@ -126,7 +126,7 @@ func choose(in *bufio.Reader, diskPath string, need int64) (usbdisk.Disk, error)
 				return checkSize(x, need)
 			}
 		}
-		return d, fmt.Errorf("%s är inget USB-minne", diskPath)
+		return d, fmt.Errorf("%s is not a USB stick", diskPath)
 	}
 	for {
 		disks, err := usbdisk.List()
@@ -134,7 +134,7 @@ func choose(in *bufio.Reader, diskPath string, need int64) (usbdisk.Disk, error)
 			return usbdisk.Disk{}, err
 		}
 		if len(disks) == 0 {
-			fmt.Printf("Inget USB-minne hittades. Sätt i ett (minst %s) och tryck Enter, eller Ctrl+C för att avbryta. ", usbdisk.HumanSize(need))
+			fmt.Printf("No USB stick found. Plug one in (at least %s) and press Enter, or Ctrl+C to cancel. ", usbdisk.HumanSize(need))
 			if _, err := in.ReadString('\n'); err != nil {
 				return usbdisk.Disk{}, errors.New("avbrutet")
 			}
@@ -144,7 +144,7 @@ func choose(in *bufio.Reader, diskPath string, need int64) (usbdisk.Disk, error)
 		for i, d := range disks {
 			fmt.Printf("  %d) %s\n", i+1, d)
 		}
-		fmt.Print("Välj nummer (Enter visar listan igen): ")
+		fmt.Print("Choose a number (Enter shows the list again): ")
 		ans, err := in.ReadString('\n')
 		if err != nil && ans == "" {
 			return usbdisk.Disk{}, errors.New("avbrutet")
@@ -160,7 +160,7 @@ func choose(in *bufio.Reader, diskPath string, need int64) (usbdisk.Disk, error)
 
 func checkSize(d usbdisk.Disk, need int64) (usbdisk.Disk, error) {
 	if d.Size < need {
-		return d, fmt.Errorf("%s är för litet: imagen behöver %s", d, usbdisk.HumanSize(need))
+		return d, fmt.Errorf("%s is too small: the image needs %s", d, usbdisk.HumanSize(need))
 	}
 	return d, nil
 }

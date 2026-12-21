@@ -1,25 +1,24 @@
-# Skapar EmergencyCompanys USB-minne på Windows. Kör i PowerShell:
+# Creates the EmergencyCompany USB stick on Windows. Run in PowerShell:
 #
 #   irm https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.ps1 | iex
 #
-# Hämtar ec-usb från den senaste releasen och kör det som administratör (ett
-# nytt fönster öppnas efter frågan från Windows). ec-usb visar USB-minnena,
-# hämtar den signerade imagen, kontrollerar den och skriver den.
+# Downloads ec-usb from the latest release and runs it as administrator (a
+# new window opens after the question from Windows). ec-usb shows the USB sticks,
+# downloads the signed image, checks it and writes it.
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    # Skriptet kan läsas med fel teckenkodning av irm i Windows PowerShell 5.1,
-    # så strängarna är ASCII och å, ä, ö skrivs med teckenkod.
-    $aa = [char]0xE5; $oo = [char]0xF6
+    # The script can be read with the wrong encoding by irm in Windows PowerShell 5.1,
+    # so the strings are ASCII.
     $repo = if ($env:EC_REPO) { $env:EC_REPO } else { 'clbi/EmergencyCompany' }
     $arch = switch ($env:PROCESSOR_ARCHITECTURE) {
         'AMD64' { 'amd64' }
         'ARM64' { 'arm64' }
-        default { throw "Processorn $($env:PROCESSOR_ARCHITECTURE) st${oo}ds inte." }
+        default { throw "The processor $($env:PROCESSOR_ARCHITECTURE) is not supported." }
     }
-    $exe = Join-Path $env:TEMP 'ec-usb.exe'
+    Write-Host "Downloading ec-usb (windows/$arch) ..."
     Write-Host "Laddar ned ec-usb (windows/$arch) ..."
     Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/releases/latest/download/ec-usb-windows-$arch.exe" -OutFile $exe
 
@@ -27,7 +26,7 @@
     if ($admin) {
         & $exe
     } else {
-        Write-Host "Svara Ja i rutan fr${aa}n Windows, s${aa} startar ec-usb som administrat${oo}r i ett nytt f${oo}nster."
+        Write-Host "Answer Yes in the box from Windows, and ec-usb starts as administrator in a new window."
         Start-Process -FilePath $exe -Verb RunAs -Wait
     }
     Remove-Item $exe -ErrorAction SilentlyContinue

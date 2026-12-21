@@ -6,30 +6,30 @@ import (
 	"io"
 )
 
-// Device är en öppnad disk.
+// Device is an opened disk.
 type Device interface {
 	io.WriterAt
 	Sync() error
 }
 
 const (
-	// chunk är hur mycket som skrivs åt gången.
+	// chunk is how much is written at a time.
 	chunk = 4 << 20
-	// headSize är början av imagen med partitionstabellen. Den skrivs sist,
-	// så att operativsystemet inte ser och monterar partitioner medan resten
-	// skrivs, och så att ett avbrutet USB-minne inte går att starta.
+	// headSize is the start of the image with the partition table. It is written last,
+	// so that the operating system does not see and mount partitions while the rest
+	// is written, and so that an interrupted USB stick cannot be booted.
 	headSize = 1 << 20
-	// align är den storlek skrivningar avrundas uppåt till; Windows och
-	// macOS kräver hela sektorer på råa diskar.
+	// align is the size writes are rounded up to; Windows and
+	// macOS need whole sectors on raw disks.
 	align = 4096
 )
 
-// Write läser size byte från src och skriver dem till dev. progress anropas
-// med antalet skrivna byte. Den sista biten fylls ut med nollor till en hel
-// sektor.
+// Write reads size bytes from src and writes them to dev. progress is called
+// with the number of bytes written. The last part is padded with zeros to a whole
+// sector.
 func Write(dev Device, src io.Reader, size int64, progress func(int64)) error {
 	if size <= 0 {
-		return errors.New("imagen är tom")
+		return errors.New("the image is empty")
 	}
 	headLen := int64(headSize)
 	if size < headLen {
@@ -37,7 +37,7 @@ func Write(dev Device, src io.Reader, size int64, progress func(int64)) error {
 	}
 	head := make([]byte, roundUp(headLen))
 	if _, err := io.ReadFull(src, head[:headLen]); err != nil {
-		return fmt.Errorf("läsa imagen: %w", err)
+		return fmt.Errorf("read the image: %w", err)
 	}
 	done := headLen
 	buf := make([]byte, chunk)
@@ -48,33 +48,33 @@ func Write(dev Device, src io.Reader, size int64, progress func(int64)) error {
 		}
 		n, err := io.ReadFull(src, buf[:want])
 		if err != nil {
-			return fmt.Errorf("läsa imagen: %w", err)
+			return fmt.Errorf("read the image: %w", err)
 		}
 		w := roundUp(int64(n))
 		clear(buf[n:w])
 		if _, err := dev.WriteAt(buf[:w], done); err != nil {
-			return fmt.Errorf("skriva till USB-minnet: %w", err)
+			return fmt.Errorf("write to the USB stick: %w", err)
 		}
 		done += int64(n)
 		if progress != nil {
 			progress(done - headLen)
 		}
 	}
-	// Läs till slutet, så att källan kan kontrollera kontrollsumman innan
-	// början skrivs.
+	// Read to the end, so that the source can check the checksum before
+	// the start is written.
 	if n, err := io.Copy(io.Discard, src); err != nil {
-		return fmt.Errorf("läsa imagen: %w", err)
+		return fmt.Errorf("read the image: %w", err)
 	} else if n > 0 {
-		return errors.New("imagen är större än väntat")
+		return errors.New("the image is larger than expected")
 	}
 	if _, err := dev.WriteAt(head, 0); err != nil {
-		return fmt.Errorf("skriva till USB-minnet: %w", err)
+		return fmt.Errorf("write to the USB stick: %w", err)
 	}
 	if progress != nil {
 		progress(size)
 	}
 	if err := dev.Sync(); err != nil {
-		return fmt.Errorf("tömma skrivcachen: %w", err)
+		return fmt.Errorf("flush the write cache: %w", err)
 	}
 	return nil
 }
