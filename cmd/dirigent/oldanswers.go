@@ -8,7 +8,7 @@ import (
 
 // oldChoices are choices in the plan's questions that an older conductor saved in Swedish,
 // before the GUI became English, with the English choice they correspond to. Answers in
-// foretaget.yaml are translated by company.NyttSvar.
+// company.yaml are translated by company.NewAnswer.
 var oldChoices = map[string]string{
 	"Börja från blankt papper":                              startBlank,
 	"Återställ från backup":                                 startRestore,
@@ -41,7 +41,7 @@ func newAnswer(id, v string) string {
 }
 
 // oldAnswersStore translates states and answers that an older conductor
-// saved in Swedish when the plan is loaded.
+// saved in Swedish when the plan is loaded: the question IDs and the choices.
 type oldAnswersStore struct{ plan.Store }
 
 func (s oldAnswersStore) Load() (plan.Saved, error) {
@@ -49,14 +49,22 @@ func (s oldAnswersStore) Load() (plan.Saved, error) {
 	if err != nil {
 		return saved, err
 	}
+	answers := make(map[string]string, len(saved.Answers))
 	for id, v := range saved.Answers {
-		saved.Answers[id] = newAnswer(id, v)
+		id = company.QuestionID(id)
+		answers[id] = newAnswer(id, v)
 	}
-	for id, a := range saved.Asked {
-		for i, c := range a.Choices {
-			a.Choices[i] = newAnswer(id, c)
+	saved.Answers = answers
+	if saved.Asked != nil {
+		asked := make(map[string]plan.Asked, len(saved.Asked))
+		for id, a := range saved.Asked {
+			id = company.QuestionID(id)
+			for i, c := range a.Choices {
+				a.Choices[i] = newAnswer(id, c)
+			}
+			asked[id] = a
 		}
-		saved.Asked[id] = a
+		saved.Asked = asked
 	}
 	return saved, nil
 }

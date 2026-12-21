@@ -141,7 +141,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	eng.WaitForRetry = true
 	env.Plan = eng
 
-	// The company description foretaget.yaml in the environment repo (ADR 0022).
+	// The company description company.yaml in the environment repo (ADR 0022).
 	// Without git (for example in a development environment) the conductor still works.
 	mstore, err := openEnv(env, log)
 	if err != nil {
@@ -149,7 +149,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	} else {
 		env.Env = mstore
 		mstore.eng = eng
-		// A foretaget.yaml on the USB stick is read in at the first start.
+		// A company.yaml on the USB stick is read in at the first start.
 		mstore.importStartFile(ctx)
 		// The plan's questions are answered from the file when the answer is there.
 		if f, head, err := mstore.current(ctx); err == nil && head != "" {
@@ -160,6 +160,14 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		go mstore.RunRemote(ctx)
 		go mstore.RunDeviations(ctx)
 		mstore.CheckSoon()
+	}
+
+	if pem, err := os.ReadFile(filepath.Join(stateDir, companyCAFile)); err == nil {
+		if changed, err := trustSystemCA(ctx, pem); err != nil {
+			log.Warn("the conductor's machine could not trust the company CA", "error", err)
+		} else if changed {
+			log.Info("the conductor's machine now trusts the company CA")
+		}
 	}
 
 	auth, err := guiauth.New(stateDir, log)

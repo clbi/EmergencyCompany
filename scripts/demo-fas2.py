@@ -199,18 +199,18 @@ def setup():
 
 def answer_network(code):
     step("running the plan via the conductor's API")
-    answer("start.val", "Start from a blank slate")
-    answer("foretag.namn", "Exempel AB")
-    answer("foretag.doman", "exempel.se")
-    answer("vard.kod", code)
-    q = wait_question("natverk.subnat")
+    answer("start.choice", "Start from a blank slate")
+    answer("company.name", "Exempel AB")
+    answer("company.domain", "exempel.se")
+    answer("host.code", code)
+    q = wait_question("network.subnet")
     print(f"   suggestion for the network from the installation's addresses: {q.get('default')}")
-    answer("natverk.subnat", q["default"])
-    q = wait_question("natverk.lan")
+    answer("network.subnet", q["default"])
+    q = wait_question("network.lan")
     print(f"   choices for LAN: {q['choices']}, suggestion {q.get('default')}")
-    answer("natverk.lan", q["default"])
-    q = wait_question("natverk.wan")
-    answer("natverk.wan", q["default"])
+    answer("network.lan", q["default"])
+    q = wait_question("network.wan")
+    answer("network.wan", q["default"])
 
 
 def wait_plan(timeout=300):

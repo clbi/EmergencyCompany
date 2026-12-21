@@ -75,7 +75,7 @@ def wait_plan(answers, timeout=1800):
             q = s.get("question")
             if q and q["id"] in answers:
                 answer(q["id"], answers.pop(q["id"]))
-            elif q and q["id"] == "windows.vmantal":
+            elif q and q["id"] == "windows.vmCount":
                 answer(q["id"], "0")
         if all(s["state"] == "done" for s in steps):
             break
@@ -109,10 +109,10 @@ def main():
     shutil.copytree("bin/windows", f"{W}/rootfs/windows")
     iso = fake_iso()
     fas2.answer_network(code)
-    q = fas2.wait_question("vpn.adress", timeout=600)
-    answer("vpn.adress", q["default"])
-    wait_plan({"m365.val": "No", "windows.anslutning": "Samba AD",
-               "windows.hamta": "No, I will provide the ISO myself", "windows.media": iso})
+    q = fas2.wait_question("vpn.address", timeout=600)
+    answer("vpn.address", q["default"])
+    wait_plan({"m365.choice": "No", "windows.join": "Samba AD",
+               "windows.download": "No, I will provide the ISO myself", "windows.media": iso})
     u = fas2.add_user()
     fas2.client_dhcp()
 

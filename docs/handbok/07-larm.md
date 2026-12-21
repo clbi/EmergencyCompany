@@ -31,9 +31,9 @@ Alerts raised before the update to English keep their Swedish titles in socd.
 | high | **SSH brute force against {host} from {src_ip}** / **New local user {user} on {host}** | Should not happen on a host. Investigate as an intrusion. |
 | high | **The restart of {host} in the maintenance window failed** | The machine didn't come back after the restart on Sunday at 05:00, and maintenance was aborted. Check the machine on site; choose the previous entry in the boot menu if the new one doesn't start. |
 | high | **The update of {workload} on {host} failed** | The service got a new image or version in the maintenance window but didn't start. Read the service's log on the Computers page. |
-| high | **Deviation from foretaget.yaml: {id}** | The environment differs from the file, for example the firewall or the directory changed behind the conductor's back. See the Deviations page and [The environment as code](09-miljon-som-kod.md#deviations). |
-| high | **foretaget.yaml on the USB stick could not be read in** | Fix the file and load it on the Environment page, or answer the plan's questions as usual. |
-| high | **The reconciliation against foretaget.yaml ({commit}) failed** | A change in the file could not be carried out, or touched a fixed field. See the Environment page; go back if needed. |
+| high | **Deviation from company.yaml: {id}** | The environment differs from the file, for example the firewall or the directory changed behind the conductor's back. See the Deviations page and [The environment as code](09-miljon-som-kod.md#deviations). |
+| high | **company.yaml on the USB stick could not be read in** | Fix the file and load it on the Environment page, or answer the plan's questions as usual. |
+| high | **The reconciliation against company.yaml ({commit}) failed** | A change in the file could not be carried out, or touched a fixed field. See the Environment page; go back if needed. |
 | high | **The backup of {workload} on {host} failed** / **No successful backup of {workload} on {host} in the last day** | See the Backup page: is a backup disk inserted, and does the host answer? The backup can be started from there. |
 | high | **No backup disk is inserted in the backup host** / **The backup store denied an unknown client** | Insert a backup disk. An unknown client is a misconfigured machine or someone looking for the backup. |
 | medium | **{user} changed the environment on the git server ({commit})** | Information that `main` has changed. Check that it was intentional. |

@@ -65,7 +65,7 @@ func (b *backupDisks) nextLabel() (string, int, error) {
 }
 
 // preparedBackupDisks are the labels of the backup disks that have been
-// prepared, for foretaget.yaml. The numbers are never reused, so they are
+// prepared, for company.yaml. The numbers are never reused, so they are
 // EC-BACKUP-1 up to the latest one.
 func (env *Env) preparedBackupDisks() []string {
 	b := &backupDisks{env: env}

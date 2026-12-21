@@ -8,7 +8,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/conductor"
 )
 
-const appsExample = exempel + `varder: [{namn: vard1}, {namn: vard2}]
+const appsExample = exempel + `hosts: [{name: vard1}, {name: vard2}]
 apps:
   - name: wiki
     image: ghcr.io/contoso/wiki:1.2
@@ -53,7 +53,7 @@ func TestApps(t *testing.T) {
 }
 
 func TestAppsInvalid(t *testing.T) {
-	app := func(s string) string { return exempel + "varder: [{namn: vard1}]\napps:\n  - {" + s + "}\n" }
+	app := func(s string) string { return exempel + "hosts: [{name: vard1}]\napps:\n  - {" + s + "}\n" }
 	for name, c := range map[string]struct{ y, want string }{
 		"no registry":       {app("name: wiki, image: 'wiki:1'"), "image"},
 		"privileged":        {app("name: wiki, image: ghcr.io/a/b, privileged: true"), "privileged"},
@@ -77,7 +77,7 @@ func TestAppsInvalid(t *testing.T) {
 		}
 	}
 	// The same port on another host, or as udp, is fine.
-	parseApps(t, exempel+"varder: [{namn: vard2}]\napps:\n  - {name: a, image: ghcr.io/a/b, ports: [{port: 9000}, {port: 9000, proto: udp}]}\n"+
+	parseApps(t, exempel+"hosts: [{name: vard2}]\napps:\n  - {name: a, image: ghcr.io/a/b, ports: [{port: 9000}, {port: 9000, proto: udp}]}\n"+
 		"  - {name: b, image: ghcr.io/a/b, host: vard2, ports: [{port: 9000}]}\n")
 }
 

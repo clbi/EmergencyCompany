@@ -4,11 +4,11 @@ Status: decided
 
 ## Context
 
-The conductor could only deploy the services built into it. Claes wants to deploy any container, for example one built on GitHub (2026-12-21), and approved the design below. `foretaget.yaml` (ADR 0022) already describes the rest of the environment, so the apps belong there too.
+The conductor could only deploy the services built into it. Claes wants to deploy any container, for example one built on GitHub (2026-12-21), and approved the design below. `company.yaml` (ADR 0022) already describes the rest of the environment, so the apps belong there too.
 
 ## Decision
 
-- `apps` in `foretaget.yaml` lists the apps: `name`, `image`, `port`, `ports`, `data`, `owner`, `env`, `secrets`, `args` and `host`. The Apps page in the GUI edits the same list; every change is a commit. The image must name its registry, so that nobody has to guess where it comes from.
+- `apps` in `company.yaml` lists the apps: `name`, `image`, `port`, `ports`, `data`, `owner`, `env`, `secrets`, `args` and `host`. The Apps page in the GUI edits the same list; every change is a commit. The image must name its registry, so that nobody has to guess where it comes from.
 - Only finished images are deployed. Building from source is left to GitHub Actions or the like.
 - The plan step `apps` ("Own apps") deploys them. It and the DNS step read `apps`, so a change reruns only those two. One app that fails does not stop the others. An app that is no longer in the file is removed; if the file cannot be read, nothing is removed.
 - An app runs as the workload `app-<name>` on the podman network `apps`, apart from the built-in services. Apps on the same host reach each other by name.

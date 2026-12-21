@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hostbackup"
 	"github.com/clbi/emergencycompany/internal/pki"
@@ -190,7 +191,7 @@ func pickSnapshots(all []resticSnapshot, at time.Time) map[string]string {
 // startStep is the plan's first step: blank slate or restore.
 func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	val, err := sc.Ask(ctx, plan.Question{
-		ID:      "start.val",
+		ID:      "start.choice",
 		Prompt:  "Should the company be built from a blank slate or restored from backup?",
 		Help:    "Choose Restore from backup if the company already ran EmergencyCompany and has a backup disk (EC-BACKUP-…) and the 24-word recovery key. Everything is then built up again with users, passkeys, files and chat from the backup.",
 		Choices: []string{startBlank, startRestore},
@@ -207,7 +208,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	kalla, err := sc.Ask(ctx, plan.Question{
-		ID:      "start.kalla",
+		ID:      "start.source",
 		Prompt:  "Where is the backup?",
 		Help:    "The backup disk is fastest. Choose the cloud copy if no backup disk survived; the conductor then downloads a night's backup from the S3 bucket.",
 		Choices: []string{startFromDisk, startFromCloud},
@@ -240,7 +241,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	var key string
 	if _, err := sc.Ask(ctx, plan.Question{
-		ID:     "start.nyckel",
+		ID:     "start.key",
 		Prompt: "Enter the recovery key (24 words)",
 		Help:   "The words from the paper printed when the company was built, with spaces between the words.",
 		Secret: true,
@@ -283,7 +284,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		byLabel[l] = s
 	}
 	when, err := sc.Ask(ctx, plan.Question{
-		ID:      "start.tidpunkt",
+		ID:      "start.time",
 		Prompt:  "Which backup should be read back?",
 		Help:    "The latest is preselected. If the attacker has been inside for a while, choose a backup from before the first alert in socd.",
 		Choices: choices,
@@ -309,7 +310,7 @@ func (env *Env) startStep(ctx context.Context, sc *plan.StepContext) error {
 		src = resticSource{Repo: filepath.Join(dir, backupstore.RepoName)}
 		// Before applyRestoredState: the plan is saved when the question is answered.
 		if _, err := sc.Ask(ctx, plan.Question{
-			ID:      "start.natet",
+			ID:      "start.network",
 			Prompt:  "Connect the conductor to the new network's switch",
 			Help:    "The backup is downloaded. The conductor must now be in the same network as the hosts, not in the network with internet.",
 			Choices: []string{"The conductor is in the new network"},
@@ -364,10 +365,12 @@ func (env *Env) applyRestoredState(old string, at time.Time, snaps map[string]st
 			return err
 		}
 	}
-	answers := map[string]string{"start.val": startRestore}
+	answers := map[string]string{"start.choice": startRestore}
 	for k, v := range saved.Answers {
-		// The hosts and their network cards are new.
-		if strings.HasPrefix(k, "vard.") || strings.HasSuffix(k, "vard") || k == conductor.QLAN || k == conductor.QWAN || strings.HasPrefix(k, "start.") {
+		// The hosts and their network cards are new. The plan may be from an
+		// older conductor with Swedish question IDs.
+		k = company.QuestionID(k)
+		if strings.HasPrefix(k, "host.") || strings.HasSuffix(k, "Host") || k == conductor.QLAN || k == conductor.QWAN || strings.HasPrefix(k, "start.") {
 			continue
 		}
 		answers[k] = v
@@ -526,7 +529,7 @@ func (src resticSource) snapshots(ctx context.Context, password string) ([]resti
 // internet to reach it.
 func (env *Env) askCloudSource(ctx context.Context, sc *plan.StepContext) (resticSource, error) {
 	hink, err := sc.Ask(ctx, plan.Question{
-		ID:     "start.moln.hink",
+		ID:     "start.cloud.bucket",
 		Prompt: "The cloud copy's bucket",
 		Help: "The same address that was entered when the cloud copy was set up, for example s3.eu-north-1.amazonaws.com/example-backup. " +
 			"The conductor must reach the internet: connect it for now to a network with internet and DHCP, for example a mobile router, but not to the infected network.",

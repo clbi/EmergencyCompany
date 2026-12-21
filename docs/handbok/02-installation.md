@@ -48,10 +48,11 @@ The questions:
 1. **Which role should this machine have?** *Conductor* shows the interface and builds the environment. *Host* runs the company's services and virtual machines. *Conductor and host on the same machine* does both, see [below](#one-machine-for-both).
 2. **Which disk should the system be installed on?** Everything on the disk is erased. The USB stick is not shown in the list.
 3. **Hostname**. The suggestion is `dirigent` or `vard1` respectively. Only a–z, 0–9 and hyphens.
-4. **How should the machine get its IP address?** Choose **Static address**. The network has no DHCP until the plan has started it.
-5. **Address with prefix**, **Gateway** and **DNS server**, see the table below. The suggestions in square brackets follow the table; press Enter to accept them. Type `-` to leave the gateway or DNS empty on the conductor.
-6. **Which network card goes to the company's new network (LAN)?** Only asked if the machine has several cards. On a host the other cards get their address via DHCP, so the host's WAN card gets its address from the internet provider. On a conductor the other cards are turned off: the conductor only belongs to the company's new network and reaches the internet via the router.
-7. **Summary**. Type `YES` to install.
+4. **Which keyboard layout does the conductor's screen use?** Only for the conductor (and conductor and host). Swedish is first; the layout is used by the GUI on the machine's own screen.
+5. **How should the machine get its IP address?** Choose **Static address**. The network has no DHCP until the plan has started it.
+6. **Address with prefix**, **Gateway** and **DNS server**, see the table below. The suggestions in square brackets follow the table; press Enter to accept them. Type `-` to leave the gateway or DNS empty on the conductor.
+7. **Which network card goes to the company's new network (LAN)?** Only asked if the machine has several cards. On a host the other cards get their address via DHCP, so the host's WAN card gets its address from the internet provider. On a conductor the other cards are turned off: the conductor only belongs to the company's new network and reaches the internet via the router.
+8. **Summary**. Type `YES` to install.
 
 | | Host | Conductor |
 |---|---|---|

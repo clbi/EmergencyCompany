@@ -215,16 +215,19 @@ func (s *Server) PublicHandler() *http.ServeMux {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write(b)
 	})
-	mux.HandleFunc("GET /foretaget.mobileconfig", func(w http.ResponseWriter, _ *http.Request) {
+	mobileConfig := func(w http.ResponseWriter, _ *http.Request) {
 		b, err := s.MobileConfig()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "application/x-apple-aspen-config")
-		w.Header().Set("Content-Disposition", `attachment; filename="foretaget.mobileconfig"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="company.mobileconfig"`)
 		_, _ = w.Write(b)
-	})
+	}
+	mux.HandleFunc("GET /company.mobileconfig", mobileConfig)
+	// The name from before everything became English, for links already handed out.
+	mux.HandleFunc("GET /foretaget.mobileconfig", mobileConfig)
 	return mux
 }
 

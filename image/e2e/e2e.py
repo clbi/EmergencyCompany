@@ -32,7 +32,7 @@ The checks:
     VPN device from the self-service; shared passwords from the vault; logs in socd;
   * Wi-Fi sign-in with EAP-TTLS against RADIUS (right and wrong password);
   * the firewall stops traffic from the internet, and the VPN lets it in;
-  * the environment is built from a foretaget.yaml (ADR 0022): the plan does not ask about
+  * the environment is built from a company.yaml (ADR 0022): the plan does not ask about
     what the file says, the user and the DNS record in the file exist, and a new
     reconciliation afterwards changes nothing and finds no deviations;
   * two of the company's own apps (ADR 0026) are deployed via the Apps page's API, from
@@ -99,39 +99,39 @@ IPT = [  # (table, rule) added and removed
 # "No" for options (otherwise the first choice), so that the test handles new steps
 # without changes.
 ANSWERS = {
-    "foretag.namn": "Exempel AB",
-    "foretag.doman": DOMAIN,
-    "natverk.subnat": "10.20.0.0/24",
-    "m365.val": "No",
+    "company.name": "Exempel AB",
+    "company.domain": DOMAIN,
+    "network.subnet": "10.20.0.0/24",
+    "m365.choice": "No",
     # The Windows installation is tested separately; here only that the plan copes without it.
-    "windows.hamta": "No, I will provide the ISO myself",
+    "windows.download": "No, I will provide the ISO myself",
     "windows.media": "skip",
     "wifi.ssid": "Exempel",
 }
 
 # The company description the environment is built from. The plan should not ask about
 # what is here.
-FORETAGET = f"""version: 1
-foretag:
-  namn: Exempel AB
-  doman: {DOMAIN}
-natverk:
-  subnat: 10.20.0.0/24
-grupper:
-  - namn: admins
-  - namn: ekonomi
-    beskrivning: Ekonomiavdelningen
-anvandare:
-  - anvandarnamn: anna.svensson
-    fornamn: Anna
-    efternamn: Svensson
-    epost: anna.svensson@{DOMAIN}
-    grupper: [ekonomi, admins]
+COMPANY = f"""version: 2
+company:
+  name: Exempel AB
+  domain: {DOMAIN}
+network:
+  subnet: 10.20.0.0/24
+groups:
+  - name: admins
+  - name: ekonomi
+    description: Ekonomiavdelningen
+users:
+  - username: anna.svensson
+    givenName: Anna
+    surname: Svensson
+    email: anna.svensson@{DOMAIN}
+    groups: [ekonomi, admins]
 dns:
-  poster:
-    - namn: intranat
-      typ: A
-      varde: 10.20.0.50
+  records:
+    - name: intranat
+      type: A
+      value: 10.20.0.50
 """
 # The company's own apps: a web app that does not run as root, with a secret and data, and
 # a cache without a web address that it reaches by name.
@@ -145,7 +145,7 @@ READY_MADE = {"prowiki": "wiki", "tootithr": "hr"}
 ANNA_MAIL = f"anna.svensson@{DOMAIN}"
 APP_SECRET = "hemligt-meddelande-4711"
 
-I_FILEN = ["foretag.namn", "foretag.doman", "natverk.subnat"]
+IN_FILE = ["company.name", "company.domain", "network.subnet"]
 
 ANSWERED = {}  # the answers given, per question
 procs = []
@@ -285,6 +285,9 @@ def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_m
         vm.send("1")
         vm.expect(r"Hostname \[[a-z0-9-]+\]: ")
         vm.send(name)
+        if role != "vard":
+            vm.expect(r"Which keyboard layout.*?Choose: ")
+            vm.send("1")  # Swedish
         if role != "samma":  # the router's LAN address is always static
             vm.expect(r"IP address\?.*?Choose: ")
             vm.send("1")  # static: the network has no DHCP yet
@@ -387,7 +390,7 @@ def api(method, path, body=None):
 
 def answer_for(q, code):
     qid = q["id"]
-    if qid == "vard.kod":
+    if qid == "host.code":
         if code is None:
             fail("the plan asked for the pairing code, but a conductor and host on the same machine should pair by themselves")
         return code
@@ -572,10 +575,10 @@ def install_same():
 
 
 def from_file():
-    step("foretaget.yaml is read in before the plan runs")
-    open(f"{W}/foretaget.yaml", "w").write(FORETAGET)
+    step("company.yaml is read in before the plan runs")
+    open(f"{W}/company.yaml", "w").write(COMPANY)
     rc, out = curl("-b", f"{W}/cookies.txt", "-X", "POST", "-H", "Content-Type: application/yaml",
-                   "--data-binary", f"@{W}/foretaget.yaml", "-w", "\n%{http_code}", GUI + "/api/miljo/fil")
+                   "--data-binary", f"@{W}/company.yaml", "-w", "\n%{http_code}", GUI + "/api/miljo/fil")
     out, _, code = out.rpartition("\n")
     if rc != 0 or code != "200":
         fail(f"POST /api/miljo/fil: curl {rc}, HTTP {code}: {out[:500]}")
@@ -583,8 +586,8 @@ def from_file():
 
 
 def check_file():
-    step("the environment matches foretaget.yaml")
-    asked = [q for q in I_FILEN if q in ANSWERED]
+    step("the environment matches company.yaml")
+    asked = [q for q in IN_FILE if q in ANSWERED]
     check(not asked, f"the plan did not ask about what the file says ({', '.join(asked) or 'nothing asked'})")
     users = {u["uid"]: u for u in api("GET", "/api/katalog/users") or []}
     anna = users.get("anna.svensson") or {}
@@ -754,7 +757,7 @@ def internet():
     # The address the host got from the internet provider, which the conductor suggested
     # for the VPN. The lease file can have several entries for the same card (USB boot
     # and installed machine).
-    wan = ANSWERED.get("vpn.adress", "")
+    wan = ANSWERED.get("vpn.address", "")
     leases = re.findall(rf"\S+ {MAC_VARD_WAN} ([0-9.]+) ", open(f"{W}/dnsmasq.leases").read())
     if not check(wan in leases, f"the host's WAN address {wan or '?'} comes from the internet provider ({', '.join(leases)})"):
         return

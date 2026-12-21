@@ -356,7 +356,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		// A foretaget.yaml in the package becomes the desired environment (ADR 0022).
+		// A company.yaml in the package becomes the desired environment (ADR 0022).
 		if b.Company != "" && env.Env != nil {
 			who := conductorAuthor
 			if user != nil {
