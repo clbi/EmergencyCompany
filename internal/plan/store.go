@@ -8,34 +8,34 @@ import (
 	"path/filepath"
 )
 
-// Saved är det som sparas mellan körningar.
+// Saved is what is saved between runs.
 type Saved struct {
 	Steps   map[string]Status `json:"steps"`
 	Answers map[string]string `json:"answers"`
-	// Asked säger vilket steg som ställde varje besvarad fråga och vilka steg
-	// som läst svaret, så att ett svar kan ändras.
+	// Asked says which step asked each answered question and which steps
+	// have read the answer, so that an answer can be changed.
 	Asked map[string]Asked `json:"asked,omitempty"`
 }
 
-// Asked är en besvarad frågas ursprung.
+// Asked is an answered question's origin.
 type Asked struct {
 	Step    string   `json:"step"`
 	Prompt  string   `json:"prompt"`
 	Choices []string `json:"choices,omitempty"`
-	// Readers är andra steg som läst svaret.
+	// Readers are other steps that have read the answer.
 	Readers []string `json:"readers,omitempty"`
 }
 
-// Store sparar planens tillstånd.
+// Store saves the plan's state.
 type Store interface {
 	Load() (Saved, error)
 	Save(Saved) error
 }
 
-// FileStore sparar tillståndet som JSON i en fil. Skrivningen är atomisk.
+// FileStore saves the state as JSON in a file. The write is atomic.
 type FileStore struct{ Path string }
 
-// Load läser filen. En saknad fil ger ett tomt tillstånd.
+// Load reads the file. A missing file gives an empty state.
 func (f FileStore) Load() (Saved, error) {
 	var s Saved
 	b, err := os.ReadFile(f.Path)
@@ -48,7 +48,7 @@ func (f FileStore) Load() (Saved, error) {
 	return s, json.Unmarshal(b, &s)
 }
 
-// Save skriver filen atomiskt.
+// Save writes the file atomically.
 func (f FileStore) Save(s Saved) error {
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {

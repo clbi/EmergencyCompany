@@ -75,7 +75,7 @@ func TestRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(res.Target, filepath.Join(b.DataRoot, "filserver", "data", "utdelningar", "ekonomi", "återställt-")) {
+	if !strings.HasPrefix(res.Target, filepath.Join(b.DataRoot, "filserver", "data", "utdelningar", "ekonomi", "restored-")) {
 		t.Fatalf("mål: %s", res.Target)
 	}
 	if c, _ := os.ReadFile(filepath.Join(res.Target, "hyra.pdf")); string(c) != "hyra" {

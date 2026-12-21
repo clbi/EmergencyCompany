@@ -137,8 +137,8 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 		if err != nil {
 			return agentapi.RestoreResult{}, err
 		}
-		// \\filer\ekonomi\Avtal blir \\filer\ekonomi\återställt-<datum>\Avtal.
-		target := filepath.Join(dir, filepath.Dir(sub), "återställt-"+stamp, filepath.Base(sub))
+		// \\filer\ekonomi\Avtal becomes \\filer\ekonomi\restored-<date>\Avtal.
+		target := filepath.Join(dir, filepath.Dir(sub), "restored-"+stamp, filepath.Base(sub))
 		if msg, err := b.resticEnv(ctx, env, "restore", req.Snapshot+":"+path.Join(src, sub), "--target", target); err != nil {
 			_ = os.RemoveAll(filepath.Dir(target))
 			if strings.Contains(msg, "not found") || strings.Contains(msg, "no such") {

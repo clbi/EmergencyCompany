@@ -47,10 +47,10 @@ func TestRunsInDependencyOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(r.order) != 4 {
-		t.Fatalf("körde %v", r.order)
+		t.Fatalf("ran %v", r.order)
 	}
 	if r.index("natverk") > r.index("dns") || r.index("dns") > r.index("ldap") || r.index("natverk") > r.index("dhcp") {
-		t.Fatalf("fel ordning: %v", r.order)
+		t.Fatalf("wrong order: %v", r.order)
 	}
 	for _, s := range e.Snapshot() {
 		if s.State != Done || s.Progress != 1 {
@@ -62,13 +62,13 @@ func TestRunsInDependencyOrder(t *testing.T) {
 func TestRejectsInvalidPlans(t *testing.T) {
 	r := &recorder{}
 	cases := map[string][]Step{
-		"okänt beroende": {r.step("a", "x")},
+		"unknown dependency": {r.step("a", "x")},
 		"dubblett":       {r.step("a"), r.step("a")},
 		"cykel":          {r.step("a", "b"), r.step("b", "c"), r.step("c", "a")},
 	}
 	for name, steps := range cases {
 		if _, err := New(steps, nil, nil); err == nil {
-			t.Errorf("%s: väntade fel", name)
+			t.Errorf("%s: expected an error", name)
 		}
 	}
 }
@@ -87,14 +87,14 @@ func TestFailureStopsDependentsAndRetryResumes(t *testing.T) {
 	}}
 	e, _ := New([]Step{flaky, r.step("ldap", "dns"), r.step("ntp")}, nil, nil)
 	if err := e.Run(context.Background()); !errors.Is(err, ErrFailed) {
-		t.Fatalf("väntade ErrFailed, fick %v", err)
+		t.Fatalf("expected ErrFailed, got %v", err)
 	}
 	snap := e.Snapshot()
 	if snap[0].State != Failed || snap[0].Error != "port upptagen" || snap[1].State != Pending || snap[2].State != Done {
-		t.Fatalf("oväntat tillstånd: %+v", snap)
+		t.Fatalf("unexpected state: %+v", snap)
 	}
 
-	// Med WaitForRetry ska Run vänta och fortsätta efter Retry.
+	// With WaitForRetry, Run should wait and continue after Retry.
 	e.WaitForRetry = true
 	errc := make(chan error, 1)
 	go func() { errc <- e.Run(context.Background()) }()
@@ -110,10 +110,10 @@ func TestFailureStopsDependentsAndRetryResumes(t *testing.T) {
 			t.Fatal(err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Run fortsatte inte efter Retry")
+		t.Fatal("Run did not continue after Retry")
 	}
 	if r.index("ldap") < 0 {
-		t.Fatal("ldap kördes inte")
+		t.Fatal("ldap did not run")
 	}
 }
 
@@ -124,8 +124,8 @@ func TestQuestionsAndResume(t *testing.T) {
 	steps := func() []Step {
 		return []Step{
 			{ID: "domän", Run: func(ctx context.Context, sc *StepContext) error {
-				sc.Progress(0.5, "frågar efter domän")
-				v, err := sc.Ask(ctx, Question{ID: "domännamn", Prompt: "Företagets domännamn?", Validate: func(s string) error {
+				sc.Progress(0.5, "asking for the domain")
+				v, err := sc.Ask(ctx, Question{ID: "domännamn", Prompt: "The company's domain name?", Validate: func(s string) error {
 					if s == "" {
 						return errors.New("tomt")
 					}
@@ -138,12 +138,12 @@ func TestQuestionsAndResume(t *testing.T) {
 				asked++
 				mu.Unlock()
 				if v != "exempel.se" {
-					return errors.New("fel svar: " + v)
+					return errors.New("wrong answer: " + v)
 				}
 				return nil
 			}},
 			{ID: "dns", DependsOn: []string{"domän"}, Run: func(ctx context.Context, sc *StepContext) error {
-				<-ctx.Done() // blir avbrutet för att simulera omstart
+				<-ctx.Done() // is cancelled to simulate a restart
 				return ctx.Err()
 			}},
 		}
@@ -159,7 +159,7 @@ func TestQuestionsAndResume(t *testing.T) {
 	errc := make(chan error, 1)
 	go func() { errc <- e.Run(ctx) }()
 
-	// Vänta på frågan.
+	// Wait for the question.
 	var q *Question
 	for q == nil {
 		select {
@@ -168,11 +168,11 @@ func TestQuestionsAndResume(t *testing.T) {
 				q = ev.Step.Question
 			}
 		case <-time.After(5 * time.Second):
-			t.Fatal("ingen fråga ställdes")
+			t.Fatal("no question was asked")
 		}
 	}
 	if err := e.Answer(q.ID, ""); err == nil {
-		t.Fatal("tomt svar godtogs")
+		t.Fatal("an empty answer was accepted")
 	}
 	if err := e.Answer(q.ID, "exempel.se"); err != nil {
 		t.Fatal(err)
@@ -185,10 +185,10 @@ func TestQuestionsAndResume(t *testing.T) {
 	}
 	cancel()
 	if err := <-errc; !errors.Is(err, context.Canceled) {
-		t.Fatalf("väntade context.Canceled, fick %v", err)
+		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 
-	// "Omstart": dns ska köras om, domän ska vara klar och svaret sparat.
+	// "Restart": dns should be rerun, domän should be done and the answer saved.
 	ran := make(chan struct{})
 	s2 := steps()
 	s2[1].Run = func(context.Context, *StepContext) error { close(ran); return nil }
@@ -198,17 +198,17 @@ func TestQuestionsAndResume(t *testing.T) {
 	}
 	snap := e2.Snapshot()
 	if snap[0].State != Done || snap[1].State != Pending {
-		t.Fatalf("fel återupptaget tillstånd: %+v", snap)
+		t.Fatalf("wrong resumed state: %+v", snap)
 	}
 	if e2.Answers()["domännamn"] != "exempel.se" {
-		t.Fatal("svaret sparades inte")
+		t.Fatal("the answer was not saved")
 	}
 	if err := e2.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	<-ran
 	if asked != 1 {
-		t.Fatalf("domän kördes %d gånger", asked)
+		t.Fatalf("domän ran %d times", asked)
 	}
 }
 
@@ -222,7 +222,7 @@ func TestStepCanWithdrawQuestion(t *testing.T) {
 		}
 		for _, s := range sc.e.Snapshot() {
 			if s.Question != nil || s.State != Running {
-				return errors.New("frågan ligger kvar efter att steget dragit tillbaka den")
+				return errors.New("the question remains after the step withdrew it")
 			}
 		}
 		return nil
@@ -244,11 +244,11 @@ func TestStepCanWithdrawQuestion(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := e.Answer("a.kod", "x"); err == nil {
-		t.Fatal("en indragen fråga gick att besvara")
+		t.Fatal("a withdrawn question could be answered")
 	}
 }
 
-// En dirigent med svenskt GUI sparade tillstånden på svenska.
+// A conductor with a Swedish GUI saved the states in Swedish.
 func TestLegacyStates(t *testing.T) {
 	store := FileStore{Path: filepath.Join(t.TempDir(), "plan.json")}
 	if err := store.Save(Saved{Steps: map[string]Status{"a": {ID: "a", State: "klart"}, "b": {ID: "b", State: "misslyckat"}}}); err != nil {
@@ -264,6 +264,6 @@ func TestLegacyStates(t *testing.T) {
 		st[s.ID] = s.State
 	}
 	if st["a"] != Done || st["b"] != Failed {
-		t.Errorf("tillstånd = %v", st)
+		t.Errorf("state = %v", st)
 	}
 }
