@@ -209,7 +209,7 @@ func TestChangeAnswerBlockedWhileRunning(t *testing.T) {
 	for e.Answers()["q"] == "" && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if err := e.ChangeAnswer("q"); err == nil || !strings.Contains(err.Error(), "arbetar just nu") {
+	if err := e.ChangeAnswer("q"); err == nil || !strings.Contains(err.Error(), "working right now") {
 		t.Fatalf("väntade spärr: %v", err)
 	}
 	close(release)

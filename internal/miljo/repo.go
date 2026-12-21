@@ -56,12 +56,12 @@ type Commit struct {
 }
 
 // ErrTomt betyder att repot inte har någon commit än.
-var ErrTomt = errors.New("miljörepot har ingen commit än")
+var ErrTomt = errors.New("the environment repo has no commit yet")
 
 // OpenRepo öppnar repot i dir och skapar det om det saknas.
 func OpenRepo(dir string) (*Repo, error) {
 	if _, err := exec.LookPath("git"); err != nil {
-		return nil, fmt.Errorf("git saknas: %w", err)
+		return nil, fmt.Errorf("git is missing: %w", err)
 	}
 	r := &Repo{Dir: dir}
 	if _, err := os.Stat(filepath.Join(dir, "HEAD")); err == nil {
@@ -108,7 +108,7 @@ func (r *Repo) Read(ctx context.Context, rev string) ([]byte, error) {
 	}
 	out, err := r.git(ctx, nil, nil, "cat-file", "blob", rev+":"+Filnamn)
 	if err != nil {
-		return nil, fmt.Errorf("%s saknas i %s: %w", Filnamn, rev, err)
+		return nil, fmt.Errorf("%s is missing in %s: %w", Filnamn, rev, err)
 	}
 	return []byte(out), nil
 }
@@ -141,7 +141,7 @@ func (r *Repo) commitLocked(ctx context.Context, ref, parent string, content []b
 		old = strings.Repeat("0", 40)
 	}
 	if _, err := r.git(ctx, nil, nil, "update-ref", "refs/heads/"+ref, c, old); err != nil {
-		return "", fmt.Errorf("%s har ändrats under tiden: %w", ref, err)
+		return "", fmt.Errorf("%s has changed in the meantime: %w", ref, err)
 	}
 	return c, nil
 }
@@ -195,7 +195,7 @@ const Avstamd = "refs/ec/avstamd"
 // ErrKrock betyder att en ändring inte gick att göra ovanpå de ändringar som
 // kommit till main sedan, eftersom samma sak (ett fält, en användare, en
 // DNS-post) ändrats på båda håll.
-var ErrKrock = errors.New("ändringen krockar med en annan ändring i foretaget.yaml")
+var ErrKrock = errors.New("the change clashes with another change in foretaget.yaml")
 
 // CommitOnto gör en commit med content ovanpå base och för in den i ref.
 // Har ref flyttats förbi base görs ändringen om ovanpå ref med en
@@ -338,7 +338,7 @@ func (r *Repo) RebaseOnto(ctx context.Context, onto, upto string) (head string, 
 	for _, c := range strings.Fields(out) {
 		info, err := r.Log(ctx, c, 1)
 		if err != nil || len(info) != 1 {
-			return "", nil, fmt.Errorf("läs commit %s: %w", c, err)
+			return "", nil, fmt.Errorf("read commit %s: %w", c, err)
 		}
 		parent := ""
 		if len(info[0].Foraldrar) > 0 {

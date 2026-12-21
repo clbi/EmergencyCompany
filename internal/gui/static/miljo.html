@@ -1,37 +1,37 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Miljön – EmergencyCompany</title>
+<title>Environment – EmergencyCompany</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html">Datorer</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html" aria-current="page">Miljön</a> <a href="avvikelser.html">Avvikelser</a> <span id="me"></span></nav>
-  <h1>Miljön som kod</h1>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html" aria-current="page">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
+  <h1>Environment as code</h1>
   <div id="status" class="conn" aria-live="polite"></div>
 </header>
 <main>
   <section class="card">
-    <h2>Avstämning</h2>
+    <h2>Reconciliation</h2>
     <p id="takt" class="help"></p>
-    <table id="avstamningar"><thead><tr><th>När</th><th>Version</th><th>Steg som körs om</th><th>Läge</th></tr></thead><tbody></tbody></table>
+    <table id="avstamningar"><thead><tr><th>When</th><th>Version</th><th>Steps that run again</th><th>State</th></tr></thead><tbody></tbody></table>
   </section>
   <section class="card">
-    <h2>Historik</h2>
-    <p class="help">Varje ändring i GUI:t blir en commit i miljörepot, med den som var inloggad som författare. Planens egna ändringar står på Dirigenten. Backa gör en ny commit med filen som den var då, och den stäms av som vilken ändring som helst.</p>
-    <table id="historik"><thead><tr><th>När</th><th>Vem</th><th>Ändring</th><th></th></tr></thead><tbody></tbody></table>
+    <h2>History</h2>
+    <p class="help">Every change in the GUI becomes a commit in the environment repo, with the signed-in person as author. The plan's own changes are authored by the conductor. Go back makes a new commit with the file as it was then, and it is reconciled like any other change.</p>
+    <table id="historik"><thead><tr><th>When</th><th>Who</th><th>Change</th><th></th></tr></thead><tbody></tbody></table>
     <pre id="diff" class="log" hidden></pre>
   </section>
   <section class="card">
     <h2>foretaget.yaml</h2>
-    <p class="help">Hela företagets önskade miljö, utan hemligheter. <span id="head" class="mono"></span></p>
+    <p class="help">The company's whole desired environment, without secrets. <span id="head" class="mono"></span></p>
     <p id="fel" class="err" hidden></p>
     <pre id="fil" class="log"></pre>
-    <h3>Läs in en foretaget.yaml</h3>
-    <p class="help">Till exempel från en tidigare miljö. Filen blir den önskade miljön och stäms av som vilken ändring som helst; planen frågar bara om det som inte står i den. Domänen och nätet kan bara sättas om de inte redan är satta. En fil som heter foretaget.yaml på USB-minnet läses in av sig själv när dirigenten startar första gången.</p>
-    <p><input type="file" id="lasin" accept=".yaml,.yml,text/yaml"> <button id="lasin-knapp" type="button">Läs in</button></p>
+    <h3>Load a foretaget.yaml</h3>
+    <p class="help">For example from an earlier environment. The file becomes the desired environment and is reconciled like any other change; the plan only asks about what is not in it. The domain and the network can only be set if they are not set already. A file called foretaget.yaml on the USB stick is loaded automatically when the conductor starts for the first time.</p>
+    <p><input type="file" id="lasin" accept=".yaml,.yml,text/yaml"> <button id="lasin-knapp" type="button">Load</button></p>
 </main>
 <script src="miljo.js"></script>
 <script src="nav.js"></script>

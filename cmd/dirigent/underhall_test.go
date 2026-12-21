@@ -136,7 +136,7 @@ func TestMaintenanceWaitsForBackup(t *testing.T) {
 	v := &rebootHostFake{name: "vard2", required: true, backup: []string{agentapi.BackupRunning}, order: &order}
 	m, _ := testMaintenance([]namedHost{{"vard2", false, v}}, agentapi.UpdateStatus{Apt: true}, &order)
 	m.backupWait = 20 * time.Millisecond
-	if err := m.RunOnce(context.Background()); err == nil || !strings.Contains(err.Error(), "backupen") {
+	if err := m.RunOnce(context.Background()); err == nil || !strings.Contains(err.Error(), "backup") {
 		t.Fatalf("fel %v, vill ha att backupen håller tillbaka omstarten", err)
 	}
 	if len(order) != 0 {

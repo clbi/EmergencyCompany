@@ -57,7 +57,7 @@ func Parse(r io.Reader, domain string) ([]Row, error) {
 	}
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")) // UTF-8 BOM från Excel
 	if len(bytes.TrimSpace(data)) == 0 {
-		return nil, errors.New("filen är tom")
+		return nil, errors.New("the file is empty")
 	}
 	cr := csv.NewReader(bytes.NewReader(data))
 	cr.Comma = detectSeparator(data)
@@ -65,7 +65,7 @@ func Parse(r io.Reader, domain string) ([]Row, error) {
 	cr.TrimLeadingSpace = true
 	header, err := cr.Read()
 	if err != nil {
-		return nil, fmt.Errorf("läs rubrikraden: %w", err)
+		return nil, fmt.Errorf("read the header row: %w", err)
 	}
 	idx := map[string]int{}
 	for i, h := range header {
@@ -79,10 +79,10 @@ func Parse(r io.Reader, domain string) ([]Row, error) {
 		}
 	}
 	if _, ok := idx["givenName"]; !ok {
-		return nil, errors.New("kolumnen förnamn saknas i rubrikraden")
+		return nil, errors.New("the column first name is missing in the header row")
 	}
 	if _, ok := idx["surname"]; !ok {
-		return nil, errors.New("kolumnen efternamn saknas i rubrikraden")
+		return nil, errors.New("the column last name is missing in the header row")
 	}
 
 	var rows []Row
@@ -94,7 +94,7 @@ func Parse(r io.Reader, domain string) ([]Row, error) {
 		}
 		line, _ := cr.FieldPos(0)
 		if err != nil {
-			rows = append(rows, Row{Line: line, Errors: []string{"raden kunde inte läsas: " + err.Error()}})
+			rows = append(rows, Row{Line: line, Errors: []string{"the line could not be read: " + err.Error()}})
 			continue
 		}
 		get := func(key string) string {
@@ -109,28 +109,28 @@ func Parse(r io.Reader, domain string) ([]Row, error) {
 		}
 		row := Row{Line: line, GivenName: get("givenName"), Surname: get("surname"), UID: strings.ToLower(get("uid")), Mail: get("mail")}
 		if row.GivenName == "" {
-			row.Errors = append(row.Errors, "förnamn saknas")
+			row.Errors = append(row.Errors, "first name is missing")
 		}
 		if row.Surname == "" {
-			row.Errors = append(row.Errors, "efternamn saknas")
+			row.Errors = append(row.Errors, "last name is missing")
 		}
 		if row.UID == "" && row.GivenName != "" && row.Surname != "" {
 			row.UID = SuggestUID(row.GivenName, row.Surname)
 			row.GeneratedID = true
 		}
 		if row.UID != "" && !uidRE.MatchString(row.UID) {
-			row.Errors = append(row.Errors, fmt.Sprintf("ogiltigt användarnamn %q", row.UID))
+			row.Errors = append(row.Errors, fmt.Sprintf("invalid username %q", row.UID))
 		}
 		if row.Mail == "" && row.UID != "" && domain != "" {
 			row.Mail = row.UID + "@" + domain
 		}
 		if row.Mail != "" && (!strings.Contains(row.Mail, "@") || strings.ContainsAny(row.Mail, " ,;")) {
-			row.Errors = append(row.Errors, fmt.Sprintf("ogiltig e-postadress %q", row.Mail))
+			row.Errors = append(row.Errors, fmt.Sprintf("invalid email address %q", row.Mail))
 		}
 		for _, g := range strings.FieldsFunc(get("groups"), func(r rune) bool { return r == ',' || r == '|' || unicode.IsSpace(r) }) {
 			g = strings.ToLower(Transliterate(g))
 			if !groupRE.MatchString(g) {
-				row.Errors = append(row.Errors, fmt.Sprintf("ogiltigt gruppnamn %q", g))
+				row.Errors = append(row.Errors, fmt.Sprintf("invalid group name %q", g))
 				continue
 			}
 			row.Groups = append(row.Groups, g)
@@ -149,7 +149,7 @@ func Parse(r io.Reader, domain string) ([]Row, error) {
 					}
 				}
 			} else {
-				row.Errors = append(row.Errors, fmt.Sprintf("användarnamnet %q finns redan på rad %d", row.UID, prev))
+				row.Errors = append(row.Errors, fmt.Sprintf("the username %q already exists on line %d", row.UID, prev))
 			}
 		}
 		if row.UID != "" {
@@ -158,7 +158,7 @@ func Parse(r io.Reader, domain string) ([]Row, error) {
 		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
-		return nil, errors.New("filen innehåller inga användare")
+		return nil, errors.New("the file contains no users")
 	}
 	return rows, nil
 }

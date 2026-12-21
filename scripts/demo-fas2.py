@@ -92,7 +92,7 @@ def wait_question(qid, timeout=180):
             q = s.get("question")
             if q and q["id"] == qid:
                 return q
-            if s["state"] == "misslyckat":
+            if s["state"] == "failed":
                 sys.exit(f"steget {s['id']} misslyckades: {s.get('error')}")
         time.sleep(1)
     sys.exit(f"frågan {qid} kom aldrig")
@@ -217,10 +217,10 @@ def wait_plan(timeout=300):
     end = time.time() + timeout
     while time.time() < end:
         steps = api("GET", "/api/steps")
-        failed = [s for s in steps if s["state"] == "misslyckat"]
+        failed = [s for s in steps if s["state"] == "failed"]
         if failed:
             sys.exit(f"steget {failed[0]['id']} misslyckades: {failed[0].get('error')}")
-        if all(s["state"] == "klart" for s in steps):
+        if all(s["state"] == "done" for s in steps):
             break
         time.sleep(2)
     else:

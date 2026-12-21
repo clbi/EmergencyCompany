@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EmergencyCompany – dirigent</title>
+<title>EmergencyCompany – conductor</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <nav><a href="./" aria-current="page">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html">Datorer</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Miljön</a> <a href="avvikelser.html">Avvikelser</a> <span id="me"></span></nav>
+  <nav><a href="./" aria-current="page">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
   <h1>EmergencyCompany</h1>
   <div id="overall" aria-live="polite"></div>
   <div class="bar" role="progressbar" aria-label="Total progress"><div id="overall-bar"></div></div>
@@ -18,8 +18,8 @@
   <section id="questions" aria-live="polite"></section>
   <ol id="steps"></ol>
   <details id="answered-box" class="card answered" hidden>
-    <summary>Besvarade frågor</summary>
-    <p class="help">Ett svar kan ändras här så länge inget annat steg har kört klart med det. Steget som ställde frågan ställer den då igen, med det gamla svaret som förslag. Annars ändras det i foretaget.yaml (sidan Miljön), så körs de berörda stegen om.</p>
+    <summary>Answered questions</summary>
+    <p class="help">An answer can be changed here as long as no other step has finished using it. The step that asked the question then asks it again, with the old answer as a suggestion. Otherwise change it in foretaget.yaml (the Environment page), and the affected steps run again.</p>
     <ul id="answered" class="plain"></ul>
   </details>
 </main>

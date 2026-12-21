@@ -21,12 +21,21 @@ type State string
 
 // Tillstånd för ett steg.
 const (
-	Pending State = "väntar"
-	Running State = "kör"
-	Asking  State = "väntar på svar"
-	Done    State = "klart"
-	Failed  State = "misslyckat"
+	Pending State = "waiting"
+	Running State = "running"
+	Asking  State = "waiting for answer"
+	Done    State = "done"
+	Failed  State = "failed"
 )
+
+// legacyStates är tillstånd som en äldre dirigent sparade på svenska.
+var legacyStates = map[State]State{
+	"väntar":         Pending,
+	"kör":            Running,
+	"väntar på svar": Asking,
+	"klart":          Done,
+	"misslyckat":     Failed,
+}
 
 // Step är en åtgärd i planen.
 type Step struct {
@@ -131,10 +140,10 @@ func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
 	for i := range steps {
 		s := &steps[i]
 		if s.ID == "" || s.Run == nil {
-			return nil, fmt.Errorf("steg %d saknar ID eller Run", i)
+			return nil, fmt.Errorf("step %d has no ID or Run", i)
 		}
 		if _, dup := e.byID[s.ID]; dup {
-			return nil, fmt.Errorf("steg %q finns två gånger", s.ID)
+			return nil, fmt.Errorf("step %q appears twice", s.ID)
 		}
 		e.byID[s.ID] = s
 		e.status[s.ID] = &Status{ID: s.ID, Title: s.Title, DependsOn: s.DependsOn, State: Pending}
@@ -142,7 +151,7 @@ func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
 	for _, s := range steps {
 		for _, d := range s.DependsOn {
 			if _, ok := e.byID[d]; !ok {
-				return nil, fmt.Errorf("steg %q beror på okänt steg %q", s.ID, d)
+				return nil, fmt.Errorf("step %q depends on unknown step %q", s.ID, d)
 			}
 		}
 	}
@@ -166,11 +175,14 @@ func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
 	if store != nil {
 		saved, err := store.Load()
 		if err != nil {
-			return nil, fmt.Errorf("läs sparat tillstånd: %w", err)
+			return nil, fmt.Errorf("read saved state: %w", err)
 		}
 		for id, st := range saved.Steps {
 			if cur, ok := e.status[id]; ok {
 				*cur = st
+				if s, ok := legacyStates[cur.State]; ok {
+					cur.State = s
+				}
 				cur.Title, cur.DependsOn = e.byID[id].Title, e.byID[id].DependsOn
 				cur.Question = nil
 				if cur.State == Running || cur.State == Asking {
@@ -202,7 +214,7 @@ func (e *Engine) checkCycles() error {
 	visit = func(id string) error {
 		switch color[id] {
 		case grey:
-			return fmt.Errorf("planen har ett cirkulärt beroende via %q", id)
+			return fmt.Errorf("the plan has a circular dependency via %q", id)
 		case black:
 			return nil
 		}
@@ -224,7 +236,7 @@ func (e *Engine) checkCycles() error {
 }
 
 // ErrFailed returneras av Run när minst ett steg misslyckats och inget mer kan köras.
-var ErrFailed = errors.New("planen stannade på misslyckade steg")
+var ErrFailed = errors.New("the plan stopped at failed steps")
 
 // Run kör planen tills alla steg är klara, tills inget mer kan köras på grund
 // av misslyckade steg, eller tills ctx avbryts. Om WaitForRetry är satt väntar
@@ -329,7 +341,7 @@ func (e *Engine) runStep(ctx context.Context, s *Step, done chan<- string) {
 	case reset:
 		// Ett svar som steget använder har ändrats. Steget körs om.
 		st.State = Pending
-		st.Message, st.Error, st.Progress = "körs om med det ändrade svaret", "", 0
+		st.Message, st.Error, st.Progress = "running again with the changed answer", "", 0
 		sc.Log.Info("steg körs om efter ändrat svar")
 	case err != nil && ctx.Err() != nil:
 		// Planen avbröts, till exempel vid avstängning. Steget körs om nästa gång.
@@ -356,10 +368,10 @@ func (e *Engine) Retry(id string) error {
 	defer e.mu.Unlock()
 	st, ok := e.status[id]
 	if !ok {
-		return fmt.Errorf("okänt steg %q", id)
+		return fmt.Errorf("unknown step %q", id)
 	}
 	if st.State != Failed {
-		return fmt.Errorf("steg %q har inte misslyckats", id)
+		return fmt.Errorf("step %q has not failed", id)
 	}
 	st.State = Pending
 	e.changedLocked(id)
@@ -375,7 +387,7 @@ func (e *Engine) Answer(questionID, value string) error {
 	e.mu.Lock()
 	if _, ok := e.waiting[questionID]; !ok {
 		e.mu.Unlock()
-		return fmt.Errorf("ingen öppen fråga %q", questionID)
+		return fmt.Errorf("no open question %q", questionID)
 	}
 	var q Question
 	var asker string
@@ -390,7 +402,7 @@ func (e *Engine) Answer(questionID, value string) error {
 	// Valideringen kan ta tid (till exempel en parning över nätet) och körs
 	// därför utan lås.
 	if len(q.Choices) > 0 && !contains(q.Choices, value) {
-		return fmt.Errorf("svaret måste vara ett av %v", q.Choices)
+		return fmt.Errorf("the answer must be one of %v", q.Choices)
 	}
 	if q.Validate != nil {
 		if err := q.Validate(value); err != nil {
@@ -402,7 +414,7 @@ func (e *Engine) Answer(questionID, value string) error {
 	defer e.mu.Unlock()
 	ch, ok := e.waiting[questionID]
 	if !ok {
-		return fmt.Errorf("frågan %q har redan besvarats", questionID)
+		return fmt.Errorf("the question %q has already been answered", questionID)
 	}
 	if !q.Secret {
 		e.answers[questionID] = value
@@ -528,7 +540,7 @@ func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
 	}
 	if _, busy := e.waiting[q.ID]; busy {
 		e.mu.Unlock()
-		return "", fmt.Errorf("frågan %q ställs redan av ett annat steg", q.ID)
+		return "", fmt.Errorf("the question %q is already asked by another step", q.ID)
 	}
 	ch := make(chan string, 1)
 	e.waiting[q.ID] = ch
@@ -646,11 +658,11 @@ func (e *Engine) title(id string) string {
 // stegen arbetar just nu.
 func (e *Engine) affectedLocked(questionID string) ([]string, error) {
 	if _, ok := e.answers[questionID]; !ok {
-		return nil, fmt.Errorf("frågan %q är inte besvarad", questionID)
+		return nil, fmt.Errorf("the question %q is not answered", questionID)
 	}
 	a := e.asked[questionID]
 	if a == nil || e.byID[a.Step] == nil {
-		return nil, fmt.Errorf("svaret på %q kan inte ändras: det är okänt vilket steg som ställde frågan", questionID)
+		return nil, fmt.Errorf("the answer to %q cannot be changed: it is not known which step asked the question", questionID)
 	}
 	ids := append([]string{a.Step}, a.Readers...)
 	var used []string
@@ -660,14 +672,14 @@ func (e *Engine) affectedLocked(questionID string) ([]string, error) {
 			continue
 		}
 		if st.State == Running {
-			return ids, fmt.Errorf("steget %q arbetar just nu. Vänta tills det är klart, väntar på svar eller har misslyckats", e.title(id))
+			return ids, fmt.Errorf("the step %q is working right now. Wait until it is done, waiting for an answer or has failed", e.title(id))
 		}
 		if id != a.Step && st.State == Done {
 			used = append(used, e.title(id))
 		}
 	}
 	if len(used) > 0 {
-		return ids, fmt.Errorf("svaret har redan använts av %s, som har kört klart. Ändra det i foretaget.yaml på sidan Miljön i stället, så körs stegen om vid avstämningen", strings.Join(used, ", "))
+		return ids, fmt.Errorf("the answer has already been used by %s, which has finished. Change it in foretaget.yaml on the Environment page instead, and the steps run again at the reconciliation", strings.Join(used, ", "))
 	}
 	return ids, nil
 }
@@ -696,7 +708,7 @@ func (e *Engine) ChangeAnswer(questionID string) error {
 			}
 		case Done, Failed:
 			st.State = Pending
-			st.Message, st.Error, st.Progress = "körs om med det ändrade svaret", "", 0
+			st.Message, st.Error, st.Progress = "running again with the changed answer", "", 0
 			st.Finished = time.Time{}
 			e.changedLocked(id)
 		}

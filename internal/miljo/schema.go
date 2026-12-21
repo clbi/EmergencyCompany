@@ -40,7 +40,7 @@ var patterns sync.Map // string -> *regexp.Regexp
 func validate(root, s map[string]any, v any, path string, errs *[]string) {
 	where := path
 	if where == "" {
-		where = "filen"
+		where = "the file"
 	}
 	fail := func(format string, args ...any) {
 		*errs = append(*errs, where+": "+fmt.Sprintf(format, args...))
@@ -50,14 +50,14 @@ func validate(root, s map[string]any, v any, path string, errs *[]string) {
 		defs, _ := root["$defs"].(map[string]any)
 		def, ok := defs[name].(map[string]any)
 		if !ok {
-			fail("okänd referens %s i schemat", ref)
+			fail("unknown reference %s in the schema", ref)
 			return
 		}
 		validate(root, def, v, path, errs)
 		return
 	}
 	if c, ok := s["const"]; ok && !sameValue(c, v) {
-		fail("måste vara %v", c)
+		fail("must be %v", c)
 		return
 	}
 	if e, ok := s["enum"].([]any); ok {
@@ -66,12 +66,12 @@ func validate(root, s map[string]any, v any, path string, errs *[]string) {
 			for _, x := range e {
 				alt = append(alt, fmt.Sprint(x))
 			}
-			fail("måste vara en av %s", strings.Join(alt, ", "))
+			fail("must be one of %s", strings.Join(alt, ", "))
 			return
 		}
 	}
 	if t, ok := s["type"].(string); ok && !hasType(v, t) {
-		fail("ska vara %s", typeName(t))
+		fail("must be %s", typeName(t))
 		return
 	}
 	switch x := v.(type) {
@@ -79,7 +79,7 @@ func validate(root, s map[string]any, v any, path string, errs *[]string) {
 		props, _ := s["properties"].(map[string]any)
 		for _, r := range asStrings(s["required"]) {
 			if _, ok := x[r]; !ok {
-				fail("%s saknas", r)
+				fail("%s is missing", r)
 			}
 		}
 		keys := make([]string, 0, len(x))
@@ -95,7 +95,7 @@ func validate(root, s map[string]any, v any, path string, errs *[]string) {
 			ps, ok := props[k].(map[string]any)
 			if !ok {
 				if ap, ok := s["additionalProperties"].(bool); ok && !ap {
-					*errs = append(*errs, p+": okänt fält")
+					*errs = append(*errs, p+": unknown field")
 				}
 				continue
 			}
@@ -109,7 +109,7 @@ func validate(root, s map[string]any, v any, path string, errs *[]string) {
 		}
 	case string:
 		if n, ok := number(s["minLength"]); ok && float64(len([]rune(x))) < n {
-			fail("får inte vara tomt")
+			fail("must not be empty")
 		}
 		if p, ok := s["pattern"].(string); ok {
 			re, _ := patterns.Load(p)
@@ -118,16 +118,16 @@ func validate(root, s map[string]any, v any, path string, errs *[]string) {
 				patterns.Store(p, re)
 			}
 			if !re.(*regexp.Regexp).MatchString(x) {
-				fail("%q har fel format", x)
+				fail("%q has the wrong format", x)
 			}
 		}
 	case json.Number:
 		f, _ := x.Float64()
 		if n, ok := number(s["minimum"]); ok && f < n {
-			fail("får inte vara mindre än %v", n)
+			fail("must not be less than %v", n)
 		}
 		if n, ok := number(s["maximum"]); ok && f > n {
-			fail("får inte vara större än %v", n)
+			fail("must not be greater than %v", n)
 		}
 	}
 }
@@ -163,15 +163,15 @@ func hasType(v any, t string) bool {
 func typeName(t string) string {
 	switch t {
 	case "object":
-		return "ett objekt med fält"
+		return "an object with fields"
 	case "array":
-		return "en lista"
+		return "a list"
 	case "string":
-		return "en text"
+		return "a text"
 	case "boolean":
-		return "true eller false"
+		return "true or false"
 	case "integer":
-		return "ett heltal"
+		return "an integer"
 	}
 	return t
 }

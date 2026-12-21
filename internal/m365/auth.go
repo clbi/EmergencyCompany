@@ -33,7 +33,7 @@ var tenantRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}\.onmicrosoft\.com$`)
 // ValidTenantDomain kontrollerar att s ser ut som foretaget.onmicrosoft.com.
 func ValidTenantDomain(s string) error {
 	if !tenantRE.MatchString(strings.ToLower(strings.TrimSpace(s))) {
-		return errors.New("ange tenantens namn som slutar på .onmicrosoft.com, till exempel foretaget.onmicrosoft.com")
+		return errors.New("enter the tenant name ending in .onmicrosoft.com, for example example.onmicrosoft.com")
 	}
 	return nil
 }
@@ -50,14 +50,14 @@ func TenantID(ctx context.Context, hc *http.Client, login, tenant string) (strin
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("kan inte nå Microsofts inloggning: %w", err)
+		return "", fmt.Errorf("cannot reach Microsoft's sign-in: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusNotFound {
-		return "", fmt.Errorf("tenanten %s finns inte hos Microsoft", tenant)
+		return "", fmt.Errorf("the tenant %s does not exist at Microsoft", tenant)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("inloggningen hos Microsoft svarade %s", resp.Status)
+		return "", fmt.Errorf("Microsoft's sign-in answered %s", resp.Status)
 	}
 	var doc struct {
 		Issuer string `json:"issuer"`
@@ -68,7 +68,7 @@ func TenantID(ctx context.Context, hc *http.Client, login, tenant string) (strin
 	// Issuer är https://login.microsoftonline.com/{tenant-id}/v2.0.
 	parts := strings.Split(strings.TrimSuffix(doc.Issuer, "/"), "/")
 	if len(parts) < 2 || len(parts[len(parts)-2]) != 36 {
-		return "", fmt.Errorf("oväntat svar från Microsofts inloggning: %q", doc.Issuer)
+		return "", fmt.Errorf("unexpected answer from Microsoft's sign-in: %q", doc.Issuer)
 	}
 	return parts[len(parts)-2], nil
 }
@@ -92,7 +92,7 @@ func postForm(ctx context.Context, hc *http.Client, u string, form url.Values) (
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, 0, fmt.Errorf("kan inte nå Microsofts inloggning: %w", err)
+		return nil, 0, fmt.Errorf("cannot reach Microsoft's sign-in: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -101,7 +101,7 @@ func postForm(ctx context.Context, hc *http.Client, u string, form url.Values) (
 	}
 	var t tokenResponse
 	if err := json.Unmarshal(b, &t); err != nil {
-		return nil, resp.StatusCode, fmt.Errorf("oväntat svar från Microsofts inloggning (%s)", resp.Status)
+		return nil, resp.StatusCode, fmt.Errorf("unexpected answer from Microsoft's sign-in (%s)", resp.Status)
 	}
 	return &t, resp.StatusCode, nil
 }
@@ -134,7 +134,7 @@ func StartDeviceLogin(ctx context.Context, hc *http.Client, login, tenant, clien
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("kan inte nå Microsofts inloggning: %w", err)
+		return nil, fmt.Errorf("cannot reach Microsoft's sign-in: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var r struct {
@@ -147,10 +147,10 @@ func StartDeviceLogin(ctx context.Context, hc *http.Client, login, tenant, clien
 		Description     string `json:"error_description"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r); err != nil {
-		return nil, fmt.Errorf("oväntat svar från Microsofts inloggning (%s)", resp.Status)
+		return nil, fmt.Errorf("unexpected answer from Microsoft's sign-in (%s)", resp.Status)
 	}
 	if resp.StatusCode != http.StatusOK || r.DeviceCode == "" {
-		return nil, fmt.Errorf("kunde inte starta inloggningen hos Microsoft: %s %s", r.Error, firstLine(r.Description))
+		return nil, fmt.Errorf("could not start the sign-in at Microsoft: %s %s", r.Error, firstLine(r.Description))
 	}
 	if r.Interval <= 0 {
 		r.Interval = 5
@@ -164,7 +164,7 @@ func StartDeviceLogin(ctx context.Context, hc *http.Client, login, tenant, clien
 }
 
 // ErrLoginExpired betyder att ingen loggade in innan koden gick ut.
-var ErrLoginExpired = errors.New("inloggningskoden gick ut innan någon loggade in")
+var ErrLoginExpired = errors.New("the sign-in code expired before anyone signed in")
 
 // Wait väntar tills inloggningen är klar och ger en åtkomsttoken.
 func (d *DeviceLogin) Wait(ctx context.Context, sleep func(context.Context, time.Duration) error) (string, error) {
@@ -183,7 +183,7 @@ func (d *DeviceLogin) Wait(ctx context.Context, sleep func(context.Context, time
 		switch t.Error {
 		case "":
 			if t.AccessToken == "" {
-				return "", errors.New("inloggningen hos Microsoft gav ingen token")
+				return "", errors.New("the sign-in at Microsoft gave no token")
 			}
 			return t.AccessToken, nil
 		case "authorization_pending":
@@ -192,9 +192,9 @@ func (d *DeviceLogin) Wait(ctx context.Context, sleep func(context.Context, time
 		case "expired_token", "code_expired":
 			return "", ErrLoginExpired
 		case "authorization_declined", "access_denied":
-			return "", errors.New("inloggningen avbröts")
+			return "", errors.New("the sign-in was cancelled")
 		default:
-			return "", fmt.Errorf("inloggningen misslyckades: %s %s", t.Error, firstLine(t.Description))
+			return "", fmt.Errorf("the sign-in failed: %s %s", t.Error, firstLine(t.Description))
 		}
 		if err := sleep(ctx, d.interval); err != nil {
 			return "", err
@@ -238,7 +238,7 @@ func (a AppCredentials) TokenSource(hc *http.Client, login string) func(context.
 			return "", err
 		}
 		if status != http.StatusOK || t.AccessToken == "" {
-			return "", fmt.Errorf("appen kunde inte logga in i tenanten: %s %s", t.Error, firstLine(t.Description))
+			return "", fmt.Errorf("the app could not sign in to the tenant: %s %s", t.Error, firstLine(t.Description))
 		}
 		tok = t.AccessToken
 		expiry = time.Now().Add(time.Duration(max(t.ExpiresIn-300, 60)) * time.Second)

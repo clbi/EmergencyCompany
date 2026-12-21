@@ -63,16 +63,16 @@ func TestParseOchMarshal(t *testing.T) {
 
 func TestSchemaFel(t *testing.T) {
 	for _, tc := range []struct{ namn, fil, fel string }{
-		{"version", "version: 2\nforetag: {}\n", "version: måste vara 1"},
-		{"saknad", "foretag: {}\n", "version saknas"},
-		{"okänt fält", "version: 1\nforetag: {}\nskrivare: []\n", "skrivare: okänt fält"},
+		{"version", "version: 2\nforetag: {}\n", "version: must be 1"},
+		{"saknad", "foretag: {}\n", "version is missing"},
+		{"okänt fält", "version: 1\nforetag: {}\nskrivare: []\n", "skrivare: unknown field"},
 		{"domän", "version: 1\nforetag: {doman: Contoso}\n", "foretag.doman"},
 		{"port", "version: 1\nforetag: {}\nbrandvagg: {oppna: [{proto: tcp, port: 70000}]}\n", "brandvagg.oppna[0].port"},
 		{"posttyp", "version: 1\nforetag: {}\ndns: {poster: [{namn: a, typ: X, varde: b}]}\n", "dns.poster[0].typ"},
 		{"klockslag", "version: 1\nforetag: {}\nbackup: {klockslag: '25:00'}\n", "backup.klockslag"},
-		{"lista", "version: 1\nforetag: {}\nanvandare: anna\n", "anvandare: ska vara en lista"},
-		{"okänd grupp", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, fornamn: A, efternamn: B, grupper: [ekonomi]}]\n", "gruppen \"ekonomi\" som inte finns"},
-		{"dubbel", "version: 1\nforetag: {}\ngrupper: [{namn: a}, {namn: a}]\n", "finns två gånger"},
+		{"lista", "version: 1\nforetag: {}\nanvandare: anna\n", "anvandare: must be a list"},
+		{"okänd grupp", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, fornamn: A, efternamn: B, grupper: [ekonomi]}]\n", "the group \"ekonomi\", which is not under grupper"},
+		{"dubbel", "version: 1\nforetag: {}\ngrupper: [{namn: a}, {namn: a}]\n", "appears twice"},
 	} {
 		t.Run(tc.namn, func(t *testing.T) {
 			_, err := Parse([]byte(tc.fil))
@@ -158,10 +158,10 @@ func TestDiff(t *testing.T) {
 		desc = append(desc, c.Sokvag+"="+c.Beskrivning)
 	}
 	want := []string{
-		`foretag.doman=Ändra foretag.doman från "contoso.se" till "fabrikam.se"`,
-		"dns.poster.intranat A 10.20.0.50=Ta bort DNS-posten intranat A 10.20.0.50",
-		"anvandare.anna=Ta bort anna ur ekonomi",
-		"anvandare.bo=Lägg till användaren bo i ekonomi",
+		`foretag.doman=Change foretag.doman from "contoso.se" to "fabrikam.se"`,
+		"dns.poster.intranat A 10.20.0.50=Remove the DNS record intranat A 10.20.0.50",
+		"anvandare.anna=Remove anna from ekonomi",
+		"anvandare.bo=Add the user bo to ekonomi",
 	}
 	if strings.Join(desc, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("diff:\n%s\nvill ha:\n%s", strings.Join(desc, "\n"), strings.Join(want, "\n"))
@@ -174,7 +174,7 @@ func TestDiff(t *testing.T) {
 	if f := Fasta(Diff(tom, b)); len(f) != 0 {
 		t.Errorf("fasta från tom fil = %v", f)
 	}
-	if m := Meddelande(got); !strings.HasPrefix(m, "Ändra foretag.doman") || !strings.Contains(m, "- Lägg till användaren bo i ekonomi") {
+	if m := Meddelande(got); !strings.HasPrefix(m, "Change foretag.doman") || !strings.Contains(m, "- Add the user bo to ekonomi") {
 		t.Errorf("meddelande = %q", m)
 	}
 	if len(Diff(a, a.Kopia())) != 0 {
@@ -368,5 +368,19 @@ func TestMerge(t *testing.T) {
 	var k *Krock
 	if _, err := Merge(base, o3, t3); !errors.As(err, &k) || k.Sokvagar[0] != "anvandare.anna" {
 		t.Errorf("krock = %v", err)
+	}
+}
+
+// En foretaget.yaml från en dirigent med svenskt GUI har svenska val.
+func TestGamlaSvar(t *testing.T) {
+	f, err := Parse([]byte("version: 1\nforetag: {}\nm365: {val: Nej}\nbackup: {moln: 'Ja, en S3-hink med Object Lock'}\nwifi: {ssid: inget}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.M365.Val != "No" || f.Backup.Moln != "Yes, to an S3 bucket with Object Lock" || f.Wifi.SSID != "none" {
+		t.Errorf("svar = %q %q %q", f.M365.Val, f.Backup.Moln, f.Wifi.SSID)
+	}
+	if NyttSvar("m365.val", "Ja") != "Yes" || NyttSvar("foretag.namn", "Ja") != "Ja" || NyttSvar("wifi.ssid", "Kontoret") != "Kontoret" {
+		t.Error("NyttSvar")
 	}
 }

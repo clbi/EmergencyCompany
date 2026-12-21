@@ -1,69 +1,69 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Exportpaket – EmergencyCompany</title>
+<title>Export package – EmergencyCompany</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html">Datorer</a> <a href="exportpaket.html" aria-current="page">Exportpaket</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Miljön</a> <a href="avvikelser.html">Avvikelser</a> <span id="me"></span></nav>
-  <h1>Exportpaket</h1>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="exportpaket.html" aria-current="page">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
+  <h1>Export package</h1>
   <div id="status" class="conn" aria-live="polite"></div>
 </header>
 <main>
   <section class="card">
-    <h2>Läs in exportpaket</h2>
-    <p class="help">Paketet som <code>ec-export</code> tog ut ur företagets gamla miljö (.zip eller krypterat .ecx). Läs in det innan du svarar på planens första frågor, så fylls svaren i åt dig.</p>
+    <h2>Load an export package</h2>
+    <p class="help">The package that <code>ec-export</code> took out of the company's old environment (.zip or encrypted .ecx). Load it before you answer the plan's first questions, and the answers are filled in for you.</p>
     <form id="upload" class="inline">
-      <input type="file" id="file" accept=".zip,.ecx" aria-label="Exportpaket" required>
-      <input type="password" id="pass" placeholder="lösenfras om paketet är krypterat" aria-label="Lösenfras" autocomplete="off">
-      <button class="primary" type="submit">Läs in</button>
+      <input type="file" id="file" accept=".zip,.ecx" aria-label="Export package" required>
+      <input type="password" id="pass" placeholder="passphrase if the package is encrypted" aria-label="Passphrase" autocomplete="off">
+      <button class="primary" type="submit">Load</button>
     </form>
     <div class="err" role="alert" id="upload-err"></div>
   </section>
 
   <div id="content" hidden>
     <section class="card">
-      <h2>Paketet</h2>
+      <h2>The package</h2>
       <dl id="facts" class="facts"></dl>
       <div id="warnings"></div>
-      <div class="actions"><button class="danger" id="remove">Ta bort paketet</button></div>
+      <div class="actions"><button class="danger" id="remove">Remove the package</button></div>
     </section>
 
     <section class="card">
-      <h2>Förslag till planens frågor</h2>
-      <p class="help">Fylls i när frågorna visas på sidan Plan. Det nya nätet väljs så att det inte krockar med det gamla.</p>
+      <h2>Suggested answers to the plan's questions</h2>
+      <p class="help">Filled in when the questions appear on the Plan page. The new network is chosen so that it does not clash with the old one.</p>
       <dl id="answers" class="facts"></dl>
     </section>
 
     <section class="card">
-      <h2>Användare och grupper</h2>
+      <h2>Users and groups</h2>
       <p id="users-sum"></p>
-      <p><a href="users.html#exportpaket">Importera användarna på sidan Användare</a>. De får nya lösenord; inga lösenord följer med från den gamla miljön.</p>
-      <table id="groups"><thead><tr><th>Grupp</th><th>Namn i gamla miljön</th><th>Typ</th><th>Medlemmar</th></tr></thead><tbody></tbody></table>
+      <p><a href="users.html#exportpaket">Import the users on the Users page</a>. They get new passwords; no passwords come along from the old environment.</p>
+      <table id="groups"><thead><tr><th>Group</th><th>Name in the old environment</th><th>Type</th><th>Members</th></tr></thead><tbody></tbody></table>
     </section>
 
     <section class="card">
       <h2>DNS</h2>
       <p class="help" id="dns-help"></p>
-      <table id="dns"><thead><tr><th>Namn</th><th>Typ</th><th>Värde</th></tr></thead><tbody></tbody></table>
-      <h3>Interna namn i det gamla nätet</h3>
-      <p class="help">De pekade på servrar i det gamla nätet och tas inte med. Lägg upp tjänsterna igen och ge dem namn i den nya miljön.</p>
-      <table id="dns-internal"><thead><tr><th>Namn</th><th>Typ</th><th>Gammal adress</th></tr></thead><tbody></tbody></table>
+      <table id="dns"><thead><tr><th>Name</th><th>Type</th><th>Value</th></tr></thead><tbody></tbody></table>
+      <h3>Internal names in the old network</h3>
+      <p class="help">They pointed at servers in the old network and are not carried over. Set the services up again and give them names in the new environment.</p>
+      <table id="dns-internal"><thead><tr><th>Name</th><th>Type</th><th>Old address</th></tr></thead><tbody></tbody></table>
       <p class="help" id="zones"></p>
     </section>
 
     <section class="card">
-      <h2>DHCP i den gamla miljön</h2>
-      <p class="help">Fasta adresser visar ofta skrivare och andra apparater som behöver en adress i det nya nätet.</p>
-      <table id="dhcp"><thead><tr><th>Nät</th><th>Namn</th><th>Fasta adresser</th></tr></thead><tbody></tbody></table>
+      <h2>DHCP in the old environment</h2>
+      <p class="help">Reserved addresses often point out printers and other devices that need an address in the new network.</p>
+      <table id="dhcp"><thead><tr><th>Network</th><th>Name</th><th>Reserved addresses</th></tr></thead><tbody></tbody></table>
     </section>
 
     <section class="card">
-      <h2>Datorer och servrar</h2>
-      <table id="os"><thead><tr><th>Operativsystem</th><th>Antal</th></tr></thead><tbody></tbody></table>
+      <h2>Computers and servers</h2>
+      <table id="os"><thead><tr><th>Operating system</th><th>Count</th></tr></thead><tbody></tbody></table>
       <p class="help" id="servers"></p>
     </section>
 
@@ -74,8 +74,8 @@
   </div>
 
   <section class="card">
-    <h2>Samla in för hand</h2>
-    <p class="help">Detta finns inte i paketet men behövs för att få igång verksamheten.</p>
+    <h2>Collect by hand</h2>
+    <p class="help">This is not in the package but is needed to get the business running.</p>
     <ul id="checklist"></ul>
   </section>
 </main>

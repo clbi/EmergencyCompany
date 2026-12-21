@@ -8,7 +8,7 @@ import (
 
 func TestCheckSubnet(t *testing.T) {
 	dir := []machineAddr{{Who: "dirigenten", Addr: netip.MustParseAddr("10.20.0.3"), Prefix: netip.MustParsePrefix("10.20.0.3/24")}}
-	host := []machineAddr{{Who: "värden v1", Addr: netip.MustParseAddr("10.20.0.2")}}
+	host := []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.20.0.2")}}
 	if s := suggestSubnet(dir, host); s != "10.20.0.0/24" {
 		t.Errorf("förslag: %s", s)
 	}
@@ -31,12 +31,12 @@ func TestCheckSubnet(t *testing.T) {
 		host   []machineAddr
 		want   string
 	}{
-		"dirigenten utanför": {"10.30.0.0/24", dir, nil, "dirigenten installerades med adressen 10.20.0.3"},
-		"värden utanför":     {"10.20.0.0/24", dir, []machineAddr{{Who: "värden v1", Addr: netip.MustParseAddr("10.40.0.2")}}, "värden v1 installerades"},
-		"routerns adress":    {"10.20.0.0/24", nil, []machineAddr{{Who: "värden v1", Addr: netip.MustParseAddr("10.20.0.1")}}, "som routern ska ha"},
-		"tjänstens adress":   {"10.20.0.0/24", nil, []machineAddr{{Who: "värden v1", Addr: netip.MustParseAddr("10.20.0.12")}}, "tjänsten valv"},
-		"i DHCP-intervallet": {"10.20.0.0/24", nil, []machineAddr{{Who: "värden v1", Addr: netip.MustParseAddr("10.20.0.150")}}, "DHCP-intervallet"},
-		"ogiltigt nät":       {"8.8.8.0/24", dir, host, "privat nät"},
+		"dirigenten utanför": {"10.30.0.0/24", dir, nil, "the conductor was installed with the address 10.20.0.3"},
+		"värden utanför":     {"10.20.0.0/24", dir, []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.40.0.2")}}, "the host v1 was installed"},
+		"routerns adress":    {"10.20.0.0/24", nil, []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.20.0.1")}}, "which the router is to have"},
+		"tjänstens adress":   {"10.20.0.0/24", nil, []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.20.0.12")}}, "the service valv"},
+		"i DHCP-intervallet": {"10.20.0.0/24", nil, []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.20.0.150")}}, "DHCP range"},
+		"ogiltigt nät":       {"8.8.8.0/24", dir, host, "private network"},
 	}
 	for name, c := range cases {
 		err := checkSubnet(c.subnet, c.dir, c.host)

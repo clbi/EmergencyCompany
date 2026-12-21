@@ -81,7 +81,7 @@ func (e *Engine) Reconcile(c Change) ([]string, error) {
 	defer e.mu.Unlock()
 	for q := range c.Answers {
 		if _, busy := e.waiting[q]; busy && c.Answers[q] == "" {
-			return nil, fmt.Errorf("frågan %q är öppen och kan inte tas bort", q)
+			return nil, fmt.Errorf("the question %q is open and cannot be removed", q)
 		}
 	}
 	ids := e.affectedByLocked(c)
@@ -119,7 +119,7 @@ func (e *Engine) Reconcile(c Change) ([]string, error) {
 			}
 		case Done, Failed:
 			st.State = Pending
-			st.Message, st.Error, st.Progress = "körs om efter ändring i foretaget.yaml", "", 0
+			st.Message, st.Error, st.Progress = "running again after a change in foretaget.yaml", "", 0
 			st.Finished = time.Time{}
 			e.changedLocked(id)
 		}
@@ -173,7 +173,7 @@ func (e *Engine) Rerun(ids []string) error {
 	defer e.mu.Unlock()
 	for _, id := range ids {
 		if _, ok := e.status[id]; !ok {
-			return fmt.Errorf("okänt steg %q", id)
+			return fmt.Errorf("unknown step %q", id)
 		}
 	}
 	for _, id := range ids {
@@ -186,7 +186,7 @@ func (e *Engine) Rerun(ids []string) error {
 			}
 		case Done, Failed:
 			st.State = Pending
-			st.Message, st.Error, st.Progress = "körs om för att rätta en avvikelse", "", 0
+			st.Message, st.Error, st.Progress = "running again to fix a deviation", "", 0
 			st.Finished = time.Time{}
 			e.changedLocked(id)
 		}

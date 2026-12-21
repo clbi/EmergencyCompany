@@ -25,11 +25,11 @@ type reconciler interface {
 
 // Avstämningens tillstånd.
 const (
-	avstKor        = "kör"
-	avstKlar       = "klar"
-	avstMisslyckad = "misslyckad"
-	avstAvvisad    = "avvisad"
-	avstErsatt     = "ersatt"
+	avstKor        = "running"
+	avstKlar       = "done"
+	avstMisslyckad = "failed"
+	avstAvvisad    = "rejected"
+	avstErsatt     = "superseded"
 )
 
 // avstamning är en avstämning mot en version av foretaget.yaml.
@@ -184,7 +184,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 		for _, f := range fixed {
 			names = append(names, f.Sokvag)
 		}
-		fail(avstAvvisad, fmt.Sprintf("%s kan inte ändras i en körande miljö utan att installera om. Backa till en tidigare version på sidan Miljön.", strings.Join(names, ", ")))
+		fail(avstAvvisad, fmt.Sprintf("%s cannot be changed in a running environment without reinstalling. Go back to an earlier version on the Environment page.", strings.Join(names, ", ")))
 		return
 	}
 	m.avst.add(rec)
@@ -193,7 +193,7 @@ func (m *miljoStore) reconcileOnce(ctx context.Context) {
 	// Backupens klockslag läses av schemaläggningen och har inget steg.
 	if old.Backup.Klockslag != cur.Backup.Klockslag && m.env.Backup != nil && cur.Backup.Klockslag != "" {
 		if err := m.env.Backup.SetSchedule(cur.Backup.Klockslag); err != nil {
-			fail(avstMisslyckad, "backupens klockslag: "+err.Error())
+			fail(avstMisslyckad, "the backup time: "+err.Error())
 			return
 		}
 	}
@@ -293,7 +293,7 @@ func (a *avstamningar) alreadyFailed(commit string) bool {
 func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	f := env.desired(ctx)
 	if f == nil {
-		sc.Progress(1, "ingen företagsbeskrivning än; användarna läggs till under Användare")
+		sc.Progress(1, "no company description yet; the users are added under Users")
 		return nil
 	}
 	d, err := env.Katalog.Directory()
@@ -311,14 +311,14 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	// En fil utan användare och grupper tömmer inte en katalog som har
 	// sådana: det är nästan alltid en fil som inte fyllts i än.
 	if len(f.Anvandare) == 0 && len(f.Grupper) == 0 && (len(users) > 0 || len(groups) > 0) {
-		sc.Progress(1, "foretaget.yaml har inga användare; katalogen lämnas som den är")
+		sc.Progress(1, "foretaget.yaml has no users; the directory is left as it is")
 		return nil
 	}
 	n, err := applyDirectory(ctx, d, f, users, groups)
 	if err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("katalogen stämmer med foretaget.yaml (%d ändringar)", n))
+	sc.Progress(1, fmt.Sprintf("the directory matches foretaget.yaml (%d changes)", n))
 	return nil
 }
 
@@ -357,7 +357,7 @@ func applyDirectory(ctx context.Context, d directory, f *miljo.Foretaget, users 
 			}
 		}
 		if _, err := d.PutUser(ctx, u); err != nil {
-			return n, fmt.Errorf("användaren %s: %w", u.UID, err)
+			return n, fmt.Errorf("the user %s: %w", u.UID, err)
 		}
 		n++
 	}
@@ -378,14 +378,14 @@ func applyDirectory(ctx context.Context, d directory, f *miljo.Foretaget, users 
 			}
 		}
 		if _, err := d.PutGroup(ctx, ldap.Group{CN: g.Namn, Description: g.Beskrivning, Members: nonNil(m)}); err != nil {
-			return n, fmt.Errorf("gruppen %s: %w", g.Namn, err)
+			return n, fmt.Errorf("the group %s: %w", g.Namn, err)
 		}
 		n++
 	}
 	for _, u := range users {
 		if !want[u.UID] {
 			if err := d.DeleteUser(ctx, u.UID); err != nil {
-				return n, fmt.Errorf("ta bort användaren %s: %w", u.UID, err)
+				return n, fmt.Errorf("delete the user %s: %w", u.UID, err)
 			}
 			n++
 		}
@@ -393,7 +393,7 @@ func applyDirectory(ctx context.Context, d directory, f *miljo.Foretaget, users 
 	for _, g := range groups {
 		if !wantGroup[g.CN] {
 			if err := d.DeleteGroup(ctx, g.CN); err != nil {
-				return n, fmt.Errorf("ta bort gruppen %s: %w", g.CN, err)
+				return n, fmt.Errorf("delete the group %s: %w", g.CN, err)
 			}
 			n++
 		}
@@ -421,7 +421,7 @@ func (m *miljoStore) backa(ctx context.Context, commit string, who miljo.Forfatt
 	if err != nil {
 		return "", err
 	}
-	c, err := m.repo.Commit(ctx, miljo.Gren, head, b, who, "Backa till "+rubrik, m.now())
+	c, err := m.repo.Commit(ctx, miljo.Gren, head, b, who, "Go back to "+rubrik, m.now())
 	if err != nil {
 		return "", err
 	}
@@ -443,7 +443,7 @@ func (m *miljoStore) avstamningAPI(mux *http.ServeMux, user func(*http.Request) 
 			Commit string `json:"commit"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil || !commitRE.MatchString(body.Commit) {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ogiltig commit"})
+			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid commit"})
 			return
 		}
 		c, err := m.backa(r.Context(), body.Commit, m.author(user(r)))

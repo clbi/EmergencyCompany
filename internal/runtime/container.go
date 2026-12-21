@@ -92,7 +92,7 @@ func (c *Containers) ensureImage(ctx context.Context, ref string) error {
 		return nil
 	}
 	if _, err := c.run(ctx, "load", "-i", p); err != nil {
-		return fmt.Errorf("läsa in %s från %s: %w", ref, p, err)
+		return fmt.Errorf("load %s from %s: %w", ref, p, err)
 	}
 	return nil
 }
@@ -109,39 +109,39 @@ var validService = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 func validate(w agentapi.Workload) error {
 	switch {
 	case w.Service == "" && w.Image == "":
-		return fmt.Errorf("image eller service saknas")
+		return fmt.Errorf("image or service is missing")
 	case w.Service != "" && !validService.MatchString(w.Service):
-		return fmt.Errorf("ogiltig tjänst %q", w.Service)
+		return fmt.Errorf("invalid service %q", w.Service)
 	}
 	if w.IPForward && !w.HostNetwork {
-		return fmt.Errorf("ipForward kräver hostNetwork")
+		return fmt.Errorf("ipForward requires hostNetwork")
 	}
 	if w.Network != "" && (w.HostNetwork || !validService.MatchString(w.Network)) {
-		return fmt.Errorf("ogiltigt nät %q (kan inte kombineras med hostNetwork)", w.Network)
+		return fmt.Errorf("invalid network %q (cannot be combined with hostNetwork)", w.Network)
 	}
 	for name, ip := range w.Hosts {
 		if _, err := netip.ParseAddr(ip); err != nil || name == "" || strings.ContainsAny(name, ": \t\n") {
-			return fmt.Errorf("ogiltig värdpost %q -> %q", name, ip)
+			return fmt.Errorf("invalid host entry %q -> %q", name, ip)
 		}
 	}
 	for _, d := range w.Devices {
 		if !strings.HasPrefix(d, "/dev/") || strings.Contains(d, "..") || strings.ContainsAny(d, ": ") {
-			return fmt.Errorf("ogiltig enhet %q", d)
+			return fmt.Errorf("invalid device %q", d)
 		}
 	}
 	if w.Owner < 0 {
-		return fmt.Errorf("ogiltig ägare %d", w.Owner)
+		return fmt.Errorf("invalid owner %d", w.Owner)
 	}
 	for _, p := range w.Ports {
 		if p.HostIP != "" {
 			if _, err := netip.ParseAddr(p.HostIP); err != nil {
-				return fmt.Errorf("ogiltig adress %q för port %d", p.HostIP, p.Host)
+				return fmt.Errorf("invalid address %q for port %d", p.HostIP, p.Host)
 			}
 		}
 	}
 	for name := range w.Files {
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
-			return fmt.Errorf("ogiltigt filnamn %q", name)
+			return fmt.Errorf("invalid file name %q", name)
 		}
 	}
 	return nil
@@ -208,7 +208,7 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 		return agentapi.WorkloadStatus{}, err
 	}
 	if w.Service != "" && w.Image == "" && c.bin() != "podman" {
-		return agentapi.WorkloadStatus{}, fmt.Errorf("inbyggda tjänster kräver podman")
+		return agentapi.WorkloadStatus{}, fmt.Errorf("built-in services require podman")
 	}
 	if w.IPForward {
 		enable := c.EnableForwarding
@@ -216,7 +216,7 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 			enable = EnableIPv4Forwarding
 		}
 		if err := enable(); err != nil {
-			return agentapi.WorkloadStatus{}, fmt.Errorf("slå på IP-forwarding: %w", err)
+			return agentapi.WorkloadStatus{}, fmt.Errorf("turn on IP forwarding: %w", err)
 		}
 	}
 	hash := specHash(w)
@@ -242,7 +242,7 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 		}
 	}
 	if err := c.prepare(w); err != nil {
-		return agentapi.WorkloadStatus{}, fmt.Errorf("förbereda filer: %w", err)
+		return agentapi.WorkloadStatus{}, fmt.Errorf("prepare files: %w", err)
 	}
 	if w.Network != "" {
 		if _, err := c.run(ctx, "network", "exists", w.Network); err != nil {
@@ -250,7 +250,7 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 				// Två steg kan skapa samma nät samtidigt (till exempel chatten
 				// och CCCP:s databas); då räcker det att nätet finns.
 				if _, eerr := c.run(ctx, "network", "exists", w.Network); eerr != nil {
-					return agentapi.WorkloadStatus{}, fmt.Errorf("skapa nätet %s: %w", w.Network, err)
+					return agentapi.WorkloadStatus{}, fmt.Errorf("create the network %s: %w", w.Network, err)
 				}
 			}
 		}

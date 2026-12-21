@@ -12,7 +12,7 @@ import (
 type Krock struct{ Sokvagar []string }
 
 func (k *Krock) Error() string {
-	return "samma sak har ändrats på båda håll: " + strings.Join(k.Sokvagar, ", ")
+	return "the same thing has been changed on both sides: " + strings.Join(k.Sokvagar, ", ")
 }
 
 // Merge gör en trevägssammanslagning av två versioner, ours och theirs, som
@@ -116,7 +116,7 @@ func unflatten(m map[string]string) (*Foretaget, error) {
 		case !list:
 			fl, ok := faltForSokvag(k)
 			if !ok {
-				return nil, fmt.Errorf("okänt fält %s", k)
+				return nil, fmt.Errorf("unknown field %s", k)
 			}
 			fl.Set(f, v)
 		case prefix == "dns.poster":
@@ -142,7 +142,7 @@ func unflatten(m map[string]string) (*Foretaget, error) {
 		case prefix == "hemligheter":
 			f.Hemligheter = append(f.Hemligheter, v)
 		default:
-			return nil, fmt.Errorf("okänt fält %s", k)
+			return nil, fmt.Errorf("unknown field %s", k)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", k, err)

@@ -140,7 +140,7 @@ func (r *Registry) Client(name string) (*agentapi.Client, error) {
 	h, ok := r.hosts[name]
 	r.mu.Unlock()
 	if !ok {
-		return nil, fmt.Errorf("värden %q är inte parad", name)
+		return nil, fmt.Errorf("the host %q is not paired", name)
 	}
 	return agentapi.NewClient("https://"+h.APIAddr, r.ClientTLS()), nil
 }

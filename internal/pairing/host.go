@@ -132,14 +132,14 @@ func (h *Host) hello(w http.ResponseWriter, _ *http.Request) {
 func (h *Host) complete(w http.ResponseWriter, r *http.Request) {
 	var c Complete
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&c); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ogiltig begäran"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	select {
 	case <-h.done:
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "värden är redan parad"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "the host is already paired"})
 		return
 	default:
 	}
@@ -151,7 +151,7 @@ func (h *Host) complete(w http.ResponseWriter, r *http.Request) {
 			h.newCode()
 			h.Log.Warn("för många felaktiga försök, ny kod visas")
 		}
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "fel kod"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "wrong code"})
 		return
 	}
 	if err := h.save(c); err != nil {
@@ -174,11 +174,11 @@ func (h *Host) save(c Complete) error {
 	}
 	// Certifikatet måste vara utfärdat av CA:n och höra till vår nyckel.
 	if _, err := cert.Verify(x509.VerifyOptions{Roots: (&pki.CA{Cert: ca}).Pool(), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); err != nil {
-		return errors.New("certifikatet är inte utfärdat av CA:n")
+		return errors.New("the certificate is not issued by the CA")
 	}
 	pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
 	if !ok || !pub.Equal(&h.key.PublicKey) {
-		return errors.New("certifikatet hör inte till värdens nyckel")
+		return errors.New("the certificate does not belong to the host's key")
 	}
 	if err := pki.SaveKeyPair(h.Dir, "vard", cert, h.key); err != nil {
 		return err

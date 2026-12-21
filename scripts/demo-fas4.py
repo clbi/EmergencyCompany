@@ -70,14 +70,14 @@ def wait_plan(answers, timeout=1800):
     while time.time() < end:
         steps = api("GET", "/api/steps")
         for s in steps:
-            if s["state"] == "misslyckat":
+            if s["state"] == "failed":
                 sys.exit(f"steget {s['id']} misslyckades: {s.get('error')}")
             q = s.get("question")
             if q and q["id"] in answers:
                 answer(q["id"], answers.pop(q["id"]))
             elif q and q["id"] == "windows.vmantal":
                 answer(q["id"], "0")
-        if all(s["state"] == "klart" for s in steps):
+        if all(s["state"] == "done" for s in steps):
             break
         time.sleep(2)
     else:
@@ -111,7 +111,7 @@ def main():
     fas2.answer_network(code)
     q = fas2.wait_question("vpn.adress", timeout=600)
     answer("vpn.adress", q["default"])
-    wait_plan({"m365.val": "Nej", "windows.anslutning": "Samba AD", "windows.media": iso})
+    wait_plan({"m365.val": "No", "windows.anslutning": "Samba AD", "windows.media": iso})
     u = fas2.add_user()
     fas2.client_dhcp()
 

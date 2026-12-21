@@ -86,7 +86,7 @@ func TestAvvikelseBrandvagg(t *testing.T) {
 	var logs bytes.Buffer
 	ms.log = slog.New(slog.NewTextHandler(&logs, nil))
 	ms.poll = time.Millisecond
-	ms.checks = []kontroll{{"brandväggen", ms.checkBrandvagg}, {"tjänsterna", ms.checkTjanster}}
+	ms.checks = []kontroll{{"firewall", ms.checkBrandvagg}, {"services", ms.checkTjanster}}
 	if _, err := ms.Sync(ctx, dirigentenForfattare); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestAvvikelseBrandvagg(t *testing.T) {
 	if a == nil || len(ms.drift.lista) != 1 {
 		t.Fatalf("avvikelser = %v", ms.drift.lista)
 	}
-	if !strings.Contains(logs.String(), `msg=avvikelse kontroll=brandväggen id=brandvaggen/router`) {
+	if !strings.Contains(logs.String(), `msg=avvikelse kontroll=firewall id=brandvaggen/router`) {
 		t.Errorf("larmades inte:\n%s", logs.String())
 	}
 	// Samma avvikelse larmas inte igen vid nästa kontroll.
@@ -146,7 +146,7 @@ func TestAvvikelseKatalog(t *testing.T) {
 	}
 	var reran []string
 	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
-	ms.checks = []kontroll{{"katalogen", ms.checkKatalog}}
+	ms.checks = []kontroll{{"directory", ms.checkKatalog}}
 	ms.checkAvvikelser(ctx)
 	if len(ms.drift.lista) != 0 {
 		t.Fatalf("avvikelser = %v", ms.drift.lista)
@@ -162,7 +162,7 @@ func TestAvvikelseKatalog(t *testing.T) {
 	}
 	ms.checkAvvikelser(ctx)
 	a := ms.drift.lista["katalogen/anvandare.bo"]
-	if a == nil || !a.KanTaIn || !strings.Contains(a.Titel, "lägg till användaren bo i ekonomi") {
+	if a == nil || !a.KanTaIn || !strings.Contains(a.Titel, "add the user bo to ekonomi") {
 		t.Fatalf("avvikelser = %+v", ms.drift.lista)
 	}
 	c, err := ms.taIn(ctx, "katalogen/anvandare.bo", ms.author("anna@contoso.se"))

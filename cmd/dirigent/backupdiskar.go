@@ -47,7 +47,7 @@ func (env *Env) backupDisksAPI() http.Handler {
 func (env *Env) backupHost() (string, *agentapi.Client, error) {
 	hs := env.Hosts.List()
 	if len(hs) == 0 {
-		return "", nil, errors.New("ingen värd är parad")
+		return "", nil, errors.New("no host is paired")
 	}
 	c, err := env.Hosts.Client(hs[0].Name)
 	return hs[0].Name, c, err
@@ -93,15 +93,15 @@ type prepareRequest struct {
 func (b *backupDisks) prepare(w http.ResponseWriter, r *http.Request) {
 	var req prepareRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.Device == "" {
-		writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "ange vilken disk som ska förberedas"})
+		writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "say which disk to prepare"})
 		return
 	}
 	if req.Confirm != req.Device {
-		writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "bekräfta att allt på " + req.Device + " raderas"})
+		writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "confirm that everything on " + req.Device + " is erased"})
 		return
 	}
 	if !b.mu.TryLock() {
-		writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "en disk förbereds redan"})
+		writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "a disk is already being prepared"})
 		return
 	}
 	defer b.mu.Unlock()
@@ -117,7 +117,7 @@ func (b *backupDisks) prepare(w http.ResponseWriter, r *http.Request) {
 // och skapar förrådet med återställningsnyckeln.
 func (b *backupDisks) run(ctx context.Context, device string) (string, error) {
 	if _, err := os.Stat(filepath.Join(b.env.StateDir, backuplagerFile)); err != nil {
-		return "", errors.New("backuplagret är inte driftsatt än; kör planen klart först")
+		return "", errors.New("the backup store is not deployed yet; finish the plan first")
 	}
 	_, c, err := b.env.backupHost()
 	if err != nil {
@@ -147,17 +147,17 @@ func (b *backupDisks) run(ctx context.Context, device string) (string, error) {
 			return err
 		}
 		if st.Disk != label {
-			return fmt.Errorf("backuplagret ser %q, inte %s", st.Disk, label)
+			return fmt.Errorf("the backup store sees %q, not %s", st.Disk, label)
 		}
 		if b.env.Backup != nil {
 			applyLagerStatus(b.env.Backup, st)
 		}
 		return nil
 	}); err != nil {
-		return "", fmt.Errorf("disken %s är förberedd men backuplagret ser den inte: %w", label, err)
+		return "", fmt.Errorf("the disk %s is prepared but the backup store does not see it: %w", label, err)
 	}
 	if err := b.resticInit(ctx); err != nil {
-		return "", fmt.Errorf("disken %s är förberedd men förrådet kunde inte skapas: %w", label, err)
+		return "", fmt.Errorf("the disk %s is prepared but the repository could not be created: %w", label, err)
 	}
 	return label, nil
 }

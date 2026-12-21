@@ -17,10 +17,10 @@ import (
 // värd redan är parad.
 func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 	if h, ok := env.Hosts.Primary(); ok {
-		sc.Progress(1, fmt.Sprintf("parad med %s. Fler värdar läggs till på sidan Datorer.", h.Name))
+		sc.Progress(1, fmt.Sprintf("paired with %s. More hosts are added on the Computers page.", h.Name))
 		return nil
 	}
-	sc.Progress(0, "letar efter värdar på nätet… starta en maskin från USB-minnet i rollen värd")
+	sc.Progress(0, "looking for hosts on the network… boot a machine from the USB stick in the host role")
 	var found []pairing.Found
 	for len(found) == 0 {
 		select {
@@ -42,8 +42,8 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		}
 		choice, err := sc.Ask(ctx, plan.Question{
 			ID:      "vard.val",
-			Prompt:  "Flera värdar hittades. Vilken ska paras ihop först?",
-			Help:    "Den första värden blir router och kör tjänsterna, så välj maskinen med två nätverkskort. De andra lägger du till på sidan Datorer.",
+			Prompt:  "Several hosts were found. Which should be paired first?",
+			Help:    "The first host becomes the router and runs the services, so choose the machine with two network cards. You add the others on the Computers page.",
 			Choices: labels,
 			Secret:  true,
 		})
@@ -59,8 +59,8 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 	}
 	_, err = sc.Ask(ctx, plan.Question{
 		ID:     "vard.kod",
-		Prompt: fmt.Sprintf("Ange koden som visas på skärmen på värden %s (%s)", target.Hostname, host),
-		Help:   "Koden har sex siffror. Den bevisar att det är rätt maskin som paras ihop.",
+		Prompt: fmt.Sprintf("Enter the code shown on the screen of the host %s (%s)", target.Hostname, host),
+		Help:   "The code has six digits. It proves that the right machine is being paired.",
 		Secret: true,
 		Validate: func(code string) error {
 			name, err := env.pairWith(ctx, target.Addr, code)
@@ -75,7 +75,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 	}
 
 	// Vänta tills värdagentens API svarar.
-	sc.Progress(0.8, "väntar på att värdagenten startar")
+	sc.Progress(0.8, "waiting for the host agent to start")
 	c, err := env.Hosts.Client(target.Hostname)
 	if err != nil {
 		return err
@@ -85,7 +85,7 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 		info, err := c.Info(ictx)
 		cancel()
 		if err == nil {
-			sc.Progress(1, fmt.Sprintf("parad med %s (%d CPU, %d MB minne). Fler värdar läggs till på sidan Datorer.", info.Hostname, info.CPUs, info.MemoryMB))
+			sc.Progress(1, fmt.Sprintf("paired with %s (%d CPU, %d MB memory). More hosts are added on the Computers page.", info.Hostname, info.CPUs, info.MemoryMB))
 			return nil
 		}
 		select {
@@ -101,13 +101,13 @@ func (env *Env) pairHost(ctx context.Context, sc *plan.StepContext) error {
 func (env *Env) pairWith(ctx context.Context, addr, code string) (string, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
-		return "", fmt.Errorf("ogiltig adress %q", addr)
+		return "", fmt.Errorf("invalid address %q", addr)
 	}
 	pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	res, err := pairing.Pair(pctx, env.Hosts.CA(), addr, normalizeCode(code))
 	if errors.Is(err, pairing.ErrWrongCode) {
-		return "", errors.New("fel kod, försök igen. Efter fem fel visar värden en ny kod")
+		return "", errors.New("wrong code, try again. After five wrong codes the host shows a new code")
 	}
 	if err != nil {
 		return "", err

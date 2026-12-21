@@ -24,7 +24,7 @@ type Firewalled struct {
 // Apply implementerar Runtime.
 func (f Firewalled) Apply(ctx context.Context, w agentapi.Workload) (agentapi.WorkloadStatus, error) {
 	if err := f.FW.Set(ctx, w); err != nil {
-		return agentapi.WorkloadStatus{}, fmt.Errorf("värdens brandvägg: %w", err)
+		return agentapi.WorkloadStatus{}, fmt.Errorf("the host firewall: %w", err)
 	}
 	return f.Runtime.Apply(ctx, w)
 }

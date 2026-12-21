@@ -95,7 +95,7 @@ func TestM365SetupStep(t *testing.T) {
 	}
 	answerAll(t, e, map[string]string{
 		"foretag.namn": "Contoso", "foretag.doman": "contoso.se",
-		"m365.val": "Ja", "m365.tenant": "Contoso.onmicrosoft.com",
+		"m365.val": "Yes", "m365.tenant": "Contoso.onmicrosoft.com",
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -122,7 +122,7 @@ func TestM365NotChosen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answerAll(t, e, map[string]string{"foretag.namn": "Contoso", "foretag.doman": "contoso.se", "m365.val": "Nej"})
+	answerAll(t, e, map[string]string{"foretag.namn": "Contoso", "foretag.doman": "contoso.se", "m365.val": "No"})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := e.Run(ctx); err != nil {
@@ -310,7 +310,7 @@ func TestM365PasskeyFederation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		answerAll(t, e, map[string]string{"m365.val": "Ja"})
+		answerAll(t, e, map[string]string{"m365.val": "Yes"})
 		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		if err := e.Run(rctx); err != nil {
@@ -360,7 +360,7 @@ func TestM365WaitsForInternet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	answerAll(t, e, map[string]string{"foretag.namn": "Contoso", "foretag.doman": "contoso.se", "m365.val": "Ja"})
+	answerAll(t, e, map[string]string{"foretag.namn": "Contoso", "foretag.doman": "contoso.se", "m365.val": "Yes"})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := e.Run(ctx); err == nil {

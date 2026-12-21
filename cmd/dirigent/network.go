@@ -47,13 +47,13 @@ var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy"
 func planAddresses(s string) (addressPlan, error) {
 	p, err := netip.ParsePrefix(strings.TrimSpace(s))
 	if err != nil || !p.Addr().Is4() {
-		return addressPlan{}, errors.New("ange ett IPv4-nät med prefix, till exempel 10.20.0.0/24")
+		return addressPlan{}, errors.New("enter an IPv4 network with prefix, for example 10.20.0.0/24")
 	}
 	if p.Bits() < 16 || p.Bits() > 27 {
-		return addressPlan{}, errors.New("nätet ska vara mellan /16 och /27")
+		return addressPlan{}, errors.New("the network must be between /16 and /27")
 	}
 	if !p.Addr().IsPrivate() {
-		return addressPlan{}, errors.New("använd ett privat nät (10.0.0.0/8, 172.16.0.0/12 eller 192.168.0.0/16)")
+		return addressPlan{}, errors.New("use a private network (10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16)")
 	}
 	p = p.Masked()
 	hosts := uint32(1)<<(32-p.Bits()) - 2
@@ -115,7 +115,7 @@ func (env *Env) savedSite(ctx context.Context, withPorts bool) (*site, error) {
 		if v, ok := answers[id]; ok {
 			return v, nil
 		}
-		return "", fmt.Errorf("planen har inte kommit så långt (%s saknas)", id)
+		return "", fmt.Errorf("the plan has not got that far (%s is missing)", id)
 	}, withPorts)
 }
 
@@ -139,7 +139,7 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 	// Tjänsterna kör på den först parade värden, som också är router.
 	h, ok := env.Hosts.Primary()
 	if !ok {
-		return nil, errors.New("ingen värd är parad")
+		return nil, errors.New("no host is paired")
 	}
 	s.Host = h.Name
 	if s.HostIP, _, err = net.SplitHostPort(h.APIAddr); err != nil {
@@ -149,7 +149,7 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 		return nil, err
 	}
 	if s.Info, err = s.Client.Info(ctx); err != nil {
-		return nil, fmt.Errorf("kunde inte nå värden %s: %w", s.Host, err)
+		return nil, fmt.Errorf("could not reach the host %s: %w", s.Host, err)
 	}
 	if withPorts {
 		if s.LAN, err = get("natverk.lan"); err != nil {
@@ -170,7 +170,7 @@ func interfaceLabel(i agentapi.Interface) string {
 		l += " (" + strings.Join(i.Addresses, ", ") + ")"
 	}
 	if i.DefaultRoute {
-		l += " – har väg mot internet"
+		l += " – has a route to the internet"
 	}
 	return l
 }
@@ -229,7 +229,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if len(s.Info.Interfaces) < 2 {
-		return fmt.Errorf("värden %s har %d nätverkskort men routern behöver två: ett mot internet (WAN) och ett mot företagets nät (LAN)", s.Host, len(s.Info.Interfaces))
+		return fmt.Errorf("the host %s has %d network cards but the router needs two: one to the internet (WAN) and one to the company network (LAN)", s.Host, len(s.Info.Interfaces))
 	}
 	lanGuess, wanGuess := guessPorts(s.Info.Interfaces, s.HostIP)
 	var labels []string
@@ -246,8 +246,8 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	}
 	lan, err := sc.Ask(ctx, plan.Question{
 		ID:      "natverk.lan",
-		Prompt:  fmt.Sprintf("Vilket nätverkskort på %s går till företagets nya nät (LAN)?", s.Host),
-		Help:    "Datorerna i det nya nätet ansluts hit och får adress via DHCP. Brukar vara kortet som dirigenten sitter på.",
+		Prompt:  fmt.Sprintf("Which network card on %s goes to the company's new network (LAN)?", s.Host),
+		Help:    "The computers in the new network connect here and get addresses via DHCP. Usually the card the conductor is connected to.",
 		Choices: labels,
 		Default: lanDef,
 	})
@@ -257,17 +257,17 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	lanName := nameOf(lan)
 	wan, err := sc.Ask(ctx, plan.Question{
 		ID:      "natverk.wan",
-		Prompt:  fmt.Sprintf("Vilket nätverkskort på %s går mot internet (WAN)?", s.Host),
-		Help:    "Allt som kommer in från det här kortet stoppas av brandväggen.",
+		Prompt:  fmt.Sprintf("Which network card on %s goes to the internet (WAN)?", s.Host),
+		Help:    "Everything that comes in on this card is stopped by the firewall.",
 		Choices: labels,
 		Default: wanDef,
 		Validate: func(v string) error {
 			if nameOf(v) == lanName {
-				return errors.New("WAN och LAN måste vara olika kort")
+				return errors.New("WAN and LAN must be different cards")
 			}
 			// Kortet som dirigenten når värden på sitter på företagets nät.
 			if nameOf(v) == hostPort(s.Info.Interfaces, s.HostIP) {
-				return fmt.Errorf("dirigenten når värden på %s via det här kortet, så det går till företagets nät och inte mot internet. Välj ett annat kort, eller ändra svaret om LAN under Besvarade frågor", s.HostIP)
+				return fmt.Errorf("the conductor reaches the host at %s through this card, so it goes to the company network and not to the internet. Choose another card, or change the LAN answer under Answered questions", s.HostIP)
 			}
 			return nil
 		},
@@ -288,7 +288,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	for _, n := range serviceNames {
 		cfg.ServiceAddresses = append(cfg.ServiceAddresses, s.Addr.Services[n].String())
 	}
-	sc.Progress(0.3, fmt.Sprintf("startar brandväggen: %s mot internet, %s (%s) mot företagets nät", cfg.WAN, cfg.LAN, cfg.LANAddress))
+	sc.Progress(0.3, fmt.Sprintf("starting the firewall: %s to the internet, %s (%s) to the company network", cfg.WAN, cfg.LAN, cfg.LANAddress))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "brandvagg", Service: "firewall",
 		HostNetwork: true, IPForward: true, Capabilities: []string{"NET_ADMIN"},
@@ -348,7 +348,7 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 			cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: p.Namn, Type: p.Typ, Value: p.Varde, TTL: uint32(max(p.TTL, 0))})
 		}
 	}
-	sc.Progress(0.3, fmt.Sprintf("startar DNS för %s på %s, frågor om internet skickas till %s", s.Domain, r, strings.Join(upstream, ", ")))
+	sc.Progress(0.3, fmt.Sprintf("starting DNS for %s on %s, internet queries are forwarded to %s", s.Domain, r, strings.Join(upstream, ", ")))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dns", Service: "dns", HostNetwork: true,
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(53), agentapi.UDP(53))},
@@ -362,7 +362,7 @@ func (env *Env) ntp(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	cfg := ntp.Config{Listen: net.JoinHostPort(s.Addr.Router.String(), "123")}
-	sc.Progress(0.3, "startar tidsservern på "+s.Addr.Router.String())
+	sc.Progress(0.3, "starting the time server on "+s.Addr.Router.String())
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "ntp", Service: "ntp", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(123)},
 		Files: map[string]string{"config.json": mustJSON(cfg)},
@@ -387,7 +387,7 @@ func (env *Env) dhcp(ctx context.Context, sc *plan.StepContext) error {
 		Domain:     s.Domain,
 		NetBoot:    env.windowsNetBoot(s),
 	}
-	sc.Progress(0.3, fmt.Sprintf("startar DHCP på %s: delar ut %s–%s", s.LAN, cfg.RangeStart, cfg.RangeEnd))
+	sc.Progress(0.3, fmt.Sprintf("starting DHCP on %s: handing out %s–%s", s.LAN, cfg.RangeStart, cfg.RangeEnd))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dhcp", Service: "dhcp", HostNetwork: true, Data: true, Capabilities: []string{"NET_RAW"},
 		Inbound: &agentapi.Inbound{Ports: agentapi.UDP(67)},
@@ -406,7 +406,7 @@ func (env *Env) ldap(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.deployLDAP(ctx, sc, s); err != nil {
 		return err
 	}
-	sc.Progress(1, "katalogen är igång, lägg till användare under Användare")
+	sc.Progress(1, "the directory is running, add users under Users")
 	return nil
 }
 
@@ -425,7 +425,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) e
 	if h := env.Secrets.value("ldap.idp.hash"); h != "" {
 		cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: "idp", PasswordHash: h})
 	}
-	sc.Progress(0.2, "startar katalogen för "+ldap.BaseDN(s.Domain))
+	sc.Progress(0.2, "starting the directory for "+ldap.BaseDN(s.Domain))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "ldap", Service: "ldap", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(389, 636, 7389)},
@@ -439,10 +439,10 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) e
 		return err
 	}
 	url := "https://" + net.JoinHostPort(s.HostIP, ldapAdminPort)
-	sc.Progress(0.6, "väntar på katalogens admin-API på "+url)
+	sc.Progress(0.6, "waiting for the directory admin API on "+url)
 	client := dirclient.New(url, env.Hosts.ClientTLS())
 	if err := waitFor(ctx, time.Minute, func() error { _, err := client.Users(ctx); return err }); err != nil {
-		return withLog(ctx, s.Client, "ldap", fmt.Errorf("katalogen svarar inte: %w", err))
+		return withLog(ctx, s.Client, "ldap", fmt.Errorf("the directory is not responding: %w", err))
 	}
 	return env.Katalog.SetAdminURL(url)
 }
@@ -500,7 +500,7 @@ func (env *Env) summary(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("Nätet %s är klart. Anslut datorer till %s på %s: de får adress via DHCP (%s–%s), gateway och DNS %s, domän %s.",
+	sc.Progress(1, fmt.Sprintf("The network %s is ready. Connect computers to %s on %s: they get addresses via DHCP (%s–%s), gateway and DNS %s, domain %s.",
 		s.Addr.Subnet, s.LAN, s.Host, s.Addr.RangeStart, s.Addr.RangeEnd, s.Addr.Router, s.Domain))
 	return nil
 }
@@ -510,7 +510,7 @@ func (env *Env) deploy(ctx context.Context, sc *plan.StepContext, s *site, w age
 	if err := env.deployOnly(ctx, sc, s, w); err != nil {
 		return err
 	}
-	sc.Progress(1, w.Name+" kör på "+s.Host)
+	sc.Progress(1, w.Name+" running on "+s.Host)
 	return nil
 }
 
@@ -525,7 +525,7 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 	}
 	// En tjänst med fel i konfigurationen avslutas direkt och startas om av
 	// Podman, så kontrollera en stund att den varken stannat eller startats om.
-	sc.Progress(0.5, w.Name+" startad, kontrollerar att den fortsätter köra")
+	sc.Progress(0.5, w.Name+" started, checking that it keeps running")
 	first := st.Restarts
 	for range 4 {
 		select {
@@ -537,7 +537,7 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 			return err
 		}
 		if st.State != agentapi.Running || st.Restarts > first {
-			return withLog(ctx, s.Client, w.Name, fmt.Errorf("%s startar inte", w.Name))
+			return withLog(ctx, s.Client, w.Name, fmt.Errorf("%s does not start", w.Name))
 		}
 	}
 	return env.restoreAfterDeploy(ctx, sc, s, w)
@@ -555,9 +555,9 @@ func withLog(ctx context.Context, c *agentapi.Client, name string, err error) er
 	text, lerr := c.Logs(lctx, name, failLogLines)
 	text = strings.TrimSpace(text)
 	if lerr != nil || text == "" {
-		return fmt.Errorf("%w. Loggen för %s finns på sidan Datorer", err, name)
+		return fmt.Errorf("%w. The log for %s is on the Computers page", err, name)
 	}
-	return fmt.Errorf("%w. Sista raderna i loggen för %s:\n%s", err, name, text)
+	return fmt.Errorf("%w. Last lines of the log for %s:\n%s", err, name, text)
 }
 
 func mustJSON(v any) string {

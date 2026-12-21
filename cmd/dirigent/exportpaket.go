@@ -337,7 +337,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 	mux.HandleFunc("POST /api/export", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, export.MaxSize))
 		if err != nil {
-			writeJSONResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "filen är för stor"})
+			writeJSONResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
 			return
 		}
 		// Lösenfrasen kan innehålla åäö och skickas därför URL-kodad.
@@ -360,7 +360,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 			if user != nil {
 				who = env.Miljo.author(user(r))
 			}
-			if _, err := env.Miljo.lasIn(r.Context(), []byte(b.Foretaget), "exportpaketet", who); err != nil {
+			if _, err := env.Miljo.lasIn(r.Context(), []byte(b.Foretaget), "the export package", who); err != nil {
 				writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}

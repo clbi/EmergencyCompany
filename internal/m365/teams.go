@@ -64,7 +64,7 @@ func (c *Client) EnsureTeam(ctx context.Context, t Team, progress func(string)) 
 		progress = func(string) {}
 	}
 	if len(t.OwnerIDs) == 0 {
-		return nil, fmt.Errorf("teamet %s behöver en ägare", t.Name)
+		return nil, fmt.Errorf("the team %s needs an owner", t.Name)
 	}
 	if t.MailNickname == "" {
 		t.MailNickname = MailNickname(t.Name)
@@ -93,7 +93,7 @@ func (c *Client) EnsureTeam(ctx context.Context, t Team, progress func(string)) 
 			"owners@odata.bind":  owners,
 			"members@odata.bind": owners,
 		}, &g); err != nil {
-			return nil, fmt.Errorf("skapa gruppen %s: %w", t.Name, err)
+			return nil, fmt.Errorf("create the group %s: %w", t.Name, err)
 		}
 		res.Created = true
 	}
@@ -112,7 +112,7 @@ func (c *Client) EnsureTeam(ctx context.Context, t Team, progress func(string)) 
 		}
 		err := c.Do(ctx, http.MethodPost, "/groups/"+g.ID+"/members/$ref", map[string]string{"@odata.id": c.ref(id)}, nil)
 		if err != nil && !statusIs(err, http.StatusBadRequest) { // 400: finns redan
-			return nil, fmt.Errorf("lägg till medlem i %s: %w", t.Name, err)
+			return nil, fmt.Errorf("add member to %s: %w", t.Name, err)
 		}
 		have = append(have, member{id})
 		res.Added++
@@ -145,9 +145,9 @@ func (c *Client) createTeam(ctx context.Context, groupID, name string, progress 
 			return nil
 		}
 		if !IsNotFound(err) || time.Now().After(deadline) {
-			return fmt.Errorf("skapa teamet %s: %w", name, err)
+			return fmt.Errorf("create the team %s: %w", name, err)
 		}
-		progress(fmt.Sprintf("väntar på att Microsoft ska bli klar med gruppen %s (försök %d)", name, attempt))
+		progress(fmt.Sprintf("waiting for Microsoft to finish the group %s (attempt %d)", name, attempt))
 		wait := 10 * time.Second
 		if attempt > 3 {
 			wait = time.Minute

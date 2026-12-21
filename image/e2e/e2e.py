@@ -86,15 +86,15 @@ IPT = [  # (tabell, regel) som läggs till och tas bort
 ]
 
 # Svar på planens frågor. Frågor som inte finns här får sitt förslag, eller
-# "Nej" för tillval (annars första valet), så att testet klarar nya steg
+# "No" för tillval (annars första valet), så att testet klarar nya steg
 # utan att ändras.
 ANSWERS = {
     "foretag.namn": "Exempel AB",
     "foretag.doman": DOMAIN,
     "natverk.subnat": "10.20.0.0/24",
-    "m365.val": "Nej",
+    "m365.val": "No",
     # Windows-installationen testas för sig; här bara att planen klarar sig utan.
-    "windows.media": "hoppa över",
+    "windows.media": "skip",
     "wifi.ssid": "Exempel",
 }
 
@@ -368,8 +368,8 @@ def answer_for(q, code):
     if q.get("default"):
         return q["default"]
     choices = q.get("choices") or []
-    if "Nej" in choices:
-        return "Nej"
+    if "No" in choices:
+        return "No"
     if choices:
         return choices[0]
     fail(f"okänd fråga utan förslag: {qid}: {q.get('prompt')}")
@@ -383,7 +383,7 @@ def run_plan(code):
     while time.time() - started < 3600 * SLOW:
         steps = api("GET", "/api/steps")
         for s in steps:
-            if s["state"] == "misslyckat":
+            if s["state"] == "failed":
                 dump_steps(steps)
                 service_logs(s["id"])
                 fail(f"steget {s['id']} misslyckades: {s.get('error')}")
@@ -394,8 +394,8 @@ def run_plan(code):
                 answered.add(q["id"])
                 ANSWERED[q["id"]] = v
                 info(f"{q['id']} = {'******' if q.get('secret') else v}")
-        done = sum(s["state"] == "klart" for s in steps)
-        status = f"{done}/{len(steps)} klara, pågår: " + ", ".join(s["id"] for s in steps if s["state"] == "pågår")
+        done = sum(s["state"] == "done" for s in steps)
+        status = f"{done}/{len(steps)} klara, pågår: " + ", ".join(s["id"] for s in steps if s["state"] == "running")
         if status != last:
             info(f"[{int(time.time() - started):4}s] {status}")
             last = status
@@ -539,7 +539,7 @@ def check_file():
     # En ny avstämning efteråt ska inte ändra något.
     def settled():
         a = api("GET", "/api/miljo/avstamningar")
-        running = [x for x in a.get("lista") or [] if x.get("tillstand") == "kör"]
+        running = [x for x in a.get("lista") or [] if x.get("tillstand") == "running"]
         return a if a.get("main") and a["main"] == a.get("avstamd") and not running else None
     a = wait_for(settled, "avstämningen blir klar", 600)
     before = a["main"]
@@ -548,7 +548,7 @@ def check_file():
     a = api("GET", "/api/miljo/avstamningar")
     check(a["main"] == before == a["avstamd"], f"en ny avstämning ändrar inget (main {a['main'][:12]}, avstämd {a['avstamd'][:12]})")
     steps = api("GET", "/api/steps")
-    check(all(s["state"] == "klart" for s in steps), "alla steg är fortfarande klara efter avstämningen")
+    check(all(s["state"] == "done" for s in steps), "alla steg är fortfarande klara efter avstämningen")
     api("POST", "/api/miljo/avvikelser/kontrollera")
     d = api("GET", "/api/miljo/avvikelser")
     check(not d.get("lista"), f"inga avvikelser från filen: {[x['titel'] for x in d.get('lista') or []]}")

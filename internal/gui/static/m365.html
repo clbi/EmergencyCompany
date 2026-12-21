@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,7 +8,7 @@
 </head>
 <body class="m365">
 <header>
-  <nav><a href="./">Plan</a> <a href="users.html">Användare</a> <a href="datorer.html">Datorer</a> <a href="exportpaket.html">Exportpaket</a> <a href="m365.html" aria-current="page">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Miljön</a> <a href="avvikelser.html">Avvikelser</a> <span id="me"></span></nav>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="exportpaket.html">Export package</a> <a href="m365.html" aria-current="page">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
   <h1>Microsoft 365</h1>
   <div id="status" class="conn" aria-live="polite"></div>
 </header>
@@ -21,28 +21,28 @@
   </section>
 
   <section class="card" id="dns-card" hidden>
-    <h2>DNS-poster hos domänens DNS-leverantör</h2>
-    <p class="help">Lägg in posterna där domänen är registrerad. Den interna DNS:en har dem redan. Befintliga MX- och SPF-poster för en gammal e-posttjänst ska ersättas.</p>
-    <table id="dns"><thead><tr><th>Namn</th><th>Typ</th><th>Värde</th><th>Används för</th></tr></thead><tbody></tbody></table>
+    <h2>DNS records at the domain's DNS provider</h2>
+    <p class="help">Add the records where the domain is registered. The internal DNS already has them. Existing MX and SPF records for an old email service should be replaced.</p>
+    <table id="dns"><thead><tr><th>Name</th><th>Type</th><th>Value</th><th>Used for</th></tr></thead><tbody></tbody></table>
   </section>
 
   <section class="card" id="users-card" hidden>
-    <h2>Användare</h2>
-    <p class="help" id="users-help-pw">Användarna kommer från katalogen. Nya konton får ett startlösenord som byts vid första inloggningen på <a href="https://www.office.com" rel="noopener" target="_blank">office.com</a>.</p>
-    <p class="help" id="users-help-pk" hidden>Användarna kommer från katalogen och loggar in på <a href="https://www.office.com" rel="noopener" target="_blank">office.com</a> med sin passkey via företagets inloggning. De har inga egna lösenord hos Microsoft.</p>
-    <p class="help">Konton som tagits bort ur katalogen spärras och loggas ut i Microsoft 365, men e-post och filer finns kvar tills du tar bort kontot. Microsoft kan återställa ett borttaget konto i 30 dagar.</p>
+    <h2>Users</h2>
+    <p class="help" id="users-help-pw">The users come from the directory. New accounts get an initial password that is changed at the first sign-in at <a href="https://www.office.com" rel="noopener" target="_blank">office.com</a>.</p>
+    <p class="help" id="users-help-pk" hidden>The users come from the directory and sign in at <a href="https://www.office.com" rel="noopener" target="_blank">office.com</a> with their passkey via the company sign-in. They have no passwords of their own at Microsoft.</p>
+    <p class="help">Accounts removed from the directory are blocked and signed out in Microsoft 365, but email and files remain until you delete the account. Microsoft can restore a deleted account for 30 days.</p>
     <div class="inline">
-      <button class="primary" id="sync">Synka användare och team nu</button>
-      <button id="print">Skriv ut startlösenord</button>
+      <button class="primary" id="sync">Sync users and teams now</button>
+      <button id="print">Print initial passwords</button>
       <span id="sync-status" class="help" aria-live="polite"></span>
     </div>
-    <table id="users"><thead><tr><th>Inloggning</th><th>Status</th><th>Licens</th><th id="pw-head">Startlösenord</th><th></th></tr></thead><tbody></tbody></table>
+    <table id="users"><thead><tr><th>Sign-in</th><th>Status</th><th>Licence</th><th id="pw-head">Initial password</th><th></th></tr></thead><tbody></tbody></table>
   </section>
 
   <section class="card" id="teams-card" hidden>
-    <h2>Teams och SharePoint</h2>
-    <p class="help">Ett team för hela företaget och ett per grupp i katalogen. Varje team har en SharePoint-webbplats för filer.</p>
-    <table id="teams"><thead><tr><th>Team</th><th>E-post</th><th>SharePoint</th></tr></thead><tbody></tbody></table>
+    <h2>Teams and SharePoint</h2>
+    <p class="help">One team for the whole company and one per group in the directory. Each team has a SharePoint site for files.</p>
+    <table id="teams"><thead><tr><th>Team</th><th>Email</th><th>SharePoint</th></tr></thead><tbody></tbody></table>
   </section>
 </main>
 <script src="m365.js"></script>

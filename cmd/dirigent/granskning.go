@@ -42,7 +42,7 @@ func (m *miljoStore) granska(ctx context.Context, base, commit string) gransknin
 		if errors.As(err, &fel) {
 			msg = strings.Join(fel.Problem, "\n")
 		}
-		return granskning{State: "failure", Description: "foretaget.yaml är ogiltig", Fel: msg}
+		return granskning{State: "failure", Description: "foretaget.yaml is invalid", Fel: msg}
 	}
 	old := miljo.Ny()
 	if base != "" {
@@ -58,7 +58,7 @@ func (m *miljoStore) granska(ctx context.Context, base, commit string) gransknin
 			names = append(names, f.Sokvag)
 		}
 		g.State = "failure"
-		g.Description = strings.Join(names, ", ") + " kan inte ändras utan att installera om"
+		g.Description = strings.Join(names, ", ") + " cannot be changed without reinstalling"
 		return g
 	}
 	if m.eng != nil {
@@ -67,11 +67,11 @@ func (m *miljoStore) granska(ctx context.Context, base, commit string) gransknin
 	g.State = "success"
 	switch {
 	case len(g.Andringar) == 0:
-		g.Description = "Inget ändras i miljön"
+		g.Description = "Nothing changes in the environment"
 	case len(g.Steg) == 0:
-		g.Description = "Inga steg behöver köras om"
+		g.Description = "No steps need to run again"
 	default:
-		g.Description = strings.Join(g.Steg, ", ") + " körs om"
+		g.Description = strings.Join(g.Steg, ", ") + " run again"
 	}
 	return g
 }
@@ -84,27 +84,27 @@ func (g granskning) comment(commit string) string {
 	if g.State != "success" {
 		icon = "❌"
 	}
-	fmt.Fprintf(&b, "%s **Dirigenten har provat foretaget.yaml** i %s: %s.\n", icon, commit[:min(12, len(commit))], g.Description)
+	fmt.Fprintf(&b, "%s **The conductor has tested foretaget.yaml** in %s: %s.\n", icon, commit[:min(12, len(commit))], g.Description)
 	if g.Fel != "" {
-		b.WriteString("\nFilen stämmer inte med schemat (`docs/foretaget.schema.json` i EmergencyCompany):\n\n")
+		b.WriteString("\nThe file does not match the schema (`docs/foretaget.schema.json` in EmergencyCompany):\n\n")
 		for _, l := range strings.Split(g.Fel, "\n") {
 			b.WriteString("- " + l + "\n")
 		}
 	}
 	if len(g.Fasta) > 0 {
-		b.WriteString("\n**Kan inte ändras utan att installera om:**\n\n")
+		b.WriteString("\n**Cannot be changed without reinstalling:**\n\n")
 		for _, f := range g.Fasta {
 			b.WriteString("- " + f.Beskrivning + "\n")
 		}
-		b.WriteString("\nDomänen, nätet och hur Windows-datorerna ansluts är fasta i en körande miljö. Ta bort ändringen ur pull requesten.\n")
+		b.WriteString("\nThe domain, the network and how the Windows computers are joined are fixed in a running environment. Remove the change from the pull request.\n")
 	}
 	if len(g.Andringar) > 0 && len(g.Fasta) == 0 {
-		b.WriteString("\n**Ändringar:**\n\n")
+		b.WriteString("\n**Changes:**\n\n")
 		for _, a := range g.Andringar {
 			b.WriteString("- " + a.Beskrivning + "\n")
 		}
 		if len(g.Steg) > 0 {
-			b.WriteString("\n**Körs om när pull requesten mergas:**\n\n")
+			b.WriteString("\n**Runs again when the pull request is merged:**\n\n")
 			for _, s := range g.Steg {
 				b.WriteString("- " + s + "\n")
 			}
@@ -189,7 +189,7 @@ func (m *miljoStore) reviewPR(ctx context.Context, body []byte) error {
 func (m *miljoStore) forgejo() (*forgejoAPI, *miljo.Fjarr, error) {
 	ff, fj := m.loadFjarr()
 	if fj == nil || ff.API == "" {
-		return nil, nil, errors.New("git-servern är inte driftsatt")
+		return nil, nil, errors.New("the Git server is not deployed")
 	}
 	if m.apiClient != nil {
 		return &forgejoAPI{base: ff.API, user: fj.Anvandare, pw: fj.Losenord, hc: m.apiClient}, fj, nil

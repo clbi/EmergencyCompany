@@ -187,10 +187,10 @@ func (st *Store) Enable(schedule string, workloads map[string][]string) error {
 func ParseSchedule(v string) (string, error) {
 	t, err := time.Parse("15:04", strings.ReplaceAll(strings.TrimSpace(v), ".", ":"))
 	if err != nil {
-		return "", errors.New("ange klockslaget som tt:mm, till exempel 01:00")
+		return "", errors.New("enter the time as hh:mm, for example 01:00")
 	}
 	if h := t.Hour(); h == 2 || h == 3 {
-		return "", errors.New("välj en tid utanför 02.00–03.59; då rensar och provar backupvärden förrådet")
+		return "", errors.New("choose a time outside 02:00–03:59; then the backup host prunes and checks the repository")
 	}
 	return t.Format("15:04"), nil
 }

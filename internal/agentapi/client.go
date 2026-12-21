@@ -174,7 +174,7 @@ func (c *Client) putSigned(ctx context.Context, path string, manifest, signature
 		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&e) == nil && e.Message != "" {
 			return &e
 		}
-		return fmt.Errorf("värdagenten svarade %s", resp.Status)
+		return fmt.Errorf("the host agent answered %s", resp.Status)
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
@@ -210,7 +210,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&e) == nil && e.Message != "" {
 			return &e
 		}
-		return fmt.Errorf("värdagenten svarade %s", resp.Status)
+		return fmt.Errorf("the host agent answered %s", resp.Status)
 	}
 	if out == nil || resp.StatusCode == http.StatusNoContent {
 		return nil

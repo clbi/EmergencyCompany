@@ -10,8 +10,8 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 
-const labels = { "foretag.namn": "Företagets namn", "foretag.doman": "Företagets domän" };
-const kinds = { security: "säkerhet", distribution: "distribution", m365: "M365-grupp", team: "team" };
+const labels = { "foretag.namn": "Company name", "foretag.doman": "Company domain" };
+const kinds = { security: "security", distribution: "distribution", m365: "M365 group", team: "team" };
 
 function facts(dl, pairs) {
   dl.replaceChildren(...pairs.filter(([, v]) => v).flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
@@ -26,46 +26,46 @@ function rows(table, list, cells, empty) {
 function render(s) {
   $("checklist").replaceChildren(...s.checklist.map((c) => el("li", {}, c)));
   $("content").hidden = !s.loaded;
-  $("status").textContent = s.loaded ? "Paketet är inläst" : "Inget exportpaket är inläst";
+  $("status").textContent = s.loaded ? "The package is loaded" : "No export package is loaded";
   if (!s.loaded) return;
   const m = s.manifest;
-  facts($("facts"), [["Skapat", new Date(m.created).toLocaleString("sv-SE")], ["Källor", (m.sources || []).join(", ")],
-    ["Verktyg", m.tool ? "ec-export " + m.tool : ""], ["Gammal AD-domän", m.suggestions.adDomain], ["M365-tenant", m.suggestions.tenantDomain]]);
+  facts($("facts"), [["Created", new Date(m.created).toLocaleString("en-GB")], ["Sources", (m.sources || []).join(", ")],
+    ["Tool", m.tool ? "ec-export " + m.tool : ""], ["Old AD domain", m.suggestions.adDomain], ["M365 tenant", m.suggestions.tenantDomain]]);
   $("warnings").replaceChildren(
     ...(s.netWarnings && s.netWarnings.length
-      ? [el("h3", {}, "Nätet krockar med det gamla"), el("ul", {}, ...s.netWarnings.map((w) => el("li", { class: "err" }, w)))] : []),
+      ? [el("h3", {}, "The network clashes with the old one"), el("ul", {}, ...s.netWarnings.map((w) => el("li", { class: "err" }, w)))] : []),
     ...(m.warnings && m.warnings.length
-      ? [el("h3", {}, "Varningar från exporten"), el("ul", {}, ...m.warnings.map((w) => el("li", {}, w)))] : []));
-  facts($("answers"), [...Object.entries(labels).map(([id, l]) => [l, s.answers[id] || ""]), ["Nytt nät (från installationen)", s.subnet || ""]]);
-  if (m.suggestions.subnet) $("answers").append(el("dt", {}, "Gamla nätet"), el("dd", {}, m.suggestions.subnet));
+      ? [el("h3", {}, "Warnings from the export"), el("ul", {}, ...m.warnings.map((w) => el("li", {}, w)))] : []));
+  facts($("answers"), [...Object.entries(labels).map(([id, l]) => [l, s.answers[id] || ""]), ["New network (from the installation)", s.subnet || ""]]);
+  if (m.suggestions.subnet) $("answers").append(el("dt", {}, "Old network"), el("dd", {}, m.suggestions.subnet));
 
-  $("users-sum").textContent = `${s.users} användare i paketet: ${s.importable} kan importeras, ${s.disabled} inaktiverade och ${s.system} inbyggda konton, tjänstekonton eller gäster som inte tas med.`;
-  rows($("groups"), s.groups || [], (g) => [g.name, g.displayName || "", kinds[g.kind] || g.kind || "", String((g.members || []).length)], "Inga grupper.");
+  $("users-sum").textContent = `${s.users} users in the package: ${s.importable} can be imported, ${s.disabled} disabled and ${s.system} built-in accounts, service accounts or guests that are left out.`;
+  rows($("groups"), s.groups || [], (g) => [g.name, g.displayName || "", kinds[g.kind] || g.kind || "", String((g.members || []).length)], "No groups.");
 
-  $("dns-help").textContent = `Poster i zonen ${s.dnsDomain || "(okänd domän)"} som läggs in i den interna DNS:en när DNS-steget körs. Dirigentens egna poster och Microsoft 365 går före.`;
-  rows($("dns"), s.dns || [], (r) => [r.name, r.type, r.value], "Inga poster att ta med.");
-  rows($("dns-internal"), s.dnsInternal || [], (r) => [r.name, r.type, r.value], "Inga.");
+  $("dns-help").textContent = `Records in the zone ${s.dnsDomain || "(unknown domain)"} that are added to the internal DNS when the DNS step runs. The conductor's own records and Microsoft 365 take precedence.`;
+  rows($("dns"), s.dns || [], (r) => [r.name, r.type, r.value], "No records to carry over.");
+  rows($("dns-internal"), s.dnsInternal || [], (r) => [r.name, r.type, r.value], "None.");
   const zones = Object.entries(s.zones || {});
-  $("zones").textContent = zones.length ? "Zoner i paketet: " + zones.map(([n, z]) => `${n} (${z.records} poster${z.reverse ? ", omvänd" : ""})`).join(", ") : "";
+  $("zones").textContent = zones.length ? "Zones in the package: " + zones.map(([n, z]) => `${n} (${z.records} records${z.reverse ? ", reverse" : ""})`).join(", ") : "";
 
-  rows($("dhcp"), s.dhcp || [], (d) => [`${d.subnet}${d.active ? "" : " (inaktivt)"}`, d.name,
-    (d.reservations || []).map((r) => `${r.name} ${r.ip}`).join(", ")], "Ingen DHCP i paketet.");
+  rows($("dhcp"), s.dhcp || [], (d) => [`${d.subnet}${d.active ? "" : " (inactive)"}`, d.name,
+    (d.reservations || []).map((r) => `${r.name} ${r.ip}`).join(", ")], "No DHCP in the package.");
 
   const comps = (s.computers || []).filter((c) => !c.disabled);
   const os = new Map();
-  for (const c of comps) os.set(c.os || "(okänt)", (os.get(c.os || "(okänt)") || 0) + 1);
-  rows($("os"), [...os].sort((a, b) => b[1] - a[1]), ([n, c]) => [n, String(c)], "Inga datorer i paketet.");
+  for (const c of comps) os.set(c.os || "(unknown)", (os.get(c.os || "(unknown)") || 0) + 1);
+  rows($("os"), [...os].sort((a, b) => b[1] - a[1]), ([n, c]) => [n, String(c)], "No computers in the package.");
   const servers = comps.filter((c) => c.server).map((c) => c.name);
-  $("servers").textContent = servers.length ? "Servrar: " + servers.join(", ") : "";
+  $("servers").textContent = servers.length ? "Servers: " + servers.join(", ") : "";
 
   $("m365-card").hidden = !(s.domains || []).length && !(s.licenses || []).length;
-  facts($("m365"), [...(s.domains || []).map((d) => ["Domän", d.name + (d.verified ? " (verifierad)" : "")]),
-    ...(s.licenses || []).map((l) => ["Licens " + l.sku, `${l.consumed} av ${l.enabled} används`])]);
+  facts($("m365"), [...(s.domains || []).map((d) => ["Domain", d.name + (d.verified ? " (verified)" : "")]),
+    ...(s.licenses || []).map((l) => ["Licence " + l.sku, `${l.consumed} of ${l.enabled} in use`])]);
 }
 
 async function load() {
   const r = await fetch("api/export");
-  if (!r.ok) { $("status").textContent = "Kunde inte hämta paketet"; $("status").className = "conn down"; return; }
+  if (!r.ok) { $("status").textContent = "Could not get the package"; $("status").className = "conn down"; return; }
   render(await r.json());
 }
 
@@ -87,10 +87,10 @@ $("upload").addEventListener("submit", async (ev) => {
 
 let armed = false;
 $("remove").addEventListener("click", async () => {
-  if (!armed) { armed = true; $("remove").textContent = "Bekräfta"; return; }
-  armed = false; $("remove").textContent = "Ta bort paketet";
+  if (!armed) { armed = true; $("remove").textContent = "Confirm"; return; }
+  armed = false; $("remove").textContent = "Remove the package";
   await fetch("api/export", { method: "DELETE" });
   await load();
 });
-$("remove").addEventListener("blur", () => { armed = false; $("remove").textContent = "Ta bort paketet"; });
+$("remove").addEventListener("blur", () => { armed = false; $("remove").textContent = "Remove the package"; });
 load();
