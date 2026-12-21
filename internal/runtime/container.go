@@ -220,6 +220,11 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 		}
 	}
 	hash := specHash(w)
+	// Specifikationen sparas så att containern kan skapas om med en ny
+	// avbild i underhållsfönstret (ADR 0021).
+	if err := c.saveSpec(w); err != nil {
+		return agentapi.WorkloadStatus{}, fmt.Errorf("spara specifikationen: %w", err)
+	}
 	out, err := c.run(ctx, "inspect", "--type", "container", "--format",
 		`{{index .Config.Labels "`+labelSpec+`"}} {{.State.Running}}`, Prefix+w.Name)
 	if err == nil {
@@ -415,6 +420,7 @@ func (c *Containers) Remove(ctx context.Context, name string) error {
 	if _, err := c.run(ctx, "rm", "-f", Prefix+name); err != nil {
 		return err
 	}
+	_ = os.Remove(filepath.Join(c.dataRoot(), name, specFile))
 	// Konfigurationen tas bort, men data ligger kvar om tjänsten startas igen.
 	return os.RemoveAll(filepath.Join(c.dataRoot(), name, "etc"))
 }

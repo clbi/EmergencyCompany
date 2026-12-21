@@ -308,7 +308,9 @@ func (u *Unix) updates(ctx context.Context, p klientapi.UpdatePolicy) error {
 		conf := "// Skapad av ec-klient (EmergencyCompany). Ändras i klienthanteringen.\n" +
 			"APT::Periodic::Update-Package-Lists \"1\";\n" +
 			"APT::Periodic::Unattended-Upgrade \"" + on + "\";\n" +
-			"Unattended-Upgrade::Automatic-Reboot \"false\";\n"
+			"Unattended-Upgrade::Automatic-Reboot \"false\";\n" +
+			"// Alla uppdateringar, även från tredjepartsarkiv som datorn har (ADR 0021).\n" +
+			"Unattended-Upgrade::Origins-Pattern { \"origin=*\"; };\n"
 		c1, err := u.writeIfChanged("/etc/apt/apt.conf.d/52ec-uppdateringar", []byte(conf), 0o644)
 		if err != nil {
 			return err
@@ -317,8 +319,15 @@ func (u *Unix) updates(ctx context.Context, p klientapi.UpdatePolicy) error {
 		if err != nil {
 			return err
 		}
-		if c1 || c2 {
+		c3, err := u.flatpak(p, timer)
+		if err != nil {
+			return err
+		}
+		if c1 || c2 || c3 {
 			_, err = u.run(ctx, "systemctl", "daemon-reload")
+		}
+		if err == nil && c3 && p.Automatic {
+			_, err = u.run(ctx, "systemctl", "enable", "--now", "ec-flatpak-uppdatering.timer")
 		}
 		return err
 	case u.has("dnf"):
@@ -337,15 +346,56 @@ func (u *Unix) updates(ctx context.Context, p klientapi.UpdatePolicy) error {
 		if err != nil {
 			return err
 		}
-		if c1 || c2 {
+		c3, err := u.flatpak(p, timer)
+		if err != nil {
+			return err
+		}
+		if c1 || c2 || c3 {
 			if _, err := u.run(ctx, "systemctl", "daemon-reload"); err != nil {
 				return err
 			}
 			_, err = u.run(ctx, "systemctl", "enable", "--now", "dnf-automatic.timer")
+			if err == nil && c3 && p.Automatic {
+				_, err = u.run(ctx, "systemctl", "enable", "--now", "ec-flatpak-uppdatering.timer")
+			}
 		}
 		return err
 	}
 	return errors.New("varken apt-get eller dnf finns; uppdatera datorn själv")
+}
+
+// flatpak lägger till en timer som uppdaterar Flatpak-appar på samma tid
+// som systemet, om Flatpak finns (ADR 0021). Sant betyder att något ändrats.
+func (u *Unix) flatpak(p klientapi.UpdatePolicy, timer string) (bool, error) {
+	if !u.has("flatpak") || !p.Automatic {
+		return false, nil
+	}
+	svc := "# Skapad av ec-klient (EmergencyCompany).\n[Unit]\nDescription=Uppdatera Flatpak-appar\nWants=network-online.target\nAfter=network-online.target\n\n" +
+		"[Service]\nType=oneshot\nExecStart=flatpak update --system --noninteractive -y\n"
+	tm := strings.Replace(timer, "[Timer]\nOnCalendar=\n", "[Unit]\nDescription=Uppdatera Flatpak-appar varje natt\n\n[Timer]\n", 1) + "Persistent=true\n\n[Install]\nWantedBy=timers.target\n"
+	c1, err := u.writeIfChanged("/etc/systemd/system/ec-flatpak-uppdatering.service", []byte(svc), 0o644)
+	if err != nil {
+		return false, err
+	}
+	c2, err := u.writeIfChanged("/etc/systemd/system/ec-flatpak-uppdatering.timer", []byte(tm), 0o644)
+	return c1 || c2, err
+}
+
+// RebootRequired implementerar RebootChecker: Debian och Ubuntu skriver
+// /run/reboot-required, Fedora och RHEL svarar med needs-restarting. macOS
+// startar om själv.
+func (u *Unix) RebootRequired(ctx context.Context) bool {
+	if u.OS != klientapi.Linux {
+		return false
+	}
+	if _, err := os.Stat(u.p("/run/reboot-required")); err == nil {
+		return true
+	}
+	if u.has("needs-restarting") {
+		out, err := u.run(ctx, "needs-restarting", "-r")
+		return err != nil && strings.Contains(string(out)+err.Error(), "Reboot is required")
+	}
+	return false
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9_-]+`)

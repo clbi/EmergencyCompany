@@ -11,12 +11,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/osupdate"
+	"github.com/clbi/emergencycompany/internal/programuppdatering"
+	"github.com/clbi/emergencycompany/internal/release"
+	"github.com/clbi/emergencycompany/internal/version"
 )
 
 // Tider för underhållet.
@@ -33,6 +37,9 @@ type maintHost interface {
 	Info(context.Context) (agentapi.HostInfo, error)
 	Backup(context.Context) (agentapi.BackupStatus, error)
 	Reboot(context.Context) error
+	Restart(context.Context, string) (agentapi.WorkloadStatus, error)
+	Get(context.Context, string) (agentapi.WorkloadStatus, error)
+	InstallProgram(ctx context.Context, manifest, signature []byte, programs string) (agentapi.ProgramResult, error)
 }
 
 // namedHost är en parad värd. Router är den först parade värden.
@@ -51,6 +58,13 @@ type maintenance struct {
 	local      func() agentapi.UpdateStatus
 	rebootSelf func(context.Context) error
 	now        func() time.Time
+	// program ger den hämtade releasen, om det finns en nyare (ADR 0021).
+	// installSelf installerar den på dirigenten och restartSelf startar om
+	// dirigenten med de nya programmen. Nil betyder att programmen inte
+	// uppdateras.
+	program     func() (programuppdatering.Bundle, *release.Manifest, bool)
+	installSelf func(context.Context, programuppdatering.Bundle) error
+	restartSelf func()
 	// poll är hur ofta en värd frågas under omstarten, och down/up hur
 	// länge den får vara på väg ner och upp; backupWait hur länge en
 	// pågående backup får hålla tillbaka omstarten.
@@ -77,10 +91,16 @@ func newMaintenance(env *Env, log *slog.Logger) *maintenance {
 			}
 			return out
 		},
-		local:      func() agentapi.UpdateStatus { return osupdate.Read("/") },
-		rebootSelf: osupdate.Reboot,
-		now:        time.Now,
-		poll:       10 * time.Second, down: 3 * time.Minute, up: 15 * time.Minute, backupWait: 2 * time.Hour,
+		local:   func() agentapi.UpdateStatus { return osupdate.Read("/") },
+		program: env.Programs.Staged,
+		installSelf: func(ctx context.Context, b programuppdatering.Bundle) error {
+			_, err := (&programuppdatering.Installer{Current: version.Version, TempDir: filepath.Join(env.StateDir, "program")}).Install(ctx, b)
+			return err
+		},
+		restartSelf: env.Restart,
+		rebootSelf:  osupdate.Reboot,
+		now:         time.Now,
+		poll:        10 * time.Second, down: 3 * time.Minute, up: 15 * time.Minute, backupWait: 2 * time.Hour,
 	}
 }
 
@@ -170,6 +190,12 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			ordered = append(ordered, h)
 		}
 	}
+	var bundle programuppdatering.Bundle
+	var rel *release.Manifest
+	haveProgram := false
+	if m.program != nil {
+		bundle, rel, haveProgram = m.program()
+	}
 	for _, h := range ordered {
 		ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		info, err := h.C.Info(ictx)
@@ -178,12 +204,40 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			m.log.Warn("underhåll: värden svarar inte, hoppar över den", "värd", h.Name, "fel", err)
 			continue
 		}
+		if haveProgram && release.Newer(rel.Version, info.Version) {
+			if err := m.installProgram(ctx, h, bundle, rel.Version); err != nil {
+				m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", "vardagent", "version", rel.Version, "fel", err)
+				return fmt.Errorf("%s: %w", h.Name, err)
+			}
+			// Tjänsterna med ec-svc väntar nu på omstart.
+			ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			if ni, err := h.C.Info(ictx); err == nil {
+				info = ni
+			}
+			cancel()
+		}
+		if info.Updates != nil {
+			for _, w := range info.Updates.PendingWorkloads {
+				m.restartWorkload(ctx, h, w)
+			}
+		}
 		if info.Updates == nil || !info.Updates.RebootRequired {
 			continue
 		}
 		if err := m.rebootHost(ctx, h, info.Updates.RebootPackages); err != nil {
 			m.log.Error("omstart misslyckades", "värd", h.Name, "fel", err)
 			return fmt.Errorf("%s: %w", h.Name, err)
+		}
+	}
+	if haveProgram && m.installSelf != nil {
+		if err := m.installSelf(ctx, bundle); err != nil && !errors.Is(err, programuppdatering.ErrNotNewer) {
+			m.log.Error("uppdatering misslyckades", "värd", "dirigent", "arbetslast", "dirigent", "version", rel.Version, "fel", err)
+			return err
+		}
+		m.log.Warn("nya program installerade på dirigenten", "version", rel.Version)
+		if s := m.local(); !s.RebootRequired && m.restartSelf != nil {
+			m.restartSelf()
+			return nil
 		}
 	}
 	if s := m.local(); s.RebootRequired {
@@ -194,6 +248,50 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// restartWorkload skapar om en tjänst med dess nya avbild eller ec-svc och
+// väntar tills den kör. En tjänst som inte startar loggas och socd larmar;
+// underhållet fortsätter med nästa.
+func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name string) {
+	m.log.Info("startar om tjänsten med ny version", "värd", h.Name, "arbetslast", name)
+	st, err := h.C.Restart(ctx, name)
+	end := m.now().Add(m.up)
+	for err == nil && st.State != agentapi.Running && m.now().Before(end) {
+		if err = sleep(ctx, m.poll); err != nil {
+			break
+		}
+		st, err = h.C.Get(ctx, name)
+	}
+	if err == nil && st.State != agentapi.Running {
+		err = fmt.Errorf("tjänsten kör inte: %s", st.Detail)
+	}
+	if err != nil {
+		m.log.Error("uppdatering misslyckades", "värd", h.Name, "arbetslast", name, "fel", err)
+	}
+}
+
+// installProgram skickar programmen till värden och väntar tills
+// värdagenten svarar med den nya versionen.
+func (m *maintenance) installProgram(ctx context.Context, h namedHost, b programuppdatering.Bundle, want string) error {
+	m.log.Info("uppdaterar programmen på värden", "värd", h.Name, "version", want)
+	if _, err := h.C.InstallProgram(ctx, b.Manifest, b.Signature, b.Programs); err != nil {
+		return err
+	}
+	end := m.now().Add(m.down + m.up)
+	for m.now().Before(end) {
+		if err := sleep(ctx, m.poll); err != nil {
+			return err
+		}
+		ictx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		info, err := h.C.Info(ictx)
+		cancel()
+		if err == nil && info.Version == want {
+			m.log.Info("värdagenten kör den nya versionen", "värd", h.Name, "version", want)
+			return nil
+		}
+	}
+	return fmt.Errorf("värdagenten svarade inte med version %s", want)
 }
 
 // rebootHost väntar ut en pågående backup, startar om värden och väntar

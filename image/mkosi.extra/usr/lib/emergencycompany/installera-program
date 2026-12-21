@@ -1,0 +1,67 @@
+#!/bin/sh
+# Lägger våra program på plats: från bin/ när imagen byggs, och från en ny
+# release när den driftsatta miljön uppdateras (ADR 0021).
+#
+#   installera-program KÄLLA [ROT]
+#
+# KÄLLA är innehållet i bin/ (ec-program-linux-amd64.tar.zst uppackad). Varje
+# fil skrivs bredvid den gamla och byter sedan namn, så att program och
+# tjänster som kör behåller den gamla filen tills de startas om. Den förra
+# versionen av dirigent och vardagent sparas som .forra.
+set -eu
+src=${1:?ange katalogen med programmen}
+root=${2:-}
+bin=$root/usr/local/bin
+lib=$root/usr/lib/emergencycompany
+r=$lib/rootfs
+
+# put KÄLLA MÅL LÄGE: kopiera och byt namn, så att en körande fil inte skrivs över.
+put() {
+	[ "$(readlink -f "$1")" = "$(readlink -f "$2" 2>/dev/null || echo -)" ] && return 0
+	install -d -m 0755 "$(dirname "$2")"
+	cp "$1" "$2.ny"
+	chmod "$3" "$2.ny"
+	mv -f "$2.ny" "$2"
+}
+
+# Programmen på maskinen: dirigent, vardagent, ec-svc, ec-install med flera.
+for f in "$src"/*; do
+	[ -f "$f" ] || continue
+	n=$(basename "$f")
+	case $n in cccp-server) continue ;; esac
+	case $n in dirigent | vardagent)
+		[ -f "$bin/$n" ] && [ "$(readlink -f "$f")" != "$(readlink -f "$bin/$n")" ] && cp -p "$bin/$n" "$bin/$n.forra"
+		;;
+	esac
+	put "$f" "$bin/$n" 0755
+done
+
+# Rotkatalogen för de inbyggda tjänsterna (ADR 0005): ec-svc, socd,
+# CCCP-servern och restic.
+for n in ec-svc socd cccp-server restic; do
+	[ -f "$src/$n" ] && put "$src/$n" "$r/$n" 0755
+done
+# Granskningsverktyget för dirigent, värdar och klienter (ADR 0017).
+if [ -f "$src/cccp/wincompliance-tool.zip" ]; then
+	put "$src/cccp/wincompliance-tool.zip" "$lib/cccp/wincompliance-tool.zip" 0644
+	put "$src/cccp/wincompliance-tool.zip" "$r/cccp/wincompliance-tool.zip" 0644
+fi
+# Det klienthanteringen delar ut till Windows (ADR 0008) och till Mac och
+# Linux (ADR 0015), och wimboot för nätverksinstallationen.
+if [ -d "$src/windows" ]; then
+	for f in "$src"/windows/*; do
+		[ -f "$f" ] || continue
+		n=$(basename "$f")
+		if [ "$n" = wimboot ]; then
+			put "$f" "$lib/wimboot" 0644
+		else
+			put "$f" "$r/windows/$n" 0644
+		fi
+	done
+fi
+if [ -d "$src/klienter" ]; then
+	for f in "$src"/klienter/*; do
+		[ -f "$f" ] && put "$f" "$r/klienter/$(basename "$f")" 0644
+	done
+fi
+exit 0

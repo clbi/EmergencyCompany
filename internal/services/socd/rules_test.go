@@ -122,6 +122,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 	rec("ec-backuplager", "INFO", "backupdisk isatt", map[string]any{"disk": "EC-BACKUP-2", "component": "backuplager"})
 	rec("dirigent", "WARN", "ingen säkerhetsuppdatering", map[string]any{"värd": "vard2", "senast": "2026-12-15 04:12", "component": "dirigent"})
 	rec("dirigent", "ERROR", "omstart misslyckades", map[string]any{"värd": "router", "fel": "värden svarade inte inom 15m0s efter omstarten", "component": "dirigent"})
+	rec("dirigent", "ERROR", "uppdatering misslyckades", map[string]any{"värd": "router", "arbetslast": "chatt", "fel": "tjänsten kör inte: exited", "component": "dirigent"})
 	for range 3 {
 		rec("ec-backuplager", "WARN", "nekad klient", map[string]any{"från": "10.20.0.66:4444", "component": "backuplager"})
 	}
@@ -160,6 +161,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"Backuplagret nekade en okänd klient",
 		"vard2 har inte fått säkerhetsuppdateringar på tre dygn",
 		"Omstarten av router i underhållsfönstret misslyckades",
+		"Uppdateringen av chatt på router misslyckades",
 	}
 	var alerts string
 	deadline := time.Now().Add(15 * time.Second)

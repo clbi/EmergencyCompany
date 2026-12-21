@@ -1,0 +1,16 @@
+#!/bin/sh
+# Återställer förra versionen av dirigent eller vardagent när den nya inte
+# startar efter en uppdatering (ADR 0021). Körs av ec-forra@.service när
+# ec-<program>.service har misslyckats för många gånger.
+set -eu
+p=${1:?ange programmet}
+case $p in dirigent | vardagent) ;; *) echo "okänt program $p" >&2; exit 1 ;; esac
+bin=/usr/local/bin/$p
+if [ ! -x "$bin.forra" ]; then
+	echo "$p startar inte och det finns ingen förra version att återställa" >&2
+	exit 1
+fi
+mv -f "$bin.forra" "$bin"
+echo "uppdatering misslyckades: $p startade inte, förra versionen är återställd" >&2
+systemctl reset-failed "ec-$p.service"
+systemctl start "ec-$p.service"

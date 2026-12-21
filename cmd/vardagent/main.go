@@ -32,6 +32,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/osupdate"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/programuppdatering"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/vardagent"
 	"github.com/clbi/emergencycompany/internal/vardbackup"
@@ -73,13 +74,18 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 	rt := runtime.Multi{}
 	var apiRT runtime.Runtime = rt
 	kinds := []agentapi.Kind{}
+	var images *vardagent.ImageUpdater
 	if _, err := exec.LookPath(ctrBinary); err == nil {
-		rt[agentapi.Container] = &runtime.Containers{
+		ctrs := &runtime.Containers{
 			Binary:        ctrBinary,
 			ServiceRootfs: serviceRootfs,
 			DataRoot:      filepath.Join(stateDir, "workloads"),
 		}
+		rt[agentapi.Container] = ctrs
 		kinds = append(kinds, agentapi.Container)
+		// Avbilderna hämtas på nytt varje natt (ADR 0021).
+		images = &vardagent.ImageUpdater{C: ctrs, Log: log, Hour: 4}
+		go images.Run(ctx)
 	}
 	if _, err := exec.LookPath("virsh"); err == nil {
 		rt[agentapi.VM] = &runtime.VMs{}
@@ -92,6 +98,9 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 			log.Warn("kan inte lista nätverkskort", "fel", err)
 		}
 		upd := osupdate.Read("/")
+		if images != nil {
+			upd.PendingWorkloads = images.Pending(ctx)
+		}
 		return agentapi.HostInfo{Hostname: h, Version: version.Version, CPUs: goruntime.NumCPU(), MemoryMB: memoryMB(), Kinds: kinds,
 			Interfaces: ifs, Nameservers: hostnet.Default.Nameservers(), Updates: &upd}
 	}
@@ -155,15 +164,19 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool string, ttys []str
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: vardagent.Handler(apiRT, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithReboot(osupdate.Reboot), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
-			err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
-			if err == nil {
-				go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()
-			}
-			return err
-		}), vardagent.WithCCCP(func(c agentapi.CCCP) error {
-			return cccp.Configure(cccpscan.Settings{Server: c.Server, Token: c.Token, CA: c.CA, Address: c.Address})
-		})),
+		Handler: vardagent.Handler(apiRT, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithReboot(osupdate.Reboot),
+			vardagent.WithProgram(&programuppdatering.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
+				// systemd startar värdagenten igen med de nya programmen (Restart=always).
+				os.Exit(0)
+			}), vardagent.WithBackup(backup), vardagent.WithLogging(func(l agentapi.Logging) error {
+				err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
+				if err == nil {
+					go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()
+				}
+				return err
+			}), vardagent.WithCCCP(func(c agentapi.CCCP) error {
+				return cccp.Configure(cccpscan.Settings{Server: c.Server, Token: c.Token, CA: c.CA, Address: c.Address})
+			})),
 		TLSConfig:         tlsConf,
 		ReadHeaderTimeout: 10 * time.Second,
 	}

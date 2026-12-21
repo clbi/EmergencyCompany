@@ -64,7 +64,15 @@ func main() {
 			fmt.Println("ec-klient är installerad och checkar in hos", *server)
 		}
 	case "run":
-		err = runService(func(ctx context.Context) error { return newAgent(*dir).Run(ctx) })
+		err = runService(func(ctx context.Context) error {
+			a := newAgent(*dir)
+			// Tjänsten byter ut sig själv när klienthanteringen har en ny
+			// version, och startas sedan om av tjänstehanteraren (ADR 0021).
+			if exe, err := os.Executable(); err == nil && *sim == "" {
+				a.Exe = exe
+			}
+			return a.Run(ctx)
+		})
 	case "checkin":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()

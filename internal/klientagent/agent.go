@@ -52,6 +52,12 @@ type System interface {
 	InstallSocd(ctx context.Context, exe, dir string, s klientapi.Socd) error
 }
 
+// RebootChecker säger om datorn väntar på omstart efter uppdateringar
+// (ADR 0021).
+type RebootChecker interface {
+	RebootRequired(ctx context.Context) bool
+}
+
 // Configurer är det Mac och Linux har utöver System: företagets CA,
 // uppdateringar, Wi-Fi, utdelningar och bokmärken (ADR 0015). Den ger ett
 // fel per sak som inte gick.
@@ -80,6 +86,9 @@ type Agent struct {
 	Now   func() time.Time
 	Addrs func() []netip.Addr
 	Probe func(ctx context.Context, addr, name string) error
+	// Exe är agentens program, som byts ut när klienthanteringen har en ny
+	// version (ADR 0021). Tom betyder att agenten inte uppdaterar sig själv.
+	Exe string
 
 	cfg            Config
 	client         *http.Client
@@ -266,11 +275,17 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 	rep.LocalAdmin = a.secretsState().AdminName
 	rep.BitLocker = a.bitlockerStatus
 	rep.VPN = a.vpnReport()
+	if r, ok := a.Sys.(RebootChecker); ok {
+		rep.RebootRequired = r.RebootRequired(ctx)
+	}
 	var in klientapi.Instructions
 	if err := a.post(ctx, a.client, "/v1/checkin", rep, &in); err != nil {
 		return 0, fmt.Errorf("incheckning: %w", err)
 	}
 	a.errors = nil
+	if a.selfUpdate(ctx, in.Agent) {
+		return 0, ErrUpdated
+	}
 	a.apply(ctx, in)
 	next := time.Duration(in.CheckinSeconds) * time.Second
 	if next < time.Minute {
@@ -342,13 +357,16 @@ func (a *Agent) apply(ctx context.Context, in klientapi.Instructions) {
 	a.localAdmin(ctx, in.LocalAdmin)
 	a.bitLocker(ctx, in.BitLocker)
 	a.setVPN(in.VPN)
-	if in.Socd != nil && !a.Sys.SocdInstalled() {
+	inst := a.loadInstalled()
+	if in.Socd != nil && needsInstall(a.Sys.SocdInstalled(), &inst.Socd, in.Socd.AgentSHA256) {
 		if err := a.installSocd(ctx, *in.Socd); err != nil {
 			a.fail("socd-agent: %v", err)
 		} else {
-			a.log().Info("socd-agent installerad", "server", in.Socd.Server)
+			inst.Socd = strings.ToLower(in.Socd.AgentSHA256)
+			a.log().Info("socd-agent installerad", "server", in.Socd.Server, "sha256", in.Socd.AgentSHA256)
 		}
 	}
+	a.saveInstalled(inst)
 }
 
 // packagesFile minns SHA-256 för filen som varje uppdaterat paket senast
@@ -513,6 +531,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	wait := 15 * time.Second
 	for {
 		next, err := a.Checkin(ctx)
+		if errors.Is(err, ErrUpdated) {
+			return err
+		}
 		if err != nil {
 			a.log().Warn("incheckningen misslyckades", "fel", err)
 			next, wait = wait, min(2*wait, 5*time.Minute)

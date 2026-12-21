@@ -93,6 +93,10 @@ function updatesFacts(u, maintenance) {
   if (!u.apt) return [el("dt", {}, "Uppdateringar"), el("dd", { class: "err" }, "installerad från ett äldre USB-minne utan apt; installera om för att få säkerhetsuppdateringar")];
   const old = !u.lastUpgrade || Date.now() - new Date(u.lastUpgrade) > 72 * 3600000;
   const out = [el("dt", {}, "Uppdateringar"), el("dd", { class: old ? "err" : "" }, "säkerhetsuppdateringar " + (u.lastUpgrade ? when(u.lastUpgrade) : "aldrig installerade") + (old ? " (för gammalt, kontrollera internetanslutningen)" : ""))];
+  if (u.pendingWorkloads && u.pendingWorkloads.length) {
+    const at = maintenance ? new Date(maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
+    out.push(el("dt", {}, "Ny version"), el("dd", {}, `${u.pendingWorkloads.join(", ")} startas om ${at}`));
+  }
   if (u.rebootRequired) {
     const at = maintenance ? new Date(maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
     out.push(el("dt", {}, "Omstart"), el("dd", {}, `väntar, görs ${at}` + (u.rebootPackages && u.rebootPackages.length ? ` (${u.rebootPackages.join(", ")})` : "")));
@@ -101,12 +105,18 @@ function updatesFacts(u, maintenance) {
 }
 
 function renderConductor(c) {
+  const at = c.maintenance ? new Date(c.maintenance).toLocaleString("sv-SE", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "i underhållsfönstret";
+  let release = c.releaseError ? `kan inte hämta: ${c.releaseError}` : (c.checked ? `senast kontrollerad ${when(c.checked)}` : "inte kontrollerad än");
+  if (c.available) release = `${c.available} är hämtad och installeras ${at}`;
   $("conductor").replaceChildren(el("dl", { class: "facts" },
     el("dt", {}, "Version"), el("dd", {}, c.version || "–"),
+    el("dt", {}, "Ny version"), el("dd", { class: c.releaseError && !c.available ? "err" : "" }, release),
     ...updatesFacts(c.updates, c.maintenance)));
 }
 
 let maintenanceAt = null;
+// agentVersion är dirigentens version; klientagenterna uppdateras till den.
+let agentVersion = "";
 
 function renderHosts(hosts) {
   const root = $("hosts");
@@ -194,7 +204,9 @@ function renderClients(clients, note) {
     const stale = c.lastSeen && Date.now() - new Date(c.lastSeen) > 30 * 60000;
     body.append(el("tr", { class: c.revoked ? "disabled" : (errors.length ? "bad" : "") },
       el("td", { class: "nowrap" }, c.hostname + (c.revoked ? " (spärrad)" : "")),
-      el("td", {}, [r.os, r.osVersion].filter(Boolean).join(" ") || "–"),
+      el("td", {}, ([r.os, r.osVersion].filter(Boolean).join(" ") || "–") + (r.rebootRequired ? " (väntar på omstart)" : "")),
+      el("td", { class: "nowrap" + (r.agentVersion && agentVersion && r.agentVersion !== agentVersion ? " err" : ""),
+        title: r.agentVersion && agentVersion && r.agentVersion !== agentVersion ? `gammal; uppdateras till ${agentVersion} vid nästa incheckning` : "" }, r.agentVersion || "–"),
       el("td", { class: stale ? "err" : "" }, when(c.lastSeen)),
       el("td", { class: "mono nowrap" }, (r.addresses || []).join(", ") || "–"),
       el("td", {}, r.socd ? "ja" : "nej"),
@@ -218,6 +230,7 @@ async function load() {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const v = await r.json();
     maintenanceAt = v.conductor && v.conductor.maintenance;
+    agentVersion = v.conductor && v.conductor.version !== "dev" ? v.conductor.version : "";
     if (v.conductor) renderConductor(v.conductor);
     renderHosts(v.hosts);
     renderCandidates(v.candidates);

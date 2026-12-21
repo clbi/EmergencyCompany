@@ -58,6 +58,9 @@ type Report struct {
 	BitLocker  string `json:"bitlocker,omitempty"`
 	// VPN är datorns VPN-tunnel (ADR 0018).
 	VPN *VPNStatus `json:"vpn,omitempty"`
+	// RebootRequired betyder att installerade uppdateringar väntar på att
+	// datorn startas om (ADR 0021).
+	RebootRequired bool `json:"rebootRequired,omitempty"`
 }
 
 // Lägen för datorns VPN-tunnel.
@@ -117,6 +120,9 @@ type Instructions struct {
 	// VPN är datorns VPN-tunnel, som är uppe hela tiden utom på kontorets
 	// nät (ADR 0018). Saknas den tas tunneln bort.
 	VPN *VPN `json:"vpn,omitempty"`
+	// Agent är klientagenten för datorns plattform. Har datorn en annan
+	// version byter agenten ut sig själv (ADR 0021).
+	Agent *AgentUpdate `json:"agent,omitempty"`
 
 	// Fälten nedan gäller Mac och Linux (ADR 0015). Windows får sina
 	// motsvarigheter via setup.ps1, registret och Samba AD.
@@ -162,6 +168,13 @@ type VPN struct {
 	Office    []string `json:"office,omitempty"`
 	Probe     string   `json:"probe,omitempty"` // ip:port, till exempel 10.20.0.17:443
 	ProbeName string   `json:"probeName,omitempty"`
+}
+
+// AgentUpdate är den klientagent som klienthanteringen delar ut.
+type AgentUpdate struct {
+	Version string `json:"version"`
+	URL     string `json:"url"`
+	SHA256  string `json:"sha256"`
 }
 
 // Hardening är ett skript som härdar datorn (ADR 0016). Agenten kör det

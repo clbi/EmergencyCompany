@@ -52,17 +52,40 @@ func installService() error {
 		}
 	}
 	defer func() { _ = s.Close() }()
-	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
-		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
-		{Type: mgr.ServiceRestart, Delay: time.Minute},
-		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
-	}, 24*3600)
+	setRecovery(s)
 	if err := s.Start(); err != nil {
 		// I Windows-installationens specialize-steg kan tjänsten inte alltid
 		// startas; den startar vid nästa uppstart.
 		fmt.Fprintln(os.Stderr, "tjänsten startar vid nästa uppstart:", err)
 	}
 	return nil
+}
+
+// setRecovery startar om tjänsten när den kraschar, och när den avslutas
+// med fel, som den gör efter att ha bytt ut sig själv (ADR 0021).
+func setRecovery(s *mgr.Service) {
+	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: 10 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: time.Minute},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Minute},
+	}, 24*3600)
+	_ = s.SetRecoveryActionsOnNonCrashFailures(true)
+}
+
+// ensureRecovery ställer in omstarten för en tjänst som installerats av en
+// äldre agent.
+func ensureRecovery() {
+	m, err := mgr.Connect()
+	if err != nil {
+		return
+	}
+	defer func() { _ = m.Disconnect() }()
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		return
+	}
+	defer func() { _ = s.Close() }()
+	setRecovery(s)
 }
 
 func copyFile(src, dst string) error {
@@ -117,6 +140,7 @@ func (h handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<-
 // runService kör agenten som Windows-tjänst, eller i förgrunden.
 func runService(run func(context.Context) error) error {
 	if is, err := svc.IsWindowsService(); err == nil && is {
+		ensureRecovery()
 		return svc.Run(serviceName, handler{run: run})
 	}
 	return run(context.Background())

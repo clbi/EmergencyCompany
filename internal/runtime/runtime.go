@@ -41,6 +41,12 @@ type Runtime interface {
 	Remove(ctx context.Context, name string) error
 }
 
+// Restarter är en runtime som kan skapa om en arbetslast med nyaste
+// avbilden (ADR 0021).
+type Restarter interface {
+	Restart(ctx context.Context, name string) (agentapi.WorkloadStatus, error)
+}
+
 // LogReader är en runtime som kan visa en arbetslasts senaste loggrader.
 type LogReader interface {
 	Logs(ctx context.Context, name string, lines int) (string, error)
@@ -149,6 +155,21 @@ func (m Multi) Logs(ctx context.Context, name string, lines int) (string, error)
 		return lr.Logs(ctx, name, lines)
 	}
 	return "", ErrNotFound
+}
+
+// Restart implementerar Restarter för de runtimes som kan.
+func (m Multi) Restart(ctx context.Context, name string) (agentapi.WorkloadStatus, error) {
+	for _, r := range m {
+		if _, err := r.Get(ctx, name); err != nil {
+			continue
+		}
+		rs, ok := r.(Restarter)
+		if !ok {
+			return agentapi.WorkloadStatus{}, fmt.Errorf("arbetslasten %q kan inte skapas om", name)
+		}
+		return rs.Restart(ctx, name)
+	}
+	return agentapi.WorkloadStatus{}, ErrNotFound
 }
 
 // Remove implementerar Runtime.

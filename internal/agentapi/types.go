@@ -199,6 +199,9 @@ type UpdateStatus struct {
 	// dirigenten gör i underhållsfönstret. RebootPackages är paketen.
 	RebootRequired bool     `json:"rebootRequired,omitempty"`
 	RebootPackages []string `json:"rebootPackages,omitempty"`
+	// PendingWorkloads är arbetslaster som har en nyare avbild eller ec-svc
+	// än den de startade med, och som startas om i underhållsfönstret.
+	PendingWorkloads []string `json:"pendingWorkloads,omitempty"`
 }
 
 // Interface är ett nätverkskort på värden.

@@ -110,7 +110,10 @@ func run(listen, stateDir, cccpTool string, ttys []string) error {
 	go env.watchBackuplager(ctx)
 	backups := newBackupRunner(env, log)
 	go backups.Run(ctx)
-	// Omstarter efter säkerhetsuppdateringar söndagar 05.00 (ADR 0021).
+	// Nya program från releasen och omstarter efter säkerhetsuppdateringar
+	// söndagar 05.00 (ADR 0021).
+	env.Programs = newProgramUpdates(stateDir, log)
+	go env.Programs.Run(ctx)
 	go newMaintenance(env, log).Run(ctx)
 
 	eng, err := plan.New(Steps(env), plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}, log)

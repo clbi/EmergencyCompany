@@ -99,6 +99,10 @@ func UpdateValues(u klientapi.UpdatePolicy) []klientapi.RegistryValue {
 		dword(auKey, "ScheduledInstallDay", 0),
 		dword(auKey, "ScheduledInstallTime", u.Hour),
 		dword(auKey, "NoAutoRebootWithLoggedOnUsers", 1),
+		// Microsofts andra program (Office, .NET med flera) via Windows
+		// Update, och appar från Microsoft Store (ADR 0021).
+		dword(auKey, "AllowMUUpdateService", 1),
+		dword(`SOFTWARE\Policies\Microsoft\WindowsStore`, "AutoDownload", 4),
 	}
 	if u.DeferFeatureDays > 0 {
 		vals = append(vals, dword(wuKey, "DeferFeatureUpdates", 1), dword(wuKey, "DeferFeatureUpdatesPeriodInDays", u.DeferFeatureDays))
