@@ -58,5 +58,9 @@ install -d -m 2755 -g systemd-journal /var/log/journal 2>/dev/null || install -d
 sed -i -E 's/^max_log_file[[:space:]]*=.*/max_log_file = 32/' /etc/audit/auditd.conf
 systemctl enable auditd.service
 
+# AppArmor laddar Ubuntus profiler vid start. Podman ger då varje container
+# profilen containers-default och libvirt varje VM en egen profil (ADR 0016).
+systemctl enable apparmor.service
+
 # Tjänster som inte behövs.
 systemctl disable avahi-daemon.service avahi-daemon.socket cups.service cups.socket 2>/dev/null || true

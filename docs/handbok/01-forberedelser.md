@@ -21,12 +21,13 @@
 
 ## Skriva imagen till USB-minnet
 
-Imagen byggs av GitHub Actions (arbetsflödet USB-image) som `emergencycompany.raw.zst`.
+Hämta alla filer `emergencycompany.raw.zst.00`, `.01` … från den senaste releasen på [releasesidan](https://github.com/clbi/EmergencyCompany/releases/latest). En ny release byggs varje natt när koden ändrats och annars varje vecka.
 
 ```sh
-zstd -d emergencycompany.raw.zst
-sudo dd if=emergencycompany.raw of=/dev/sdX bs=4M conv=fsync status=progress
+cat emergencycompany.raw.zst.* | zstd -d | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
+
+Ett äldre USB-minne fungerar också: om maskinen har internet när den startar hämtar installationsprogrammet den senaste versionen (se [installationen](02-installation.md#installationsprogrammet)).
 
 Kontrollera med `lsblk` att `/dev/sdX` verkligen är USB-minnet.
 

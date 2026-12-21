@@ -1,9 +1,9 @@
 name: USB-image
 
 on:
+  # Releaser byggs av release.yml (ADR 0019); det här arbetsflödet provar
+  # bygget i pull requests och kan köras manuellt.
   workflow_dispatch:
-  push:
-    tags: ["v*"]
   # Bygg också när något som påverkar imagen ändras, så att trasiga byggen
   # upptäcks innan de mergas.
   pull_request:

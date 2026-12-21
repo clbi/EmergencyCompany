@@ -10,6 +10,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -17,8 +19,10 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/clbi/emergencycompany/internal/installer"
+	"github.com/clbi/emergencycompany/internal/release"
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
@@ -49,6 +53,12 @@ func main() {
 type ui struct {
 	in  *bufio.Reader
 	out io.Writer
+	// checked är sant när sökningen efter en nyare version är gjord, och
+	// latest är den nyare versionen om teknikern valt att installera den.
+	checked bool
+	latest  *release.Manifest
+	client  *release.Client
+	label   string
 }
 
 func (u *ui) printf(format string, a ...any) { _, _ = fmt.Fprintf(u.out, format, a...) }
@@ -94,6 +104,11 @@ func (u *ui) run(ctx context.Context) error {
 	u.printf("  EmergencyCompany %s – installation\n", version.Version)
 	u.printf("==============================================\n")
 
+	if !u.checked {
+		u.checkLatest(ctx)
+		u.checked = true
+	}
+
 	boot, err := installer.BootDisk(ctx, "/sys")
 	if err != nil {
 		return err
@@ -125,6 +140,10 @@ func (u *ui) run(ctx context.Context) error {
 		return err
 	}
 	disk := disks[di]
+	if u.latest != nil && disk.SizeBytes < u.latest.Image.Size {
+		u.printf("\nDisken är för liten för den nya versionen (%s). USB-minnets version installeras.\n", installer.HumanSize(u.latest.Image.Size))
+		u.latest = nil
+	}
 
 	def := "dirigent"
 	if cfg.Role == installer.Vard {
@@ -150,6 +169,11 @@ func (u *ui) run(ctx context.Context) error {
 	}
 
 	u.printf("\nSammanfattning\n")
+	if u.latest != nil {
+		u.printf("  Version:   %s (hämtas från internet)\n", u.latest.Version)
+	} else {
+		u.printf("  Version:   %s (från USB-minnet)\n", version.Version)
+	}
 	u.printf("  Roll:      %s\n", cfg.Role)
 	u.printf("  Disk:      %s\n", disk)
 	u.printf("  Värdnamn:  %s\n", cfg.Hostname)
@@ -187,18 +211,98 @@ func (u *ui) run(ctx context.Context) error {
 		Progress: func(done, total int64) {
 			pct := int(done * 100 / total)
 			bar := strings.Repeat("#", pct/4) + strings.Repeat(".", 25-pct/4)
-			u.printf("\r  Kopierar [%s] %3d%%  %s av %s ", bar, pct, installer.HumanSize(done), installer.HumanSize(total))
+			u.printf("\r  %s [%s] %3d%%  %s av %s ", u.label, bar, pct, installer.HumanSize(done), installer.HumanSize(total))
 		},
 	}
 	u.printf("\n")
-	if err := in.Install(ctx, boot, disk.Name, cfg); err != nil {
-		return err
+	if u.latest != nil {
+		u.label = "Hämtar"
+		err := u.installLatest(ctx, in, boot, disk.Name, cfg)
+		if errors.Is(err, installer.ErrSource) && ctx.Err() == nil {
+			u.printf("\n\nHämtningen av den nya versionen misslyckades: %v\nUSB-minnets version installeras i stället.\n\n", err)
+			u.latest = nil
+		} else if err != nil {
+			return err
+		}
 	}
-	u.printf("\n\nInstallationen är klar. Ta ut USB-minnet och tryck Enter för att starta om.\n")
+	if u.latest == nil {
+		u.label = "Kopierar"
+		if err := in.Install(ctx, boot, disk.Name, cfg); err != nil {
+			return err
+		}
+	}
+	u.printf("\n\nInstallationen är klar.")
+	if u.latest != nil {
+		u.printf(" Maskinen har nu version %s.\nUSB-minnet har den äldre versionen %s; skriv gärna om det med den nya (se handboken).", u.latest.Version, version.Version)
+	}
+	u.printf("\nTa ut USB-minnet och tryck Enter för att starta om.\n")
 	if _, err := u.in.ReadString('\n'); err != nil {
 		return err
 	}
 	return exec.Command("systemctl", "reboot").Run()
+}
+
+// checkLatest söker efter en nyare signerad release på internet (ADR 0019).
+// Utan internet, eller om något inte stämmer, installeras USB-minnets version.
+func (u *ui) checkLatest(ctx context.Context) {
+	if release.PublicKey == "" {
+		u.printf("\nDen här imagen är byggd utan releasenyckel och söker inte efter nyare versioner.\n")
+		return
+	}
+	u.client = &release.Client{HTTP: &http.Client{Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+	}}}
+	u.printf("\nSöker efter en nyare version på internet ...\n")
+	// Nätverket kan behöva några sekunder på sig att få en adress via DHCP.
+	deadline := time.Now().Add(30 * time.Second)
+	var m *release.Manifest
+	var err error
+	for {
+		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		m, err = u.client.Latest(cctx)
+		cancel()
+		if err == nil || errors.Is(err, release.ErrSignature) || time.Now().After(deadline) || ctx.Err() != nil {
+			break
+		}
+		time.Sleep(3 * time.Second)
+	}
+	switch {
+	case errors.Is(err, release.ErrSignature):
+		u.printf("VARNING: versionsfilen på internet är inte signerad med projektets nyckel. USB-minnets version %s installeras.\n", version.Version)
+		return
+	case err != nil:
+		u.printf("Ingen kontakt med releasesidan (%v).\nUSB-minnets version %s installeras.\n", err, version.Version)
+		return
+	case !m.HasImage() || !release.Newer(m.Version, version.Version):
+		u.printf("USB-minnet har den senaste versionen (%s).\n", version.Version)
+		return
+	}
+	u.printf("\nEn nyare version finns: %s, byggd %s. USB-minnet har %s.\n",
+		m.Version, m.Built.Local().Format("2006-01-02"), version.Version)
+	a, err := u.ask(fmt.Sprintf("Installera den nya versionen? Den hämtas under installationen (%s). Svara J eller N", installer.HumanSize(m.Image.Size)), "J")
+	if err != nil {
+		return
+	}
+	if strings.EqualFold(a, "n") || strings.EqualFold(a, "nej") {
+		u.printf("USB-minnets version %s installeras.\n", version.Version)
+		return
+	}
+	u.latest = m
+}
+
+// installLatest hämtar den nya versionen och skriver den direkt till disken.
+// Varje del och hela imagen kontrolleras mot den signerade versionsfilen;
+// ett fel ger installer.ErrSource, och då installeras USB-minnet i stället.
+func (u *ui) installLatest(ctx context.Context, in *installer.Installer, boot, target string, cfg installer.Config) error {
+	img, err := u.client.OpenImage(ctx, u.latest)
+	if err != nil {
+		return fmt.Errorf("%w: %w", installer.ErrSource, err)
+	}
+	defer func() { _ = img.Close() }()
+	return in.InstallFrom(ctx, installer.Source{R: img, Size: img.Size(), Name: "version " + u.latest.Version}, boot, target, cfg)
 }
 
 // nic frågar vilket kort som går till företagets nät, om det finns flera.

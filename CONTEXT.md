@@ -55,6 +55,10 @@ Den uppackade Windows-ISO:n på en värd, som både Windows-VM:ar och nätverksi
 **Svarsfil**
 `autounattend.xml` som dirigenten skriver för varje Windows-installation, så att installationen går utan frågor.
 
+**Release**
+En version av USB-imagen på GitHubs releasesida, till exempel `v2026.12.21`, byggd varje natt när koden ändrats och annars varje vecka. Har en signerad **versionsfil** (`manifest.json`). Installationsprogrammet installerar den senaste releasen om den är nyare än USB-minnet och maskinen har internet (ADR 0019).
+_Undvik_: build, artefakt.
+
 **Klienthantering**
 Den egna tjänsten som håller företagets Windows-, Mac- och Linux-datorer uppdaterade och ger dem policyer, program, företagets CA, Wi-Fi och utdelningar.
 _Undvik_: MDM, Intune, SCCM.

@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: go-direktivet är kvar på 1.24
+        # Beroenden som kräver en nyare Go ska inte mergas av Dependabot (ADR 0019).
+        run: grep -qx 'go 1.24' go.mod
       - name: Testverktyg
         run: sudo apt-get update && sudo apt-get install -y eapoltest
       - name: Test

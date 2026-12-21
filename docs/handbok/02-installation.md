@@ -35,7 +35,13 @@ Använd inte .4–.99 till annat än fasta adresser du själv håller reda på (
 
 ## Installationsprogrammet
 
-Starta maskinen från USB-minnet (ofta F12, F11 eller Esc för startmenyn). Installationsprogrammet visas direkt på skärmen. Frågorna:
+Starta maskinen från USB-minnet (ofta F12, F11 eller Esc för startmenyn). Installationsprogrammet visas direkt på skärmen.
+
+Först söker det i upp till 30 sekunder efter en nyare version på internet. Om det finns en, och den är signerad av projektet, frågar det om den ska installeras i stället för USB-minnets version; svara Enter (ja). Den hämtas under installationen (knappt 2 GB). Utan internet, eller om hämtningen misslyckas, installeras USB-minnets version.
+
+**Samma version på alla maskiner.** Värden har internet via WAN-kortet och får därför den nya versionen, medan dirigenten oftast inte har det. Koppla dirigenten till internet under installationen (till exempel med värdens WAN-kabel, innan värden installeras), eller skriv om USB-minnet med den senaste releasen. Versionen står överst i installationsprogrammet och i sammanfattningen.
+
+Frågorna:
 
 1. **Vilken roll ska maskinen ha?** *Dirigent* visar gränssnittet och bygger upp miljön. *Värd* kör företagets tjänster och virtuella maskiner.
 2. **Vilken disk ska systemet installeras på?** Allt på disken raderas. USB-minnet visas inte i listan.
