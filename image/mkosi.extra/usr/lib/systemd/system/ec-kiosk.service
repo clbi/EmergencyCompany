@@ -7,6 +7,9 @@ ConditionPathExists=/etc/emergencycompany/roll
 ConditionPathExists=/sys/class/drm/card0
 After=ec-dirigent.service systemd-user-sessions.service systemd-logind.service
 Wants=ec-dirigent.service
+# Bluetooth for passkeys on phones (hybrid). The unit starts only if the
+# machine has Bluetooth.
+Wants=bluetooth.service
 Conflicts=getty@tty7.service
 
 [Service]
