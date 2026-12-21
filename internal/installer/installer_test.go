@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -278,5 +279,21 @@ func TestBootEntries(t *testing.T) {
 	want := []string{"0003", "0004", "000A"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestNewGUIDCommands(t *testing.T) {
+	cmds := newGUIDCommands("/dev/nvme0n1", []Partition{{Number: 1}, {Number: 2}})
+	if len(cmds) != 3 || cmds[0][0] != "--disk-id" || cmds[1][0] != "--part-uuid" || cmds[2][2] != "2" {
+		t.Fatalf("got %v", cmds)
+	}
+	re := regexp.MustCompile(`^[0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$`)
+	seen := map[string]bool{}
+	for _, c := range cmds {
+		g := c[len(c)-1]
+		if !re.MatchString(g) || seen[g] {
+			t.Fatalf("bad or repeated GUID %q in %v", g, cmds)
+		}
+		seen[g] = true
 	}
 }

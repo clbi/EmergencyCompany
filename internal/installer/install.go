@@ -2,6 +2,7 @@ package installer
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -92,6 +93,26 @@ func (in *Installer) InstallFrom(ctx context.Context, src Source, bootDisk, targ
 	if err := in.Run(ctx, "udevadm", "settle"); err != nil {
 		return err
 	}
+	// The copy has the same disk and partition GUIDs as the USB stick. With
+	// both in the machine, the firmware takes the stick for the disk's boot
+	// entry and hides it, and systemd-gpt-auto-generator can mount the
+	// installed disk's root when booting from the stick, so the installer
+	// does not start. Give the target its own GUIDs.
+	parts, err := Partitions(in.SysRoot, target)
+	if err != nil {
+		return err
+	}
+	for _, args := range newGUIDCommands("/dev/"+target, parts) {
+		if err := in.Run(ctx, "sfdisk", args...); err != nil {
+			return fmt.Errorf("give the disk its own GUIDs: %w", err)
+		}
+	}
+	if err := in.Run(ctx, "partx", "-u", "/dev/"+target); err != nil {
+		return err
+	}
+	if err := in.Run(ctx, "udevadm", "settle"); err != nil {
+		return err
+	}
 	rootPart, err := in.rootPartition(ctx, target)
 	if err != nil {
 		return err
@@ -129,6 +150,25 @@ func (in *Installer) InstallFrom(ctx context.Context, src Source, bootDisk, targ
 	_ = in.Run(ctx, "efibootmgr", "--create", "--disk", "/dev/"+target, "--part", "1",
 		"--label", bootLabel, "--loader", `\EFI\systemd\systemd-bootx64.efi`)
 	return nil
+}
+
+// newGUIDCommands gives the sfdisk arguments that give dev a new random disk
+// GUID and each partition a new random partition GUID.
+func newGUIDCommands(dev string, parts []Partition) [][]string {
+	cmds := [][]string{{"--disk-id", dev, randomGUID()}}
+	for _, p := range parts {
+		cmds = append(cmds, []string{"--part-uuid", dev, strconv.Itoa(p.Number), randomGUID()})
+	}
+	return cmds
+}
+
+// randomGUID is a random (version 4) GUID.
+func randomGUID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%X-%X-%X-%X-%X", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
 // bootLabel is the name of the firmware boot entry the installer creates.
