@@ -324,6 +324,16 @@ func (env *Env) applyUsers(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
+	if env.Phones != nil {
+		for _, u := range users {
+			if slices.ContainsFunc(f.Anvandare, func(a miljo.Anvandare) bool { return a.Anvandarnamn == u.UID }) {
+				continue
+			}
+			if err := env.Phones.RemoveUser(ctx, u.UID); err != nil {
+				return fmt.Errorf("removing the VPN devices of the deleted user %s: %w", u.UID, err)
+			}
+		}
+	}
 	sc.Progress(1, fmt.Sprintf("the directory matches foretaget.yaml (%d changes)", n))
 	return nil
 }

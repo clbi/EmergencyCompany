@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -352,7 +353,7 @@ func TestComputerHandlerUserDevices(t *testing.T) {
 		t.Fatal(err)
 	}
 	applied := 0
-	srv := httptest.NewServer(ComputerHandler(s, ClientSettings{}, func() error { applied++; return nil }, nil))
+	srv := httptest.NewServer(ComputerHandler(s, ClientSettings{}, func() error { applied++; return nil }, 2, nil))
 	t.Cleanup(srv.Close)
 	resp, err := http.Get(srv.URL + "/v1/enheter")
 	if err != nil {
@@ -375,6 +376,27 @@ func TestComputerHandlerUserDevices(t *testing.T) {
 			t.Fatalf("DELETE %s: %s", id, resp.Status)
 		}
 	}
+	// The conductor adds a phone; the most devices per user still applies.
+	add := func() (UserDeviceResponse, int) {
+		b, _ := json.Marshal(UserDevice{User: "anna", Name: "iPhone", PublicKey: newKey(t).PublicKey().String()})
+		resp, err := http.Post(srv.URL+"/v1/enheter", "application/json", bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var out UserDeviceResponse
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return out, resp.StatusCode
+	}
+	added, code := add()
+	if code != http.StatusOK || added.ID == "" || added.Address == "" || len(s.List("anna")) != 2 {
+		t.Fatalf("added = %+v, %d", added, code)
+	}
+	if _, code := add(); code != http.StatusConflict {
+		t.Fatalf("a third device: %d", code)
+	}
+	del(added.ID)
+	applied = 0
 	del("dator-ab12") // a computer is not removed this way
 	del(phone.ID)
 	del(phone.ID) // already gone

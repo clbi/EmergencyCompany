@@ -35,7 +35,7 @@ A program uploaded to client management needs no `url` and `sha256`. Every progr
 
 ### VPN devices and backup disks
 
-The conductor writes the users' VPN devices and the prepared backup disks to the file itself. Removing a device from the file removes it from the VPN, for example a lost phone. New devices are added on the VPN page and new disks on the Backup page, since they need a key or the disk itself.
+The conductor writes the users' VPN devices and the prepared backup disks to the file itself. Removing a device from the file removes it from the VPN, for example a lost phone. New devices are added on the VPN page or with a phone profile on the Users page, and new disks on the Backup page, since they need a key or the disk itself.
 
 ### Which host runs a service
 

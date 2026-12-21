@@ -14,6 +14,7 @@
 </header>
 <main id="main" hidden>
   <section id="secret" class="secret" hidden aria-live="polite"></section>
+  <section id="phone-result" class="secret" hidden aria-live="polite"></section>
 
   <section class="card">
     <h2 id="form-title">New user</h2>
@@ -24,12 +25,37 @@
       <label>Email <input name="mail" type="email" autocomplete="off"></label>
       <fieldset id="user-groups"><legend>Groups</legend></fieldset>
       <label class="check"><input name="disabled" type="checkbox"> Disabled</label>
+      <fieldset id="phone-new"><legend>Phone</legend>
+        <label class="check"><input name="phone" type="checkbox"> Email a phone profile with instructions</label>
+        <div id="phone-new-fields" class="grid" hidden>
+          <label>Phone <select name="platform"><option value="iphone">iPhone</option><option value="android">Android</option></select></label>
+          <label>Send to <input name="phoneTo" type="email" autocomplete="off" placeholder="an address the person can read on the phone"></label>
+        </div>
+        <p class="help" id="phone-new-help">Sets up the company certificate, the Wi-Fi and the VPN on the phone. The password is not in the email.</p>
+      </fieldset>
       <div class="actions">
         <button class="primary" type="submit" id="save">Create and generate password</button>
         <button type="button" id="cancel" hidden>Cancel</button>
       </div>
       <div class="err" role="alert" id="user-err"></div>
     </form>
+  </section>
+
+  <section class="card" id="phone" hidden>
+    <h2 id="phone-title"></h2>
+    <form id="phone-form" class="grid">
+      <label>Phone <select name="platform"><option value="iphone">iPhone</option><option value="android">Android</option></select></label>
+      <label>Send to <input name="to" type="email" autocomplete="off" placeholder="an address the person can read on the phone"></label>
+      <div class="actions">
+        <button class="primary" type="submit" id="phone-send">Email the profile</button>
+        <button type="button" id="phone-here">Show it here instead</button>
+        <button type="button" id="phone-close">Close</button>
+      </div>
+      <div class="err" role="alert" id="phone-err"></div>
+    </form>
+    <h3>The user's own devices in the VPN</h3>
+    <p class="help">Remove a phone that is lost or replaced. It then loses the VPN right away.</p>
+    <ul id="phone-devices" class="plain"></ul>
   </section>
 
   <section class="card">
@@ -58,8 +84,28 @@
     <div class="err" role="alert" id="import-err"></div>
     <div id="preview"></div>
   </section>
+
+  <section class="card" id="mail">
+    <h2>Email for phone profiles</h2>
+    <p class="help">The mail server the conductor sends phone profiles through. The connection is always encrypted: TLS on port 465, STARTTLS on other ports.</p>
+    <form id="mail-form" class="grid">
+      <label>Mail server <input name="host" required autocomplete="off" placeholder="smtp.example.com"></label>
+      <label>Port <input name="port" type="number" min="1" max="65535" value="587" required></label>
+      <label>Sender <input name="from" type="email" required autocomplete="off"></label>
+      <label>Username <input name="username" autocomplete="off"></label>
+      <label>Password <input name="password" type="password" autocomplete="new-password"></label>
+      <div class="actions"><button class="primary" type="submit">Save</button></div>
+    </form>
+    <form id="mail-test" class="inline" hidden>
+      <input name="to" type="email" required autocomplete="off" placeholder="your address" aria-label="Address for the test email">
+      <button type="submit">Send a test email</button>
+    </form>
+    <div class="err" role="alert" id="mail-err"></div>
+    <p class="help" id="mail-status" aria-live="polite"></p>
+  </section>
 </main>
 <script src="users.js"></script>
+<script src="phones.js"></script>
 <script src="nav.js"></script>
 </body>
 </html>

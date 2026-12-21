@@ -82,6 +82,10 @@ _Avoid_: always-on VPN, device tunnel.
 `foretaget.mobileconfig` from client management, with the company CA and Wi-Fi. The user approves it in System Settings.
 _Avoid_: MDM profile (there is no MDM).
 
+**Phone profile** (_telefonprofil_)
+The company CA, the Wi-Fi and a VPN device of its own for one user's phone, emailed with instructions or handed over from the Users page (ADR 0025).
+_Avoid_: MDM profile (there is no MDM).
+
 **Hardening** (_härdning_)
 The security settings every machine gets when it is deployed: the conductor and hosts via the USB image, the clients via client management. The yardstick is that CCCP's `baseline` profile passes, with known deviations in ADR 0016.
 _Avoid_: security baseline, GPO.

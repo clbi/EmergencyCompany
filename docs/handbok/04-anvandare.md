@@ -12,6 +12,18 @@ Each new user gets an **initial password**. The passwords are shown only once. P
 
 Groups are created further down the page. The groups' names are used everywhere: the file server's shares, Teams in M365 and permissions.
 
+## Phones
+
+A phone needs the company certificate, the Wi-Fi and the VPN. Email them to the people who are to have them:
+
+1. The first time, fill in **Email for phone profiles** at the bottom of the Users page: mail server, port, sender and account. Send a test email. Any mail account that allows SMTP with a password works.
+2. When you create a user, tick *Email a phone profile with instructions*, choose iPhone or Android and enter an address the person can already read on the phone, usually a private one.
+3. Hand over the initial password separately. It is not in the email.
+
+For an existing or imported user, press **Phone** in the list. *Show it here instead* gives the files, the instructions and, for Android, a QR code, without email. The same place lists the user's own devices in the VPN; remove a phone there if it is lost.
+
+The email contains a personal VPN key, so check the address before you send. The step **VPN (WireGuard)** must be done first. If the phone is to get the Wi-Fi, wait until the network's name has been entered in the step **Mac and Linux: connection**. The decisions are in [ADR 0025](../adr/0025-phone-profiles.md).
+
 ## The admins group
 
 Members of `admins` may sign in to the conductor with their account, become administrators in the vault and domain administrators in Samba AD. If the export package was used, Domain Admins in the old environment become members of `admins`. Go through the group: the old environment must be regarded as compromised. socd raises an alert every time someone is added to the group.

@@ -2,13 +2,19 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/phoneprofile"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/services/vault"
+	"github.com/clbi/emergencycompany/internal/services/vpn"
 	"github.com/clbi/emergencycompany/internal/useradmin"
 )
 
@@ -77,3 +83,49 @@ func (d capabilityDeps) UpdateDNS(ctx context.Context, sc *plan.StepContext) err
 }
 
 func (d capabilityDeps) Directory() (useradmin.Directory, error) { return d.env.Katalog.Directory() }
+
+// Company is what the phone profiles say about the company, once the VPN is running.
+func (d capabilityDeps) Company() (phoneprofile.Company, error) {
+	if !d.env.stepDone("vpn") {
+		return phoneprofile.Company{}, errors.New("phone profiles can be made when the step VPN (WireGuard) is done")
+	}
+	a := d.env.Answers()
+	c := phoneprofile.Company{Name: strings.TrimSpace(a["foretag.namn"]), Domain: strings.ToLower(strings.TrimSpace(a["foretag.doman"]))}
+	if ssid := strings.TrimSpace(a["wifi.ssid"]); ssid != noWifi && d.env.stepDone("radius") {
+		c.SSID = ssid
+	}
+	return c, nil
+}
+
+func (d capabilityDeps) User(ctx context.Context, uid string) (ldap.User, error) {
+	dir, err := d.env.Katalog.Directory()
+	if err != nil {
+		return ldap.User{}, err
+	}
+	us, err := dir.Users(ctx)
+	if err != nil {
+		return ldap.User{}, err
+	}
+	for _, u := range us {
+		if u.UID == uid {
+			return u, nil
+		}
+	}
+	return ldap.User{}, errors.New("there is no user " + uid)
+}
+
+func (d capabilityDeps) Devices(ctx context.Context) ([]vpn.UserDevice, error) {
+	var out []vpn.UserDevice
+	err := d.env.adminCall(ctx, http.MethodGet, vpnAdmin, "/v1/enheter", nil, &out)
+	return out, err
+}
+
+func (d capabilityDeps) AddDevice(ctx context.Context, dev vpn.UserDevice) (vpn.UserDeviceResponse, error) {
+	var out vpn.UserDeviceResponse
+	err := d.env.adminCall(ctx, http.MethodPost, vpnAdmin, "/v1/enheter", dev, &out)
+	return out, err
+}
+
+func (d capabilityDeps) RemoveDevice(ctx context.Context, id string) error {
+	return d.env.adminCall(ctx, http.MethodDelete, vpnAdmin, "/v1/enheter/"+url.PathEscape(id), nil, nil)
+}
