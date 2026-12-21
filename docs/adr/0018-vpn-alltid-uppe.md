@@ -1,44 +1,44 @@
-# 18. Datorernas VPN är alltid uppe utanför kontoret
+# 18. The computers' VPN is always up outside the office
 
-Status: beslutad (Claes bad om att alla klienter alltid ska köra med VPN; detaljerna är Claudes antaganden)
+Status: decided (Claes asked for all clients to always run with VPN; the details are Claude's assumptions)
 
-## Sammanhang
+## Context
 
-VPN:et från [ADR 0007](0007-fas3-tjanster-pa-routern.md) kräver att varje användare själv skapar en enhet på `https://vpn.<domän>` och importerar filen i WireGuard. Claes vill att alla klienter kopplar upp sig automatiskt så att de alltid kör med VPN. Företagets tjänster (inloggning, chatt, valv, filserver, klienthantering, socd) nås bara inifrån, så en dator utan VPN hemifrån är också en dator som inte får uppdateringar, policyer eller härdning och inte skickar loggar.
+The VPN from [ADR 0007](0007-fas3-tjanster-pa-routern.md) requires each user to create a device themselves at `https://vpn.<domain>` and import the file into WireGuard. Claes wants all clients to connect automatically so that they always run with VPN. The company's services (sign-in, chat, vault, file server, client management, socd) are reachable only from the inside, so a computer without VPN at home is also a computer that doesn't get updates, policies or hardening and doesn't send logs.
 
-## Beslut
+## Decision
 
-### En tunnel per dator, inte per användare
+### One tunnel per computer, not per user
 
-- Varje dator med klientagenten (Windows, Mac, Linux) får en egen WireGuard-tunnel. Den startar när datorn startar, före inloggningen, så den är uppe när användaren loggar in och oavsett vem som loggar in. På Windows betyder det att domäninloggningen når Samba AD även hemifrån.
-- Agenten skapar tunnelns nyckel på datorn (`vpn.key` i agentens katalog). Den privata nyckeln lämnar aldrig datorn; den publika skickas vid incheckningen.
-- Klienthanteringen lägger in nyckeln i VPN-tjänsten via ett nytt API (`PUT /v1/datorer/{id}` på `vpn.<domän>:7444`, ömsesidig TLS med dirigentens CA, samma klientcertifikat som klienthanteringen redan har mot PKI:n). Datorerna syns inte på någon användares VPN-sida och räknas inte mot gränsen per användare.
-- Klienthanteringen minns varje dators inställning. Nås inte VPN-tjänsten svarar den med det som senast gällde, så att en dator utanför kontoret aldrig blir av med tunneln den checkar in genom.
-- Agenten sparar inställningen (`vpn.json`), så att tunneln kommer upp efter en omstart hemma innan agenten kan checka in.
-- En spärrad dator tas bort ur VPN:et.
-- Användarnas egna enheter (telefoner, privata datorer) läggs fortfarande till på VPN-sidan.
+- Each computer with the client agent (Windows, Mac, Linux) gets its own WireGuard tunnel. It starts when the computer starts, before sign-in, so it is up when the user signs in and regardless of who signs in. On Windows this means that the domain sign-in reaches Samba AD from home too.
+- The agent creates the tunnel's key on the computer (`vpn.key` in the agent's directory). The private key never leaves the computer; the public key is sent at check-in.
+- Client management adds the key to the VPN service via a new API (`PUT /v1/datorer/{id}` on `vpn.<domain>:7444`, mutual TLS with the conductor's CA, the same client certificate that client management already has towards the PKI). The computers don't show on any user's VPN page and don't count towards the per-user limit.
+- Client management remembers each computer's settings. If the VPN service can't be reached it answers with what last applied, so that a computer outside the office never loses the tunnel it checks in through.
+- The agent saves the settings (`vpn.json`), so that the tunnel comes up after a restart at home before the agent can check in.
+- A blocked computer is removed from the VPN.
+- Users' own devices (phones, private computers) are still added on the VPN page.
 
-### Uppe överallt utom på kontoret
+### Up everywhere except at the office
 
-- På kontorets nät, med kabel eller företagets Wi-Fi (som ligger på samma nät, med RADIUS), behövs ingen tunnel. Då tas den ner, så att trafiken på kontoret inte går ut och in genom routern.
-- Kontoret känns igen på två saker: datorn har en adress i kontorets nät, och klienthanteringen svarar på sin LAN-adress (`<klient-IP>:443`) med ett certifikat från företagets CA för `klient.<domän>`. En adress i samma nät räcker alltså inte; ett hotell eller ett hemnät som råkar ha samma nät som kontoret ger tunnel.
-- Agenten ser efter var datorn är var tionde sekund och frågar kontoret bara när datorns adresser ändras (och var tionde minut om den har en adress i kontorets nät men inte fick svar). Frågan görs med tunneln nere, så att den inte går genom tunneln.
-- Tunneln är delad (split tunnel): bara tunnelns nät och kontorets LAN går genom den, och bara företagets domän slås upp hos företagets namnserver. Övrig trafik går direkt ut, som förut. Routerns brandvägg släpper inte VPN-trafik ut mot internet.
+- On the office network, by cable or the company Wi-Fi (which is on the same network, with RADIUS), no tunnel is needed. It is then taken down, so that traffic at the office doesn't go out and back in through the router.
+- The office is recognised by two things: the computer has an address in the office network, and client management answers on its LAN address (`<client management IP>:443`) with a certificate from the company CA for `klient.<domain>`. An address in the same network is thus not enough; a hotel or home network that happens to use the same network as the office gets a tunnel.
+- The agent checks where the computer is every ten seconds and asks the office only when the computer's addresses change (and every ten minutes if it has an address in the office network but got no answer). The question is asked with the tunnel down, so that it doesn't go through the tunnel.
+- The tunnel is split: only the tunnel's network and the office LAN go through it, and only the company's domain is resolved at the company's name server. Other traffic goes straight out, as before. The router's firewall doesn't let VPN traffic out to the internet.
 
-### Per plattform
+### Per platform
 
-- **Windows:** WireGuard för Windows (MSI, version i `Makefile`) följer med på USB-minnet och delas ut som paket av klienthanteringen till datorer som har VPN. Agenten skriver `ec-vpn.conf` i en katalog som bara SYSTEM och administratörer kan läsa och installerar en tunneltjänst (`wireguard.exe /installtunnelservice`), som startar med Windows och finns kvar om agenten stoppas. På kontoret tas tjänsten bort.
-- **Mac och Linux:** wireguard-go körs i agenten (`utun` på Mac, `ec-vpn` på Linux), och adress och vägar sätts med `ifconfig`/`route` respektive `ip`. Namnuppslag för företagets domän: `/etc/resolver/<domän>` på Mac, `resolvectl` på Linux med systemd-resolved. Utan systemd-resolved sätts ingen namnserver, och namnen slås upp som förut.
-- På Linux har tunnelns vägar metrik 50, så att de går före ett lokalt nät med samma adresser.
+- **Windows:** WireGuard for Windows (MSI, version in the `Makefile`) comes along on the USB stick and is handed out as a package by client management to computers that have VPN. The agent writes `ec-vpn.conf` in a directory only SYSTEM and administrators can read and installs a tunnel service (`wireguard.exe /installtunnelservice`), which starts with Windows and remains if the agent is stopped. At the office the service is removed.
+- **Mac and Linux:** wireguard-go runs in the agent (`utun` on Mac, `ec-vpn` on Linux), and address and routes are set with `ifconfig`/`route` or `ip` respectively. Name resolution for the company's domain: `/etc/resolver/<domain>` on Mac, `resolvectl` on Linux with systemd-resolved. Without systemd-resolved no name server is set, and names are resolved as before.
+- On Linux the tunnel's routes have metric 50, so that they take precedence over a local network with the same addresses.
 
-### Övrigt
+### Other
 
-- VPN-nätet blir /22 i nya installationer (drygt tusen datorer och enheter); /24 räckte inte när varje dator tar en adress.
-- Sidan **Datorer** i dirigenten visar tunnelns läge per dator: uppe med adress, på kontoret, eller fel.
+- The VPN network becomes /22 in new installations (just over a thousand computers and devices); /24 wasn't enough when every computer takes an address.
+- The **Datorer** (Computers) page in the conductor shows the tunnel's state per computer: up with address, at the office, or error.
 
-## Konsekvenser
+## Consequences
 
-- Klienthanteringens steg beror nu på VPN-steget.
-- Hela vägen på Linux (tunnel upp utanför kontoret, TCP genom tunneln till routerns LAN, ner på kontoret) testas i nätverksnamnrymder. Windows och Mac är inte provade på riktig hårdvara.
-- Användaren kan inte stänga av tunneln själv; det är meningen. Den som vill ha VPN av för en dator spärrar den eller ändrar klienthanteringens inställning.
-- Inget heltäckande VPN (all trafik genom kontoret). Det skulle kräva NAT för VPN-nätet ut mot internet och att kontorets uppkoppling bär all trafik; det kan läggas till som tillval.
+- Client management's step now depends on the VPN step.
+- The whole path on Linux (tunnel up outside the office, TCP through the tunnel to the router's LAN, down at the office) is tested in network namespaces. Windows and Mac have not been tried on real hardware.
+- The user can't turn off the tunnel themselves; that is intended. Whoever wants VPN off for a computer blocks it or changes client management's settings.
+- No full-tunnel VPN (all traffic through the office). That would require NAT for the VPN network out to the internet and the office connection carrying all traffic; it can be added as an option.

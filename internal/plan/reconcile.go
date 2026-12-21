@@ -165,3 +165,38 @@ func (e *Engine) States(ids []string) map[string]Status {
 	}
 	return out
 }
+
+// Rerun kör om stegen ids, till exempel när en administratör väljer Rätta
+// för en avvikelse (ADR 0022).
+func (e *Engine) Rerun(ids []string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, id := range ids {
+		if _, ok := e.status[id]; !ok {
+			return fmt.Errorf("okänt steg %q", id)
+		}
+	}
+	for _, id := range ids {
+		st := e.status[id]
+		switch st.State {
+		case Running, Asking:
+			if cancel := e.cancels[id]; cancel != nil {
+				e.resetting[id] = true
+				cancel()
+			}
+		case Done, Failed:
+			st.State = Pending
+			st.Message, st.Error, st.Progress = "körs om för att rätta en avvikelse", "", 0
+			st.Finished = time.Time{}
+			e.changedLocked(id)
+		}
+	}
+	e.saveLocked()
+	for _, ch := range []chan struct{}{e.retry, e.reopened} {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}

@@ -1,20 +1,20 @@
-# 7. Fas 3:s tjänster får egna adresser på routern
+# 7. Phase 3's services get their own addresses on the router
 
-Status: beslutad (antaganden gjorda av Claude, Claes har inte tillfrågats)
+Status: decided (assumptions made by Claude, Claes has not been asked)
 
-## Sammanhang
+## Context
 
-Fas 3 lägger till företagets PKI, inloggningstjänsten med passkeys, hemlighetsvalvet, Wi-Fi-inloggning (RADIUS), VPN och chatt. Flera av dem är webbtjänster som vill ha port 443, och de körs alla på routervärden från ADR 0006.
+Phase 3 adds the company's PKI, the sign-in service with passkeys, the secrets vault, Wi-Fi sign-in (RADIUS), VPN and chat. Several of them are web services that want port 443, and they all run on the router host from ADR 0006.
 
-## Beslut
+## Decision
 
-- Varje webbtjänst får en egen adress på LAN-bryggan: id .10, chatt .11, valv .12, vpn .13 och pki .14. Brandväggstjänsten sätter adresserna (som routeradressen .1) och DNS pekar namnen dit. RADIUS och WireGuard ligger på routeradressen.
-- Företagets CA skapas av PKI-tjänsten. Dirigenten hämtar `/ca.crt` första gången (lita vid första användning), kontrollerar att tjänstens certifikat är utfärdat av den och att CA:n är begränsad till företagets domän, och sparar den. Därefter signeras alla interna certifikat via `/v1/sign` med dirigentens klientcertifikat.
-- Dirigenten skapar alla hemligheter, sparar dem i `hemligheter.json` (0600) och lägger en kopia i valvet under `tjanster/`. RADIUS-hemligheten för accesspunkterna läggs under `delat/` så att personalen ser den.
-- Mattermost loggar in via inloggningstjänstens GitLab-gränssnitt (Team Edition stöder inte OIDC). Användare utan e-post i katalogen får `användarnamn@domän`.
-- Dirigentens eget GUI fortsätter på HTTP med inloggningskoden från skärmen; inloggning via inloggningstjänsten läggs till som alternativ när den är uppe. Företagets CA kan laddas ner utan inloggning på `/foretags-ca.crt`.
+- Each web service gets its own address on the LAN bridge: id .10, chatt .11, valv .12, vpn .13 and pki .14. The firewall service sets the addresses (like the router address .1) and DNS points the names there. RADIUS and WireGuard are on the router address.
+- The company CA is created by the PKI service. The conductor fetches `/ca.crt` the first time (trust on first use), checks that the service's certificate is issued by it and that the CA is constrained to the company's domain, and saves it. After that all internal certificates are signed via `/v1/sign` with the conductor's client certificate.
+- The conductor creates all secrets, saves them in `hemligheter.json` (0600) and puts a copy in the vault under `tjanster/`. The RADIUS secret for the access points is put under `delat/` so that the staff can see it.
+- Mattermost signs in via the sign-in service's GitLab interface (Team Edition doesn't support OIDC). Users without an email address in the directory get `username@domain`.
+- The conductor's own GUI stays on HTTP with the sign-in code from the screen; sign-in via the sign-in service is added as an alternative once it is up. The company CA can be downloaded without signing in at `/foretags-ca.crt`.
 
-## Konsekvenser
+## Consequences
 
-- Nätet behöver .10–.14 lediga, vilket gäller eftersom DHCP delar ut .100–.249.
-- Demon `scripts/demo-fas3.py` kör hela planen i nätverksnamnrymder och visar passkey-inloggning i chatten, Wi-Fi med EAP-TTLS och VPN från internet.
+- The network needs .10–.14 free, which holds since DHCP hands out .100–.249.
+- The demo `scripts/demo-fas3.py` runs the whole plan in network namespaces and shows passkey sign-in in the chat, Wi-Fi with EAP-TTLS and VPN from the internet.

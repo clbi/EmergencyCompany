@@ -43,3 +43,34 @@ where:
   app: dirigent
 regex:
   message: '^ändringen i GUI:t krockade med en ändring på git-servern'
+---
+id: ec-avvikelse
+title: "Avvikelse från foretaget.yaml: {{id}}"
+description: >-
+  Dirigentens kontroll har hittat något i miljön som inte stämmer med
+  foretaget.yaml, till exempel en brandväggsregel eller en användare som
+  lagts till förbi dirigenten, eller en tjänst som inte kör. Dirigenten
+  rättar aldrig själv. På sidan Avvikelser väljer en administratör Rätta
+  (miljön blir som filen) eller Ta in i repot (filen blir som miljön).
+  Okända ändringar i brandväggen kan vara ett intrång.
+severity: high
+tags: [miljo, avvikelse]
+where:
+  app: dirigent
+regex:
+  message: '^avvikelse(?: .*)? id=(?P<id>\S+)'
+---
+id: ec-startfil
+title: "foretaget.yaml på USB-minnet kunde inte läsas in"
+description: >-
+  Dirigenten hittade en foretaget.yaml på USB-minnet vid första starten men
+  kunde inte göra den till den önskade miljön: filen är ogiltig eller sätter
+  domänen eller nätet till något annat än miljön installerats med. Felet står
+  i loggraden. Rätta filen och läs in den på dirigentens sida Miljön, eller
+  svara på planens frågor som vanligt.
+severity: high
+tags: [miljo]
+where:
+  app: dirigent
+regex:
+  message: '^foretaget\.yaml på USB-minnet kunde inte läsas in'

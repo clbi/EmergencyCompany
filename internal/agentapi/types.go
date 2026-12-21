@@ -385,3 +385,16 @@ type RestoreResult struct {
 	// återställning.
 	Previous string `json:"previous,omitempty"`
 }
+
+// FirewallTable är en tabell i värdens nftables, som nft skriver ut den.
+type FirewallTable struct {
+	Family string `json:"family"`
+	Name   string `json:"name"`
+	Rules  string `json:"rules"`
+}
+
+// Firewall är brandväggens verkliga läge på värden (GET /v1/brandvagg), för
+// dirigentens kontroll av avvikelser (ADR 0022).
+type Firewall struct {
+	Tables []FirewallTable `json:"tables"`
+}

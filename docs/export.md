@@ -1,73 +1,73 @@
-# Export ur befintlig miljö
+# Export from the existing environment
 
-EmergencyCompany bygger upp företaget från ett blankt papper. Det går mycket fortare om man i förväg, medan miljön fortfarande är frisk, har tagit ut det som tar längst tid att samla ihop efter en attack: vilka som jobbar där, vilka grupper de är med i, vilka namn och adresser som finns i nätet. Det gör `ec-export`. Resultatet är ett **exportpaket** som dirigenten läser in (se [ADR 0012](adr/0012-exportpaket.md)).
+EmergencyCompany rebuilds the company from a blank slate. It goes much faster if you have, in advance and while the environment is still healthy, taken out what takes longest to gather after an attack: who works there, which groups they belong to, which names and addresses exist in the network. That is what `ec-export` does. The result is an **export package** that the conductor loads (see [ADR 0012](adr/0012-exportpaket.md)).
 
-## Vad som behövs och varför
+## What is needed and why
 
-| Uppgift | Källa | Används till |
+| Information | Source | Used for |
 |---|---|---|
-| Användare: namn, användarnamn, e-post, alias, titel, avdelning, telefon, chef, aktiv eller inte | AD, Entra ID | Katalogen (CSV-import), M365-synk |
-| Grupper och medlemskap (nästlade grupper upplösta) | AD, Entra ID | Katalogen, Teams per grupp, behörigheter |
-| Domain Admins | AD | Blir gruppen `admins` i den nya katalogen |
-| Företagets namn, e-postdomän, M365-tenant | Entra ID, AD | Förslag till planens första frågor |
-| Datorer och servrar med operativsystem | AD, Entra ID | Hur många Windows-klienter som ska installeras, vilka servrar som fanns |
-| DNS-zoner med poster (A, AAAA, CNAME, MX, TXT, SRV, NS, PTR) | AD-integrerad DNS, eller zonöverföring | Interna namn som program och användare är vana vid |
-| DHCP-intervall, alternativ och fasta adresser | Windows DHCP | Förslag till nätet, skrivare och andra fasta adresser |
-| Domäner och licenser i M365 | Entra ID | Vilka domäner som är verifierade och vilka licenser som finns |
+| Users: name, username, email, aliases, title, department, phone, manager, active or not | AD, Entra ID | The directory (CSV import), M365 sync |
+| Groups and memberships (nested groups resolved) | AD, Entra ID | The directory, Teams per group, permissions |
+| Domain Admins | AD | Becomes the group `admins` in the new directory |
+| The company's name, email domain, M365 tenant | Entra ID, AD | Suggestions for the plan's first questions |
+| Computers and servers with operating system | AD, Entra ID | How many Windows clients to install, which servers existed |
+| DNS zones with records (A, AAAA, CNAME, MX, TXT, SRV, NS, PTR) | AD-integrated DNS, or zone transfer | Internal names that programs and users are used to |
+| DHCP ranges, options and fixed addresses | Windows DHCP | Suggestions for the network, printers and other fixed addresses |
+| Domains and licences in M365 | Entra ID | Which domains are verified and which licences exist |
 
-Det som **inte** tas med, med flit:
+What is deliberately **not** included:
 
-- Lösenord och lösenordshashar. Användarna får nya lösenord och passkeys; den gamla miljön ska betraktas som röjd.
-- BitLocker-nycklar, LAPS-lösenord, certifikat och privata nycklar.
-- Grupprinciper (GPO). Den nya klienthanteringen har egna policyer.
-- Data (filer, e-post, databaser). Det är säkerhetskopians jobb.
+- Passwords and password hashes. Users get new passwords and passkeys; the old environment must be regarded as compromised.
+- BitLocker keys, LAPS passwords, certificates and private keys.
+- Group policies (GPO). The new client management has its own policies.
+- Data (files, email, databases). That is the backup's job.
 
-Det som inte går att ta ut automatiskt står som en checklista sist i paketets `rapport.txt`: inloggning till domänregistratorn, internetleverantörens uppgifter, brandväggsregler, Wi-Fi, verksamhetssystem med licenser, skrivare, var säkerhetskopiorna finns och en kontaktlista.
+What cannot be taken out automatically is listed as a checklist at the end of the package's `rapport.txt`: sign-in to the domain registrar, the internet provider's details, firewall rules, Wi-Fi, line-of-business systems with licences, printers, where the backups are, and a contact list.
 
-## Köra ec-export
+## Running ec-export
 
-Bygg med `make export`, som ger `bin/ec-export-windows-amd64.exe` och motsvarande för Linux och Mac. Programmet ändrar ingenting i källorna och behöver bara läsrättigheter.
+Build with `make export`, which gives `bin/ec-export-windows-amd64.exe` and the equivalents for Linux and Mac. The program changes nothing in the sources and only needs read permissions.
 
-På en domänansluten Windows-dator, inloggad som en vanlig domänanvändare (Kerberos, inget lösenord behövs):
+On a domain-joined Windows computer, signed in as an ordinary domain user (Kerberos, no password needed):
 
 ```powershell
 .\ec-export-windows-amd64.exe -ad -dhcp-server dhcp01 -entra -krypterat
 ```
 
-Från en annan dator, med ett domänkonto:
+From another computer, with a domain account:
 
 ```sh
 ec-export -ad -ad-server dc01.corp.exempel.se -ad-anvandare anna@corp.exempel.se -krypterat
 ```
 
-Flaggorna i korthet (`ec-export -h` visar alla):
+The flags in brief (`ec-export -h` shows them all):
 
-- `-ad`: Active Directory över LDAPS (port 636). Domänkontrollanten slås upp i DNS om `-ad-server` inte anges. `-ad-tls starttls` om LDAPS inte är på; `-ad-okontrollerat-cert` om domänkontrollantens certifikat inte är betrott på datorn.
-- `-entra`: Entra ID och M365 via Microsoft Graph. Programmet visar en kod som skrivs in på microsoft.com/devicelogin; logga in med ett konto som får läsa katalogen (rollen Global läsare räcker). `-entra-tenant foretaget.onmicrosoft.com` om kontot finns i flera tenanter.
-- `-dhcp-server namn`: kör `Export-DhcpServer` mot servern (bara på Windows, kräver DHCP-verktygen i RSAT). Annars kör man `Export-DhcpServer -File dhcp.xml` på DHCP-servern och anger `-dhcp-xml dhcp.xml`.
-- `-dns-axfr zon@server`: zonöverföring från en DNS-server utanför AD, till exempel BIND. Kan anges flera gånger.
-- `-krypterat`: krypterar paketet (AES-256-GCM med nyckel från scrypt). Lösenfrasen frågas efter, eller läses från `EC_EXPORT_LOSENFRAS` vid schemalagd körning. Lösenordet till AD kan på samma sätt anges i `EC_AD_LOSENORD`.
+- `-ad`: Active Directory over LDAPS (port 636). The domain controller is looked up in DNS if `-ad-server` is not given. `-ad-tls starttls` if LDAPS is not enabled; `-ad-okontrollerat-cert` if the domain controller's certificate is not trusted on the computer.
+- `-entra`: Entra ID and M365 via Microsoft Graph. The program shows a code that is entered at microsoft.com/devicelogin; sign in with an account that may read the directory (the Global Reader role is enough). `-entra-tenant foretaget.onmicrosoft.com` if the account exists in several tenants.
+- `-dhcp-server name`: runs `Export-DhcpServer` against the server (Windows only, requires the DHCP tools in RSAT). Otherwise you run `Export-DhcpServer -File dhcp.xml` on the DHCP server and give `-dhcp-xml dhcp.xml`.
+- `-dns-axfr zone@server`: zone transfer from a DNS server outside AD, for example BIND. Can be given several times.
+- `-krypterat` (encrypted): encrypts the package (AES-256-GCM with a key from scrypt). The passphrase is asked for, or read from `EC_EXPORT_LOSENFRAS` when run as a scheduled task. The AD password can likewise be given in `EC_AD_LOSENORD`.
 
-## Paketet
+## The package
 
-En zip-fil (eller `.ecx` om den är krypterad) med:
+A zip file (or `.ecx` if it is encrypted) with:
 
-- `manifest.json`: version, källor, förslag till dirigentens frågor och varningar
-- `anvandare.csv`: aktiva personer i det format som GUI:ts sida Användare läser in, med grupper
-- `anvandare.json`, `grupper.json`, `datorer.json`, `dns.json`, `dhcp.json`, `m365-domaner.json`, `m365-licenser.json`: allt som exporterats
-- `rapport.txt`: sammanfattning och checklista att skriva ut
+- `manifest.json`: version, sources, suggestions for the conductor's questions and warnings
+- `anvandare.csv`: active people in the format the GUI's Users page loads, with groups
+- `anvandare.json`, `grupper.json`, `datorer.json`, `dns.json`, `dhcp.json`, `m365-domaner.json`, `m365-licenser.json`: everything that was exported
+- `rapport.txt`: summary and a checklist to print
 
-Inbyggda konton (krbtgt, Administrator, tjänstekonton med SPN, gäster) och inbyggda grupper (Domain Users, Account Operators ...) finns med i JSON-filerna men markeras `system` och tas inte med i CSV-filen. AD:s egna DNS-poster (`_msdcs`, `_ldap._tcp`, domänkontrollanternas adresser) markeras `ad`.
+Built-in accounts (krbtgt, Administrator, service accounts with SPNs, guests) and built-in groups (Domain Users, Account Operators ...) are included in the JSON files but marked `system` and left out of the CSV file. AD's own DNS records (`_msdcs`, `_ldap._tcp`, the domain controllers' addresses) are marked `ad`.
 
-## Rutin
+## Routine
 
-Kör exporten en gång i månaden och när många har börjat eller slutat, till exempel som schemalagd aktivitet. Förvara paketet och lösenfrasen åtskilda och offline, gärna tillsammans med USB-minnet. Paketet innehåller personuppgifter om alla anställda.
+Run the export once a month and when many people have joined or left, for example as a scheduled task. Keep the package and the passphrase apart and offline, preferably together with the USB stick. The package contains personal data about all employees.
 
-## Läsa in paketet i dirigenten
+## Loading the package in the conductor
 
-På GUI:ts sida **Exportpaket** väljer teknikern filen och skriver lösenfrasen om paketet är krypterat. Gör det innan planens första frågor besvaras:
+On the GUI's **Exportpaket** (Export package) page the technician chooses the file and enters the passphrase if the package is encrypted. Do this before the plan's first questions are answered:
 
-- Företagets namn och domän fylls i som förslag. Det nya nätet föreslås så att det inte krockar med det gamla.
-- På sidan **Användare** finns knappen *Hämta användare från exportpaketet*, som visar samma förhandsgranskning som en CSV-fil. Alla får nya lösenord.
-- DNS-steget lägger in företagets externa poster (MX, SPF, CNAME till molntjänster, publika adresser). Interna namn som pekade på det gamla nätet visas på sidan Exportpaket och måste återskapas för hand.
-- Sidan visar också DHCP-reservationer (ofta skrivare), datorer per operativsystem, gamla servrar och checklistan över det som samlas in för hand.
+- The company's name and domain are filled in as suggestions. The new network is suggested so that it does not clash with the old one.
+- On the **Användare** (Users) page there is the button *Hämta användare från exportpaketet* (Get users from the export package), which shows the same preview as a CSV file. Everyone gets new passwords.
+- The DNS step adds the company's external records (MX, SPF, CNAMEs to cloud services, public addresses). Internal names that pointed to the old network are shown on the Export package page and must be recreated by hand.
+- The page also shows DHCP reservations (often printers), computers per operating system, old servers and the checklist of what is gathered by hand.

@@ -312,7 +312,7 @@ func (env *Env) exportSummary(domain string) exportSummary {
 	return s
 }
 
-func (env *Env) exportAPI(domain func() string) http.Handler {
+func (env *Env) exportAPI(domain func() string, user func(*http.Request) string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/export", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSONResponse(w, http.StatusOK, env.exportSummary(domain()))
@@ -353,6 +353,17 @@ func (env *Env) exportAPI(domain func() string) http.Handler {
 		if err != nil {
 			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
+		}
+		// En foretaget.yaml i paketet blir den önskade miljön (ADR 0022).
+		if b.Foretaget != "" && env.Miljo != nil {
+			who := dirigentenForfattare
+			if user != nil {
+				who = env.Miljo.author(user(r))
+			}
+			if _, err := env.Miljo.lasIn(r.Context(), []byte(b.Foretaget), "exportpaketet", who); err != nil {
+				writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
 		}
 		if err := env.Export.set(b); err != nil {
 			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

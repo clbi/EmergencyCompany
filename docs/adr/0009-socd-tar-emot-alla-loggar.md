@@ -1,25 +1,25 @@
-# 9. socd tar emot loggarna från alla servrar
+# 9. socd receives the logs from all servers
 
-Status: beslutad. Claes: socd är [clbi/ProxmoxSoc](https://github.com/clbi/ProxmoxSoc), och alla servrar och klienter ska logga dit. Detaljerna nedan är antaganden gjorda av Claude.
+Status: decided. Claes: socd is [clbi/ProxmoxSoc](https://github.com/clbi/ProxmoxSoc), and all servers and clients are to log there. The details below are assumptions made by Claude.
 
-## Sammanhang
+## Context
 
-socd tar emot syslog över TLS med klientcertifikat (port 6514), sparar i SQLite, kör regler och har ett webbgränssnitt med passkeys. Det är ett eget Go-program, och det kräver en nyare Go än resten av repot.
+socd receives syslog over TLS with client certificates (port 6514), stores it in SQLite, runs rules and has a web interface with passkeys. It is a Go program of its own, and it requires a newer Go than the rest of the repo.
 
-## Beslut
+## Decision
 
-- socd byggs från en låst version med `make socd` (Go 1.26 hämtas vid behov) och ligger som `/socd` i tjänsternas rotkatalog. `ec-svc socd` startar den med konfigurationen från dirigenten, så den körs som de andra inbyggda tjänsterna (ADR 0005).
-- socd får en egen adress, `soc.<domän>`. Det är nästa i raden efter tjänsterna i ADR 0007 (.15). Där tar den emot syslog över TLS på 6514, okrypterad syslog på UDP 514 för accesspunkter och switchar, och har webbgränssnittet på 443.
-- socd:s servercertifikat kommer från företagets PKI, och socd godtar bara klientcertifikat från företagets CA. Dirigenten får ett klientcertifikat med namnet `dirigent`, och varje värd ett med sitt eget namn.
-- Dirigenten skickar sina egna loggar och ställer in varje parad värd (`PUT /v1/logging` i värdagentens API).
-- Värdagenten skickar sina egna loggar. Den läser också loggarna från alla `ec-`-containrar (`podman logs`, även Mattermost och Postgres) och från systemjournalen, och skickar dem vidare. Tjänsterna i `ec-svc` skriver bara till stderr.
-- Webbgränssnittets lösenord skapas av dirigenten och läggs i valvet under `delat/socd`. Efter första inloggningen lägger man till en passkey i socd.
-- Loggarna buffras på disk tills socd svarar, så inget från uppbyggnaden går förlorat.
+- socd is built from a pinned version with `make socd` (Go 1.26 is fetched when needed) and lives as `/socd` in the services' root directory. `ec-svc socd` starts it with the configuration from the conductor, so it runs like the other built-in services (ADR 0005).
+- socd gets its own address, `soc.<domain>`. It is the next in line after the services in ADR 0007 (.15). There it receives syslog over TLS on 6514, unencrypted syslog on UDP 514 for access points and switches, and has the web interface on 443.
+- socd's server certificate comes from the company PKI, and socd only accepts client certificates from the company CA. The conductor gets a client certificate named `dirigent`, and each host one with its own name.
+- The conductor sends its own logs and configures each paired host (`PUT /v1/logging` in the host agent's API).
+- The host agent sends its own logs. It also reads the logs from all `ec-` containers (`podman logs`, including Mattermost and Postgres) and from the system journal, and forwards them. The services in `ec-svc` only write to stderr.
+- The web interface's password is created by the conductor and put in the vault under `delat/socd`. After the first sign-in you add a passkey in socd.
+- The logs are buffered on disk until socd answers, so nothing from the build is lost.
 
-## Konsekvenser
+## Consequences
 
-- En värd som paras ihop efter socd-steget behöver ett eget klientcertifikat och `SetLogging`. Det gör socd-steget för alla värdar som finns. Fas 4 ska anropa samma sak när den lägger till värdar.
-- Klienter (Windows, Mac och Linux) ska logga med socd-agent. Det kopplas in när fas 4 deployar klienter.
-- Grundreglerna för EmergencyCompany ligger i `internal/services/socd/rules/`. De byggs in i `ec-svc` och skrivs till `/data/rules/emergencycompany/` vid varje start. Egna regler läggs bredvid i `/data/rules/` och lämnas orörda. Reglerna larmar på misslyckade inloggningar (inloggningstjänsten, LDAP, dirigenten, socd, SSH, Wi-Fi), lösenordsspray, kopierade passkeys, nya administratörer, nekad åtkomst i valvet, nya VPN-enheter, DHCP utan adresser och tjänster som inte startar. `TestRulesWithRealSocd` provar dem mot en riktig socd.
-- Ändrade gruppmedlemskap i katalogen loggas (`lagd till i grupp`, `borttagen ur grupp`), så att regeln för nya administratörer har något att gå på.
-- Demon `scripts/demo-fas3.py` visar att dirigenten, värdagenten och alla containrar hamnar i socd.
+- A host paired after the socd step needs its own client certificate and `SetLogging`. The socd step does this for all hosts that exist. Phase 4 is to call the same thing when it adds hosts.
+- Clients (Windows, Mac and Linux) are to log with the socd agent. That is connected when phase 4 deploys clients.
+- The base rules for EmergencyCompany live in `internal/services/socd/rules/`. They are built into `ec-svc` and written to `/data/rules/emergencycompany/` at every start. Your own rules go next to them in `/data/rules/` and are left untouched. The rules alert on failed sign-ins (the sign-in service, LDAP, the conductor, socd, SSH, Wi-Fi), password spraying, copied passkeys, new administrators, denied access in the vault, new VPN devices, DHCP without addresses and services that don't start. `TestRulesWithRealSocd` tests them against a real socd.
+- Changed group memberships in the directory are logged (`lagd till i grupp`, `borttagen ur grupp`), so that the rule for new administrators has something to go on.
+- The demo `scripts/demo-fas3.py` shows that the conductor, the host agent and all containers end up in socd.

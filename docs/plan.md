@@ -1,67 +1,67 @@
 # Plan
 
-Varje fas avslutas med något som går att demonstrera från början till slut. Begreppen finns i [CONTEXT.md](../CONTEXT.md) och besluten i [docs/adr/](adr/).
+Each phase ends with something that can be demonstrated from start to finish. The concepts are in [CONTEXT.md](../CONTEXT.md) and the decisions in [docs/adr/](adr/).
 
-## Fas 1: Grund
+## Phase 1: Foundation
 
-En bootbar USB-image där man väljer roll (dirigent eller värd) vid installation. Värdagenten kör containrar och VM:ar på uppdrag av dirigenten. Dirigenten har en planmotor med steg, beroenden och frågor, och ett webb-GUI som visar progress och ställer frågor. Alla komponenter loggar från start i ett format som socd kan ta emot.
+A bootable USB image where you choose the role (conductor or host) at installation. The host agent runs containers and VMs on behalf of the conductor. The conductor has a plan engine with steps, dependencies and questions, and a web GUI that shows progress and asks questions. All components log from the start in a format that socd can receive.
 
-**Demo:** boota dirigent och värd i QEMU från samma image, para ihop dem och låt dirigenten deploya en testcontainer på värden medan GUI:t visar progress och ställer en fråga.
+**Demo:** boot the conductor and host in QEMU from the same image, pair them and let the conductor deploy a test container on the host while the GUI shows progress and asks a question.
 
-## Fas 2: Nätverk och katalog
+## Phase 2: Network and directory
 
-Egna Go-tjänster för brandvägg och router, DNS, DHCP och NTP. LDAP-katalog med användaradministration i GUI:t och CSV-import.
+Our own Go services for firewall and router, DNS, DHCP and NTP. LDAP directory with user administration in the GUI and CSV import.
 
-**Demo:** en klient i det nya nätet får adress via DHCP, slår upp namn via DNS, når internet genom brandväggen och kan autentisera mot LDAP.
+**Demo:** a client in the new network gets an address via DHCP, resolves names via DNS, reaches the internet through the firewall and can authenticate against LDAP.
 
-**Klar.** Den första värden blir router (se [ADR 0006](adr/0006-varden-ar-router.md)). Demon körs med `sudo python3 scripts/demo-fas2.py`.
+**Done.** The first host becomes the router (see [ADR 0006](adr/0006-varden-ar-router.md)). The demo is run with `sudo python3 scripts/demo-fas2.py`.
 
-## Fas 3: Identitet och säkerhet
+## Phase 3: Identity and security
 
-Intern PKI (certifikatutfärdare), identitetstjänst med passkeys (OIDC och SAML), RADIUS för Wi-Fi, hemlighetsvalv, VPN baserad på WireGuard, deploy av socd och Mattermost med inloggning via identitetstjänsten, och CCCP-servern som tar emot granskningsrapporter från alla maskiner ([ADR 0017](adr/0017-cccp.md)).
+Internal PKI (certificate authority), identity service with passkeys (OIDC and SAML), RADIUS for Wi-Fi, secrets vault, VPN based on WireGuard, deployment of socd and Mattermost with sign-in via the identity service, and the CCCP server that receives audit reports from all machines ([ADR 0017](adr/0017-cccp.md)).
 
-**Demo:** en användare registrerar en passkey, loggar in i Mattermost med den, ansluter till Wi-Fi med sitt konto och kopplar upp via VPN.
+**Demo:** a user registers a passkey, signs in to Mattermost with it, connects to Wi-Fi with their account and connects via VPN.
 
-## Fas 4: Klienter och samarbete
+## Phase 4: Clients and collaboration
 
-Deploy av Windows-maskiner (VM:ar och fysiska via nätverksboot) med Windows-anslutning till Entra ID eller Samba AD, egen klienthantering för uppdateringar och policyer (även för Mac och Linux), filserver, och M365 som tillval (tenanten skapas manuellt, resten konfigureras via Graph API).
+Deployment of Windows machines (VMs and physical via network boot) with Windows join to Entra ID or Samba AD, our own client management for updates and policies (also for Mac and Linux), file server, and M365 as an option (the tenant is created manually, the rest is configured via the Graph API).
 
-Besluten för Windows står i [ADR 0008](adr/0008-windows-klienter.md) och för M365 i [ADR 0010](adr/0010-m365-som-tillval.md) och [ADR 0011](adr/0011-m365-inloggning-med-passkey.md) (inloggning med passkey). Filservern beskrivs i [ADR 0013](adr/0013-filserver.md), och Mac- och Linux-datorerna i [ADR 0015](adr/0015-mac-och-linux-klienter.md).
+The decisions for Windows are in [ADR 0008](adr/0008-windows-klienter.md) and for M365 in [ADR 0010](adr/0010-m365-som-tillval.md) and [ADR 0011](adr/0011-m365-inloggning-med-passkey.md) (sign-in with passkey). The file server is described in [ADR 0013](adr/0013-filserver.md), and the Mac and Linux computers in [ADR 0015](adr/0015-mac-och-linux-klienter.md).
 
-**Demo:** en Windows-maskin installeras automatiskt, ansluts enligt valet, får sina uppdateringar och når filservern med användarens inloggning.
+**Demo:** a Windows machine is installed automatically, joined according to the choice, gets its updates and reaches the file server with the user's sign-in.
 
-## Fas 5: Backup
+## Phase 5: Backup
 
-Backup som en angripare inte kan radera ([ADR 0014](adr/0014-backup.md)): USB-diskar som turas om och ett backuplager som bara tar emot nya backuper, en valbar låst kopia i S3, dagliga backuper av allt som inte går att bygga om, larm i socd, och återställning av en fil, en tjänst eller hela företaget från USB-minnet.
+Backup that an attacker cannot delete ([ADR 0014](adr/0014-backup.md)): USB disks that take turns and a backup store that only accepts new backups, an optional locked copy in S3, daily backups of everything that cannot be rebuilt, alerts in socd, and restore of a file, a service or the whole company from the USB stick.
 
-1. Backuplager: `ec-svc backuplager` (rest-server, bara tillägg) på backupvärden med förrådet på USB-disken som sitter i, med certifikat, brandvägg och DNS.
-2. Värdagenten tar backup av sina arbetslaster med restic på uppdrag av dirigenten, med paus, `pg_dump` och `samba-tool`.
-3. Dirigenten schemalägger, skapar återställningsnyckeln och tar backup av sitt eget tillstånd.
-4. Rensning och veckovist återställningsprov på backuplagret.
-5. Molnkopia till S3 med Object Lock (tillval).
-6. Larm i socd och sidan Backup i GUI:t, med diskbyte och nya diskar.
-7. Återställning av filer och enstaka tjänster från GUI:t.
-8. Återställ hela företaget från backup vid installation av dirigenten.
+1. Backup store: `ec-svc backuplager` (rest-server, append-only) on the backup host with the repository on the USB disk that is plugged in, with certificate, firewall and DNS.
+2. The host agent backs up its workloads with restic on behalf of the conductor, with pause, `pg_dump` and `samba-tool`.
+3. The conductor schedules, creates the recovery key and backs up its own state.
+4. Pruning and a weekly restore test on the backup store.
+5. Cloud copy to S3 with Object Lock (optional).
+6. Alerts in socd and the Backup page in the GUI, with disk swaps and new disks.
+7. Restore of files and single services from the GUI.
+8. Restore the whole company from backup when installing the conductor.
 
-**Demo:** företaget körs med backup, en "angripare" på en värd krypterar filservern och försöker radera backuperna, socd larmar, raderingen nekas, och en ny dirigent från USB-minnet återställer hela företaget till tiden före attacken.
+**Demo:** the company runs with backup, an "attacker" on a host encrypts the file server and tries to delete the backups, socd raises an alert, the deletion is refused, and a new conductor from the USB stick restores the whole company to the time before the attack.
 
-## Fas 6: Miljön som kod
+## Phase 6: The environment as code
 
-Hela den önskade miljön beskrivs i `foretaget.yaml` i miljörepot, som ligger på en egen git-server (Forgejo på `git.<domän>`) ([ADR 0022](adr/0022-miljon-som-kod.md)). Ändringar i GUI:t blir commits, och andra kan ändra via pull requests som dirigenten provar. När `main` ändras stämmer dirigenten av och kör om de steg som påverkas. Avvikelser larmas i socd, och en administratör rättar dem med ett klick.
+The whole desired environment is described in `foretaget.yaml` in the environment repo, which lives on its own Git server (Forgejo at `git.<domain>`) ([ADR 0022](adr/0022-miljon-som-kod.md)). Changes in the GUI become commits, and others can make changes via pull requests that the conductor tries out. When `main` changes, the conductor reconciles and reruns the steps affected. Deviations raise alerts in socd, and an administrator fixes them with one click.
 
-1. (#149) Företagsbeskrivningen: schema, `foretaget.yaml` skrivs från dirigentens tillstånd och varje ändring i GUI:t blir en commit i ett lokalt repo.
-2. (#150) Avstämning: dirigenten läser filen, stegen deklarerar vad de läser och ändringar i filen kör om de steg som påverkas.
-3. (#151) Git-servern på `git.<domän>` med inloggning via identitetstjänsten, skyddad `main` och webhook till dirigenten.
-4. (#152) Granskning av pull requests med commit-status och vad som körs om.
-5. (#153) Avvikelser: kontroller per steg, sidan Avvikelser med Rätta och Ta in i repot, och larm i socd.
-6. (#154) Bygga om från `foretaget.yaml` vid installation, med ett fall i testet av hela återställningen.
+1. (#149) The company description: schema, `foretaget.yaml` is written from the conductor's state and every change in the GUI becomes a commit in a local repo.
+2. (#150) Reconciliation: the conductor reads the file, the steps declare what they read and changes in the file rerun the steps affected.
+3. (#151) The Git server at `git.<domain>` with sign-in via the identity service, protected `main` and a webhook to the conductor.
+4. (#152) Review of pull requests with commit status and what will be rerun.
+5. (#153) Deviations: checks per step, the Deviations page with Fix and Take into repo, and alerts in socd.
+6. (#154) Rebuild from `foretaget.yaml` at installation, with a case in the test of the whole restore.
 
-**Demo:** en kollega lägger till en användare och en DNS-post i en pull request, dirigenten visar vad som körs om, och efter merge finns båda. Någon lägger sedan till en brandväggsregel direkt på routervärden. socd larmar, och regeln tas bort med Rätta.
+**Demo:** a colleague adds a user and a DNS record in a pull request, the conductor shows what will be rerun, and after the merge both exist. Someone then adds a firewall rule directly on the router host. socd raises an alert, and the rule is removed with Fix.
 
-## Härdning
+## Hardening
 
-Alla maskiner som deployas är härdade enligt [ADR 0016](adr/0016-hardning.md) och mäts med CCCP:s profil `baseline`: dirigent och värdar redan i USB-imagen, Windows-, Mac- och Linux-klienter med ett härdningsskript från klienthanteringen.
+All machines that are deployed are hardened according to [ADR 0016](adr/0016-hardning.md) and measured with CCCP's `baseline` profile: the conductor and hosts already in the USB image, Windows, Mac and Linux clients with a hardening script from client management.
 
-## Utanför planen tills vidare
+## Outside the plan for now
 
-- Skrivarservice
+- Print service

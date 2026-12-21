@@ -14,7 +14,8 @@ type Andring struct {
 	Sokvag string `json:"sokvag"`
 	// Beskrivning är ändringen i klartext, för commit-meddelanden och GUI:t.
 	Beskrivning string `json:"beskrivning"`
-	// Fast betyder att fältet inte kan ändras utan att installera om.
+	// Fast betyder att fältet inte kan ändras utan att installera om. Att
+	// sätta ett fast fält som saknas är ingen fast ändring.
 	Fast bool `json:"fast,omitempty"`
 }
 
@@ -41,7 +42,9 @@ func Diff(a, b *Foretaget) []Andring {
 		default:
 			d = fmt.Sprintf("Ändra %s från %q till %q", fl.Sokvag, x, y)
 		}
-		out = append(out, Andring{Sokvag: fl.Sokvag, Beskrivning: d, Fast: fl.Fast})
+		// Ett fast fält som inte är satt än får sättas: det är som att svara
+		// på planens fråga.
+		out = append(out, Andring{Sokvag: fl.Sokvag, Beskrivning: d, Fast: fl.Fast && x != ""})
 	}
 	if a.Version != b.Version {
 		out = append(out, Andring{Sokvag: "version", Beskrivning: fmt.Sprintf("Byt formatets version från %d till %d", a.Version, b.Version), Fast: true})

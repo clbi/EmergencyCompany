@@ -224,3 +224,11 @@ func (c *Client) Restore(ctx context.Context, req RestoreRequest) (RestoreResult
 	err := c.do(ctx, http.MethodPost, "/v1/restore", req, &r)
 	return r, err
 }
+
+// Firewall ger brandväggens verkliga läge på värden. En äldre värdagent
+// svarar 404.
+func (c *Client) Firewall(ctx context.Context) (Firewall, error) {
+	var f Firewall
+	err := c.do(ctx, http.MethodGet, "/v1/brandvagg", nil, &f)
+	return f, err
+}

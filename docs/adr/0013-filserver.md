@@ -1,30 +1,30 @@
-# 13. Filserver med utdelning per grupp
+# 13. File server with one share per group
 
-Status: beslutad (antaganden gjorda av Claude, Claes har inte tillfrågats om detaljerna)
+Status: decided (assumptions made by Claude, Claes has not been asked about the details)
 
-## Sammanhang
+## Context
 
-Fas 4 ska ge företaget en filserver som Windows-datorerna når med användarens inloggning. Windows-anslutningen kan vara Samba AD, Entra ID eller ingen alls ([ADR 0003](0003-windows-anslutning.md)), och Mac och Linux ska också kunna använda den. [ADR 0008](0008-windows-klienter.md) lade en gemensam utdelning och hemkataloger på Samba AD, men det finns bara när Samba AD är valt, och Samba avråder från att använda domänkontrollanten som filserver.
+Phase 4 is to give the company a file server that the Windows computers reach with the user's sign-in. The Windows join can be Samba AD, Entra ID or none at all ([ADR 0003](0003-windows-anslutning.md)), and Mac and Linux must also be able to use it. [ADR 0008](0008-windows-klienter.md) put a common share and home directories on Samba AD, but that only exists when Samba AD is chosen, and Samba advises against using the domain controller as a file server.
 
-## Beslut
+## Decision
 
-- En egen tjänst, `ec-svc filserver`, kör `smbd` som **fristående server** (inte domänmedlem) i Samba-avbilden, med `ec-svc` inmonterad. Den har en egen adress och namnet `filer.<domän>` (nästa i raden efter tjänsterna i ADR 0007 och 0009). Bara SMB 3 på port 445, ingen NetBIOS, kryptering när klienten klarar det och signering krävs.
-- **Katalogen är sanningskällan.** Tjänsten hämtar användare, grupper och NT-hashar från katalogens `/v1/sync` en gång i minuten med ett klientcertifikat (`filserver`) från dirigentens CA. Den använder `?losenord=nej`, som inte lämnar ut eller tömmer de väntande klartextlösenorden, eftersom Samba AD behöver dem för AES-nycklar.
-- Användare och grupper skrivs till containerns `/etc/passwd` och `/etc/group` med katalogens uidNumber och gidNumber, och NT-hasharna till Sambas `smbpasswd`-fil. Inga lösenord kan sättas eller bytas på filservern. Avstängda användare kan inte logga in. Den senaste synken sparas i `/data`, så filservern fungerar efter en omstart även om katalogen inte svarar.
-- **Utdelningar:** en per grupp i katalogen med samma namn (`\\filer.<domän>\ekonomi`), bara för gruppens medlemmar; `gemensam` för alla; och `hem`, som visar varje användares egen katalog. Rättigheterna är vanliga Unix-rättigheter: gruppkataloger är `2770` med gruppen som ägare och `force group`, så att alla i gruppen kan ändra varandras filer. Administratörer får inte automatiskt åtkomst till alla grupper; de läggs till i gruppen i katalogen som alla andra.
-- En grupp som tas bort försvinner som utdelning, men filerna ligger kvar på disk. Samma sak för hemkataloger. Grupper med reserverade namn (`gemensam`, `hem`, `personal` och systemets egna grupper) blir inga utdelningar.
-- **Samma inloggning oavsett Windows-anslutning.** En fristående Samba-server bortser från domännamnet vid NTLM-inloggning och kontrollerar bara användarnamn och NT-hash, som är samma som i katalogen och i Samba AD. Därför:
-  - AD-anslutna datorer ansluter med den inloggade användaren utan fråga. Kerberos fungerar inte (filservern finns inte i AD), så Windows går över till NTLMv2.
-  - Entra-anslutna och fristående datorer får en inloggningsruta första gången. Användaren anger sitt användarnamn från katalogen och lösenord och kan spara dem.
-  - Mac och Linux ansluter till `smb://filer.<domän>/<utdelning>` med samma uppgifter.
-- **Loggning till socd:** smbd skriver inloggningar som JSON (`auth_json_audit`) och filändringar via `full_audit` (anslutning, ny mapp, omdöpning, borttagning). Tjänsten gör om dem till loggrader (`inloggning`, `misslyckad inloggning`, `nekad åtkomst till utdelning`, `fil omdöpt`, `fil borttagen`, `mapp skapad`) som värdagenten skickar till socd ([ADR 0009](0009-socd-tar-emot-alla-loggar.md)). Två grundregler larmar på många misslyckade inloggningar och på ett konto som döper om eller tar bort hundratals filer på fem minuter, vilket är hur ransomware ser ut på en filserver.
-- När filservern finns kör planen Samba AD utan egna utdelningar (`fileServer: false`), så att det bara finns en `gemensam`.
+- A service of our own, `ec-svc filserver`, runs `smbd` as a **standalone server** (not a domain member) in the Samba image, with `ec-svc` mounted in. It has its own address and the name `filer.<domain>` (the next in line after the services in ADR 0007 and 0009). Only SMB 3 on port 445, no NetBIOS, encryption when the client supports it, and signing required.
+- **The directory is the source of truth.** The service fetches users, groups and NT hashes from the directory's `/v1/sync` once a minute with a client certificate (`filserver`) from the conductor's CA. It uses `?losenord=nej` (passwords=no), which neither hands out nor clears the pending plain-text passwords, since Samba AD needs them for AES keys.
+- Users and groups are written to the container's `/etc/passwd` and `/etc/group` with the directory's uidNumber and gidNumber, and the NT hashes to Samba's `smbpasswd` file. No passwords can be set or changed on the file server. Disabled users cannot sign in. The latest sync is saved in `/data`, so the file server works after a restart even if the directory doesn't answer.
+- **Shares:** one per group in the directory with the same name (`\\filer.<domain>\ekonomi`), only for the group's members; `gemensam` (common) for everyone; and `hem` (home), which shows each user's own directory. The permissions are ordinary Unix permissions: group directories are `2770` with the group as owner and `force group`, so that everyone in the group can change each other's files. Administrators don't automatically get access to all groups; they are added to the group in the directory like everyone else.
+- A group that is removed disappears as a share, but the files remain on disk. The same goes for home directories. Groups with reserved names (`gemensam`, `hem`, `personal` and the system's own groups) don't become shares.
+- **The same sign-in regardless of Windows join.** A standalone Samba server ignores the domain name at NTLM sign-in and only checks the username and NT hash, which are the same as in the directory and in Samba AD. Therefore:
+  - AD-joined computers connect with the signed-in user without asking. Kerberos doesn't work (the file server isn't in AD), so Windows falls back to NTLMv2.
+  - Entra-joined and standalone computers get a sign-in box the first time. The user enters their username from the directory and password and can save them.
+  - Mac and Linux connect to `smb://filer.<domain>/<share>` with the same credentials.
+- **Logging to socd:** smbd writes sign-ins as JSON (`auth_json_audit`) and file changes via `full_audit` (connect, new folder, rename, delete). The service turns them into log lines (`inloggning`, `misslyckad inloggning`, `nekad åtkomst till utdelning`, `fil omdöpt`, `fil borttagen`, `mapp skapad`; sign-in, failed sign-in, denied access to share, file renamed, file deleted, folder created) that the host agent sends to socd ([ADR 0009](0009-socd-tar-emot-alla-loggar.md)). Two base rules alert on many failed sign-ins and on an account that renames or deletes hundreds of files in five minutes, which is what ransomware looks like on a file server.
+- When the file server exists, the plan runs Samba AD without shares of its own (`fileServer: false`), so that there is only one `gemensam`.
 
-## Konsekvenser
+## Consequences
 
-- NTLM måste vara tillåtet på klienterna. Det är standard i Windows 11. Om Microsoft stänger av NTLM, eller om företaget vill ha Kerberos, får filservern bli domänmedlem i Samba AD (winbind) när Samba AD är valt. Det är en senare ändring.
-- Användare som fick sitt lösenord innan katalogen började spara NT-hashar kan inte logga in på filservern förrän lösenordet sätts igen. Tjänsten loggar vilka det gäller.
-- Windows visar Unix-rättigheter i fliken Säkerhet, och ändringar där har ingen verkan. Behörighet styrs bara med grupper i katalogen.
-- Hemkatalogernas storlek begränsas inte.
-- I små nät (/27) flyttas DHCP-intervallets början upp så att tjänsternas adresser aldrig ligger i det.
-- Integrationstestet (`-tags filserverintegration`) kör riktig smbd och smbclient i Samba-avbilden och provar inloggning med AD-domännamn, gruppbehörigheter, hemkataloger, avstängda användare, nya grupper och bytt lösenord utan omstart.
+- NTLM must be allowed on the clients. It is the default in Windows 11. If Microsoft turns off NTLM, or if the company wants Kerberos, the file server will have to become a domain member in Samba AD (winbind) when Samba AD is chosen. That is a later change.
+- Users who got their password before the directory started storing NT hashes can't sign in to the file server until the password is set again. The service logs which users this applies to.
+- Windows shows Unix permissions in the Security tab, and changes there have no effect. Access is controlled only with groups in the directory.
+- The size of the home directories is not limited.
+- In small networks (/27) the start of the DHCP range is moved up so that the services' addresses are never in it.
+- The integration test (`-tags filserverintegration`) runs real smbd and smbclient in the Samba image and tests sign-in with the AD domain name, group permissions, home directories, disabled users, new groups and a changed password without restart.

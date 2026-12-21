@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
-<title>EmergencyCompany – nätverket i korthet</title>
+<title>EmergencyCompany – the network in brief</title>
 <defs>
 <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
 <style>
@@ -10,50 +10,50 @@
 .l{stroke:#64748b;stroke-width:2;fill:none}
 </style></defs>
 <rect width="1000" height="600" fill="#fff"/>
-<text x="30" y="40" class="h">Nätverket i korthet</text>
-<text x="30" y="62" class="sub">Två maskiner från samma USB-minne. Värden blir router och kör alla tjänster, dirigenten styr. Standardnätet 10.20.0.0/24.</text>
+<text x="30" y="40" class="h">The network in brief</text>
+<text x="30" y="62" class="sub">Two machines from the same USB stick. The host becomes the router and runs all services, the conductor is in control. Default network 10.20.0.0/24.</text>
 
 <!-- Internet -->
 <rect x="30" y="85" width="940" height="80" rx="14" fill="#f5f3ff" stroke="#a78bfa" stroke-dasharray="6 4"/>
 <text x="50" y="110" class="t">Internet</text>
-<rect x="50" y="120" width="200" height="34" rx="8" fill="#fff" stroke="#a78bfa"/><text x="150" y="142" text-anchor="middle" class="chip">Internetleverantören</text>
-<rect x="270" y="120" width="220" height="34" rx="8" fill="#fff" stroke="#a78bfa"/><text x="380" y="142" text-anchor="middle" class="chip">Distansarbetare via VPN</text>
-<rect x="510" y="120" width="210" height="34" rx="8" fill="#fff" stroke="#a78bfa"/><text x="615" y="142" text-anchor="middle" class="chip">Microsoft 365 (tillval)</text>
-<rect x="740" y="120" width="210" height="34" rx="8" fill="#fff" stroke="#a78bfa"/><text x="845" y="142" text-anchor="middle" class="chip">Molnkopia av backup</text>
+<rect x="50" y="120" width="200" height="34" rx="8" fill="#fff" stroke="#a78bfa"/><text x="150" y="142" text-anchor="middle" class="chip">The internet provider</text>
+<rect x="270" y="120" width="220" height="34" rx="8" fill="#fff" stroke="#a78bfa"/><text x="380" y="142" text-anchor="middle" class="chip">Remote workers via VPN</text>
+<rect x="510" y="120" width="210" height="34" rx="8" fill="#fff" stroke="#a78bfa"/><text x="615" y="142" text-anchor="middle" class="chip">Microsoft 365 (optional)</text>
+<rect x="740" y="120" width="210" height="34" rx="8" fill="#fff" stroke="#a78bfa"/><text x="845" y="142" text-anchor="middle" class="chip">Cloud copy of backup</text>
 
 <path d="M200,165 L200,200" class="l" marker-end="url(#a)" marker-start="url(#a)"/>
-<text x="210" y="188" class="s">WAN, brandvägg och NAT</text>
+<text x="210" y="188" class="s">WAN, firewall and NAT</text>
 
 <!-- Värden -->
 <rect x="30" y="200" width="940" height="230" rx="14" fill="#1e3a8a"/>
-<text x="50" y="228" class="w" font-size="17">Värden – router och tjänster</text>
-<text x="290" y="228" class="ws">containrar och VM:ar, styrs av dirigenten över mTLS</text>
+<text x="50" y="228" class="w" font-size="17">The host – router and services</text>
+<text x="318" y="228" class="ws">containers and VMs, controlled by the conductor over mTLS</text>
 <text x="950" y="228" text-anchor="end" class="ws" font-family="Consolas,Menlo,monospace">10.20.0.1 / .2</text>
 <g>
-<text x="50" y="256" class="ws" font-weight="700">Nät</text>
-<text x="50" y="378" class="ws" font-weight="700">Identitet och säkerhet</text>
+<text x="50" y="256" class="ws" font-weight="700">Network</text>
+<text x="50" y="378" class="ws" font-weight="700">Identity and security</text>
 </g>
 <g font-size="12.5" font-weight="600">
 <!-- row 1: nät -->
-<rect x="50" y="264" width="140" height="44" rx="8" fill="#fff"/><text x="120" y="283" text-anchor="middle" class="chip">Brandvägg</text><text x="120" y="300" text-anchor="middle" class="s">router, NAT</text>
-<rect x="200" y="264" width="140" height="44" rx="8" fill="#fff"/><text x="270" y="283" text-anchor="middle" class="chip">DNS · DHCP</text><text x="270" y="300" text-anchor="middle" class="s">.100–.249 till datorer</text>
-<rect x="350" y="264" width="140" height="44" rx="8" fill="#fff"/><text x="420" y="283" text-anchor="middle" class="chip">NTP · LDAP</text><text x="420" y="300" text-anchor="middle" class="s">tid och katalog</text>
+<rect x="50" y="264" width="140" height="44" rx="8" fill="#fff"/><text x="120" y="283" text-anchor="middle" class="chip">Firewall</text><text x="120" y="300" text-anchor="middle" class="s">router, NAT</text>
+<rect x="200" y="264" width="140" height="44" rx="8" fill="#fff"/><text x="270" y="283" text-anchor="middle" class="chip">DNS · DHCP</text><text x="270" y="300" text-anchor="middle" class="s">.100–.249 to PCs</text>
+<rect x="350" y="264" width="140" height="44" rx="8" fill="#fff"/><text x="420" y="283" text-anchor="middle" class="chip">NTP · LDAP</text><text x="420" y="300" text-anchor="middle" class="s">time and directory</text>
 <rect x="500" y="264" width="140" height="44" rx="8" fill="#fff"/><text x="570" y="283" text-anchor="middle" class="chip">Wi-Fi RADIUS</text><text x="570" y="300" text-anchor="middle" class="s">WPA-Enterprise</text>
-<rect x="650" y="264" width="140" height="44" rx="8" fill="#fff"/><text x="720" y="283" text-anchor="middle" class="chip">WireGuard VPN</text><text x="720" y="300" text-anchor="middle" class="s">alltid uppe ute</text>
-<rect x="800" y="264" width="150" height="44" rx="8" fill="#fff"/><text x="875" y="283" text-anchor="middle" class="chip">Samba AD</text><text x="875" y="300" text-anchor="middle" class="s">Windows-domän</text>
+<rect x="650" y="264" width="140" height="44" rx="8" fill="#fff"/><text x="720" y="283" text-anchor="middle" class="chip">WireGuard VPN</text><text x="720" y="300" text-anchor="middle" class="s">always up away</text>
+<rect x="800" y="264" width="150" height="44" rx="8" fill="#fff"/><text x="875" y="283" text-anchor="middle" class="chip">Samba AD</text><text x="875" y="300" text-anchor="middle" class="s">Windows domain</text>
 <!-- row 2: tjänster -->
-<text x="50" y="334" class="ws" font-weight="700">Företagets tjänster</text>
-<rect x="200" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="255" y="337" text-anchor="middle" class="chip">Chatt</text><text x="255" y="352" text-anchor="middle" class="s">Mattermost</text>
-<rect x="320" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="375" y="337" text-anchor="middle" class="chip">Filserver</text><text x="375" y="352" text-anchor="middle" class="s">SMB per grupp</text>
-<rect x="440" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="495" y="337" text-anchor="middle" class="chip">Backup</text><text x="495" y="352" text-anchor="middle" class="s">bara tillägg</text>
-<rect x="560" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="615" y="337" text-anchor="middle" class="chip">Klienter</text><text x="615" y="352" text-anchor="middle" class="s">PXE, uppdatering</text>
-<rect x="680" y="320" width="130" height="40" rx="8" fill="#dbeafe"/><text x="745" y="337" text-anchor="middle" class="chip">VPN-portal</text><text x="745" y="352" text-anchor="middle" class="s">QR-koder</text>
-<rect x="820" y="320" width="130" height="40" rx="8" fill="#dbeafe"/><text x="885" y="337" text-anchor="middle" class="chip">CCCP</text><text x="885" y="352" text-anchor="middle" class="s">efterlevnad</text>
+<text x="50" y="334" class="ws" font-weight="700">Services</text>
+<rect x="200" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="255" y="337" text-anchor="middle" class="chip">Chat</text><text x="255" y="352" text-anchor="middle" class="s">Mattermost</text>
+<rect x="320" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="375" y="337" text-anchor="middle" class="chip">File server</text><text x="375" y="352" text-anchor="middle" class="s">SMB per group</text>
+<rect x="440" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="495" y="337" text-anchor="middle" class="chip">Backup</text><text x="495" y="352" text-anchor="middle" class="s">append-only</text>
+<rect x="560" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="615" y="337" text-anchor="middle" class="chip">Clients</text><text x="615" y="352" text-anchor="middle" class="s">PXE, updates</text>
+<rect x="680" y="320" width="130" height="40" rx="8" fill="#dbeafe"/><text x="745" y="337" text-anchor="middle" class="chip">VPN portal</text><text x="745" y="352" text-anchor="middle" class="s">QR codes</text>
+<rect x="820" y="320" width="130" height="40" rx="8" fill="#dbeafe"/><text x="885" y="337" text-anchor="middle" class="chip">CCCP</text><text x="885" y="352" text-anchor="middle" class="s">compliance</text>
 <!-- row 3 -->
-<rect x="200" y="368" width="145" height="44" rx="8" fill="#dcfce7"/><text x="272" y="387" text-anchor="middle" class="chip">Inloggning (id)</text><text x="272" y="404" text-anchor="middle" class="s">passkeys, SSO</text>
-<rect x="355" y="368" width="145" height="44" rx="8" fill="#dcfce7"/><text x="427" y="387" text-anchor="middle" class="chip">PKI</text><text x="427" y="404" text-anchor="middle" class="s">företagets CA</text>
-<rect x="510" y="368" width="145" height="44" rx="8" fill="#dcfce7"/><text x="582" y="387" text-anchor="middle" class="chip">Hemlighetsvalv</text><text x="582" y="404" text-anchor="middle" class="s">alla lösenord</text>
-<rect x="665" y="368" width="285" height="44" rx="8" fill="#dcfce7"/><text x="807" y="387" text-anchor="middle" class="chip">socd – loggar och larm</text><text x="807" y="404" text-anchor="middle" class="s">varje server och dator loggar hit</text>
+<rect x="200" y="368" width="145" height="44" rx="8" fill="#dcfce7"/><text x="272" y="387" text-anchor="middle" class="chip">Sign-in (id)</text><text x="272" y="404" text-anchor="middle" class="s">passkeys, SSO</text>
+<rect x="355" y="368" width="145" height="44" rx="8" fill="#dcfce7"/><text x="427" y="387" text-anchor="middle" class="chip">PKI</text><text x="427" y="404" text-anchor="middle" class="s">the company CA</text>
+<rect x="510" y="368" width="145" height="44" rx="8" fill="#dcfce7"/><text x="582" y="387" text-anchor="middle" class="chip">Secrets vault</text><text x="582" y="404" text-anchor="middle" class="s">all passwords</text>
+<rect x="665" y="368" width="285" height="44" rx="8" fill="#dcfce7"/><text x="807" y="387" text-anchor="middle" class="chip">socd – logs and alerts</text><text x="807" y="404" text-anchor="middle" class="s">every server and computer logs here</text>
 </g>
 
 <path d="M500,430 L500,465" class="l" marker-end="url(#a)" marker-start="url(#a)"/>
@@ -61,17 +61,17 @@
 
 <!-- Switch -->
 <rect x="30" y="465" width="940" height="30" rx="8" fill="#e2e8f0"/>
-<text x="500" y="485" text-anchor="middle" class="t">Switch – företagets LAN 10.20.0.0/24</text>
+<text x="500" y="485" text-anchor="middle" class="t">Switch – the company LAN 10.20.0.0/24</text>
 
 <g>
 <path d="M150,495 L150,520" class="l"/><path d="M400,495 L400,520" class="l"/><path d="M650,495 L650,520" class="l"/><path d="M870,495 L870,520" class="l"/>
 <rect x="40" y="520" width="220" height="56" rx="10" fill="#fff7ed" stroke="#f97316" stroke-width="2"/>
-<text x="150" y="543" text-anchor="middle" class="t">Dirigenten</text><text x="150" y="562" text-anchor="middle" class="s">GUI och plan, <tspan class="ip">10.20.0.3</tspan></text>
+<text x="150" y="543" text-anchor="middle" class="t">The conductor</text><text x="150" y="562" text-anchor="middle" class="s">GUI and plan, <tspan class="ip">10.20.0.3</tspan></text>
 <rect x="290" y="520" width="220" height="56" rx="10" fill="#fff" stroke="#94a3b8"/>
-<text x="400" y="543" text-anchor="middle" class="t">Windows-datorer</text><text x="400" y="562" text-anchor="middle" class="s">Samba AD eller Entra ID</text>
+<text x="400" y="543" text-anchor="middle" class="t">Windows computers</text><text x="400" y="562" text-anchor="middle" class="s">Samba AD or Entra ID</text>
 <rect x="540" y="520" width="220" height="56" rx="10" fill="#fff" stroke="#94a3b8"/>
-<text x="650" y="543" text-anchor="middle" class="t">Mac och Linux</text><text x="650" y="562" text-anchor="middle" class="s">härdade, loggar till socd</text>
+<text x="650" y="543" text-anchor="middle" class="t">Mac and Linux</text><text x="650" y="562" text-anchor="middle" class="s">hardened, log to socd</text>
 <rect x="790" y="520" width="160" height="56" rx="10" fill="#fff" stroke="#94a3b8"/>
-<text x="870" y="543" text-anchor="middle" class="t">Wi-Fi</text><text x="870" y="562" text-anchor="middle" class="s">accesspunkter</text>
+<text x="870" y="543" text-anchor="middle" class="t">Wi-Fi</text><text x="870" y="562" text-anchor="middle" class="s">access points</text>
 </g>
 </svg>

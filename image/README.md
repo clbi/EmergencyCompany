@@ -1,79 +1,79 @@
-# USB-imagen
+# The USB image
 
-Imagen byggs med [mkosi](https://github.com/systemd/mkosi) och är baserad på Ubuntu 24.04 LTS. Den innehåller dirigent, värdagent, Podman och libvirt.
+The image is built with [mkosi](https://github.com/systemd/mkosi) and is based on Ubuntu 24.04 LTS. It contains the conductor, the host agent, Podman and libvirt.
 
-## Bygga
+## Building
 
-Kräver Linux, root, mkosi (version 20 eller senare), skopeo, zstd och nätåtkomst till Ubuntus paketarkiv och Docker Hub.
+Requires Linux, root, mkosi (version 20 or later), skopeo, zstd and network access to Ubuntu's package archive and Docker Hub.
 
 ```sh
-sudo make image          # bygger out/emergencycompany.raw
+sudo make image          # builds out/emergencycompany.raw
 ```
 
-En image som byggs lokalt söker inte efter nyare versioner, eftersom den saknar releasenyckeln (se nedan).
+An image built locally does not look for newer versions, since it lacks the release key (see below).
 
-## Releaser
+## Releases
 
-Arbetsflödet Release bygger imagen varje natt om `main` har ändrats, och annars en gång i veckan så att Ubuntus säkerhetsuppdateringar och nya containeravbilder kommer med. Varje release på [releasesidan](https://github.com/clbi/EmergencyCompany/releases) har imagen i delar (`emergencycompany.raw.zst.00`, `.01` …), programmen (`ec-program-linux-amd64.tar.zst`) och en versionsfil (`manifest.json`) som är signerad med releasenyckeln. Se [ADR 0019](../docs/adr/0019-uppdateringar.md).
+The Release workflow builds the image every night if `main` has changed, and otherwise once a week so that Ubuntu's security updates and new container images are included. Each release on the [releases page](https://github.com/clbi/EmergencyCompany/releases) has the image in parts (`emergencycompany.raw.zst.00`, `.01` …), the programs (`ec-program-linux-amd64.tar.zst`) and a version file (`manifest.json`) signed with the release key. See [ADR 0019](../docs/adr/0019-uppdateringar.md).
 
-### Releasenyckeln
+### The release key
 
-Arbetsflödet behöver hemligheten `EC_RELEASE_KEY` (ed25519-nyckelns frö, base64). Skapa den en gång, utan att nyckeln syns på skärmen:
+The workflow needs the secret `EC_RELEASE_KEY` (the ed25519 key's seed, base64). Create it once, without the key showing on screen:
 
 ```sh
 openssl genpkey -algorithm ed25519 -outform DER | tail -c 32 | base64 | gh secret set EC_RELEASE_KEY -R clbi/EmergencyCompany
 ```
 
-Byt inte nyckeln i onödan: USB-minnen med den gamla nyckeln slutar då hämta nya versioner och behöver skrivas om.
+Don't change the key unnecessarily: USB sticks with the old key then stop fetching new versions and need to be rewritten.
 
-## Skriva till USB-minne
+## Writing to a USB stick
 
 ```sh
-# den senaste releasen
+# the latest release
 cat emergencycompany.raw.zst.* | zstd -d | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
-# eller ett eget bygge
+# or your own build
 sudo dd if=out/emergencycompany.raw of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 
-## Nyare version vid installation
+## Newer version at installation
 
-När installationsprogrammet startar söker det i upp till 30 sekunder efter den senaste releasen på internet. Om den är nyare än USB-minnet och versionsfilens signatur stämmer frågar det om den ska installeras i stället. Imagen hämtas då och skrivs direkt till måldisken, och varje del och hela imagen kontrolleras mot versionsfilen. Om hämtningen avbryts eller något inte stämmer installeras USB-minnets version, så installationen fungerar alltid utan internet.
+When the installer starts, it looks for up to 30 seconds for the latest release on the internet. If it is newer than the USB stick and the version file's signature is valid, it asks whether to install it instead. The image is then downloaded and written directly to the target disk, and each part and the whole image are checked against the version file. If the download is interrupted or something doesn't match, the USB stick's version is installed, so installation always works without internet.
 
-## Så fungerar det
+## How it works
 
-1. Maskinen startar från USB-minnet med skrivskyddad rot. Installationsprogrammet visas på skärmen (och på serieporten).
-2. Teknikern väljer roll (dirigent eller värd), disk, värdnamn och nätverk.
-3. USB-minnets partitioner kopieras till disken, och roll, nätverk och värdnamn skrivs in. Roten växer till hela disken vid första start.
-4. Efter omstart startar `ec-dirigent.service` eller `ec-vardagent.service`. En värd visar sin parningskod på konsolen. Dirigentens GUI visas i helskärm på maskinens egen skärm (`ec-kiosk.service`, WebKitGTK:s MiniBrowser i cage) och nås från andra datorer på port 8080. Ctrl+Alt+F1 visar konsolen med adressen och inloggningskoden, Ctrl+Alt+F7 går tillbaka till GUI:t.
+1. The machine boots from the USB stick with a read-only root. The installer is shown on the screen (and on the serial port).
+2. The technician chooses the role (conductor or host), disk, hostname and network.
+3. The USB stick's partitions are copied to the disk, and the role, network and hostname are written in. The root grows to the whole disk on first boot.
+4. After a restart, `ec-dirigent.service` or `ec-vardagent.service` starts. A host shows its pairing code on the console. The conductor's GUI is shown full screen on the machine's own screen (`ec-kiosk.service`, WebKitGTK's MiniBrowser in cage) and is reached from other computers on port 8080. Ctrl+Alt+F1 shows the console with the address and the sign-in code, Ctrl+Alt+F7 goes back to the GUI.
 
-## Härdning
+## Hardening
 
-Imagen är härdad enligt [ADR 0016](../docs/adr/0016-hardning.md): filerna under `mkosi.extra/etc/` och skriptet `/usr/lib/emergencycompany/harda`, som körs när imagen byggs. Dirigenten får en egen brandvägg (`ec-brandvagg.service`). Så här provas Linux-delen mot CCCP utan att bygga imagen:
+The image is hardened according to [ADR 0016](../docs/adr/0016-hardning.md): the files under `mkosi.extra/etc/` and the script `/usr/lib/emergencycompany/harda`, which runs when the image is built. The conductor gets its own firewall (`ec-brandvagg.service`). This is how the Linux part is tested against CCCP without building the image:
 
 ```sh
 git clone https://github.com/clbi/ComplianceCheckerCrossPlatform-CCCP /tmp/cccp
 sudo image/harda-test.sh /tmp/cccp
 ```
 
-## Containeravbilder offline
+## Container images offline
 
-Avbilderna i [avbilder.txt](avbilder.txt) (Mattermost, Postgres och Samba) hämtas av `make avbilder` och läggs på USB-minnet i `/usr/lib/emergencycompany/images` som zstd-komprimerade docker-arkiv. Värdagenten läser in en avbild därifrån med `podman load` om den saknas lokalt, så tjänsterna startar utan internet. En avbild som inte finns på USB-minnet hämtas från internet som tidigare. Lägg till nya avbilder i listan när en tjänst får en ny standardavbild.
+The images in [avbilder.txt](avbilder.txt) (Mattermost, Postgres and Samba) are fetched by `make avbilder` and put on the USB stick in `/usr/lib/emergencycompany/images` as zstd-compressed docker archives. The host agent loads an image from there with `podman load` if it is missing locally, so the services start without internet. An image that is not on the USB stick is fetched from the internet as before. Add new images to the list when a service gets a new default image.
 
-## Testa i QEMU
-
-```sh
-sudo make image-test     # startar imagen och installerar på en tom disk, se image/test.py
-```
-
-## Testa hela återställningen
+## Testing in QEMU
 
 ```sh
-sudo -E make image-e2e   # efter sudo make image
+sudo make image-test     # boots the image and installs on an empty disk, see image/test.py
 ```
 
-[e2e/e2e.py](e2e/e2e.py) installerar imagen som dirigent och värd i QEMU, kopplar ihop dem med bryggor för företagets nät och internet, kör hela planen via dirigentens API och kontrollerar sedan från en klient: DHCP, DNS, internet, LDAP, chatten med passkey, VPN, valvet, socd, Wi-Fi via RADIUS och att brandväggen stoppar trafik utifrån. Kräver KVM; verktygen som behövs står i skriptet. Körs varje natt i GitHub Actions (arbetsflödet Hela återställningen), som sparar konsolloggar och skärmbilder.
+## Testing the whole restore
 
-## Kända begränsningar
+```sh
+sudo -E make image-e2e   # after sudo make image
+```
 
-- Datorn måste starta med UEFI och Secure Boot avstängt (imagen är inte signerad).
-- Initrd innehåller bara kärnmoduler för att hitta roten: USB-lagring, NVMe, SATA, SD/eMMC, virtio och filsystemen ext4 och FAT. En dator vars systemdisk sitter på en annan styrenhet (till exempel hårdvaru-RAID) kan starta från USB-minnet men inte från den installerade disken förrän modulen läggs till i `KernelModulesInitrdInclude=` i `mkosi.conf`.
+[e2e/e2e.py](e2e/e2e.py) installs the image as conductor and host in QEMU, connects them with bridges for the company network and the internet, runs the whole plan via the conductor's API and then checks from a client: DHCP, DNS, internet, LDAP, the chat with passkey, VPN, the vault, socd, Wi-Fi via RADIUS and that the firewall stops traffic from outside. Requires KVM; the tools needed are listed in the script. Runs every night in GitHub Actions (the workflow Hela återställningen, "the whole restore"), which saves console logs and screenshots.
+
+## Known limitations
+
+- The computer must boot with UEFI and Secure Boot turned off (the image is not signed).
+- The initrd only contains the kernel modules needed to find the root: USB storage, NVMe, SATA, SD/eMMC, virtio and the ext4 and FAT file systems. A computer whose system disk is on another controller (for example hardware RAID) can boot from the USB stick but not from the installed disk until the module is added to `KernelModulesInitrdInclude=` in `mkosi.conf`.

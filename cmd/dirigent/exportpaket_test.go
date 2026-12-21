@@ -86,7 +86,7 @@ func TestExportAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := &Env{Export: st}
-	h := env.exportAPI(func() string { return "" })
+	h := env.exportAPI(func() string { return "" }, nil)
 	do := func(method, path string, body []byte, hdr map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, bytes.NewReader(body))
 		for k, v := range hdr {
