@@ -16,7 +16,7 @@ import (
 	"golang.org/x/crypto/scrypt"
 )
 
-// Filerna i paketet.
+// The files in the package.
 const (
 	fileManifest  = "manifest.json"
 	fileUsers     = "anvandare.json"
@@ -26,17 +26,17 @@ const (
 	fileDHCP      = "dhcp.json"
 	fileDomains   = "m365-domaner.json"
 	fileLicenses  = "m365-licenser.json"
-	// FileUsersCSV kan läsas in direkt på GUI:ts sida Användare.
+	// FileUsersCSV can be read in directly on the GUI's Users page.
 	FileUsersCSV = "anvandare.csv"
 	fileReport   = "rapport.txt"
-	// FileForetaget är företagsbeskrivningen, om den följer med.
+	// FileForetaget is the company description, if it is included.
 	FileForetaget = "foretaget.yaml"
 )
 
-// MaxSize är den största paketstorlek som läses.
+// MaxSize is the largest package size that is read.
 const MaxSize = 200 << 20
 
-// Write skriver paketet som zip. Med en lösenfras krypteras det (se Encrypt).
+// Write writes the package as zip. With a passphrase it is encrypted (see Encrypt).
 func Write(w io.Writer, b *Bundle, passphrase string) error {
 	b.Normalize()
 	var buf bytes.Buffer
@@ -103,11 +103,11 @@ func nonNil[T any](s []T) []T {
 	return s
 }
 
-// ErrPassphrase betyder att paketet är krypterat och lösenfrasen saknas
-// eller är fel.
+// ErrPassphrase means that the package is encrypted and the passphrase is missing
+// or wrong.
 var ErrPassphrase = errors.New("the export package is encrypted: wrong or missing passphrase")
 
-// Read läser ett paket som Write skrivit.
+// Read reads a package that Write wrote.
 func Read(data []byte, passphrase string) (*Bundle, error) {
 	if IsEncrypted(data) {
 		if passphrase == "" {
@@ -178,8 +178,8 @@ func Read(data []byte, passphrase string) (*Bundle, error) {
 	return b, nil
 }
 
-// ImportableUsers är de användare som ska bli personer i den nya katalogen:
-// aktiva, inte inbyggda och med förnamn och efternamn.
+// ImportableUsers are the users that should become people in the new directory:
+// active, not built-in and with a first name and last name.
 func ImportableUsers(b *Bundle) []User {
 	var out []User
 	for _, u := range b.Users {
@@ -191,7 +191,7 @@ func ImportableUsers(b *Bundle) []User {
 	return out
 }
 
-// ImportableGroups är grupperna som inte är inbyggda.
+// ImportableGroups are the groups that are not built-in.
 func ImportableGroups(b *Bundle) map[string]bool {
 	out := map[string]bool{}
 	for _, g := range b.Groups {
@@ -202,14 +202,14 @@ func ImportableGroups(b *Bundle) map[string]bool {
 	return out
 }
 
-// UsersCSV ger användarna i formatet som GUI:ts CSV-import läser:
-// förnamn;efternamn;användarnamn;e-post;grupper, med UTF-8-BOM för Excel.
+// UsersCSV gives the users in the format the GUI's CSV import reads:
+// first name;last name;username;email;groups, with a UTF-8 BOM for Excel.
 func UsersCSV(b *Bundle) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("\xef\xbb\xbf")
 	cw := csv.NewWriter(&buf)
 	cw.Comma = ';'
-	_ = cw.Write([]string{"förnamn", "efternamn", "användarnamn", "e-post", "grupper"})
+	_ = cw.Write([]string{"first name", "last name", "username", "email", "groups"})
 	groups := ImportableGroups(b)
 	for _, u := range ImportableUsers(b) {
 		var gs []string
@@ -224,8 +224,8 @@ func UsersCSV(b *Bundle) ([]byte, error) {
 	return buf.Bytes(), cw.Error()
 }
 
-// Krypterade paket börjar med encMagic, följt av salt och nonce. Nyckeln tas
-// fram med scrypt och innehållet krypteras med AES-256-GCM.
+// Encrypted packages start with encMagic, followed by salt and nonce. The key is
+// derived with scrypt and the content is encrypted with AES-256-GCM.
 var encMagic = []byte("ECEXPORT1\n")
 
 const (
@@ -233,7 +233,7 @@ const (
 	scryptN = 1 << 15
 )
 
-// IsEncrypted säger om data är ett krypterat paket.
+// IsEncrypted says whether data is an encrypted package.
 func IsEncrypted(data []byte) bool { return bytes.HasPrefix(data, encMagic) }
 
 func gcmFor(passphrase string, salt []byte) (cipher.AEAD, error) {
@@ -248,7 +248,7 @@ func gcmFor(passphrase string, salt []byte) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
-// Encrypt krypterar data med lösenfrasen.
+// Encrypt encrypts data with the passphrase.
 func Encrypt(data []byte, passphrase string) ([]byte, error) {
 	salt := make([]byte, saltLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -266,7 +266,7 @@ func Encrypt(data []byte, passphrase string) ([]byte, error) {
 	return gcm.Seal(out, nonce, data, encMagic), nil
 }
 
-// Decrypt dekrypterar ett paket som Encrypt skrivit.
+// Decrypt decrypts a package that Encrypt wrote.
 func Decrypt(data []byte, passphrase string) ([]byte, error) {
 	if !IsEncrypted(data) || len(data) < len(encMagic)+saltLen+12 {
 		return nil, errors.New("not an encrypted export package")

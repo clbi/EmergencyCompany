@@ -65,13 +65,13 @@ func TestParseWindowsDHCP(t *testing.T) {
 		t.Fatalf("reservationer: %+v", s.Reservations)
 	}
 	if g := scopes[1]; g.Subnet != "10.0.8.0/25" || g.Active || g.Lease != "4h0m0s" {
-		t.Fatalf("gäst: %+v", g)
+		t.Fatalf("guest: %+v", g)
 	}
 	if got := SuggestSubnet(scopes); got != "10.0.0.0/24" {
-		t.Fatalf("förslag: %q", got)
+		t.Fatalf("suggestion: %q", got)
 	}
 	if _, err := ParseWindowsDHCP(strings.NewReader("<annat/>")); err == nil {
-		t.Fatal("godtog fel fil")
+		t.Fatal("accepted the wrong file")
 	}
 }
 

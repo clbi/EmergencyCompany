@@ -12,9 +12,9 @@ var (
 	groupRE = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
 )
 
-// UID gör ett användarnamn från källans kontonamn (sAMAccountName eller
-// början av UPN). Går det inte används förnamn.efternamn som GUI:ts
-// CSV-import föreslår.
+// UID makes a user name from the source's account name (sAMAccountName or
+// the start of the UPN). If that does not work, first.last as the GUI's
+// CSV import suggests is used.
 func UID(account, given, surname string) string {
 	a := strings.ToLower(csvimport.Transliterate(strings.TrimSpace(account)))
 	if i := strings.IndexByte(a, '@'); i >= 0 {
@@ -41,8 +41,8 @@ func UID(account, given, surname string) string {
 	return ""
 }
 
-// GroupName gör ett gruppnamn som den nya katalogen godtar: "Ekonomi & Lön"
-// blir "ekonomi-lon".
+// GroupName makes a group name the new directory accepts: "Ekonomi & Lön"
+// becomes "ekonomi-lon".
 func GroupName(name string) string {
 	s := strings.ToLower(csvimport.Transliterate(strings.TrimSpace(name)))
 	var b strings.Builder
@@ -75,8 +75,8 @@ func GroupName(name string) string {
 	return out
 }
 
-// SplitName delar ett visningsnamn i förnamn och efternamn när källan saknar
-// dem: "Anna Maria Svensson" ger "Anna Maria" och "Svensson".
+// SplitName splits a display name into first name and last name when the source lacks
+// them: "Anna Maria Svensson" gives "Anna Maria" and "Svensson".
 func SplitName(display string) (given, surname string) {
 	f := strings.Fields(display)
 	if len(f) < 2 {
@@ -85,7 +85,7 @@ func SplitName(display string) (given, surname string) {
 	return strings.Join(f[:len(f)-1], " "), f[len(f)-1]
 }
 
-// MailDomain ger den vanligaste domänen bland användarnas e-postadresser.
+// MailDomain gives the most common domain among the users' email addresses.
 func MailDomain(users []User) string {
 	count := map[string]int{}
 	best, n := "", 0

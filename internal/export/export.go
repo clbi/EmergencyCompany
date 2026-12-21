@@ -1,13 +1,13 @@
-// Package export är exportpaketet: det som tas ut ur ett företags befintliga,
-// ännu friska miljö (Active Directory, Entra ID, DNS och DHCP) i förväg, så att
-// dirigenten kan bygga upp företaget snabbt efter en attack.
+// Package export is the export package: what is taken out of a company's existing,
+// still healthy environment (Active Directory, Entra ID, DNS and DHCP) in advance, so that
+// the conductor can rebuild the company quickly after an attack.
 //
-// Paketet är en zip-fil med en JSON-fil per sorts uppgift, en CSV-fil med
-// användarna i det format som GUI:ts CSV-import läser, och en rapport i
-// klartext. Det kan krypteras med en lösenfras (se Encrypt).
+// The package is a zip file with one JSON file per kind of data, a CSV file with
+// the users in the format the GUI's CSV import reads, and a report in
+// plain text. It can be encrypted with a passphrase (see Encrypt).
 //
-// Lösenord, lösenordshashar, BitLocker-nycklar och andra hemligheter tas
-// aldrig med. Användarna får nya lösenord och passkeys i den nya miljön.
+// Passwords, password hashes, BitLocker keys and other secrets are
+// never included. The users get new passwords and passkeys in the new environment.
 package export
 
 import (
@@ -16,13 +16,13 @@ import (
 	"time"
 )
 
-// Format och Version står i manifestet så att dirigenten känner igen paketet.
+// Format and Version are in the manifest so that the conductor recognises the package.
 const (
 	Format  = "emergencycompany-export"
 	Version = 1
 )
 
-// Bundle är allt som exporterats.
+// Bundle is everything that was exported.
 type Bundle struct {
 	Manifest  Manifest    `json:"manifest"`
 	Users     []User      `json:"users"`
@@ -30,12 +30,12 @@ type Bundle struct {
 	Computers []Computer  `json:"computers"`
 	DNS       []DNSZone   `json:"dns"`
 	DHCP      []DHCPScope `json:"dhcp"`
-	// Domains är domänerna i Entra ID (verifierade och inte).
+	// Domains are the domains in Entra ID (verified and not).
 	Domains []Domain `json:"domains"`
-	// Licenses är licenserna i M365-tenanten.
+	// Licenses are the licences in the M365 tenant.
 	Licenses []License `json:"licenses"`
-	// Foretaget är en foretaget.yaml (ADR 0022) som dirigenten läser in som
-	// den önskade miljön, till exempel ur en tidigare miljös miljörepo.
+	// Foretaget is a foretaget.yaml (ADR 0022) that the conductor reads in as
+	// the desired environment, for example from an earlier environment's environment repo.
 	Foretaget string `json:"foretaget,omitempty"`
 }
 
@@ -44,33 +44,33 @@ type Manifest struct {
 	Format  string    `json:"format"`
 	Version int       `json:"version"`
 	Created time.Time `json:"created"`
-	// Tool är ec-exports version.
+	// Tool is ec-export's version.
 	Tool string `json:"tool,omitempty"`
-	// Sources är det som exporterats, till exempel "ad:corp.exempel.se".
+	// Sources is what was exported, for example "ad:corp.exempel.se".
 	Sources []string `json:"sources"`
-	// Suggestions är förslag på svar till dirigentens frågor.
+	// Suggestions are suggested answers to the conductor's questions.
 	Suggestions Suggestions `json:"suggestions"`
-	// Warnings är sådant som inte kunde exporteras eller behöver en människa.
+	// Warnings are things that could not be exported or need a human.
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// Suggestions är förslag på svar till planens första frågor.
+// Suggestions are suggested answers to the plan's first questions.
 type Suggestions struct {
-	// Company är företagets namn (foretag.namn).
+	// Company is the company's name (foretag.namn).
 	Company string `json:"company,omitempty"`
-	// Domain är företagets e-postdomän (foretag.doman).
+	// Domain is the company's email domain (foretag.doman).
 	Domain string `json:"domain,omitempty"`
-	// Subnet är klientnätet (natverk.subnat), från DHCP.
+	// Subnet is the client network (natverk.subnat), from DHCP.
 	Subnet string `json:"subnet,omitempty"`
-	// ADDomain är den gamla AD-domänens DNS-namn, till exempel corp.exempel.se.
+	// ADDomain is the old AD domain's DNS name, for example corp.exempel.se.
 	ADDomain string `json:"adDomain,omitempty"`
-	// TenantDomain är M365-tenantens namn, foretaget.onmicrosoft.com.
+	// TenantDomain is the M365 tenant's name, foretaget.onmicrosoft.com.
 	TenantDomain string `json:"tenantDomain,omitempty"`
 }
 
-// User är en användare.
+// User is a user.
 type User struct {
-	// UID är användarnamnet i den nya katalogen (gemener, a–z, 0–9, ._-).
+	// UID is the user name in the new directory (lower case, a–z, 0–9, ._-).
 	UID         string   `json:"uid"`
 	GivenName   string   `json:"givenName,omitempty"`
 	Surname     string   `json:"surname,omitempty"`
@@ -85,38 +85,38 @@ type User struct {
 	Phone       string   `json:"phone,omitempty"`
 	Mobile      string   `json:"mobile,omitempty"`
 	EmployeeID  string   `json:"employeeId,omitempty"`
-	// Manager är chefens UID.
+	// Manager is the manager's UID.
 	Manager  string   `json:"manager,omitempty"`
 	Disabled bool     `json:"disabled,omitempty"`
 	Groups   []string `json:"groups,omitempty"`
-	// System markerar inbyggda konton och tjänstekonton som inte ska bli
-	// personer i den nya katalogen.
+	// System marks built-in accounts and service accounts that should not become
+	// people in the new directory.
 	System bool `json:"system,omitempty"`
-	// LastLogon är senaste inloggningen, om källan vet det.
+	// LastLogon is the latest sign-in, if the source knows it.
 	LastLogon *time.Time `json:"lastLogon,omitempty"`
-	// Sources är var användaren finns: "ad", "entra".
+	// Sources is where the user exists: "ad", "entra".
 	Sources []string `json:"sources"`
-	// SourceIDs är användarens ID i källorna (DN i AD, objekt-ID i Entra).
+	// SourceIDs are the user's IDs in the sources (DN in AD, object ID in Entra).
 	SourceIDs map[string]string `json:"sourceIds,omitempty"`
 }
 
-// Group är en grupp.
+// Group is a group.
 type Group struct {
-	// Name är gruppnamnet i den nya katalogen (gemener, a–z, 0–9, ._-).
+	// Name is the group name in the new directory (lower case, a–z, 0–9, ._-).
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
 	Description string `json:"description,omitempty"`
 	Mail        string `json:"mail,omitempty"`
-	// Kind är "security", "distribution", "m365" eller "team".
+	// Kind is "security", "distribution", "m365" or "team".
 	Kind string `json:"kind,omitempty"`
-	// Members är medlemmarnas UID. Grupper i grupper är upplösta.
+	// Members are the members' UIDs. Groups in groups are resolved.
 	Members []string `json:"members"`
 	// System markerar inbyggda grupper (Domain Users, Account Operators ...).
 	System  bool     `json:"system,omitempty"`
 	Sources []string `json:"sources"`
 }
 
-// Computer är en dator eller server i AD eller Entra.
+// Computer is a computer or server in AD or Entra.
 type Computer struct {
 	Name      string     `json:"name"`
 	DNSName   string     `json:"dnsName,omitempty"`
@@ -125,34 +125,34 @@ type Computer struct {
 	Server    bool       `json:"server,omitempty"`
 	Disabled  bool       `json:"disabled,omitempty"`
 	LastLogon *time.Time `json:"lastLogon,omitempty"`
-	// Join är "ad", "entra" eller "hybrid".
+	// Join is "ad", "entra" or "hybrid".
 	Join    string   `json:"join,omitempty"`
 	OU      string   `json:"ou,omitempty"`
 	Sources []string `json:"sources"`
 }
 
-// DNSZone är en zon med poster.
+// DNSZone is a zone with records.
 type DNSZone struct {
 	Name string `json:"name"`
-	// Source är "ad" (AD-integrerad) eller "axfr:server".
+	// Source is "ad" (AD-integrated) or "axfr:server".
 	Source  string      `json:"source"`
 	Reverse bool        `json:"reverse,omitempty"`
 	Records []DNSRecord `json:"records"`
 }
 
-// DNSRecord är en post, i samma form som DNS-tjänstens konfiguration: Name
-// relativt zonen ("@" för toppen) och Value som i en zonfil.
+// DNSRecord is a record, in the same form as the DNS service's configuration: Name
+// relative to the zone ("@" for the apex) and Value as in a zone file.
 type DNSRecord struct {
 	Name  string `json:"name"`
 	Type  string `json:"type"`
 	Value string `json:"value"`
 	TTL   uint32 `json:"ttl,omitempty"`
-	// AD markerar poster som Active Directory själv skapar (domänkontrollanter,
-	// _ldap, _kerberos, _msdcs ...). De behövs inte i den nya miljön.
+	// AD marks records that Active Directory creates itself (domain controllers,
+	// _ldap, _kerberos, _msdcs ...). They are not needed in the new environment.
 	AD bool `json:"ad,omitempty"`
 }
 
-// DHCPScope är ett DHCP-intervall.
+// DHCPScope is a DHCP range.
 type DHCPScope struct {
 	Name       string            `json:"name"`
 	Subnet     string            `json:"subnet"` // 10.0.0.0/24
@@ -165,17 +165,17 @@ type DHCPScope struct {
 	Active     bool              `json:"active"`
 	Exclusions []IPRange         `json:"exclusions,omitempty"`
 	Options    map[string]string `json:"options,omitempty"`
-	// Reservations är fasta adresser, till exempel skrivare.
+	// Reservations are fixed addresses, for example printers.
 	Reservations []DHCPReservation `json:"reservations,omitempty"`
 }
 
-// IPRange är ett adressintervall.
+// IPRange is an address range.
 type IPRange struct {
 	Start string `json:"start"`
 	End   string `json:"end"`
 }
 
-// DHCPReservation är en fast adress för en MAC-adress.
+// DHCPReservation is a fixed address for a MAC address.
 type DHCPReservation struct {
 	Name        string `json:"name"`
 	IP          string `json:"ip"`
@@ -183,7 +183,7 @@ type DHCPReservation struct {
 	Description string `json:"description,omitempty"`
 }
 
-// Domain är en domän i Entra ID.
+// Domain is a domain in Entra ID.
 type Domain struct {
 	Name     string   `json:"name"`
 	Verified bool     `json:"verified"`
@@ -191,23 +191,23 @@ type Domain struct {
 	Services []string `json:"services,omitempty"`
 }
 
-// License är en licenstyp i tenanten.
+// License is a licence type in the tenant.
 type License struct {
 	SKU      string `json:"sku"`
 	Enabled  int    `json:"enabled"`
 	Consumed int    `json:"consumed"`
 }
 
-// New ger ett tomt paket.
+// New gives an empty package.
 func New(tool string) *Bundle {
 	return &Bundle{Manifest: Manifest{Format: Format, Version: Version, Created: time.Now().UTC(), Tool: tool}}
 }
 
-// Warn lägger till en varning i manifestet.
+// Warn adds a warning to the manifest.
 func (b *Bundle) Warn(msg string) { b.Manifest.Warnings = append(b.Manifest.Warnings, msg) }
 
-// Merge lägger in en annan export (till exempel Entra ID efter AD). Användare
-// och grupper med samma namn slås ihop; tomma fält fylls i från den andra.
+// Merge adds another export (for example Entra ID after AD). Users
+// and groups with the same name are merged; empty fields are filled in from the other.
 func (b *Bundle) Merge(o *Bundle) {
 	b.Manifest.Sources = append(b.Manifest.Sources, o.Manifest.Sources...)
 	b.Manifest.Warnings = append(b.Manifest.Warnings, o.Manifest.Warnings...)
@@ -305,8 +305,8 @@ func (b *Bundle) Merge(o *Bundle) {
 	b.Normalize()
 }
 
-// Normalize sorterar allt och fyller gruppernas medlemmar i användarnas
-// gruppfält och tvärtom, så att båda stämmer.
+// Normalize sorts everything and fills the groups' members into the users'
+// group fields and vice versa, so that both match.
 func (b *Bundle) Normalize() {
 	byUID := map[string]*User{}
 	for i := range b.Users {
