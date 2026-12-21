@@ -12,9 +12,9 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-// ImageReader ger USB-imagen okomprimerad. Varje del kontrolleras mot
-// versionsfilen när den lästs klart, och hela imagen när den sista byten är
-// läst: Read returnerar då ett fel i stället för io.EOF om något inte stämmer.
+// ImageReader gives the USB image uncompressed. Each part is checked against
+// the version file when it has been read, and the whole image when the last byte has been
+// read: Read then returns an error instead of io.EOF if something does not match.
 type ImageReader struct {
 	parts *partsReader
 	dec   *zstd.Decoder
@@ -24,10 +24,10 @@ type ImageReader struct {
 	done  bool
 }
 
-// OpenImage börjar hämta USB-imagen i releasen m.
+// OpenImage starts fetching the USB image in the release m.
 func (c *Client) OpenImage(ctx context.Context, m *Manifest) (*ImageReader, error) {
 	if !m.HasImage() {
-		return nil, fmt.Errorf("releasen %s har ingen USB-image", m.Version)
+		return nil, fmt.Errorf("the release %s has no USB image", m.Version)
 	}
 	files := make([]File, 0, len(m.Image.Parts))
 	for _, p := range m.Image.Parts {
@@ -42,7 +42,7 @@ func (c *Client) OpenImage(ctx context.Context, m *Manifest) (*ImageReader, erro
 	return &ImageReader{parts: pr, dec: dec, h: sha256.New(), img: m.Image}, nil
 }
 
-// Size är imagens okomprimerade storlek.
+// Size is the image's uncompressed size.
 func (r *ImageReader) Size() int64 { return r.img.Size }
 
 func (r *ImageReader) Read(p []byte) (int, error) {
@@ -53,7 +53,7 @@ func (r *ImageReader) Read(p []byte) (int, error) {
 	r.h.Write(p[:n])
 	r.n += int64(n)
 	if r.n > r.img.Size {
-		return 0, errors.New("imagen är större än versionsfilen anger")
+		return 0, errors.New("the image is larger than the version file says")
 	}
 	if errors.Is(err, io.EOF) {
 		if err := r.check(); err != nil {
@@ -66,13 +66,13 @@ func (r *ImageReader) Read(p []byte) (int, error) {
 
 func (r *ImageReader) check() error {
 	if r.n != r.img.Size || hex.EncodeToString(r.h.Sum(nil)) != r.img.SHA256 {
-		return errors.New("imagens storlek eller kontrollsumma stämmer inte")
+		return errors.New("the image's size or checksum does not match")
 	}
 	return nil
 }
 
-// Finish läser resten av imagen och kontrollerar den. Anropas när alla
-// Size byte är lästa, så att kontrollen görs även om ingen läst till io.EOF.
+// Finish reads the rest of the image and checks it. Called when all
+// Size bytes have been read, so that the check is done even if nobody read to io.EOF.
 func (r *ImageReader) Finish() error {
 	if r.done {
 		return nil
@@ -83,7 +83,7 @@ func (r *ImageReader) Finish() error {
 	return nil
 }
 
-// Close avbryter hämtningen.
+// Close cancels the fetch.
 func (r *ImageReader) Close() error {
 	r.dec.Close()
 	return r.parts.Close()

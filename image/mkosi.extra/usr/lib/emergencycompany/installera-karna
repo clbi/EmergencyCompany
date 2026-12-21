@@ -87,7 +87,7 @@ new=$prefix-$kver
 for f in "$linux/$new".efi "$linux/$new"+*.efi; do
 	[ -e "$f" ] || continue
 	case ${f##*/} in
-	*+0-*.efi | *+0.efi) fail "kärnan $kver har redan provats och startade inte" ;;
+	*+0-*.efi | *+0.efi) fail "the kernel $kver has already been tried and did not start" ;;
 	esac
 	echo "kärnan $kver är redan installerad och väntar på omstart"
 	installed=1

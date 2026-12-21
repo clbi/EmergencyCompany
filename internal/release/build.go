@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// HashFile ger storlek och SHA-256 för en fil.
+// HashFile gives the size and SHA-256 of a file.
 func HashFile(path string) (File, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -25,8 +25,8 @@ func HashFile(path string) (File, error) {
 	return File{Name: filepath.Base(path), Size: n, SHA256: hex.EncodeToString(h.Sum(nil))}, nil
 }
 
-// BuildManifest skapar versionsfilen för en release. raw är den okomprimerade
-// imagen, parts dess komprimerade delar i ordning och files övriga artefakter.
+// BuildManifest creates the version file for a release. raw is the uncompressed
+// image, parts its compressed parts in order and files other artifacts.
 func BuildManifest(version, commit string, built time.Time, raw string, parts, files []string) (*Manifest, error) {
 	m := &Manifest{Version: version, Commit: commit, Built: built.UTC().Truncate(time.Second)}
 	for _, p := range append(append([]string{}, parts...), files...) {
@@ -49,7 +49,7 @@ func BuildManifest(version, commit string, built time.Time, raw string, parts, f
 	return m, m.Validate()
 }
 
-// Marshal ger versionsfilens byte, som signeras.
+// Marshal gives the version file's bytes, which are signed.
 func (m *Manifest) Marshal() ([]byte, error) {
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
