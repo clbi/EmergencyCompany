@@ -87,7 +87,7 @@ The company CA, the Wi-Fi and a VPN device of its own for one user's phone, emai
 _Avoid_: MDM profile (there is no MDM).
 
 **Intranet** (_intranät_)
-The staff's start page at `intranet.<domain>`: a guide to the services and the **contact list**, which shows the people in the directory with role, phone number, email and chat name (ADR 0026).
+The staff's start page at `intranet.<domain>`: a guide to the services and the **contact list**, which shows the people in the directory with role, phone number, email and chat name (ADR 0027).
 _Avoid_: portal, dashboard.
 
 **Hardening** (_härdning_)

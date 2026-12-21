@@ -1,6 +1,6 @@
 package main
 
-// The crisis documents (ADR 0027): collected with ec-export's guide before
+// The crisis documents (ADR 0028): collected with ec-export's guide before
 // the attack, or added on the Export package page. The conductor keeps all of
 // them in the state directory, which is in the backup, and publishes the
 // chosen ones on the intranet.

@@ -15,7 +15,7 @@ import (
 )
 
 // intranetStep deploys the staff's start page: a guide to the services and
-// the contact list from the directory (ADR 0026).
+// the contact list from the directory (ADR 0027).
 func (env *Env) intranetStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {

@@ -46,7 +46,7 @@ The computer or phone must trust the company CA, otherwise the browser shows cer
 
 The documents ticked under *Crisis documents* on the Export package page are shown there too, under Documents. Take the tick away and the document disappears from the intranet within a minute.
 
-An environment built before the intranet existed needs the steps Firewall and router, DNS and Sign-in service rerun before the step Intranet with contact list. The decisions are in [ADR 0026](../adr/0026-intranet.md).
+An environment built before the intranet existed needs the steps Firewall and router, DNS and Sign-in service rerun before the step Intranet with contact list. The decisions are in [ADR 0027](../adr/0027-intranet.md).
 
 ## The vault
 
