@@ -15,7 +15,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
-// snapshot är en ögonblicksbild som sidan Backup visar.
+// snapshot is a snapshot the Backup page shows.
 type snapshot struct {
 	ID       string    `json:"id"`
 	Time     time.Time `json:"time"`
@@ -23,7 +23,7 @@ type snapshot struct {
 	Workload string    `json:"workload"`
 }
 
-// snapshots listar ögonblicksbilderna på backupdisken som sitter i.
+// snapshots lists the snapshots on the inserted backup disk.
 func (env *Env) snapshots(ctx context.Context) ([]snapshot, error) {
 	var out []byte
 	err := env.withRestic(ctx, func(repo string, environ, flags []string) error {
@@ -74,7 +74,7 @@ type restoreRequest struct {
 	Path     string `json:"path,omitempty"`
 }
 
-// restoreAPI är återställning av mappar och tjänster från sidan Backup.
+// restoreAPI is the restore of folders and services from the Backup page.
 func (r *backupRunner) restoreAPI() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/backup/ogonblicksbilder", func(w http.ResponseWriter, req *http.Request) {
@@ -105,7 +105,7 @@ func (r *backupRunner) restoreAPI() http.Handler {
 	return mux
 }
 
-// restore ber värden återställa en arbetslast.
+// restore asks the host to restore a workload.
 func (r *backupRunner) restore(ctx context.Context, rr restoreRequest) (agentapi.RestoreResult, error) {
 	if rr.Host == dirigentWorkload {
 		return agentapi.RestoreResult{}, errors.New("the conductor's state is restored when the conductor is installed from the USB stick (Restore from backup)")

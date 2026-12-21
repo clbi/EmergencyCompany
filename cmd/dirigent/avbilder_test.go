@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Samba-avbilden ska följa med på USB-minnet (image/avbilder.txt).
+// The Samba image must come along on the USB stick (image/avbilder.txt).
 func TestSambaImageOnUSB(t *testing.T) {
 	b, err := os.ReadFile("../../image/avbilder.txt")
 	if err != nil {
@@ -17,5 +17,5 @@ func TestSambaImageOnUSB(t *testing.T) {
 			return
 		}
 	}
-	t.Fatalf("%s saknas i image/avbilder.txt", sambaImageDefault)
+	t.Fatalf("%s is missing in image/avbilder.txt", sambaImageDefault)
 }

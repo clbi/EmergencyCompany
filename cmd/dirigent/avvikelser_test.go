@@ -23,8 +23,8 @@ import (
 	"github.com/clbi/emergencycompany/internal/vardagent"
 )
 
-// routerRuntime är routervärden: brandväggen lägger in sina regler när den
-// startas om.
+// routerRuntime is the router host: the firewall puts in its rules when it
+// is restarted.
 type routerRuntime struct {
 	logRuntime
 	mu    sync.Mutex
@@ -48,7 +48,7 @@ func (r *routerRuntime) firewall(context.Context) (agentapi.Firewall, error) {
 	return agentapi.Firewall{Tables: []agentapi.FirewallTable{
 		{Family: "inet", Name: "ec_firewall", Rules: r.rules},
 		{Family: "ip", Name: "ec_nat", Rules: "table ip ec_nat {\n}"},
-		{Family: "inet", Name: "netavark", Rules: "ändras av podman"},
+		{Family: "inet", Name: "netavark", Rules: "changed by podman"},
 	}}, nil
 }
 
@@ -70,8 +70,8 @@ func routerHostForTest(t *testing.T, reg *hosts.Registry, rt *routerRuntime) {
 	}
 }
 
-// En brandväggsregel som lagts till på routervärden syns som en avvikelse
-// och larmas, och försvinner efter Rätta.
+// A firewall rule added on the router host shows up as a deviation and
+// raises an alert, and disappears after Fix.
 func TestAvvikelseBrandvagg(t *testing.T) {
 	ctx := context.Background()
 	env, ms, _, _ := miljoEnv(t)
@@ -93,9 +93,9 @@ func TestAvvikelseBrandvagg(t *testing.T) {
 
 	ms.checkAvvikelser(ctx)
 	if n := len(ms.drift.lista); n != 0 {
-		t.Fatalf("avvikelser i en orörd miljö: %d", n)
+		t.Fatalf("deviations in an untouched environment: %d", n)
 	}
-	// Någon lägger till en regel direkt på routervärden.
+	// Someone adds a rule directly on the router host.
 	rt.mu.Lock()
 	rt.rules = strings.Replace(originalRules, "policy drop;", "policy drop;\n\t\ttcp dport 22 accept", 1)
 	rt.mu.Unlock()
@@ -105,25 +105,25 @@ func TestAvvikelseBrandvagg(t *testing.T) {
 		t.Fatalf("avvikelser = %v", ms.drift.lista)
 	}
 	if !strings.Contains(logs.String(), `msg=deviation check=firewall id=brandvaggen/router`) {
-		t.Errorf("larmades inte:\n%s", logs.String())
+		t.Errorf("no alert:\n%s", logs.String())
 	}
-	// Samma avvikelse larmas inte igen vid nästa kontroll.
+	// The same deviation does not raise an alert again at the next check.
 	ms.checkAvvikelser(ctx)
 	if strings.Count(logs.String(), "msg=deviation ") != 1 {
-		t.Errorf("larmades två gånger:\n%s", logs.String())
+		t.Errorf("alerted twice:\n%s", logs.String())
 	}
 	if _, err := ms.taIn(ctx, "brandvaggen/router", dirigentenForfattare); err == nil {
-		t.Error("brandväggens regler gick att ta in i repot")
+		t.Error("the firewall's rules could be taken into the repo")
 	}
 	if err := ms.ratta(ctx, "brandvaggen/router"); err != nil {
 		t.Fatal(err)
 	}
 	ms.checkAvvikelser(ctx)
 	if n := len(ms.drift.lista); n != 0 {
-		t.Fatalf("avvikelsen finns kvar efter Rätta: %v", ms.drift.lista)
+		t.Fatalf("the deviation remains after Fix: %v", ms.drift.lista)
 	}
 
-	// En tjänst som inte kör är också en avvikelse.
+	// A service that is not running is also a deviation.
 	rt.logRuntime.mu.Lock()
 	rt.w["dns"] = agentapi.WorkloadStatus{Name: "dns", Kind: agentapi.Container, State: agentapi.Stopped}
 	rt.logRuntime.mu.Unlock()
@@ -133,8 +133,8 @@ func TestAvvikelseBrandvagg(t *testing.T) {
 	}
 }
 
-// En användare som lagts till i katalogen förbi dirigenten är en avvikelse
-// som kan tas in i repot.
+// A user added to the directory past the conductor is a deviation that can
+// be taken into the repo.
 func TestAvvikelseKatalog(t *testing.T) {
 	ctx := context.Background()
 	env, ms, dir, _ := miljoEnv(t)
@@ -151,14 +151,14 @@ func TestAvvikelseKatalog(t *testing.T) {
 	if len(ms.drift.lista) != 0 {
 		t.Fatalf("avvikelser = %v", ms.drift.lista)
 	}
-	// Någon lägger till bo direkt i katalogen.
+	// Someone adds bo directly to the directory.
 	_, _ = dir.PutUser(ctx, ldap.User{UID: "bo", GivenName: "Bo", Surname: "Berg", DisplayName: "Bo Berg"})
 	g := dir.groups["ekonomi"]
 	g.Members = append(g.Members, "bo")
 	dir.groups["ekonomi"] = g
-	// Dirigentens egen synk tar inte in katalogen i tysthet.
+	// The conductor's own sync does not take in the directory silently.
 	if c, _ := ms.SyncPlan(ctx); c != c1 {
-		t.Fatal("synken tog in katalogen")
+		t.Fatal("the sync took in the directory")
 	}
 	ms.checkAvvikelser(ctx)
 	a := ms.drift.lista["katalogen/anvandare.bo"]
@@ -171,23 +171,23 @@ func TestAvvikelseKatalog(t *testing.T) {
 	}
 	f, _ := ms.repo.Load(ctx, c)
 	if len(f.Anvandare) != 2 {
-		t.Fatalf("filen = %+v", f.Anvandare)
+		t.Fatalf("the file = %+v", f.Anvandare)
 	}
 	if last, _ := ms.repo.Head(ctx, miljo.Avstamd); last != c {
-		t.Error("intagen commit räknas inte som avstämd")
+		t.Error("a taken-in commit does not count as reconciled")
 	}
 	ms.checkAvvikelser(ctx)
 	if len(ms.drift.lista) != 0 {
 		t.Fatalf("avvikelser kvar = %v", ms.drift.lista)
 	}
-	// Rätta kör om stegen för katalogen.
+	// Fix reruns the steps for the directory.
 	_ = dir.DeleteUser(ctx, "anna")
 	ms.checkAvvikelser(ctx)
 	if err := ms.ratta(ctx, "katalogen/anvandare.anna"); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(reran, ",") != "anvandare" {
-		t.Errorf("körde om %v", reran)
+		t.Errorf("reran %v", reran)
 	}
 }
 
@@ -223,10 +223,10 @@ func TestAvvikelseDNS(t *testing.T) {
 	}
 	ms.checkAvvikelser(ctx)
 	if len(ms.drift.lista) != 1 || ms.drift.lista["dns/wiki A"] == nil {
-		t.Fatalf("avvikelser = %v (fel %v)", ms.drift.lista, ms.drift.fel)
+		t.Fatalf("deviations = %v (error %v)", ms.drift.lista, ms.drift.fel)
 	}
 	_ = ms.ratta(ctx, "dns/wiki A")
 	if strings.Join(reran, ",") != "dns" {
-		t.Errorf("körde om %v", reran)
+		t.Errorf("reran %v", reran)
 	}
 }
