@@ -3,12 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"log/slog"
 	"net"
-	"net/http/httptest"
+	"net/netip"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,9 +15,10 @@ import (
 	mdns "github.com/miekg/dns"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
+	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
 	"github.com/clbi/emergencycompany/internal/miljo"
-	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 	"github.com/clbi/emergencycompany/internal/vardagent"
 )
@@ -30,6 +29,16 @@ type routerRuntime struct {
 	logRuntime
 	mu    sync.Mutex
 	rules string
+	// cards are the host's network cards; restarting the firewall calls
+	// restartFW, which can put the addresses back.
+	cards     []agentapi.Interface
+	restartFW func(r *routerRuntime)
+}
+
+func (r *routerRuntime) info() agentapi.HostInfo {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return agentapi.HostInfo{Hostname: "router", Interfaces: slices.Clone(r.cards)}
 }
 
 const originalRules = "table inet ec_firewall {\n\tchain forward {\n\t\ttype filter hook forward priority filter; policy drop;\n\t}\n}"
@@ -39,6 +48,9 @@ func (r *routerRuntime) Restart(_ context.Context, name string) (agentapi.Worklo
 	defer r.mu.Unlock()
 	if name == "brandvagg" {
 		r.rules = originalRules
+		if r.restartFW != nil {
+			r.restartFW(r)
+		}
 	}
 	return agentapi.WorkloadStatus{Name: name, State: agentapi.Running}, nil
 }
@@ -55,20 +67,7 @@ func (r *routerRuntime) firewall(context.Context) (agentapi.Firewall, error) {
 
 func routerHostForTest(t *testing.T, reg *hosts.Registry, rt *routerRuntime) {
 	t.Helper()
-	cert, err := reg.CA().IssueKeyPair("router", pki.Server, []string{"127.0.0.1"}, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewUnstartedServer(vardagent.Handler(rt, func() agentapi.HostInfo { return agentapi.HostInfo{Hostname: "router"} }, nil,
-		vardagent.WithFirewall(rt.firewall)))
-	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
-	srv.StartTLS()
-	t.Cleanup(srv.Close)
-	host, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
-	p, _ := strconv.Atoi(port)
-	if err := reg.Add("router", host, p, "fp-router"); err != nil {
-		t.Fatal(err)
-	}
+	hoststest.Pair(t, reg, "router", rt, rt.info, vardagent.WithFirewall(rt.firewall))
 }
 
 // A firewall rule added on the router host shows up as a deviation and
@@ -145,8 +144,7 @@ func TestAvvikelseKatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var reran []string
-	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	fp := env.Plan.(*fakePlan)
 	ms.checks = []kontroll{{"directory", ms.checkKatalog}}
 	ms.checkAvvikelser(ctx)
 	if len(ms.drift.lista) != 0 {
@@ -187,8 +185,8 @@ func TestAvvikelseKatalog(t *testing.T) {
 	if err := ms.ratta(ctx, "katalogen/anvandare.anna"); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(reran, ",") != "anvandare" {
-		t.Errorf("reran %v", reran)
+	if strings.Join(fp.reran, ",") != "anvandare" {
+		t.Errorf("fp.reran %v", fp.reran)
 	}
 }
 
@@ -212,8 +210,7 @@ func TestAvvikelseDNS(t *testing.T) {
 	go func() { _ = srv.ActivateAndServe() }()
 	t.Cleanup(func() { _ = srv.Shutdown() })
 	ms.dnsServer = pc.LocalAddr().String()
-	var reran []string
-	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	fp := env.Plan.(*fakePlan)
 	ms.checks = []kontroll{{"dns", ms.checkDNS}}
 	c1, _ := ms.Sync(ctx, dirigentenForfattare)
 	f, _ := ms.repo.Load(ctx, c1)
@@ -227,8 +224,8 @@ func TestAvvikelseDNS(t *testing.T) {
 		t.Fatalf("deviations = %v (error %v)", ms.drift.lista, ms.drift.fel)
 	}
 	_ = ms.ratta(ctx, "dns/wiki A")
-	if strings.Join(reran, ",") != "dns" {
-		t.Errorf("reran %v", reran)
+	if strings.Join(fp.reran, ",") != "dns" {
+		t.Errorf("fp.reran %v", fp.reran)
 	}
 }
 
@@ -236,8 +233,7 @@ func TestAvvikelseDNS(t *testing.T) {
 // deviation, and Fix reruns the router step.
 func TestAvvikelseBrandvaggOppning(t *testing.T) {
 	env, ms, _, _ := miljoEnv(t)
-	var reran []string
-	env.Rerun = func(ids []string) error { reran = append(reran, ids...); return nil }
+	fp := env.Plan.(*fakePlan)
 	f := &miljo.Foretaget{Brandvagg: miljo.Brandvagg{Oppna: []miljo.Port{{Proto: "udp", Port: 51820}, {Proto: "tcp", Port: 443}, {Proto: "tcp", Port: 25}}}}
 	fw := agentapi.Firewall{Tables: []agentapi.FirewallTable{{Family: "inet", Name: "ec_firewall", Rules: "table inet ec_firewall {\n\tchain input {\n" +
 		"\t\tiifname \"wan0\" meta l4proto udp udp dport 51820 accept\n" +
@@ -250,10 +246,66 @@ func TestAvvikelseBrandvaggOppning(t *testing.T) {
 	if err := got[0].ratta(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(reran, []string{"router"}) {
-		t.Errorf("reran = %v", reran)
+	if !slices.Equal(fp.reran, []string{"router"}) {
+		t.Errorf("fp.reran = %v", fp.reran)
 	}
 	if n := len(ms.missingOpenings("router", fw, nil)); n != 0 {
 		t.Errorf("deviations without a file: %d", n)
+	}
+}
+
+// The router host's LAN card must have the router's and the services'
+// addresses from natverk.subnat; Fix restarts the firewall, which sets them.
+func TestAvvikelseNatverk(t *testing.T) {
+	ctx := context.Background()
+	env, ms, _, _ := miljoEnv(t)
+	reg, err := hosts.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap, err := conductor.PlanAddresses("10.20.0.0/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := []string{"10.20.0.1/24"}
+	for _, n := range conductor.ServiceNames {
+		all = append(all, netip.PrefixFrom(ap.Services[n], 24).String())
+	}
+	rt := &routerRuntime{logRuntime: logRuntime{w: map[string]agentapi.WorkloadStatus{}},
+		cards:     []agentapi.Interface{{Name: "eth0", Up: true, Addresses: []string{"192.0.2.10/24"}}, {Name: "eth1", Up: true, Addresses: all}},
+		restartFW: func(r *routerRuntime) { r.cards[1].Addresses, r.cards[1].Up = all, true }}
+	routerHostForTest(t, reg, rt)
+	env.Hosts = reg
+	ms.checks = []kontroll{{"network", ms.checkNatverk}}
+	commitFile(t, ms, "version: 1\nforetag: {namn: Contoso AB, doman: contoso.se}\nnatverk: {subnat: 10.20.0.0/24, lan: eth1 (52:54:00:00:00:01), wan: eth0}\n")
+
+	ms.checkAvvikelser(ctx)
+	if n := len(ms.drift.lista); n != 0 {
+		t.Fatalf("deviations in an untouched network: %v", ms.drift.lista)
+	}
+	// Someone removes a service address and takes the card down.
+	rt.mu.Lock()
+	rt.cards[1].Addresses, rt.cards[1].Up = all[:3], false
+	rt.mu.Unlock()
+	ms.checkAvvikelser(ctx)
+	a := ms.drift.lista["natverket/router"]
+	if a == nil || !strings.Contains(a.Detalj, "is down") || !strings.Contains(a.Detalj, all[3]) || a.KanTaIn {
+		t.Fatalf("deviations = %v", ms.drift.lista)
+	}
+	if err := ms.ratta(ctx, "natverket/router"); err != nil {
+		t.Fatal(err)
+	}
+	ms.checkAvvikelser(ctx)
+	if n := len(ms.drift.lista); n != 0 {
+		t.Fatalf("the deviation remains after Fix: %v", ms.drift.lista)
+	}
+	// A missing WAN card is reported too.
+	rt.mu.Lock()
+	rt.cards = rt.cards[1:]
+	rt.restartFW = nil
+	rt.mu.Unlock()
+	ms.checkAvvikelser(ctx)
+	if a := ms.drift.lista["natverket/router"]; a == nil || !strings.Contains(a.Detalj, "WAN card eth0 is missing") {
+		t.Fatalf("deviations = %v", ms.drift.lista)
 	}
 }

@@ -62,6 +62,9 @@ a.button.primary { background:var(--run); color:white; }
 dl.facts { display:grid; grid-template-columns:max-content 1fr; gap:.25rem 1rem; margin:0; }
 dl.facts dt { color:var(--muted); }
 dl.facts dd { margin:0; }
+dl.facts dd.usage { display:flex; align-items:center; gap:.75rem; }
+.usage .bar { width:10rem; flex:none; }
+.usage .bar.high > div { background:var(--fail); }
 .mono, .pw { font-family:ui-monospace, monospace; word-break:break-all; }
 .question .help, .step .msg { white-space:pre-line; }
 @media print { body.m365 #users-card { display:block; } body.m365 #users-card .inline, body.m365 #users-card p { display:none; } }
@@ -75,3 +78,15 @@ td.nowrap { white-space:nowrap; }
 .answered .confirm { margin-top:.5rem; display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
 .answered .confirm[hidden] { display:none; }
 .answered .confirm p { margin:0; width:100%; font-size:.9rem; }
+.remaining summary { cursor:pointer; font-weight:600; }
+.remaining.ready { border:1px solid var(--ask); }
+.remaining li.item { padding:.6rem 0; border-top:1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
+.remaining .row { display:flex; justify-content:space-between; gap:1rem; align-items:baseline; }
+.remaining .title { font-weight:600; }
+.remaining .done .title { font-weight:400; color:var(--ok); }
+.remaining .links { display:flex; gap:1rem; flex-wrap:wrap; font-size:.9rem; }
+.remaining button { font-size:.85rem; padding:.2rem .6rem; white-space:nowrap; }
+[hidden] { display:none !important; }
+h3 { font-size:1rem; margin:1rem 0 .25rem; }
+pre.instructions { white-space:pre-wrap; font:inherit; }
+.secret img { background:white; max-width:100%; }

@@ -9,6 +9,9 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/cccpscan"
+	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
+	"github.com/clbi/emergencycompany/internal/conductor/phoneprofile"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/pairing"
@@ -29,13 +32,14 @@ type Env struct {
 	// Logs is the conductor's own log export; the socd step connects it.
 	Logs *logging.Exporter
 	// M365 is the Microsoft 365 option.
-	M365 *m365Env
+	M365 *m365tenant.Capability
+	// Phones makes and sends phone profiles (ADR 0025).
+	Phones *phoneprofile.Capability
 	// Export is the read-in export package from ec-export, if any.
 	Export *exportStore
-	// Answers gives the plan's saved answers and StepDone says whether a step is
-	// done, for the GUI's pages outside the plan. Set when the plan has been created.
-	Answers  func() map[string]string
-	StepDone func(id string) bool
+	// Plan is the plan, for the GUI's pages and the background jobs outside
+	// it: saved answers, done steps and reruns. Set when the plan has been created.
+	Plan planView
 	// hostNotes is what has happened with hosts paired from the Computers page.
 	hostNotes hostNotes
 	// SammaMaskin is set when the conductor runs on the same machine as the
@@ -57,14 +61,13 @@ type Env struct {
 	LocalUpdates func() agentapi.UpdateStatus
 	// Programs are new versions of our programs from the release (ADR 0021).
 	Programs *programUpdates
-	// Rerun reruns steps in the plan, for Fix on the Deviations page. Set when
-	// the plan has been created.
-	Rerun func(ids []string) error
 	// Miljo is the company description in the environment repo (ADR 0022). Nil in tests.
 	Miljo *miljoStore
 	// restoring is the backup disk served to the hosts while the whole company
 	// is restored.
 	restoring restorer
+	// backups takes the nightly backup; a moved service is backed up with it (ADR 0024).
+	backups *backupRunner
 }
 
 // Steps returnerar dirigentens plan.
@@ -81,7 +84,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"start"},
 			Run: func(ctx context.Context, sc *plan.StepContext) error {
 				if _, err := sc.Ask(ctx, plan.Question{
-					ID:     "foretag.namn",
+					ID:     conductor.QCompanyName,
 					Prompt: "What is the company called?",
 					Validate: func(s string) error {
 						if strings.TrimSpace(s) == "" {
@@ -93,7 +96,7 @@ func Steps(env *Env) []plan.Step {
 					return err
 				}
 				_, err := sc.Ask(ctx, plan.Question{
-					ID:       "foretag.doman",
+					ID:       conductor.QDomain,
 					Prompt:   "Which domain name should the new environment use?",
 					Help:     "For example example.com. Used for email, sign-in and internal names.",
 					Validate: validDomain,
@@ -161,8 +164,8 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, append(append(append(phase3Steps(env), m365Steps(env)...), filserverSteps(env)...), backupSteps(env)...)...)
-	return withWindows(env, steps)
+	}, append(append(append(phase3Steps(env), env.M365.Steps()...), filserverSteps(env)...), backupSteps(env)...)...)
+	return addPlacementReads(withWindows(env, steps))
 }
 
 // network asks for the new environment's IP network. The suggestion is the
@@ -170,7 +173,7 @@ func Steps(env *Env) []plan.Step {
 func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 	dirigent, hostsAt := env.installedAddrs()
 	_, err := sc.Ask(ctx, plan.Question{
-		ID:     "natverk.subnat",
+		ID:     conductor.QSubnet,
 		Prompt: "Which IP network should the new environment use?",
 		Help: "The suggestion is the network in which the conductor and the host got their addresses during installation; the network must contain them. " +
 			"The router gets the first address (.1), the services .10–.19 and DHCP hands out .100–.249.",

@@ -44,7 +44,7 @@ func TestComputerVPN(t *testing.T) {
 		Routes: []netip.Prefix{netip.MustParsePrefix("10.99.0.0/22"), netip.MustParsePrefix("10.20.0.0/24")},
 		LAN:    []netip.Prefix{netip.MustParsePrefix("10.20.0.0/24")}}
 	applied := 0
-	vs := httptest.NewTLSServer(vpn.ComputerHandler(vstore, settings, func() error { applied++; return nil }, nil))
+	vs := httptest.NewTLSServer(vpn.ComputerHandler(vstore, settings, func() error { applied++; return nil }, 5, nil))
 	defer vs.Close()
 
 	company, _ := pki.NewCA("Company CA")

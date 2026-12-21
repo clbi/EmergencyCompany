@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -335,4 +336,71 @@ func helperClient(dir string) {
 		println(st)
 	}
 	fail("connect through the tunnel", lastErr)
+}
+
+// The conductor lists and removes the users' own devices, but not the
+// company's computers.
+func TestComputerHandlerUserDevices(t *testing.T) {
+	s, err := OpenStore(filepath.Join(t.TempDir(), "enheter.json"), netip.MustParsePrefix("10.99.0.1/24"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone, err := s.Add("anna", "Annas telefon", newKey(t).PublicKey(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.PutComputer("ab12", "PC1", newKey(t).PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+	applied := 0
+	srv := httptest.NewServer(ComputerHandler(s, ClientSettings{}, func() error { applied++; return nil }, 2, nil))
+	t.Cleanup(srv.Close)
+	resp, err := http.Get(srv.URL + "/v1/enheter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list []UserDevice
+	_ = json.NewDecoder(resp.Body).Decode(&list)
+	_ = resp.Body.Close()
+	if len(list) != 1 || list[0].ID != phone.ID || list[0].User != "anna" || list[0].PublicKey != phone.PublicKey {
+		t.Fatalf("devices = %+v", list)
+	}
+	del := func(id string) {
+		req, _ := http.NewRequest(http.MethodDelete, srv.URL+"/v1/enheter/"+id, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("DELETE %s: %s", id, resp.Status)
+		}
+	}
+	// The conductor adds a phone; the most devices per user still applies.
+	add := func() (UserDeviceResponse, int) {
+		b, _ := json.Marshal(UserDevice{User: "anna", Name: "iPhone", PublicKey: newKey(t).PublicKey().String()})
+		resp, err := http.Post(srv.URL+"/v1/enheter", "application/json", bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var out UserDeviceResponse
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return out, resp.StatusCode
+	}
+	added, code := add()
+	if code != http.StatusOK || added.ID == "" || added.Address == "" || len(s.List("anna")) != 2 {
+		t.Fatalf("added = %+v, %d", added, code)
+	}
+	if _, code := add(); code != http.StatusConflict {
+		t.Fatalf("a third device: %d", code)
+	}
+	del(added.ID)
+	applied = 0
+	del("dator-ab12") // a computer is not removed this way
+	del(phone.ID)
+	del(phone.ID) // already gone
+	if n := len(s.List("")); n != 1 || applied != 1 {
+		t.Fatalf("left %d peers, applied %d times", n, applied)
+	}
 }

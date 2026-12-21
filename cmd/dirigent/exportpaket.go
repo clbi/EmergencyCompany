@@ -19,7 +19,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/export"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/services/dns"
 )
 
@@ -124,10 +126,10 @@ func exportAnswers(b *export.Bundle) map[string]string {
 	}
 	s := b.Manifest.Suggestions
 	if s.Company != "" {
-		out["foretag.namn"] = s.Company
+		out[conductor.QCompanyName] = s.Company
 	}
 	if s.Domain != "" && validDomain(s.Domain) == nil {
-		out["foretag.doman"] = s.Domain
+		out[conductor.QDomain] = s.Domain
 	}
 	// The network is not suggested from here: the plan's network must be the one
 	// the conductor and the host were installed in (#97). The Export package page
@@ -191,7 +193,7 @@ func reservedName(name string) bool {
 	case "gw", "dns", "ntp", "ldap", "radius", "_ldap._tcp", "_ldaps._tcp", "_ntp._udp":
 		return true
 	}
-	return slices.Contains(serviceNames, name)
+	return slices.Contains(conductor.ServiceNames, conductor.ServiceName(name))
 }
 
 // addExportRecords adds the package's records to the zone, except names and
@@ -274,7 +276,7 @@ func (env *Env) exportSummary(domain string) exportSummary {
 	s.Subnet = suggestSubnet(dirigent, hostsAt)
 	var installed []machineAddr
 	for _, d := range dirigent {
-		if ap, err := planAddresses(s.Subnet); err == nil && ap.Subnet.Contains(d.Addr) {
+		if ap, err := conductor.PlanAddresses(s.Subnet); err == nil && ap.Subnet.Contains(d.Addr) {
 			installed = append(installed, d)
 		}
 	}
@@ -315,10 +317,10 @@ func (env *Env) exportSummary(domain string) exportSummary {
 func (env *Env) exportAPI(domain func() string, user func(*http.Request) string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/export", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSONResponse(w, http.StatusOK, env.exportSummary(domain()))
+		httpjson.Write(w, http.StatusOK, env.exportSummary(domain()))
 	})
 	mux.HandleFunc("GET /api/export/forslag", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSONResponse(w, http.StatusOK, exportAnswers(env.Export.get()))
+		httpjson.Write(w, http.StatusOK, exportAnswers(env.Export.get()))
 	})
 	mux.HandleFunc("GET /api/export/anvandare.csv", func(w http.ResponseWriter, r *http.Request) {
 		b := env.Export.get()
@@ -328,7 +330,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 		}
 		data, err := export.UsersCSV(b)
 		if err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -337,7 +339,7 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 	mux.HandleFunc("POST /api/export", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, export.MaxSize))
 		if err != nil {
-			writeJSONResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
+			httpjson.Write(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
 			return
 		}
 		// The passphrase may contain åäö and is therefore sent URL-encoded.
@@ -347,11 +349,11 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 		}
 		b, err := export.Read(data, pass)
 		if errors.Is(err, export.ErrPassphrase) {
-			writeJSONResponse(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 			return
 		}
 		if err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
 		// A foretaget.yaml in the package becomes the desired environment (ADR 0022).
@@ -361,19 +363,19 @@ func (env *Env) exportAPI(domain func() string, user func(*http.Request) string)
 				who = env.Miljo.author(user(r))
 			}
 			if _, err := env.Miljo.lasIn(r.Context(), []byte(b.Foretaget), "the export package", who); err != nil {
-				writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}
 		}
 		if err := env.Export.set(b); err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, env.exportSummary(domain()))
+		httpjson.Write(w, http.StatusOK, env.exportSummary(domain()))
 	})
 	mux.HandleFunc("DELETE /api/export", func(w http.ResponseWriter, _ *http.Request) {
 		if err := env.Export.set(nil); err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

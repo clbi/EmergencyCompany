@@ -17,6 +17,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/backupstatus"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/services/backuplager"
 	"github.com/clbi/emergencycompany/internal/version"
 )
@@ -152,6 +153,8 @@ func (r *backupRunner) RunOnce(ctx context.Context) error {
 	self := r.selfBackup(ctx)
 	r.record(self)
 	wg.Wait()
+	// The data moved services left behind is deleted after 30 days (ADR 0024).
+	env.purgeMoved(ctx, r.log, time.Now())
 	return nil
 }
 
@@ -234,25 +237,12 @@ func (r *backupRunner) runHost(ctx context.Context, host string, c *agentapi.Cli
 	for _, w := range req.Workloads {
 		names = append(names, w.Name)
 	}
-	st, err := c.StartBackup(ctx, req)
+	st, err := r.backupAndWait(ctx, c, req)
 	if err != nil {
-		r.failHost(host, names, err)
+		if ctx.Err() == nil {
+			r.failHost(host, names, err)
+		}
 		return
-	}
-	deadline := time.Now().Add(12 * time.Hour)
-	for st.State == agentapi.BackupRunning {
-		if time.Now().After(deadline) {
-			r.failHost(host, names, errors.New("the backup did not finish in twelve hours"))
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(r.poll):
-		}
-		if s, err := c.Backup(ctx); err == nil {
-			st = s
-		}
 	}
 	seen := map[string]bool{}
 	for _, res := range st.Results {
@@ -265,6 +255,29 @@ func (r *backupRunner) runHost(ctx context.Context, host string, c *agentapi.Cli
 			r.record(backupstatus.Backup{Host: host, Workload: n, Time: time.Now().UTC(), Error: "the host reported no backup"})
 		}
 	}
+}
+
+// backupAndWait starts the backup on a host and waits until it is done.
+func (r *backupRunner) backupAndWait(ctx context.Context, c *agentapi.Client, req agentapi.BackupRequest) (agentapi.BackupStatus, error) {
+	st, err := c.StartBackup(ctx, req)
+	if err != nil {
+		return st, err
+	}
+	deadline := time.Now().Add(12 * time.Hour)
+	for st.State == agentapi.BackupRunning {
+		if time.Now().After(deadline) {
+			return st, errors.New("the backup did not finish in twelve hours")
+		}
+		select {
+		case <-ctx.Done():
+			return st, ctx.Err()
+		case <-time.After(r.poll):
+		}
+		if s, err := c.Backup(ctx); err == nil {
+			st = s
+		}
+	}
+	return st, nil
 }
 
 // backupSelf backs up the conductor's state with restic against the
@@ -369,11 +382,11 @@ func (env *Env) companyClientCertFor(_ context.Context, host string) (string, st
 func (r *backupRunner) backupNowAPI() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if !r.enabled() {
-			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "the backup store is not deployed yet"})
+			httpjson.Write(w, http.StatusConflict, map[string]string{"error": "the backup store is not deployed yet"})
 			return
 		}
 		if !r.mu.TryLock() {
-			writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "a backup is already running"})
+			httpjson.Write(w, http.StatusConflict, map[string]string{"error": "a backup is already running"})
 			return
 		}
 		r.mu.Unlock()
@@ -382,7 +395,7 @@ func (r *backupRunner) backupNowAPI() http.Handler {
 				r.log.Warn("the backup could not start", "error", err)
 			}
 		}()
-		writeJSONResponse(w, http.StatusAccepted, map[string]string{"state": "startad"})
+		httpjson.Write(w, http.StatusAccepted, map[string]string{"state": "startad"})
 	})
 }
 
@@ -393,11 +406,11 @@ func (r *backupRunner) scheduleAPI() http.Handler {
 			Time string `json:"time"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, req.Body, 1<<10)).Decode(&body); err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 			return
 		}
 		if err := r.env.Backup.SetSchedule(body.Time); err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
 		select {
@@ -406,6 +419,6 @@ func (r *backupRunner) scheduleAPI() http.Handler {
 		}
 		at := r.schedule()
 		r.log.Info("backup time changed", "time", at)
-		writeJSONResponse(w, http.StatusOK, map[string]string{"time": at})
+		httpjson.Write(w, http.StatusOK, map[string]string{"time": at})
 	})
 }

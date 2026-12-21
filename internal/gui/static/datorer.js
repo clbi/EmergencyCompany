@@ -140,6 +140,25 @@ function renderConductor(c) {
 let conductorLog = null;
 let conductorLogButton = null;
 
+// usageFact is a row with a bar for how much of the CPU or memory is in use.
+function usageFact(name, percent, text) {
+  const p = Math.min(100, Math.max(0, Math.round(percent)));
+  const bar = el("div", { class: "bar" + (p >= 90 ? " high" : ""), role: "meter", "aria-label": name,
+    "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": p, "aria-valuetext": text }, el("div"));
+  bar.firstChild.style.width = p + "%";
+  return [el("dt", {}, name), el("dd", { class: "usage" }, bar, el("span", {}, text))];
+}
+
+// usageFacts shows the host's load. Hosts with an older host agent do not send it.
+function usageFacts(info) {
+  const u = info.usage;
+  if (!u || !info.memoryMB) return [];
+  const gb = (mb) => (mb / 1024).toLocaleString("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const mem = 100 * u.memoryUsedMB / info.memoryMB;
+  return [...usageFact("CPU", u.cpuPercent, `${Math.round(u.cpuPercent)} %`),
+    ...usageFact("Memory", mem, `${Math.round(mem)} % (${gb(u.memoryUsedMB)} of ${gb(info.memoryMB)} GB)`)];
+}
+
 let maintenanceAt = null;
 // agentVersion is the conductor's version; the client agents are updated to it.
 let agentVersion = "";
@@ -158,6 +177,7 @@ function renderHosts(hosts) {
       el("dt", {}, "Status"), el("dd", { class: h.online ? "" : "err" }, h.online ? "responding" : (h.error || "not responding")));
     if (h.info) {
       facts.append(el("dt", {}, "Machine"), el("dd", {}, `${h.info.cpus} CPU, ${Math.round(h.info.memoryMB / 1024)} GB memory, can run ${(h.info.kinds || []).map((k) => k === "vm" ? "VMs" : "containers").join(" and ")}`));
+      facts.append(...usageFacts(h.info));
       facts.append(el("dt", {}, "Version"), el("dd", {}, h.info.version || "–"));
       facts.append(...updatesFacts(h.info.updates, maintenanceAt));
     }

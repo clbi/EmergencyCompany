@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,8 +22,10 @@ import (
 	mdns "github.com/miekg/dns"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/miljo"
-	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
 // Deviations (ADR 0022): checks that compare the real state with
@@ -157,47 +160,28 @@ func (m *miljoStore) kontroller() []kontroll {
 	}
 	ks := []kontroll{{"directory", m.checkKatalog}}
 	if m.env.Hosts != nil {
-		ks = append(ks, kontroll{"firewall", m.checkBrandvagg}, kontroll{"services", m.checkTjanster}, kontroll{"dns", m.checkDNS})
+		ks = append(ks, kontroll{"firewall", m.checkBrandvagg}, kontroll{"network", m.checkNatverk},
+			kontroll{"services", m.checkTjanster}, kontroll{"dns", m.checkDNS})
 	}
 	return ks
 }
 
 // checkKatalog compares the directory's users and groups with the file.
 func (m *miljoStore) checkKatalog(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
-	if m.env.Katalog == nil || (m.env.StepDone != nil && !m.env.StepDone("anvandare")) {
+	if m.env.Katalog == nil || (m.env.stepPending("anvandare")) {
 		return nil, nil
 	}
 	d, err := m.env.Katalog.Directory()
 	if err != nil {
 		return nil, nil
 	}
-	users, err := d.Users(ctx)
-	if err != nil {
-		return nil, err
-	}
-	groups, err := d.Groups(ctx)
-	if err != nil {
-		return nil, err
-	}
 	// The directory described as in the file.
 	real := miljo.Ny()
-	member := map[string][]string{}
-	for _, g := range groups {
-		real.Grupper = append(real.Grupper, miljo.Grupp{Namn: g.CN, Beskrivning: g.Description})
-		for _, uid := range g.Members {
-			member[uid] = append(member[uid], g.CN)
-		}
-	}
-	for _, u := range users {
-		real.Anvandare = append(real.Anvandare, fileUser(u, member[u.UID]))
+	if real.Grupper, real.Anvandare, err = dirfile.Read(ctx, d); err != nil {
+		return nil, err
 	}
 	want := miljo.Ny()
-	want.Grupper, want.Anvandare = f.Grupper, f.Anvandare
-	for i := range want.Anvandare {
-		if want.Anvandare[i].Visningsnamn == "" {
-			want.Anvandare[i].Visningsnamn = want.Anvandare[i].Fornamn + " " + want.Anvandare[i].Efternamn
-		}
-	}
+	want.Grupper, want.Anvandare = f.Grupper, dirfile.Wanted(f)
 	var out []*avvikelse
 	for _, c := range miljo.Diff(want, real) {
 		key := strings.TrimPrefix(strings.TrimPrefix(c.Sokvag, "anvandare."), "grupper.")
@@ -218,7 +202,7 @@ func (m *miljoStore) checkKatalog(ctx context.Context, f *miljo.Foretaget) ([]*a
 			Titel:  "Directory: " + lowerFirst(c.Beskrivning) + " (not so in foretaget.yaml)",
 			Detalj: "Someone has changed the directory behind the conductor's back. Fix makes the directory match the file; Take into repo writes the directory's state into the file.",
 			ratta: func(context.Context) error {
-				return m.env.rerunSteps([]string{"anvandare"})
+				return m.env.rerun([]string{"anvandare"})
 			}}
 		ru, rg := realU, realG
 		a.taIn = func(f *miljo.Foretaget) {
@@ -247,12 +231,6 @@ func (m *miljoStore) checkKatalog(ctx context.Context, f *miljo.Foretaget) ([]*a
 		out = append(out, a)
 	}
 	return out, nil
-}
-
-func fileUser(u ldap.User, groups []string) miljo.Anvandare {
-	slices.Sort(groups)
-	return miljo.Anvandare{Anvandarnamn: u.UID, Fornamn: u.GivenName, Efternamn: u.Surname, Visningsnamn: u.DisplayName,
-		Epost: u.Mail, Avstangd: u.Disabled, Grupper: groups}
 }
 
 func lowerFirst(s string) string {
@@ -291,7 +269,7 @@ func fingerprint(fw agentapi.Firewall) (string, []string) {
 // Every opening in brandvagg.oppna must be in the firewall; other changes are
 // found with a fingerprint that is saved as the correct one the first time.
 func (m *miljoStore) checkBrandvagg(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
-	if m.env.StepDone != nil && !m.env.StepDone("router") {
+	if m.env.stepPending("router") {
 		return nil, nil
 	}
 	host, c, err := m.env.routerHost()
@@ -374,10 +352,94 @@ func (m *miljoStore) missingOpenings(host string, fw agentapi.Firewall, f *miljo
 			Titel:  fmt.Sprintf("foretaget.yaml opens %s port %d, but the firewall on %s does not", p.Proto, p.Port, host),
 			Detalj: "Fix runs the router step again, so that the firewall gets the openings from foretaget.yaml.",
 			ratta: func(context.Context) error {
-				return m.env.rerunSteps([]string{"router"})
+				return m.env.rerun([]string{"router"})
 			}})
 	}
 	return out
+}
+
+// checkNatverk compares the router host's network cards with the file: the
+// LAN card (natverk.lan) is up and has the router's address and the
+// services' addresses in natverk.subnat, and the WAN card (natverk.wan)
+// exists. The firewall service sets the LAN card's addresses when it starts.
+// The address of a service that the file places on another host must not be
+// on the router (ADR 0024).
+func (m *miljoStore) checkNatverk(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
+	if m.env.stepPending("router") || f.Natverk.Subnat == "" || strings.TrimSpace(f.Natverk.LAN) == "" {
+		return nil, nil
+	}
+	ap, err := conductor.PlanAddresses(f.Natverk.Subnat)
+	if err != nil {
+		return nil, err
+	}
+	host, c, err := m.env.routerHost()
+	if err != nil {
+		return nil, nil
+	}
+	info, err := c.Info(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the host %s: %w", host, err)
+	}
+	cards := map[string]agentapi.Interface{}
+	for _, i := range info.Interfaces {
+		cards[i.Name] = i
+	}
+	var problems []string
+	lan := nameOf(f.Natverk.LAN)
+	if card, ok := cards[lan]; !ok {
+		problems = append(problems, "the LAN card "+lan+" is missing")
+	} else {
+		if !card.Up {
+			problems = append(problems, "the LAN card "+lan+" is down")
+		}
+		bits := ap.Subnet.Bits()
+		// Services that the file places on another host have their address there (ADR 0024).
+		away := map[conductor.ServiceName]string{}
+		placed := f.Placement()
+		for _, mv := range movables {
+			if h := placed[mv.name]; h != "" && h != host {
+				away[mv.address] = h
+			}
+		}
+		want := []string{netip.PrefixFrom(ap.Router, bits).String()}
+		var missing, extra []string
+		for _, n := range conductor.ServiceNames {
+			a := netip.PrefixFrom(ap.Services[n], bits).String()
+			if h, ok := away[n]; ok {
+				if slices.Contains(card.Addresses, a) {
+					extra = append(extra, a+" (belongs to "+h+")")
+				}
+				continue
+			}
+			want = append(want, a)
+		}
+		for _, w := range want {
+			if !slices.Contains(card.Addresses, w) {
+				missing = append(missing, w)
+			}
+		}
+		if len(missing) > 0 {
+			problems = append(problems, fmt.Sprintf("the LAN card %s lacks %s", lan, strings.Join(missing, ", ")))
+		}
+		if len(extra) > 0 {
+			problems = append(problems, fmt.Sprintf("the LAN card %s still has %s", lan, strings.Join(extra, ", ")))
+		}
+	}
+	if w := strings.TrimSpace(f.Natverk.WAN); w != "" {
+		if _, ok := cards[nameOf(w)]; !ok {
+			problems = append(problems, "the WAN card "+nameOf(w)+" is missing")
+		}
+	}
+	if len(problems) == 0 {
+		return nil, nil
+	}
+	return []*avvikelse{{ID: "natverket/" + host, Kontroll: "network",
+		Titel:  "The network on " + host + " does not match foretaget.yaml",
+		Detalj: strings.ToUpper(problems[0][:1]) + strings.Join(problems, "; ")[1:] + ". Fix restarts the firewall, which sets the LAN card's addresses again. A missing card needs a person at the host.",
+		ratta: func(ctx context.Context) error {
+			_, err := c.Restart(ctx, "brandvagg")
+			return err
+		}}}, nil
 }
 
 // checkTjanster looks for services that are not running on the hosts.
@@ -415,10 +477,10 @@ func (m *miljoStore) checkTjanster(ctx context.Context, _ *miljo.Foretaget) ([]*
 // checkDNS asks the company's DNS for the own records in the file.
 func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvikelse, error) {
 	if len(f.DNS.Poster) == 0 || f.Natverk.Subnat == "" || f.Foretag.Doman == "" ||
-		(m.env.StepDone != nil && !m.env.StepDone("dns")) {
+		(m.env.stepPending("dns")) {
 		return nil, nil
 	}
-	plan, err := planAddresses(f.Natverk.Subnat)
+	plan, err := conductor.PlanAddresses(f.Natverk.Subnat)
 	if err != nil {
 		return nil, err
 	}
@@ -454,7 +516,7 @@ func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvik
 				Titel:  fmt.Sprintf("The DNS record %s %s %s is not in the company DNS", p.Namn, p.Typ, p.Varde),
 				Detalj: "Fix runs the DNS step again and restarts DNS.",
 				ratta: func(ctx context.Context) error {
-					if err := m.env.rerunSteps([]string{"dns"}); err != nil {
+					if err := m.env.rerun([]string{"dns"}); err != nil {
 						return err
 					}
 					if _, c, err := m.env.routerHost(); err == nil {
@@ -468,13 +530,8 @@ func (m *miljoStore) checkDNS(ctx context.Context, f *miljo.Foretaget) ([]*avvik
 	return out, nil
 }
 
-// rerunSteps reruns steps in the plan.
-func (env *Env) rerunSteps(ids []string) error {
-	if env.Rerun == nil {
-		return errors.New("the plan is not running")
-	}
-	return env.Rerun(ids)
-}
+// errNoPlan is returned when steps should be rerun before the plan exists.
+var errNoPlan = errors.New("the plan is not running")
 
 // ratta fixes a deviation so the environment becomes as in the file.
 func (m *miljoStore) ratta(ctx context.Context, id string) error {
@@ -508,34 +565,17 @@ func (m *miljoStore) taIn(ctx context.Context, id string, who miljo.Forfattare) 
 	if a.taIn == nil {
 		return "", errors.New("this state cannot be described in foretaget.yaml; choose Fix")
 	}
-	m.mu.Lock()
-	head, err := m.repo.Head(ctx, miljo.Gren)
-	if err != nil {
-		m.mu.Unlock()
-		return "", err
-	}
-	f, err := m.repo.Load(ctx, head)
-	if err != nil {
-		m.mu.Unlock()
-		return "", err
-	}
-	next := f.Kopia()
-	a.taIn(next)
-	b, err := next.Marshal()
-	if err == nil {
-		_, err = miljo.Parse(b)
-	}
-	if err != nil {
-		m.mu.Unlock()
-		return "", err
-	}
-	avst, _ := m.repo.Head(ctx, miljo.Avstamd)
-	c, err := m.repo.Commit(ctx, miljo.Gren, head, b, who, "Take into the repo: "+lowerFirst(strings.SplitN(miljo.Meddelande(miljo.Diff(f, next)), "\n", 2)[0]), m.now())
-	if err == nil && avst == head {
-		// The environment already has that state, so the commit is reconciled.
-		err = m.repo.SetRef(ctx, miljo.Avstamd, c)
-	}
-	m.mu.Unlock()
+	// The environment already has that state, so the commit is reconciled.
+	c, err := m.editMain(ctx, who, true, func(cur []byte) ([]byte, string, error) {
+		f, err := miljo.Parse(cur)
+		if err != nil {
+			return nil, "", err
+		}
+		next := f.Kopia()
+		a.taIn(next)
+		b, err := next.Marshal()
+		return b, "Take into the repo: " + lowerFirst(strings.SplitN(miljo.Meddelande(miljo.Diff(f, next)), "\n", 2)[0]), err
+	})
 	if err != nil {
 		return "", err
 	}
@@ -559,7 +599,7 @@ func (m *miljoStore) avvikelserAPI(mux *http.ServeMux, user func(*http.Request) 
 		m.drift.mu.Unlock()
 		slices.SortFunc(list, func(a, b avvikelse) int { return strings.Compare(a.ID, b.ID) })
 		out["lista"] = list
-		writeJSONResponse(w, http.StatusOK, out)
+		httpjson.Write(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("POST /api/miljo/avvikelser/kontrollera", func(w http.ResponseWriter, r *http.Request) {
 		m.checkAvvikelser(r.Context())
@@ -571,11 +611,11 @@ func (m *miljoStore) avvikelserAPI(mux *http.ServeMux, user func(*http.Request) 
 				ID string `json:"id"`
 			}
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil || body.ID == "" {
-				writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+				httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 				return
 			}
 			if err := fn(r, body.ID); err != nil {
-				writeJSONResponse(w, http.StatusConflict, map[string]string{"error": err.Error()})
+				httpjson.Write(w, http.StatusConflict, map[string]string{"error": err.Error()})
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)

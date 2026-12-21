@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
 	"github.com/clbi/emergencycompany/internal/m365"
 	"github.com/clbi/emergencycompany/internal/plan"
 )
@@ -24,28 +25,28 @@ func TestGamlaSvarStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"start.val": startBlank, "m365.val": "No", "wifi.ssid": noWifi, "m365.passkey": m365PasskeyYes, "foretag.namn": "Nej"}
+	want := map[string]string{"start.val": startBlank, "m365.val": "No", "wifi.ssid": noWifi, "m365.passkey": m365tenant.PasskeyYes, "foretag.namn": "Nej"}
 	for k, v := range want {
 		if s.Answers[k] != v {
 			t.Errorf("%s = %q, vill ha %q", k, s.Answers[k], v)
 		}
 	}
-	if c := s.Asked["m365.val"].Choices; c[0] != "No" || c[1] != m365Yes {
+	if c := s.Asked["m365.val"].Choices; c[0] != "No" || c[1] != m365tenant.Yes {
 		t.Errorf("val = %v", c)
 	}
 }
 
 func TestGamlaM365Atgarder(t *testing.T) {
 	dir := t.TempDir()
-	b, _ := json.Marshal(m365State{Users: []m365.UserResult{{UID: "a", Action: "spärrad, borttagen ur katalogen"}, {UID: "b", Action: "finns inte i katalogen"}}})
+	b, _ := json.Marshal(m365tenant.State{Users: []m365.UserResult{{UID: "a", Action: "spärrad, borttagen ur katalogen"}, {UID: "b", Action: "finns inte i katalogen"}}})
 	if err := os.WriteFile(filepath.Join(dir, "m365.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	st, err := openM365(dir)
+	st, err := m365tenant.OpenStore(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u := st.get().Users; u[0].Action != m365.Blocked || u[1].Action != notInDirectory {
+	if u := st.Get().Users; u[0].Action != m365.Blocked || u[1].Action != m365tenant.NotInDirectory {
 		t.Errorf("actions = %+v", u)
 	}
 }

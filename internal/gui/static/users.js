@@ -52,6 +52,7 @@ function render() {
     el("td", { class: "actions" },
       el("button", { onclick: () => edit(u) }, "Edit"),
       el("button", { onclick: () => newPassword(u.uid) }, "New password"),
+      el("button", { onclick: () => openPhone(u) }, "Phone"),
       confirmButton("Delete", async () => { await api("DELETE", "users/" + encodeURIComponent(u.uid)); await load(); })))));
   if (!users.length) $("users").tBodies[0].append(el("tr", {}, el("td", { colspan: 5, class: "help" }, "No users yet.")));
 
@@ -116,6 +117,7 @@ function edit(u) {
   $("form-title").textContent = "Edit " + u.uid;
   $("save").textContent = "Save";
   $("cancel").hidden = false;
+  $("phone-new").hidden = true;
   render();
   f.elements.givenName.focus();
 }
@@ -129,6 +131,8 @@ function resetForm() {
   $("form-title").textContent = "New user";
   $("save").textContent = "Create and generate password";
   $("cancel").hidden = true;
+  $("phone-new").hidden = false;
+  $("phone-new-fields").hidden = true;
   $("user-err").textContent = "";
   render();
 }
@@ -150,6 +154,9 @@ async function saveUser(ev) {
   const uid = f.elements.uid.value.trim();
   const body = { givenName: f.elements.givenName.value.trim(), surname: f.elements.surname.value.trim(), mail: f.elements.mail.value.trim(), disabled: f.elements.disabled.checked, newPassword: !editing };
   const want = [...$("user-groups").querySelectorAll("input:checked")].map((i) => i.value);
+  const phone = !editing && f.elements.phone.checked
+    ? { uid, platform: f.elements.platform.value, to: f.elements.phoneTo.value.trim() } : null;
+  if (phone && !phone.to) { $("user-err").textContent = "Enter the address the phone profile is sent to."; return; }
   try {
     const res = await api("PUT", "users/" + encodeURIComponent(uid), body);
     for (const g of groups) {
@@ -161,6 +168,7 @@ async function saveUser(ev) {
     if (res.password) showSecret([{ uid: res.uid, password: res.password }]);
     resetForm();
     await load();
+    if (phone) await sendPhone(phone);
   } catch (e) { $("user-err").textContent = e.message; }
 }
 

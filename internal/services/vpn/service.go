@@ -204,7 +204,7 @@ var Service = svc.Service{
 			if b, err := env.File("admin-ca.crt"); err != nil || !pool.AppendCertsFromPEM(b) {
 				return errors.New("computers requires admin-ca.crt")
 			}
-			servers = append(servers, &http.Server{Addr: cfg.Computers, Handler: ComputerHandler(tun.Store, settings, tun.Apply, env.Log),
+			servers = append(servers, &http.Server{Addr: cfg.Computers, Handler: ComputerHandler(tun.Store, settings, tun.Apply, cfg.MaxDevices, env.Log),
 				ReadHeaderTimeout: 10 * time.Second, TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert},
 					ClientCAs: pool, ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}})
 		}

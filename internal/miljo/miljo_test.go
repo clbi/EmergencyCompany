@@ -3,8 +3,10 @@ package miljo
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +75,8 @@ func TestSchemaFel(t *testing.T) {
 		{"lista", "version: 1\nforetag: {}\nanvandare: anna\n", "anvandare: must be a list"},
 		{"unknown group", "version: 1\nforetag: {}\nanvandare: [{anvandarnamn: anna, fornamn: A, efternamn: B, grupper: [ekonomi]}]\n", "the group \"ekonomi\", which is not under grupper"},
 		{"dubbel", "version: 1\nforetag: {}\ngrupper: [{namn: a}, {namn: a}]\n", "appears twice"},
+		{"unknown service", "version: 1\nforetag: {}\nvarder: [{namn: vard2, tjanster: [dns]}]\n", "varder[0].tjanster[0]"},
+		{"service twice", "version: 1\nforetag: {}\nvarder: [{namn: vard1, tjanster: [valv]}, {namn: vard2, tjanster: [valv]}]\n", "on both vard1 and vard2"},
 	} {
 		t.Run(tc.namn, func(t *testing.T) {
 			_, err := Parse([]byte(tc.fil))
@@ -382,5 +386,134 @@ func TestGamlaSvar(t *testing.T) {
 	}
 	if NyttSvar("m365.val", "Ja") != "Yes" || NyttSvar("foretag.namn", "Ja") != "Ja" || NyttSvar("wifi.ssid", "Kontoret") != "Kontoret" {
 		t.Error("NyttSvar")
+	}
+}
+
+const exempelKlienter = `version: 1
+foretag:
+  namn: Contoso AB
+  doman: contoso.se
+vpn:
+  adress: vpn.contoso.se
+  enheter:
+    - id: "3"
+      anvandare: anna
+      namn: Annas telefon
+      nyckel: AAAA
+backup:
+  diskar: [EC-BACKUP-2, EC-BACKUP-1]
+m365:
+  passkey: "Yes, with a passkey via the company sign-in"
+klienter:
+  uppdateringar: {automatiska: true, timme: 2, skjutUppFunktion: 30}
+  register:
+    - {nyckel: 'SOFTWARE\Policies\Microsoft\Edge', namn: HomepageLocation, typ: string, varde: 'https://intra.contoso.se'}
+  program:
+    - {namn: firefox.msi, finnsNyckel: 'SOFTWARE\Mozilla\Mozilla Firefox'}
+    - {namn: firefox.pkg, plattform: darwin, finnsFil: /Applications/Firefox.app}
+  incheckning: 10
+`
+
+// Shares come from the groups (ADR 0013); the rest of ADR 0022's list is in the file.
+func TestKlienterVPNOchDiskar(t *testing.T) {
+	f, err := Parse([]byte(exempelKlienter))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Clients == nil || f.Clients.Updates.Hour != 2 || len(f.Clients.Programs) != 2 || f.Clients.CheckinMinutes != 10 ||
+		len(f.VPN.Devices) != 1 || f.M365.Passkey == "" || len(f.Backup.Disks) != 2 {
+		t.Fatalf("parsed = %+v", f)
+	}
+	b, err := f.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := Parse(b)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	if !Lika(f, g) || g.Backup.Disks[0] != "EC-BACKUP-1" {
+		t.Errorf("not the same after a round trip:\n%s", b)
+	}
+
+	// Merge keeps the new parts and merges the programs one by one.
+	ours, theirs := f.Kopia(), f.Kopia()
+	ours.Clients.Programs = append(ours.Clients.Programs, Program{Name: "7zip.msi", DetectFile: `C:\Program Files\7-Zip\7z.exe`})
+	theirs.VPN.Devices = nil
+	theirs.Clients.Updates.Hour = 4
+	m, err := Merge(f, ours, theirs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Clients.Programs) != 3 || m.Clients.Updates.Hour != 4 || len(m.VPN.Devices) != 0 || len(m.Backup.Disks) != 2 ||
+		len(m.Clients.Registry) != 1 || m.Clients.CheckinMinutes != 10 {
+		t.Errorf("merged = %+v %+v", m, m.Clients)
+	}
+
+	// Diff names what changed.
+	got := map[string]bool{}
+	for _, c := range Diff(f, m) {
+		got[c.Sokvag] = true
+	}
+	for _, want := range []string{"klienter.uppdateringar", "klienter.program.7zip.msi", "vpn.enheter.anna/3"} {
+		if !got[want] {
+			t.Errorf("diff lacks %s: %v", want, got)
+		}
+	}
+	if d := Diff(Ny(), f); !slices.ContainsFunc(d, func(a Andring) bool { return a.Sokvag == "klienter" }) {
+		t.Errorf("setting the policy: %v", d)
+	}
+
+	// The schema rejects a registry value outside SOFTWARE and SYSTEM, and the same device twice.
+	for _, bad := range []string{
+		strings.Replace(exempelKlienter, `'SOFTWARE\Policies\Microsoft\Edge'`, `'HARDWARE\x'`, 1),
+		strings.Replace(exempelKlienter, "      nyckel: AAAA\n", "      nyckel: AAAA\n    - {id: \"3\", anvandare: bo, namn: x, nyckel: B}\n", 1),
+	} {
+		if _, err := Parse([]byte(bad)); err == nil {
+			t.Errorf("accepted:\n%s", bad)
+		}
+	}
+}
+
+// Moving a service gives one change per service, so that only its steps are rerun.
+func TestPlacement(t *testing.T) {
+	a, err := Parse([]byte("version: 1\nforetag: {}\nvarder: [{namn: vard1}, {namn: vard2, tjanster: [chatt, valv]}]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := a.Placement(); p["valv"] != "vard2" || p["chatt"] != "vard2" || p["idp"] != "" {
+		t.Fatalf("%v", p)
+	}
+	b := a.Kopia()
+	b.Varder[1].Tjanster = []string{"valv"}
+	b.Varder[0].Tjanster = []string{"git"}
+	var got []string
+	for _, c := range Diff(a, b) {
+		if strings.HasPrefix(c.Sokvag, "plats.") {
+			got = append(got, c.Sokvag+": "+c.Beskrivning)
+		}
+	}
+	want := []string{"plats.chatt: Move the service chatt back to the router", "plats.git: Move the service git to the host vard1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%q", got)
+	}
+}
+
+// The schema lists the same services as the code.
+func TestMovableServicesInSchema(t *testing.T) {
+	var s struct {
+		Defs map[string]struct {
+			Properties map[string]struct {
+				Items struct {
+					Enum []string `json:"enum"`
+				} `json:"items"`
+			} `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(Schema, &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Defs["vard"].Properties["tjanster"].Items.Enum; !slices.Equal(got, MovableServices) {
+		t.Fatalf("schema %v, code %v", got, MovableServices)
 	}
 }

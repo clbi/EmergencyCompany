@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"testing"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/plan"
 )
 
@@ -36,11 +37,11 @@ func TestWindowsStepsInPlan(t *testing.T) {
 			}
 		}
 	}
-	addr, err := planAddresses("10.20.0.0/24")
+	addr, err := conductor.PlanAddresses("10.20.0.0/24")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for n, want := range map[string]string{"deploy": "10.20.0.16", "ad": "10.20.0.17", "klient": "10.20.0.18"} {
+	for n, want := range map[conductor.ServiceName]string{"deploy": "10.20.0.16", "ad": "10.20.0.17", "klient": "10.20.0.18"} {
 		if got := addr.Services[n].String(); got != want {
 			t.Errorf("%s: %s, vill ha %s", n, got, want)
 		}
@@ -53,7 +54,7 @@ func TestLDAPWithSambaAD(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := &Env{Secrets: sec}
-	s := &site{HostIP: "10.20.0.2", Addr: addressPlan{Router: netip.MustParseAddr("10.20.0.1")}}
+	s := &conductor.Site{HostIP: "10.20.0.2", Addr: conductor.AddressPlan{Router: netip.MustParseAddr("10.20.0.1")}}
 	if p, tl := env.ldapListen(s); p != "" || tl != "" || len(env.ldapSyncClients()) != 1 {
 		t.Fatalf("without Samba AD: %q %q %v", p, tl, env.ldapSyncClients())
 	}

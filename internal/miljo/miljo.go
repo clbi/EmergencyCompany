@@ -37,6 +37,9 @@ type Foretaget struct {
 	Windows   Windows   `yaml:"windows,omitempty" json:"windows,omitzero"`
 	M365      M365      `yaml:"m365,omitempty" json:"m365,omitzero"`
 	Backup    Backup    `yaml:"backup,omitempty" json:"backup,omitzero"`
+	// Clients is client management's policy for the company's computers.
+	// Without it client management keeps its default: automatic updates at 03:00.
+	Clients *ClientPolicy `yaml:"klienter,omitempty" json:"klienter,omitempty"`
 	// Varder are the paired hosts and the services on them.
 	Varder    []Vard      `yaml:"varder,omitempty" json:"varder,omitempty"`
 	Grupper   []Grupp     `yaml:"grupper,omitempty" json:"grupper,omitempty"`
@@ -84,10 +87,26 @@ type Port struct {
 	Port  int    `yaml:"port" json:"port"`
 }
 
-// VPN is the VPN's public address.
+// VPN is the VPN's public address and the users' own devices.
 type VPN struct {
 	Adress string `yaml:"adress,omitempty" json:"adress,omitempty"`
+	// Devices are the devices the users have added on the VPN page. The
+	// conductor writes the list; a device that is removed from the file is
+	// removed from the VPN. The company's computers are not here; client
+	// management keeps their tunnels (ADR 0018).
+	Devices []VPNDevice `yaml:"enheter,omitempty" json:"enheter,omitempty"`
 }
+
+// VPNDevice is a user's device in the VPN, for example a phone.
+type VPNDevice struct {
+	ID        string `yaml:"id" json:"id"`
+	User      string `yaml:"anvandare" json:"anvandare"`
+	Name      string `yaml:"namn" json:"namn"`
+	PublicKey string `yaml:"nyckel" json:"nyckel"`
+}
+
+// key identifies the device in diffs and merges.
+func (d VPNDevice) key() string { return d.User + "/" + d.ID }
 
 // Wifi is the company's wireless network.
 type Wifi struct {
@@ -98,6 +117,8 @@ type Wifi struct {
 type Windows struct {
 	Anslutning string `yaml:"anslutning,omitempty" json:"anslutning,omitempty"`
 	VMAntal    string `yaml:"vmantal,omitempty" json:"vmantal,omitempty"`
+	// Download is where the Windows installation media comes from.
+	Download string `yaml:"hamta,omitempty" json:"hamta,omitempty"`
 }
 
 // M365 is the Microsoft 365 option.
@@ -106,13 +127,88 @@ type M365 struct {
 	Tenant string `yaml:"tenant,omitempty" json:"tenant,omitempty"`
 	Licens string `yaml:"licens,omitempty" json:"licens,omitempty"`
 	Land   string `yaml:"land,omitempty" json:"land,omitempty"`
+	// Passkey is whether the users sign in to Microsoft 365 with their
+	// passkey (the domain is federated to the identity service, ADR 0011).
+	Passkey string `yaml:"passkey,omitempty" json:"passkey,omitempty"`
 }
 
-// Backup is the backup's schedule and cloud copy.
+// Backup is the backup's schedule, cloud copy and disks.
 type Backup struct {
 	Klockslag string `yaml:"klockslag,omitempty" json:"klockslag,omitempty"`
 	Moln      string `yaml:"moln,omitempty" json:"moln,omitempty"`
 	Hink      string `yaml:"hink,omitempty" json:"hink,omitempty"`
+	// Disks are the labels of the backup disks that have been prepared. The
+	// conductor writes the list; the disks themselves are prepared on the
+	// Backup page, since that needs the disk in the backup host.
+	Disks []string `yaml:"diskar,omitempty" json:"diskar,omitempty"`
+}
+
+// ClientPolicy is what client management makes the company's computers do
+// (ADR 0008, 0015 and 0016 for the built-in hardening, which is not here).
+type ClientPolicy struct {
+	Updates  ClientUpdates   `yaml:"uppdateringar" json:"uppdateringar"`
+	Registry []RegistryValue `yaml:"register,omitempty" json:"register,omitempty"`
+	Programs []Program       `yaml:"program,omitempty" json:"program,omitempty"`
+	// CheckinMinutes is the time between the computers' check-ins, default 5.
+	CheckinMinutes int `yaml:"incheckning,omitempty" json:"incheckning,omitempty"`
+}
+
+// ClientUpdates is when the computers install updates. The deferrals only
+// apply to Windows.
+type ClientUpdates struct {
+	Automatic        bool `yaml:"automatiska" json:"automatiska"`
+	Hour             int  `yaml:"timme" json:"timme"`
+	DeferFeatureDays int  `yaml:"skjutUppFunktion,omitempty" json:"skjutUppFunktion,omitempty"`
+	DeferQualityDays int  `yaml:"skjutUppKvalitet,omitempty" json:"skjutUppKvalitet,omitempty"`
+}
+
+// RegistryValue is a value under HKLM\SOFTWARE or HKLM\SYSTEM on the Windows
+// computers.
+type RegistryValue struct {
+	Key   string `yaml:"nyckel" json:"nyckel"`
+	Name  string `yaml:"namn" json:"namn"`
+	Type  string `yaml:"typ" json:"typ"`
+	Value string `yaml:"varde" json:"varde"`
+}
+
+// Program is a program that should be installed on the computers. A program
+// uploaded to client management needs no url and sha256.
+type Program struct {
+	Name       string   `yaml:"namn" json:"namn"`
+	Platform   string   `yaml:"plattform,omitempty" json:"plattform,omitempty"`
+	URL        string   `yaml:"url,omitempty" json:"url,omitempty"`
+	SHA256     string   `yaml:"sha256,omitempty" json:"sha256,omitempty"`
+	Args       []string `yaml:"argument,omitempty" json:"argument,omitempty"`
+	DetectKey  string   `yaml:"finnsNyckel,omitempty" json:"finnsNyckel,omitempty"`
+	DetectFile string   `yaml:"finnsFil,omitempty" json:"finnsFil,omitempty"`
+	Upgrade    bool     `yaml:"uppgradera,omitempty" json:"uppgradera,omitempty"`
+}
+
+// key identifies the program in diffs and merges.
+func (p Program) key() string {
+	if p.Platform == "" {
+		return p.Name
+	}
+	return p.Platform + "/" + p.Name
+}
+
+// MovableServices are the services that varder[].tjanster can place on any
+// host (ADR 0024). A service that is listed under no host runs on the router,
+// the first paired host. The router's own services (firewall, DNS, NTP, DHCP,
+// the directory, RADIUS and the VPN) and the backup store, which is tied to
+// the backup disks, stay on the router and cannot be listed.
+var MovableServices = []string{"pki", "idp", "valv", "chatt", "socd", "cccp", "git",
+	"filserver", "sambaad", "klienthantering", "windeploy"}
+
+// Placement gives the host for each service listed under varder[].tjanster.
+func (f *Foretaget) Placement() map[string]string {
+	out := map[string]string{}
+	for _, v := range f.Varder {
+		for _, t := range v.Tjanster {
+			out[t] = v.Namn
+		}
+	}
+	return out
 }
 
 // Vard is a paired host.
@@ -176,6 +272,8 @@ var Svar = []Falt{
 	{Fraga: "m365.tenant", Sokvag: "m365.tenant", ref: func(f *Foretaget) *string { return &f.M365.Tenant }},
 	{Fraga: "m365.licens", Sokvag: "m365.licens", ref: func(f *Foretaget) *string { return &f.M365.Licens }},
 	{Fraga: "m365.land", Sokvag: "m365.land", ref: func(f *Foretaget) *string { return &f.M365.Land }},
+	{Fraga: "m365.passkey", Sokvag: "m365.passkey", ref: func(f *Foretaget) *string { return &f.M365.Passkey }},
+	{Fraga: "windows.hamta", Sokvag: "windows.hamta", ref: func(f *Foretaget) *string { return &f.Windows.Download }},
 	{Fraga: "backup.moln", Sokvag: "backup.moln", ref: func(f *Foretaget) *string { return &f.Backup.Moln }},
 	{Fraga: "backup.moln.hink", Sokvag: "backup.hink", ref: func(f *Foretaget) *string { return &f.Backup.Hink }},
 }
@@ -295,11 +393,39 @@ func (f *Foretaget) kontrollera() []string {
 		}
 	}
 	varder := map[string]bool{}
+	placed := map[string]string{}
 	for _, v := range f.Varder {
 		if varder[v.Namn] {
 			errs = append(errs, fmt.Sprintf("varder: %q appears twice", v.Namn))
 		}
 		varder[v.Namn] = true
+		for _, t := range v.Tjanster {
+			switch {
+			case !slices.Contains(MovableServices, t):
+				errs = append(errs, fmt.Sprintf("varder: %s: the service %q cannot be placed on a host; choose among %s", v.Namn, t, strings.Join(MovableServices, ", ")))
+			case placed[t] == v.Namn:
+				errs = append(errs, fmt.Sprintf("varder: %s: the service %q appears twice", v.Namn, t))
+			case placed[t] != "":
+				errs = append(errs, fmt.Sprintf("varder: the service %q is on both %s and %s", t, placed[t], v.Namn))
+			}
+			placed[t] = v.Namn
+		}
+	}
+	enheter := map[string]bool{}
+	for _, d := range f.VPN.Devices {
+		if enheter[d.ID] {
+			errs = append(errs, fmt.Sprintf("vpn.enheter: %q appears twice", d.ID))
+		}
+		enheter[d.ID] = true
+	}
+	if f.Clients != nil {
+		program := map[string]bool{}
+		for _, p := range f.Clients.Programs {
+			if program[p.key()] {
+				errs = append(errs, fmt.Sprintf("klienter.program: %q appears twice", p.key()))
+			}
+			program[p.key()] = true
+		}
 	}
 	return errs
 }
@@ -345,6 +471,11 @@ func (f *Foretaget) normalisera() {
 		slices.Sort(f.Varder[i].Tjanster)
 	}
 	slices.Sort(f.Hemligheter)
+	slices.SortFunc(f.VPN.Devices, func(a, b VPNDevice) int { return strings.Compare(a.key(), b.key()) })
+	slices.Sort(f.Backup.Disks)
+	if f.Clients != nil {
+		slices.SortFunc(f.Clients.Programs, func(a, b Program) int { return strings.Compare(a.key(), b.key()) })
+	}
 }
 
 // Lika is true when a and b describe the same environment.

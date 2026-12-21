@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/clbi/emergencycompany/internal/agentapi"
-	"github.com/clbi/emergencycompany/internal/hosts"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/hosts"
 
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/services/backuplager"
@@ -87,12 +89,12 @@ func TestAdmitBackupHost(t *testing.T) {
 	fakeHost(t, reg, "vard1", rt)
 	env := &Env{Hosts: reg, StateDir: t.TempDir()}
 	cfg := backuplager.Config{Listen: "10.0.0.20:443", Clients: env.backupClients()}
-	w := agentapi.Workload{Name: "backuplager", Service: "backuplager", Files: map[string]string{"config.json": mustJSON(cfg), "tls.key": "K"}}
+	w := agentapi.Workload{Name: "backuplager", Service: "backuplager", Files: map[string]string{"config.json": conductor.MustJSON(cfg), "tls.key": "K"}}
 	if err := writeSecretJSON(filepath.Join(env.StateDir, backuplagerWorkloadFile), w); err != nil {
 		t.Fatal(err)
 	}
 	c, _ := reg.Client("vard1")
-	s := &site{Host: "vard1", Client: c}
+	s := &conductor.Site{Host: "vard1", Client: c}
 	if err := env.admitBackupHost(context.Background(), s); err != nil || len(rt.applied) != 0 {
 		t.Fatalf("unchanged client list restarted the backup store: %v %d", err, len(rt.applied))
 	}

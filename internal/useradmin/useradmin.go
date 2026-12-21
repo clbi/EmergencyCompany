@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"sort"
@@ -38,6 +39,8 @@ type Config struct {
 	Directory func() (Directory, error)
 	// Domain returns the company's domain, to suggest email addresses.
 	Domain func() string
+	// UserDeleted, if set, cleans up after a deleted user outside the directory.
+	UserDeleted func(ctx context.Context, uid string) error
 }
 
 // Handler returnerar API:t, monterat under /api/katalog/.
@@ -99,7 +102,14 @@ func Handler(c Config) http.Handler {
 		return map[string]string{"password": pw}, nil
 	})
 	h("DELETE /api/katalog/users/{uid}", func(ctx context.Context, d Directory, r *http.Request) (any, error) {
-		return nil, d.DeleteUser(ctx, r.PathValue("uid"))
+		uid := r.PathValue("uid")
+		if err := d.DeleteUser(ctx, uid); err != nil || c.UserDeleted == nil {
+			return nil, err
+		}
+		if err := c.UserDeleted(ctx, uid); err != nil {
+			return nil, fmt.Errorf("the user is deleted, but their phones and other devices are still in the VPN; remove them from vpn.enheter in foretaget.yaml: %w", err)
+		}
+		return nil, nil
 	})
 	h("GET /api/katalog/groups", func(ctx context.Context, d Directory, _ *http.Request) (any, error) {
 		return d.Groups(ctx)

@@ -3,16 +3,17 @@ package main
 import (
 	"context"
 	"crypto/ecdsa"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/dirclient"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -27,71 +28,6 @@ import (
 // internet provider (Quad9 and Cloudflare).
 var fallbackDNS = []string{"9.9.9.9", "1.1.1.1"}
 
-// addressPlan is the addresses in the new network.
-type addressPlan struct {
-	Subnet     netip.Prefix
-	Router     netip.Addr // the first address, gateway, DNS and NTP
-	RangeStart netip.Addr
-	RangeEnd   netip.Addr
-	// Services are own addresses for the services (id, chatt, valv, vpn, pki,
-	// soc, filer, backup, cccp and more), below the DHCP range. The router puts them on the LAN card.
-	Services map[string]netip.Addr
-}
-
-// serviceNames are the services with their own address, in order from .10.
-var serviceNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp", "git"}
-
-// planAddresses works out the addresses in subnet. The router gets the first address.
-// DHCP hands out .100–.249 in a /24 and the equivalent in larger networks; in
-// smaller networks the upper half. The addresses below the DHCP range are for servers.
-func planAddresses(s string) (addressPlan, error) {
-	p, err := netip.ParsePrefix(strings.TrimSpace(s))
-	if err != nil || !p.Addr().Is4() {
-		return addressPlan{}, errors.New("enter an IPv4 network with prefix, for example 10.20.0.0/24")
-	}
-	if p.Bits() < 16 || p.Bits() > 27 {
-		return addressPlan{}, errors.New("the network must be between /16 and /27")
-	}
-	if !p.Addr().IsPrivate() {
-		return addressPlan{}, errors.New("use a private network (10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16)")
-	}
-	p = p.Masked()
-	hosts := uint32(1)<<(32-p.Bits()) - 2
-	start, end := uint32(100), uint32(249)
-	if hosts < 250 {
-		start, end = hosts/2+1, hosts
-	}
-	// The services' addresses must not end up in the DHCP range in small networks.
-	if first := uint32(10 + len(serviceNames)); start < first {
-		start = first
-	}
-	base := p.Addr().As4()
-	n := uint32(base[0])<<24 | uint32(base[1])<<16 | uint32(base[2])<<8 | uint32(base[3])
-	at := func(off uint32) netip.Addr {
-		v := n + off
-		return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
-	}
-	ap := addressPlan{Subnet: p, Router: at(1), RangeStart: at(start), RangeEnd: at(end), Services: map[string]netip.Addr{}}
-	for i, n := range serviceNames {
-		ap.Services[n] = at(uint32(10 + i))
-	}
-	return ap, nil
-}
-
-// site is what the steps for the network services need to know.
-type site struct {
-	Company string
-	Domain  string
-	Addr    addressPlan
-	WAN     string
-	LAN     string
-
-	Host   string // the host's name
-	HostIP string // the address the conductor reaches the host on
-	Info   agentapi.HostInfo
-	Client *agentapi.Client
-}
-
 // answer fetches a saved answer. The steps depend on the steps that asked the
 // question, so the answer always exists.
 func answer(ctx context.Context, sc *plan.StepContext, id string) (string, error) {
@@ -100,46 +36,55 @@ func answer(ctx context.Context, sc *plan.StepContext, id string) (string, error
 
 // site gathers answers and the host's details. WAN and LAN are empty before
 // the router step has asked for them.
-func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) (*site, error) {
-	return env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts)
+func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) (*conductor.Site, error) {
+	return env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts, env.placedHost(ctx, sc.StepID()))
 }
 
 // savedSite is site outside the plan, for example for the GUI's pages, with
 // the answers that are saved.
-func (env *Env) savedSite(ctx context.Context, withPorts bool) (*site, error) {
-	answers := map[string]string{}
-	if env.Answers != nil {
-		answers = env.Answers()
-	}
+func (env *Env) savedSite(ctx context.Context, withPorts bool) (*conductor.Site, error) {
+	answers := env.answers()
 	return env.siteWith(ctx, func(id string) (string, error) {
 		if v, ok := answers[id]; ok {
 			return v, nil
 		}
 		return "", fmt.Errorf("the plan has not got that far (%s is missing)", id)
-	}, withPorts)
+	}, withPorts, "")
 }
 
-func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error), withPorts bool) (*site, error) {
-	s := &site{}
+// siteWith gathers the site. host is the host the step deploys on; empty
+// means the router.
+func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error), withPorts bool, host string) (*conductor.Site, error) {
+	s := &conductor.Site{}
 	var err error
-	if s.Company, err = get("foretag.namn"); err != nil {
+	if s.Company, err = get(conductor.QCompanyName); err != nil {
 		return nil, err
 	}
-	if s.Domain, err = get("foretag.doman"); err != nil {
+	if s.Domain, err = get(conductor.QDomain); err != nil {
 		return nil, err
 	}
 	s.Domain = strings.ToLower(strings.TrimSpace(s.Domain))
-	subnet, err := get("natverk.subnat")
+	subnet, err := get(conductor.QSubnet)
 	if err != nil {
 		return nil, err
 	}
-	if s.Addr, err = planAddresses(subnet); err != nil {
+	if s.Addr, err = conductor.PlanAddresses(subnet); err != nil {
 		return nil, err
 	}
-	// The services run on the first paired host, which is also the router.
+	// The services run on the first paired host, which is also the router,
+	// unless foretaget.yaml places them on another host.
 	h, ok := env.Hosts.Primary()
 	if !ok {
 		return nil, errors.New("no host is paired")
+	}
+	s.RouterHost = h.Name
+	if s.RouterIP, _, err = net.SplitHostPort(h.APIAddr); err != nil {
+		return nil, err
+	}
+	if host != "" && host != h.Name {
+		if h, ok = env.Hosts.Get(host); !ok {
+			return nil, fmt.Errorf("foretaget.yaml places the service on the host %s, which is not paired. Pair it on the Computers page or change varder in the file", host)
+		}
 	}
 	s.Host = h.Name
 	if s.HostIP, _, err = net.SplitHostPort(h.APIAddr); err != nil {
@@ -152,10 +97,10 @@ func (env *Env) siteWith(ctx context.Context, get func(id string) (string, error
 		return nil, fmt.Errorf("could not reach the host %s: %w", s.Host, err)
 	}
 	if withPorts {
-		if s.LAN, err = get("natverk.lan"); err != nil {
+		if s.LAN, err = get(conductor.QLAN); err != nil {
 			return nil, err
 		}
-		if s.WAN, err = get("natverk.wan"); err != nil {
+		if s.WAN, err = get(conductor.QWAN); err != nil {
 			return nil, err
 		}
 		s.LAN, s.WAN = nameOf(s.LAN), nameOf(s.WAN)
@@ -245,7 +190,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		}
 	}
 	lan, err := sc.Ask(ctx, plan.Question{
-		ID:      "natverk.lan",
+		ID:      conductor.QLAN,
 		Prompt:  fmt.Sprintf("Which network card on %s goes to the company's new network (LAN)?", s.Host),
 		Help:    "The computers in the new network connect here and get addresses via DHCP. Usually the card the conductor is connected to.",
 		Choices: labels,
@@ -256,7 +201,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	}
 	lanName := nameOf(lan)
 	wan, err := sc.Ask(ctx, plan.Question{
-		ID:      "natverk.wan",
+		ID:      conductor.QWAN,
 		Prompt:  fmt.Sprintf("Which network card on %s goes to the internet (WAN)?", s.Host),
 		Help:    "Everything that comes in on this card is stopped by the firewall.",
 		Choices: labels,
@@ -285,8 +230,11 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 			cfg.OpenPorts = append(cfg.OpenPorts, firewall.Port{Proto: p.Proto, Port: uint16(p.Port)}) // 1–65535 enligt schemat
 		}
 	}
-	for _, n := range serviceNames {
-		cfg.ServiceAddresses = append(cfg.ServiceAddresses, s.Addr.Services[n].String())
+	// The addresses of services that foretaget.yaml places on other hosts move
+	// there (ADR 0024). The other hosts let go of theirs first.
+	cfg.ServiceAddresses, cfg.ReleaseAddresses = env.routerAddresses(ctx, s)
+	if err := env.syncAddresses(ctx, sc, s); err != nil {
+		return err
 	}
 	sc.Progress(0.3, fmt.Sprintf("starting the firewall: %s to the internet, %s (%s) to the company network", cfg.WAN, cfg.LAN, cfg.LANAddress))
 	return env.deploy(ctx, sc, s, agentapi.Workload{
@@ -294,7 +242,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 		HostNetwork: true, IPForward: true, Capabilities: []string{"NET_ADMIN"},
 		// The router does not accept anything itself; the VPN opens its port.
 		Inbound: &agentapi.Inbound{},
-		Files:   map[string]string{"config.json": mustJSON(cfg)},
+		Files:   map[string]string{"config.json": conductor.MustJSON(cfg)},
 	})
 }
 
@@ -328,12 +276,12 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 		Forwarders:   fwd,
 		ForwardZones: env.windowsForwardZones(s),
 	}
-	for _, n := range serviceNames {
-		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: n, Type: "A", Value: s.Addr.Services[n].String()})
+	for _, n := range conductor.ServiceNames {
+		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(n), Type: "A", Value: s.Addr.Services[n].String()})
 	}
 	// Microsoft 365 (option): the same records as in the public DNS, so that
 	// e-mail, Teams and Windows join work from inside.
-	for _, r := range env.m365Records() {
+	for _, r := range env.M365.DNSRecords() {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: r.Name + ".", Type: r.Type, Value: r.Value, TTL: uint32(max(r.TTL, 0))})
 	}
 	// The export package (option): the company's own records from the old DNS,
@@ -352,7 +300,7 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dns", Service: "dns", HostNetwork: true,
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(53), agentapi.UDP(53))},
-		Files:   map[string]string{"config.json": mustJSON(cfg)},
+		Files:   map[string]string{"config.json": conductor.MustJSON(cfg)},
 	})
 }
 
@@ -365,7 +313,7 @@ func (env *Env) ntp(ctx context.Context, sc *plan.StepContext) error {
 	sc.Progress(0.3, "starting the time server on "+s.Addr.Router.String())
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "ntp", Service: "ntp", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.UDP(123)},
-		Files: map[string]string{"config.json": mustJSON(cfg)},
+		Files: map[string]string{"config.json": conductor.MustJSON(cfg)},
 	})
 }
 
@@ -391,7 +339,7 @@ func (env *Env) dhcp(ctx context.Context, sc *plan.StepContext) error {
 	return env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dhcp", Service: "dhcp", HostNetwork: true, Data: true, Capabilities: []string{"NET_RAW"},
 		Inbound: &agentapi.Inbound{Ports: agentapi.UDP(67)},
-		Files:   map[string]string{"config.json": mustJSON(cfg)},
+		Files:   map[string]string{"config.json": conductor.MustJSON(cfg)},
 	})
 }
 
@@ -412,7 +360,7 @@ func (env *Env) ldap(ctx context.Context, sc *plan.StepContext) error {
 
 // deployLDAP starts (or restarts) the directory with the service accounts
 // that exist and waits for the admin API.
-func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) error {
+func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conductor.Site) error {
 	// The certificate is issued by the conductor's CA, which is also the only CA
 	// the admin API trusts for client certificates. It is saved so the directory
 	// is not restarted needlessly when the step runs again.
@@ -429,12 +377,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *site) e
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "ldap", Service: "ldap", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(389, 636, 7389)},
-		Files: map[string]string{
-			"config.json": mustJSON(cfg),
-			"tls.crt":     crt,
-			"tls.key":     key,
-			"ca.crt":      string(pki.EncodeCert(env.Hosts.CA().Cert)),
-		},
+		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
 		return err
 	}
@@ -506,7 +449,7 @@ func (env *Env) summary(ctx context.Context, sc *plan.StepContext) error {
 }
 
 // deploy starts a workload and checks that it keeps running.
-func (env *Env) deploy(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
+func (env *Env) deploy(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload) error {
 	if err := env.deployOnly(ctx, sc, s, w); err != nil {
 		return err
 	}
@@ -514,8 +457,25 @@ func (env *Env) deploy(ctx context.Context, sc *plan.StepContext, s *site, w age
 	return nil
 }
 
-func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w agentapi.Workload) error {
+// deployCheckInterval is how often deployOnly checks that a new workload keeps running.
+var deployCheckInterval = 2 * time.Second
+
+func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload) error {
 	w.Kind = agentapi.Container
+	// A service that foretaget.yaml has moved here is backed up and stopped
+	// on its old host first, and its data restored here (ADR 0024).
+	moved, err := env.moveHere(ctx, sc, s, w)
+	if err != nil {
+		return err
+	}
+	if moved != nil || (s.RouterHost != "" && s.Host != s.RouterHost) {
+		if err := env.syncAddresses(ctx, sc, s); err != nil {
+			return err
+		}
+	}
+	if err := env.restoreMoveBefore(ctx, sc, s, w, moved); err != nil {
+		return err
+	}
 	if err := env.restoreBeforeDeploy(ctx, sc, s, w); err != nil {
 		return err
 	}
@@ -531,7 +491,7 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		case <-time.After(deployCheckInterval):
 		}
 		if st, err = s.Client.Get(ctx, w.Name); err != nil {
 			return err
@@ -539,6 +499,12 @@ func (env *Env) deployOnly(ctx context.Context, sc *plan.StepContext, s *site, w
 		if st.State != agentapi.Running || st.Restarts > first {
 			return withLog(ctx, s.Client, w.Name, fmt.Errorf("%s does not start", w.Name))
 		}
+	}
+	if err := env.recordDeployed(s, w.Name); err != nil {
+		return err
+	}
+	if err := env.restoreMoveAfter(ctx, sc, s, w, moved); err != nil {
+		return err
 	}
 	return env.restoreAfterDeploy(ctx, sc, s, w)
 }
@@ -560,10 +526,30 @@ func withLog(ctx context.Context, c *agentapi.Client, name string, err error) er
 	return fmt.Errorf("%w. Last lines of the log for %s:\n%s", err, name, text)
 }
 
-func mustJSON(v any) string {
-	b, err := json.Marshal(v)
+// hostsCAPEM is the CA the conductor and the host agents use among themselves,
+// which the services trust for the conductor's calls.
+func (env *Env) hostsCAPEM() string { return string(pki.EncodeCert(env.Hosts.CA().Cert)) }
+
+// waitHealthy waits until url answers 200 OK through the company's CA.
+// Otherwise it fails with the workload's latest log lines, where what is
+// the service's name for the technician.
+func (env *Env) waitHealthy(ctx context.Context, s *conductor.Site, workload, what, url string, limit time.Duration) (*http.Client, error) {
+	hc, err := env.companyClient(s)
 	if err != nil {
-		panic(err)
+		return nil, err
 	}
-	return string(b)
+	if err := waitFor(ctx, limit, func() error {
+		resp, err := hc.Get(url)
+		if err != nil {
+			return err
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return errors.New(resp.Status)
+		}
+		return nil
+	}); err != nil {
+		return nil, withLog(ctx, s.Client, workload, fmt.Errorf("%s is not responding: %w", what, err))
+	}
+	return hc, nil
 }

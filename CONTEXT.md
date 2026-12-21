@@ -23,6 +23,9 @@ The program on a host that receives and carries out tasks from the conductor.
 **Service** (_tjänst_)
 A company function deployed on a host, for example DNS, DHCP, LDAP, firewall, identity service or Mattermost. Our own services are small Go containers.
 
+**Placement** (_plats_)
+Which host a service runs on, set under `varder[].tjanster` in the company description. A service without a placement runs on the router. Moving a service moves its data through the backup and keeps its address (ADR 0024).
+
 **Plan** (_plan_)
 The ordered set of steps that the conductor runs to build the company's environment, with dependencies between the steps.
 
@@ -77,6 +80,10 @@ _Avoid_: always-on VPN, device tunnel.
 
 **Mac profile** (_Mac-profil_)
 `foretaget.mobileconfig` from client management, with the company CA and Wi-Fi. The user approves it in System Settings.
+_Avoid_: MDM profile (there is no MDM).
+
+**Phone profile** (_telefonprofil_)
+The company CA, the Wi-Fi and a VPN device of its own for one user's phone, emailed with instructions or handed over from the Users page (ADR 0025).
 _Avoid_: MDM profile (there is no MDM).
 
 **Hardening** (_härdning_)

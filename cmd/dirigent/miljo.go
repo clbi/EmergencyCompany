@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -12,8 +14,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/conductor/dirfile"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/miljo"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/services/vpn"
 )
 
 // miljoDir is the environment repo in the conductor's state (ADR 0022).
@@ -88,11 +94,22 @@ func (m *miljoStore) current(ctx context.Context) (*miljo.Foretaget, string, err
 // past the conductor becomes a deviation instead of being taken in silently.
 func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog bool) *miljo.Foretaget {
 	f := base.Kopia()
-	if m.env.Answers != nil {
-		f.SattSvar(m.env.Answers())
-	}
+	f.SattSvar(m.env.answers())
 	if m.env.Backup != nil {
 		f.Backup.Klockslag = m.env.Backup.Get().Schedule
+	}
+	if disks := m.env.preparedBackupDisks(); len(disks) > 0 {
+		f.Backup.Disks = disks
+	}
+	if m.env.stepDone("vpn") {
+		// If the VPN does not answer, the devices stay as they were in the file.
+		vctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		if devs, err := m.env.vpnDevices(vctx); err == nil {
+			f.VPN.Devices = devs
+		} else {
+			m.log.Warn("the VPN devices could not be read into the environment repo", "error", err)
+		}
+		cancel()
 	}
 	if m.env.Hosts != nil {
 		old := map[string]miljo.Vard{}
@@ -108,34 +125,53 @@ func (m *miljoStore) export(ctx context.Context, base *miljo.Foretaget, katalog 
 			}
 			f.Varder = append(f.Varder, v)
 		}
+		f.Varder = m.env.exportPlacement(ctx, base, f.Varder)
 	}
 	if m.env.Secrets != nil {
 		f.Hemligheter = m.env.Secrets.names()
 	}
 	if m.env.Katalog != nil && katalog {
 		if d, err := m.env.Katalog.Directory(); err == nil {
-			users, uerr := d.Users(ctx)
-			groups, gerr := d.Groups(ctx)
-			if uerr == nil && gerr == nil {
-				f.Grupper, f.Anvandare = nil, nil
-				member := map[string][]string{}
-				for _, g := range groups {
-					f.Grupper = append(f.Grupper, miljo.Grupp{Namn: g.CN, Beskrivning: g.Description})
-					for _, uid := range g.Members {
-						member[uid] = append(member[uid], g.CN)
-					}
-				}
-				for _, u := range users {
-					f.Anvandare = append(f.Anvandare, miljo.Anvandare{Anvandarnamn: u.UID, Fornamn: u.GivenName,
-						Efternamn: u.Surname, Visningsnamn: u.DisplayName, Epost: u.Mail, Avstangd: u.Disabled,
-						Grupper: member[u.UID]})
-				}
+			if g, u, err := dirfile.Read(ctx, d); err == nil {
+				f.Grupper, f.Anvandare = g, u
 			} else {
-				m.log.Warn("the directory could not be read into the environment repo", "error", errors.Join(uerr, gerr))
+				m.log.Warn("the directory could not be read into the environment repo", "error", err)
 			}
 		}
 	}
 	return f
+}
+
+// vpnDevices are the users' own devices in the VPN.
+func (env *Env) vpnDevices(ctx context.Context) ([]miljo.VPNDevice, error) {
+	var list []vpn.UserDevice
+	if err := env.adminCall(ctx, http.MethodGet, vpnAdmin, "/v1/enheter", nil, &list); err != nil {
+		return nil, err
+	}
+	out := []miljo.VPNDevice{}
+	for _, d := range list {
+		out = append(out, miljo.VPNDevice{ID: d.ID, User: d.User, Name: d.Name, PublicKey: d.PublicKey})
+	}
+	return out, nil
+}
+
+// removeVPNDevices removes the devices that are in old but not in cur from
+// the VPN. Devices are only added on the VPN page or with a phone profile,
+// where the key is made.
+func (env *Env) removeVPNDevices(ctx context.Context, old, cur *miljo.Foretaget) error {
+	keep := map[string]bool{}
+	for _, d := range cur.VPN.Devices {
+		keep[d.ID] = true
+	}
+	for _, d := range old.VPN.Devices {
+		if keep[d.ID] {
+			continue
+		}
+		if err := env.adminCall(ctx, http.MethodDelete, vpnAdmin, "/v1/enheter/"+url.PathEscape(d.ID), nil, nil); err != nil {
+			return fmt.Errorf("removing the VPN device %s (%s): %w", d.Name, d.User, err)
+		}
+	}
+	return nil
 }
 
 // Sync writes the conductor's state to foretaget.yaml and makes a commit if
@@ -211,10 +247,7 @@ func (m *miljoStore) author(user string) miljo.Forfattare {
 	if user == "" {
 		return dirigentenForfattare
 	}
-	domain := ""
-	if m.env.Answers != nil {
-		domain = m.env.Answers()["foretag.doman"]
-	}
+	domain := m.env.savedAnswer(conductor.QDomain)
 	if domain == "" {
 		domain = "emergencycompany.invalid"
 	}
@@ -308,47 +341,47 @@ func (m *miljoStore) api(user func(*http.Request) string) http.Handler {
 	mux := http.NewServeMux()
 	if m == nil {
 		mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
-			writeJSONResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "the environment repo is not available (is git missing?)"})
+			httpjson.Write(w, http.StatusServiceUnavailable, map[string]string{"error": "the environment repo is not available (is git missing?)"})
 		})
 		return mux
 	}
 	mux.HandleFunc("GET /api/miljo", func(w http.ResponseWriter, r *http.Request) {
 		head, err := m.repo.Head(r.Context(), miljo.Gren)
 		if errors.Is(err, miljo.ErrTomt) {
-			writeJSONResponse(w, http.StatusOK, map[string]any{"fil": "", "head": ""})
+			httpjson.Write(w, http.StatusOK, map[string]any{"fil": "", "head": ""})
 			return
 		}
 		b, err := m.repo.Read(r.Context(), head)
 		if err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 		out := map[string]any{"fil": string(b), "head": head, "giltig": true}
 		if _, err := miljo.Parse(b); err != nil {
 			out["giltig"], out["fel"] = false, err.Error()
 		}
-		writeJSONResponse(w, http.StatusOK, out)
+		httpjson.Write(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("GET /api/miljo/historik", func(w http.ResponseWriter, r *http.Request) {
 		log, err := m.repo.Log(r.Context(), miljo.Gren, 100)
 		if err != nil {
-			writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, nonNil(log))
+		httpjson.Write(w, http.StatusOK, nonNil(log))
 	})
 	mux.HandleFunc("GET /api/miljo/historik/{hash}", func(w http.ResponseWriter, r *http.Request) {
 		h := r.PathValue("hash")
 		if !commitRE.MatchString(h) {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid commit"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid commit"})
 			return
 		}
 		d, err := m.repo.Show(r.Context(), h)
 		if err != nil {
-			writeJSONResponse(w, http.StatusNotFound, map[string]string{"error": "the commit does not exist"})
+			httpjson.Write(w, http.StatusNotFound, map[string]string{"error": "the commit does not exist"})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, map[string]string{"hash": h, "diff": d})
+		httpjson.Write(w, http.StatusOK, map[string]string{"hash": h, "diff": d})
 	})
 	m.avstamningAPI(mux, user)
 	m.avvikelserAPI(mux, user)

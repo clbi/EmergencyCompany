@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+
+	"github.com/clbi/emergencycompany/internal/conductor"
 )
 
 // defaultSubnet is the network suggested when no installation addresses are known.
@@ -73,7 +75,7 @@ func (env *Env) installedAddrs() (dirigent []machineAddr, hostsAt []machineAddr)
 func suggestSubnet(dirigent, hostsAt []machineAddr) string {
 	for _, d := range dirigent {
 		p := d.Prefix.Masked()
-		if _, err := planAddresses(p.String()); err != nil {
+		if _, err := conductor.PlanAddresses(p.String()); err != nil {
 			continue
 		}
 		if checkSubnet(p.String(), dirigent, hostsAt) == nil {
@@ -86,7 +88,7 @@ func suggestSubnet(dirigent, hostsAt []machineAddr) string {
 // checkSubnet checks that the network v contains the conductor and the hosts and
 // that none of them has an address the router, the services or DHCP will use.
 func checkSubnet(v string, dirigent, hostsAt []machineAddr) error {
-	ap, err := planAddresses(v)
+	ap, err := conductor.PlanAddresses(v)
 	if err != nil {
 		return err
 	}

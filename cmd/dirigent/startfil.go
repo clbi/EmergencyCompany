@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/miljo"
 )
 
@@ -47,10 +48,7 @@ func (m *miljoStore) lasIn(ctx context.Context, data []byte, kalla string, who m
 	if err != nil {
 		return "", err
 	}
-	var answers map[string]string
-	if m.env.Answers != nil {
-		answers = m.env.Answers()
-	}
+	answers := m.env.answers()
 	for _, fl := range miljo.Svar {
 		v := fl.Get(f)
 		if fl.Fast && v != "" && answers[fl.Fraga] != "" && answers[fl.Fraga] != v {
@@ -189,14 +187,14 @@ func (m *miljoStore) lasInAPI(mux *http.ServeMux, user func(*http.Request) strin
 	mux.HandleFunc("POST /api/miljo/fil", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFil))
 		if err != nil {
-			writeJSONResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
+			httpjson.Write(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "the file is too large"})
 			return
 		}
 		c, err := m.lasIn(r.Context(), data, "the GUI", m.author(user(r)))
 		if err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, map[string]string{"commit": c})
+		httpjson.Write(w, http.StatusOK, map[string]string{"commit": c})
 	})
 }

@@ -5,6 +5,7 @@ package main
 // computers in client management (issue #99).
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,8 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 	"github.com/clbi/emergencycompany/internal/klientapi"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -89,8 +92,6 @@ type computersView struct {
 	Clients     []klientapi.Client `json:"clients"`
 	ClientsNote string             `json:"clientsNote,omitempty"`
 }
-
-func (env *Env) stepDone(id string) bool { return env.StepDone != nil && env.StepDone(id) }
 
 // computers gathers the Computers page. The hosts are asked in parallel with
 // a short time limit, so a switched-off host does not make the page slow.
@@ -171,6 +172,25 @@ func (env *Env) clients(ctx context.Context) ([]klientapi.Client, error) {
 
 // klientGet reads from client management's API for the conductor.
 func (env *Env) klientGet(ctx context.Context, path string, out any) error {
+	return env.adminCall(ctx, http.MethodGet, klientAdmin, path, nil, out)
+}
+
+// adminAPI is a service's API for the conductor, with mutual TLS.
+type adminAPI struct {
+	label   string
+	service conductor.ServiceName
+	port    string
+}
+
+// The services' APIs for the conductor.
+var (
+	klientAdmin = adminAPI{"client management", conductor.SvcClients, klientAdminPort}
+	vpnAdmin    = adminAPI{"the VPN", conductor.SvcVPN, vpnComputersPort}
+)
+
+// adminCall calls a service's API for the conductor. in is sent as JSON when
+// it is not nil, and the answer is decoded into out when out is not nil.
+func (env *Env) adminCall(ctx context.Context, method string, api adminAPI, path string, in, out any) error {
 	s, err := env.savedSite(ctx, false)
 	if err != nil {
 		return err
@@ -179,17 +199,34 @@ func (env *Env) klientGet(ctx context.Context, path string, out any) error {
 	if err != nil {
 		return err
 	}
-	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(cctx, http.MethodGet, "https://"+net.JoinHostPort(s.name("klient"), klientAdminPort)+path, nil)
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(cctx, method, "https://"+net.JoinHostPort(s.Name(api.service), api.port)+path, body)
+	if err != nil {
+		return err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("client management is not responding: %w", err)
+		return fmt.Errorf("%s is not responding: %w", api.label, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("klienthanteringen: %s %s", resp.Status, msg)
+		return fmt.Errorf("%s: %s %s", api.label, resp.Status, strings.TrimSpace(string(msg)))
+	}
+	if out == nil {
+		return nil
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out)
 }
@@ -231,7 +268,7 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 	// The CCCP audit is connected if the CCCP server exists (ADR 0017).
 	extra := ""
 	if env.stepDone("cccp") {
-		if err := env.hostCCCP(ctx, s, host); err != nil {
+		if err := env.cccpCap().ConnectHost(ctx, s, host); err != nil {
 			extra = "the CCCP audit could not be connected: " + err.Error() + ". Run the step Compliance and vulnerabilities again."
 		} else {
 			extra = "It audits itself and sends the report to the CCCP server."
@@ -292,7 +329,7 @@ func (env *Env) pickHost(ctx context.Context, sc *plan.StepContext, questionID, 
 func (env *Env) computersAPI(ctx context.Context) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/datorer", func(w http.ResponseWriter, r *http.Request) {
-		writeJSONResponse(w, http.StatusOK, env.computers(r.Context()))
+		httpjson.Write(w, http.StatusOK, env.computers(r.Context()))
 	})
 	mux.HandleFunc("POST /api/datorer/vardar", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -300,31 +337,31 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 			Code string `json:"code"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 			return
 		}
 		name, err := env.pairWith(r.Context(), body.Addr, body.Code)
 		if err != nil {
-			writeJSONResponse(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 			return
 		}
 		env.hostNotes.set(name, "paired, waiting for the host agent to start")
 		go env.afterPair(ctx, name)
-		writeJSONResponse(w, http.StatusCreated, map[string]string{"name": name})
+		httpjson.Write(w, http.StatusCreated, map[string]string{"name": name})
 	})
 	// The administrator password and BitLocker key for a computer (ADR 0016).
 	mux.HandleFunc("GET /api/datorer/klienter/{id}/hemligheter", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if !validClientID.MatchString(id) {
-			writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid computer"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "invalid computer"})
 			return
 		}
 		var sec []klientapi.Escrow
 		if err := env.klientGet(r.Context(), "/v1/klienter/"+id+"/hemligheter", &sec); err != nil {
-			writeJSONResponse(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, sec)
+		httpjson.Write(w, http.StatusOK, sec)
 	})
 	// The conductor's own log (and the host agent's on the same machine),
 	// so that a step that hangs can be followed from the GUI.
@@ -341,15 +378,15 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 		defer cancel()
 		out, err := exec.CommandContext(lctx, "journalctl", args...).Output()
 		if err != nil {
-			writeJSONResponse(w, http.StatusBadGateway, map[string]string{"error": "could not read the log: " + err.Error()})
+			httpjson.Write(w, http.StatusBadGateway, map[string]string{"error": "could not read the log: " + err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, map[string]string{"text": string(out)})
+		httpjson.Write(w, http.StatusOK, map[string]string{"text": string(out)})
 	})
 	mux.HandleFunc("GET /api/datorer/vardar/{host}/tjanster/{name}/logg", func(w http.ResponseWriter, r *http.Request) {
 		c, err := env.Hosts.Client(r.PathValue("host"))
 		if err != nil {
-			writeJSONResponse(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 			return
 		}
 		lines, _ := strconv.Atoi(r.URL.Query().Get("rader"))
@@ -360,10 +397,10 @@ func (env *Env) computersAPI(ctx context.Context) http.Handler {
 		defer cancel()
 		text, err := c.Logs(lctx, r.PathValue("name"), lines)
 		if err != nil {
-			writeJSONResponse(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			httpjson.Write(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSONResponse(w, http.StatusOK, map[string]string{"text": text})
+		httpjson.Write(w, http.StatusOK, map[string]string{"text": text})
 	})
 	return mux
 }

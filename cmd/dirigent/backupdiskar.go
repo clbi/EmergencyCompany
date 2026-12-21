@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/httpjson"
 )
 
 // backupDisksFile remembers the latest backup disk's number, so a new disk
@@ -63,24 +64,40 @@ func (b *backupDisks) nextLabel() (string, int, error) {
 	return fmt.Sprintf("EC-BACKUP-%d", st.Last+1), st.Last + 1, nil
 }
 
+// preparedBackupDisks are the labels of the backup disks that have been
+// prepared, for foretaget.yaml. The numbers are never reused, so they are
+// EC-BACKUP-1 up to the latest one.
+func (env *Env) preparedBackupDisks() []string {
+	b := &backupDisks{env: env}
+	_, next, err := b.nextLabel()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for n := 1; n < next; n++ {
+		out = append(out, fmt.Sprintf("EC-BACKUP-%d", n))
+	}
+	return out
+}
+
 func (b *backupDisks) list(w http.ResponseWriter, r *http.Request) {
 	host, c, err := b.env.backupHost()
 	if err != nil {
-		writeJSONResponse(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		httpjson.Write(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
 	disks, err := c.Disks(r.Context())
 	if err != nil {
-		writeJSONResponse(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		httpjson.Write(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
 	next, _, err := b.nextLabel()
 	if err != nil {
-		writeJSONResponse(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		httpjson.Write(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	_, lagerErr := os.Stat(filepath.Join(b.env.StateDir, backuplagerFile))
-	writeJSONResponse(w, http.StatusOK, map[string]any{"host": host, "disks": disks, "next": next, "lager": lagerErr == nil})
+	httpjson.Write(w, http.StatusOK, map[string]any{"host": host, "disks": disks, "next": next, "lager": lagerErr == nil})
 }
 
 type prepareRequest struct {
@@ -93,24 +110,24 @@ type prepareRequest struct {
 func (b *backupDisks) prepare(w http.ResponseWriter, r *http.Request) {
 	var req prepareRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.Device == "" {
-		writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "say which disk to prepare"})
+		httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "say which disk to prepare"})
 		return
 	}
 	if req.Confirm != req.Device {
-		writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": "confirm that everything on " + req.Device + " is erased"})
+		httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": "confirm that everything on " + req.Device + " is erased"})
 		return
 	}
 	if !b.mu.TryLock() {
-		writeJSONResponse(w, http.StatusConflict, map[string]string{"error": "a disk is already being prepared"})
+		httpjson.Write(w, http.StatusConflict, map[string]string{"error": "a disk is already being prepared"})
 		return
 	}
 	defer b.mu.Unlock()
 	label, err := b.run(r.Context(), req.Device)
 	if err != nil {
-		writeJSONResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		httpjson.Write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSONResponse(w, http.StatusOK, map[string]string{"label": label})
+	httpjson.Write(w, http.StatusOK, map[string]string{"label": label})
 }
 
 // run formats the disk on the backup host, waits until the backup store sees

@@ -122,6 +122,51 @@ function renderAnswered(list) {
   }));
 }
 
+// What is left to configure by hand. The box opens by itself when the plan is
+// done; after that the technician decides whether it is open.
+let remaining = [];
+let remainingTimer = null;
+let remainingOpened = false;
+function loadRemaining(delay = 300) {
+  clearTimeout(remainingTimer);
+  remainingTimer = setTimeout(async () => {
+    const r = await fetch("api/remaining").catch(() => null);
+    if (r && r.ok) {
+      remaining = await r.json();
+      renderRemaining();
+    }
+    loadRemaining(30000);
+  }, delay);
+}
+
+function renderRemaining() {
+  const box = $("remaining-box");
+  box.hidden = !remaining.length;
+  const planDone = order.length > 0 && order.every((id) => steps.get(id).state === "done");
+  const left = remaining.filter((i) => !i.done).length;
+  const things = left + (left === 1 ? " thing" : " things");
+  $("remaining-title").textContent = !left ? (planDone ? "The installation is done and everything is configured" : "Nothing left to configure by hand so far")
+    : planDone ? `The installation is done. ${things} left to configure` : `${things} to configure by hand, so far`;
+  box.classList.toggle("ready", planDone && left > 0);
+  if (planDone && left && !remainingOpened) box.open = remainingOpened = true;
+  // What is left comes first, in the order from the conductor.
+  const items = [...remaining.filter((i) => !i.done), ...remaining.filter((i) => i.done)];
+  $("remaining").replaceChildren(...items.map((i) => el("li", { class: "item" + (i.done ? " done" : "") },
+    el("div", { class: "row" },
+      el("span", { class: "title" }, (i.done ? "✓ " : "") + i.title),
+      !i.done || i.marked ? el("button", { onclick: () => markRemaining(i.id, !i.done) }, i.done ? "Undo" : i.detected ? "Not needed" : "Mark as done") : null),
+    i.done ? null : el("div", { class: "help" }, i.help),
+    i.status ? el("div", { class: "help" }, "Now: " + i.status) : null,
+    i.done || !i.links ? null : el("div", { class: "links" }, ...i.links.map((l) =>
+      el("a", l.url.startsWith("https://") ? { href: l.url, target: "_blank", rel: "noopener" } : { href: l.url }, l.text))))));
+}
+
+async function markRemaining(id, done) {
+  const r = await fetch(`api/remaining/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done }) }).catch(() => null);
+  $("remaining-err").textContent = r && r.ok ? "" : ((r && (await r.json().catch(() => ({}))).error) || "Could not save it");
+  loadRemaining(0);
+}
+
 async function retry(id) {
   await fetch(`api/steps/${encodeURIComponent(id)}/retry`, { method: "POST" });
 }
@@ -130,8 +175,16 @@ function connect() {
   const es = new EventSource("api/events");
   es.addEventListener("open", () => { $("conn").textContent = "Connected"; $("conn").className = "conn"; });
   es.addEventListener("error", () => { $("conn").textContent = "Lost the connection, trying again…"; $("conn").className = "conn down"; });
-  es.addEventListener("snapshot", (e) => { for (const s of JSON.parse(e.data)) update(s); render(); loadAnswered(); });
-  es.addEventListener("step", (e) => { update(JSON.parse(e.data)); render(); loadAnswered(); });
+  es.addEventListener("snapshot", (e) => { for (const s of JSON.parse(e.data)) update(s); render(); loadAnswered(); loadRemaining(); });
+  es.addEventListener("step", (e) => {
+    const s = JSON.parse(e.data);
+    // The list only changes when a step does, not with its progress.
+    const changed = !steps.has(s.id) || steps.get(s.id).state !== s.state;
+    update(s);
+    render();
+    loadAnswered();
+    if (changed) loadRemaining();
+  });
 }
 // Fetch the suggestions and fill in questions already shown, if the technician has not
 // started typing.

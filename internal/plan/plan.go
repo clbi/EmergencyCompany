@@ -507,6 +507,9 @@ type StepContext struct {
 	Log *slog.Logger
 }
 
+// StepID is the ID of the step that runs.
+func (sc *StepContext) StepID() string { return sc.id }
+
 // Progress reports how far the step has got (0–1) and what it is doing.
 func (sc *StepContext) Progress(fraction float64, message string) {
 	sc.e.mu.Lock()
@@ -572,6 +575,14 @@ func (sc *StepContext) Ask(ctx context.Context, q Question) (string, error) {
 		e.mu.Unlock()
 		return "", ctx.Err()
 	}
+}
+
+// Done says whether the step id is done.
+func (e *Engine) Done(id string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st, ok := e.status[id]
+	return ok && st.State == Done
 }
 
 // Answers returns all saved answers, sorted by question ID.
