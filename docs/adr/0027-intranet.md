@@ -1,4 +1,4 @@
-# 26. An intranet with a contact list from the directory
+# 27. An intranet with a contact list from the directory
 
 Status: decided (Claes asked for a contact list and a guide to the services that all users can reach; the details are Claude's assumptions)
 

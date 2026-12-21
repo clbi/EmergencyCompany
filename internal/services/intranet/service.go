@@ -1,6 +1,6 @@
 // Package intranet is the staff's start page: it explains which services the
 // company has and how to use them, and lists everyone in the directory with
-// phone number, role, email and a link to the chat (ADR 0026).
+// phone number, role, email and a link to the chat (ADR 0027).
 package intranet
 
 import (
