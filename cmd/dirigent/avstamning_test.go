@@ -61,6 +61,16 @@ func (f *fakeEngine) Reconcile(c plan.Change) ([]string, error) {
 	return []string{"anvandare", "dns"}, nil
 }
 
+func (f *fakeEngine) AffectedTitles(c plan.Change) []string {
+	var out []string
+	for _, p := range c.Paths {
+		if strings.HasPrefix(p, "anvandare") || strings.HasPrefix(p, "grupper") {
+			return []string{"Katalogens användare och grupper"}
+		}
+	}
+	return out
+}
+
 func (f *fakeEngine) States(ids []string) map[string]plan.Status {
 	f.mu.Lock()
 	defer f.mu.Unlock()

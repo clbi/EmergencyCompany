@@ -43,8 +43,8 @@ type miljoStore struct {
 	// kickRemote väcker synken mot git-servern.
 	kickRemote chan struct{}
 	remote     remoteState
-	// onPullRequest tar emot webhooks om pull requests (#152).
-	onPullRequest func(body []byte)
+	// apiClient ersätter klienten mot git-serverns API i tester.
+	apiClient *http.Client
 }
 
 func openMiljo(env *Env, log *slog.Logger) (*miljoStore, error) {

@@ -20,6 +20,7 @@ import (
 type reconciler interface {
 	Reconcile(plan.Change) ([]string, error)
 	States(ids []string) map[string]plan.Status
+	AffectedTitles(plan.Change) []string
 }
 
 // Avstämningens tillstånd.

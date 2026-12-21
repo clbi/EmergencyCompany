@@ -138,7 +138,7 @@ func Steps(env *Env) []plan.Step {
 		{
 			// Katalogens användare och grupper följer foretaget.yaml (ADR 0022).
 			ID:        "anvandare",
-			Title:     "Användare och grupper",
+			Title:     "Katalogens användare och grupper",
 			DependsOn: []string{"ldap"},
 			Reads:     []string{"anvandare", "grupper"},
 			Run:       env.applyUsers,

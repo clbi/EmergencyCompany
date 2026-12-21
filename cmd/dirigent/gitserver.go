@@ -238,10 +238,20 @@ func (m *miljoStore) webhook() http.Handler {
 				m.log.Info("miljön ändrad på git-servern", "av", p.Pusher.Login, "commit", p.After[:12],
 					"ändring", strings.SplitN(strings.TrimSpace(p.HeadCommit.Message), "\n", 2)[0])
 			}
-		case "pull_request":
-			if m.onPullRequest != nil {
-				m.onPullRequest(body)
+			if p.Ref != "refs/heads/"+miljo.Gren && strings.HasPrefix(p.Ref, "refs/heads/") && commitRE.MatchString(p.After) &&
+				strings.Trim(p.After, "0") != "" {
+				go func() {
+					if err := m.reviewBranch(context.WithoutCancel(r.Context()), p.After); err != nil {
+						m.log.Warn("grenen kunde inte provas", "gren", p.Ref, "fel", err)
+					}
+				}()
 			}
+		case "pull_request":
+			go func() {
+				if err := m.reviewPR(context.WithoutCancel(r.Context()), body); err != nil {
+					m.log.Warn("pull requesten kunde inte provas", "fel", err)
+				}
+			}()
 		}
 		m.KickRemote()
 		w.WriteHeader(http.StatusNoContent)
@@ -464,7 +474,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := setupForgejo(ctx, api, s.Company, adminGroup, hookURL, hookSecret); err != nil {
 		return err
 	}
-	if err := env.Miljo.saveFjarr(fjarrFil{URL: "https://" + ip + "/" + gitOrg + "/" + gitRepo + ".git", API: api.base, Web: web}); err != nil {
+	if err := env.Miljo.saveFjarr(fjarrFil{URL: "https://" + ip + "/" + gitOrg + "/" + gitRepo + ".git", API: "https://" + ip + "/api/v1", Web: web}); err != nil {
 		return err
 	}
 	sc.Progress(0.7, "skickar miljörepot till git-servern")

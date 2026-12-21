@@ -390,3 +390,9 @@ func (r *Repo) Refs(ctx context.Context, prefix string) (map[string]string, erro
 	}
 	return refs, nil
 }
+
+// MergeBase ger den senaste gemensamma commiten för a och b.
+func (r *Repo) MergeBase(ctx context.Context, a, b string) (string, error) {
+	out, err := r.git(ctx, nil, nil, "merge-base", a, b)
+	return strings.TrimSpace(out), err
+}
