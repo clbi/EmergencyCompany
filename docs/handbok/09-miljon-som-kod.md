@@ -19,11 +19,12 @@ The domain (`company.domain`), the network (`network.subnet`) and the Windows jo
 
 ### Programs and policies for the computers
 
-Client management's policy is set only in the file, under `clients`. Without it the computers install updates automatically at 03:00. For example:
+Client management's policy is under `clients` in the file. The Computers page edits `apps`, the programs from winget for the Windows computers ([chapter 5](05-windows-och-m365.md)); the rest is set only in the file. Without it the computers install updates automatically at 03:00. For example:
 
 ```yaml
 clients:
   updates: {automatic: true, hour: 3, deferFeatureDays: 30}
+  apps: [Mozilla.Firefox, 7zip.7zip]
   registry:
     - {key: 'SOFTWARE\Policies\Microsoft\Edge', name: HomepageLocation, type: string, value: 'https://intra.contoso.se'}
   programs:
@@ -31,7 +32,7 @@ clients:
     - {name: firefox.pkg, platform: darwin, detectFile: /Applications/Firefox.app}
 ```
 
-A program uploaded to client management needs no `url` and `sha256`. Every program needs `detectKey` (Windows) or `detectFile`, so that it is not installed again at every check-in. The built-in hardening ([ADR 0016](../adr/0016-hardning.md)) is always on and is not in the file.
+`programs` is for your own packages and for Mac. A program uploaded to client management needs no `url` and `sha256`. Every program needs `detectKey` (Windows) or `detectFile`, so that it is not installed again at every check-in. The built-in hardening ([ADR 0016](../adr/0016-hardning.md)) is always on and is not in the file.
 
 ### VPN devices and backup disks
 
@@ -55,6 +56,8 @@ When the change is merged the conductor backs the service up on the old host, st
 
 ### The company's own apps
 
+**ProWiki** and **TootitHR** are ready-made: open the page **Apps**, give the first administrator's e-mail address under "Ready-made apps" and press **Add**. The conductor adds the app, its database, the passwords and the sign-in. After a few minutes the app is at `https://wiki.<domain>` or `https://hr.<domain>`, and everyone signs in with their company account. Everyone who signs in needs an e-mail address on the page Users.
+
 Any container image can run in the environment. Fill in the form on the page **Apps**, or list the app under `apps`:
 
 ```yaml
@@ -68,7 +71,6 @@ apps:
   - name: orders-db
     image: docker.io/library/postgres:17
     data: /var/lib/postgresql/data
-    env: {PGDATA: /var/lib/postgresql/data/pgdata}
     secrets: {POSTGRES_PASSWORD: orders.db}
 ```
 
@@ -79,6 +81,7 @@ The conductor starts the apps and answers at `https://orders.<domain>` with a ce
 - **A new version**: change the tag in `image`. If the tag stays the same (`:latest`), the image is downloaded at night and the app restarts in the maintenance window on Sunday at 05:00; **Update now** does it at once.
 - **Another host**: set `host`. The data moves along through the backup.
 - **An image that does not run as root** needs `owner`, the user's number, to be allowed to write in `data`.
+- **Sign-in with the company account**, for apps that support OpenID Connect: `signIn: {redirects: [/oauth2/callback]}`, with the path the app's documentation gives. The issuer is `https://id.<domain>`, the client ID `app-<name>`, and the client secret is the secret `<name>.sign-in`, which the conductor makes; give it to the app under `secrets`. The app has to trust the company CA, which it finds in `/etc/ec/ca.crt`.
 - **Other ports** than the web go under `ports`, for example `[{port: 1883}]`. They are opened in the company network, not on the internet.
 - **Removed**: the app stops at once. Its data stays on the host for 30 days, and then only in the backup.
 

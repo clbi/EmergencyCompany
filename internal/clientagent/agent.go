@@ -29,6 +29,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/cccpscan"
@@ -97,8 +98,13 @@ type Agent struct {
 	packageResults []clientapi.PackageResult
 	// bitlockerStatus is the system disk's encryption at the last check-in.
 	bitlockerStatus string
-	vpnOnce         sync.Once
-	vpnSt           *vpnState
+	// appsBusy is set while programs are installed in the background, and
+	// appsMu guards the file with their state.
+	appsBusy atomic.Bool
+	appsMu   sync.Mutex
+	appsWG   sync.WaitGroup
+	vpnOnce  sync.Once
+	vpnSt    *vpnState
 }
 
 // Files in the agent's directory.
@@ -269,6 +275,7 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 		rep.CCCP = &clientapi.CCCPStatus{LastScan: st.LastScan, OK: st.OK, Error: st.Error}
 	}
 	rep.Packages = a.packageResults
+	rep.Apps = a.appResults()
 	rep.PackageUpgrade = true
 	rep.Errors = a.errors
 	rep.Hardening = a.lastHardening()
@@ -283,7 +290,8 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 		return 0, fmt.Errorf("incheckning: %w", err)
 	}
 	a.errors = nil
-	if a.selfUpdate(ctx, in.Agent) {
+	// A new agent restarts the service, which would stop winget halfway.
+	if !a.appsBusy.Load() && a.selfUpdate(ctx, in.Agent) {
 		return 0, ErrUpdated
 	}
 	a.apply(ctx, in)
@@ -353,6 +361,7 @@ func (a *Agent) apply(ctx context.Context, in clientapi.Instructions) {
 			a.fail("CCCP: %v", err)
 		}
 	}
+	a.applyApps(ctx, in.Apps)
 	a.harden(ctx, in.Hardening)
 	a.localAdmin(ctx, in.LocalAdmin)
 	a.bitLocker(ctx, in.BitLocker)

@@ -89,7 +89,7 @@ func TestComputersPage(t *testing.T) {
 	env := &Env{Hosts: reg, Discovery: &pairing.Discovery{}, Plan: &fakePlan{done: map[string]bool{}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	h := env.computersAPI(ctx)
+	h := env.computersAPI(ctx, func(*http.Request) string { return "anna" })
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/datorer", nil))
@@ -169,7 +169,7 @@ func TestPairSecondHostFromPage(t *testing.T) {
 	}
 
 	env := &Env{Hosts: reg, Plan: &fakePlan{done: map[string]bool{}}}
-	h := env.computersAPI(ctx)
+	h := env.computersAPI(ctx, func(*http.Request) string { return "anna" })
 	post := func(body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/datorer/vardar", strings.NewReader(body)))

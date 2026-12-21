@@ -333,8 +333,9 @@ func (env *Env) pickHost(ctx context.Context, sc *plan.StepContext, questionID, 
 }
 
 // computersAPI is the Computers page's API under /api/datorer.
-func (env *Env) computersAPI(ctx context.Context) http.Handler {
+func (env *Env) computersAPI(ctx context.Context, user func(*http.Request) string) http.Handler {
 	mux := http.NewServeMux()
+	env.computerProgramsAPI(mux, user)
 	mux.HandleFunc("GET /api/datorer", func(w http.ResponseWriter, r *http.Request) {
 		httpjson.Write(w, http.StatusOK, env.computers(r.Context()))
 	})

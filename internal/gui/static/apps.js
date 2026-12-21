@@ -11,10 +11,11 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 
-let view = { apps: [], hosts: [], secrets: [], registries: [], domain: "", step: {} };
+let view = { apps: [], hosts: [], secrets: [], registries: [], templates: [], domain: "", step: {} };
 let editing = ""; // the name of the app in the form, when it is being changed
 let openLog = "";
 let busy = "";
+let signInGroups; // set in the file, not in the form; must not disappear
 
 async function call(method, path, body) {
   const r = await fetch("api/apps" + path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -68,12 +69,42 @@ function fillForm(a) {
   $("secrets").value = showPairs(a.secrets);
   $("ports").value = (a.ports || []).map(showPort).join("\n");
   $("args").value = (a.args || []).join("\n");
+  $("redirects").value = ((a.signIn || {}).redirects || []).join("\n");
+  signInGroups = (a.signIn || {}).groups;
   $("form-err").textContent = "";
   showURL();
 }
 
+// The forms for the ready-made apps are drawn once, so that what is typed stays.
+function drawTemplates() {
+  if ($("templates").childElementCount || !view.templates.length) return;
+  $("templates").replaceChildren(...view.templates.map((t) => {
+    const name = el("input", { value: t.name, required: "", "aria-label": `Name of ${t.title}`, pattern: "[a-z][a-z0-9\\-]{0,25}[a-z0-9]", autocomplete: "off" });
+    const admin = el("input", { type: "email", required: "", placeholder: "first administrator's e-mail", "aria-label": `E-mail address of the first administrator of ${t.title}`, autocomplete: "off" });
+    const err = el("div", { class: "err", role: "alert" });
+    const add = el("button", { type: "submit" }, "Add " + t.title);
+    return el("div", {},
+      el("h3", {}, el("a", { href: t.source, target: "_blank", rel: "noopener" }, t.title)),
+      el("p", { class: "help" }, t.description),
+      el("form", { class: "inline", onsubmit: async (ev) => {
+        ev.preventDefault();
+        err.textContent = "";
+        add.disabled = true;
+        try {
+          await call("POST", "/templates/" + t.id, { name: name.value.trim(), admin: admin.value.trim() });
+          admin.value = "";
+          await load();
+          $("apps").scrollIntoView();
+        } catch (e) { err.textContent = e.message; }
+        add.disabled = false;
+      } }, name, admin, add),
+      err);
+  }));
+}
+
 function showURL() {
   const n = $("name").value;
+  $("signin-info").textContent = n && view.domain ? `Issuer https://id.${view.domain}, client ID app-${n}, client secret in the secret ${n}.sign-in, which is made for you.` : "";
   $("url").textContent = n && $("port").value && view.domain ? `https://${n}.${view.domain}` : "";
 }
 
@@ -135,6 +166,7 @@ function removeButton(a, dis) {
 }
 
 function render() {
+  drawTemplates();
   $("apps").hidden = !view.apps.length;
   $("none").hidden = view.apps.length > 0;
   $("apps").tBodies[0].replaceChildren(...view.apps.flatMap(appRows));
@@ -176,6 +208,7 @@ $("form").addEventListener("submit", async (ev) => {
       ports: lines("ports").map(parsePort), args: lines("args") };
     for (const k of ["port", "owner"]) if ($(k).value) a[k] = Number($(k).value);
     for (const k of ["data", "host"]) if ($(k).value.trim()) a[k] = $(k).value.trim();
+    if (lines("redirects").length) a.signIn = { redirects: lines("redirects"), ...(signInGroups ? { groups: signInGroups } : {}) };
     await call("PUT", "/app/" + encodeURIComponent(name), a);
     fillForm(null);
     await load();

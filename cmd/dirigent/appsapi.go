@@ -39,6 +39,8 @@ type appsView struct {
 	Domain     string    `json:"domain"`
 	Secrets    []string  `json:"secrets"`
 	Registries []string  `json:"registries"`
+	// Templates are the apps that can be added ready-made.
+	Templates []*appTemplate `json:"templates"`
 	// Step is how the last deployment went.
 	Step struct {
 		State   string `json:"state"`
@@ -48,7 +50,7 @@ type appsView struct {
 }
 
 func (env *Env) appsView(ctx context.Context) appsView {
-	v := appsView{Apps: []appView{}, Hosts: []string{}, Secrets: []string{}, Registries: []string{}, Domain: env.savedAnswer(conductor.QDomain)}
+	v := appsView{Apps: []appView{}, Hosts: []string{}, Secrets: []string{}, Registries: []string{}, Templates: appTemplates, Domain: env.savedAnswer(conductor.QDomain)}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	running := map[string]agentapi.WorkloadStatus{} // host/workload
@@ -113,8 +115,8 @@ func (env *Env) appsView(ctx context.Context) appsView {
 // errNoApp means that the app is not in the file.
 var errNoApp = errors.New("there is no app with this name")
 
-// editApps changes the apps in the file on main as who, and starts the reconciliation.
-func (m *envStore) editApps(ctx context.Context, who company.Author, change func(f *company.Description) error) error {
+// edit changes the file on main as who, and starts the reconciliation.
+func (m *envStore) edit(ctx context.Context, who company.Author, change func(f *company.Description) error) error {
 	_, err := m.editMain(ctx, who, false, func(cur []byte) ([]byte, string, error) {
 		f, err := company.Parse(cur)
 		if err != nil {
@@ -146,14 +148,41 @@ var errNoChange = errors.New("nothing changed")
 
 var registryRE = regexp.MustCompile(`^([a-z0-9-]+(\.[a-z0-9-]+)+|localhost)(:[0-9]+)?$`)
 
-// redeployApps runs the apps step again if it has already run, for example
-// when a secret has a new value.
-func (env *Env) redeployApps() {
+// redeployApps runs the apps step, and other steps the change affects, again
+// if they have already run, for example when a secret has a new value.
+func (env *Env) redeployApps(also ...string) {
 	if env.Env == nil || env.Env.eng == nil {
 		return
 	}
-	if st := env.Env.eng.States([]string{appsStepID})[appsStepID]; st.State != plan.Pending {
-		_ = env.rerun([]string{appsStepID})
+	ids := append(also, appsStepID)
+	states := env.Env.eng.States(ids)
+	ids = slices.DeleteFunc(ids, func(id string) bool { return states[id].State == plan.Pending })
+	if len(ids) > 0 {
+		_ = env.rerun(ids)
+	}
+}
+
+// editFile answers a request to change the company description on behalf of
+// who, for the pages that edit a part of it.
+func (env *Env) editFile(w http.ResponseWriter, r *http.Request, who string, change func(f *company.Description) error) {
+	fail := func(code int, err error) {
+		httpjson.Write(w, code, map[string]string{"error": err.Error()})
+	}
+	if env.Env == nil {
+		fail(http.StatusServiceUnavailable, errors.New("the environment repo is not available (is git missing?)"))
+		return
+	}
+	err := env.Env.edit(context.WithoutCancel(r.Context()), env.Env.author(who), change)
+	var invalid *company.ValidationError
+	switch {
+	case errors.Is(err, errNoApp):
+		fail(http.StatusNotFound, err)
+	case errors.As(err, &invalid):
+		fail(http.StatusUnprocessableEntity, errors.New(strings.Join(invalid.Problem, "; ")))
+	case err != nil:
+		fail(http.StatusConflict, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
@@ -175,22 +204,7 @@ func (env *Env) appsAPI(user func(*http.Request) string) http.Handler {
 		return true
 	}
 	edit := func(w http.ResponseWriter, r *http.Request, change func(f *company.Description) error) {
-		if env.Env == nil {
-			fail(w, http.StatusServiceUnavailable, errors.New("the environment repo is not available (is git missing?)"))
-			return
-		}
-		err := env.Env.editApps(context.WithoutCancel(r.Context()), env.Env.author(user(r)), change)
-		var invalid *company.ValidationError
-		switch {
-		case errors.Is(err, errNoApp):
-			fail(w, http.StatusNotFound, err)
-		case errors.As(err, &invalid):
-			fail(w, http.StatusUnprocessableEntity, errors.New(strings.Join(invalid.Problem, "; ")))
-		case err != nil:
-			fail(w, http.StatusConflict, err)
-		default:
-			w.WriteHeader(http.StatusNoContent)
-		}
+		env.editFile(w, r, user(r), change)
 	}
 	mux.HandleFunc("GET /api/apps", func(w http.ResponseWriter, r *http.Request) {
 		httpjson.Write(w, http.StatusOK, env.appsView(r.Context()))
@@ -259,8 +273,37 @@ func (env *Env) appsAPI(user func(*http.Request) string) http.Handler {
 			fail(w, http.StatusInternalServerError, err)
 			return
 		}
-		env.redeployApps()
+		if f := env.desired(r.Context()); f != nil && slices.ContainsFunc(f.Apps, func(a company.App) bool { return a.SignIn != nil && a.SignInSecret() == n }) {
+			env.redeployApps("idp") // the identity service must know the new value too
+		} else {
+			env.redeployApps()
+		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /api/apps/templates/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var in templateInput
+		if !decode(w, r, &in) {
+			return
+		}
+		i := slices.IndexFunc(appTemplates, func(t *appTemplate) bool { return t.ID == r.PathValue("id") })
+		if i < 0 {
+			fail(w, http.StatusNotFound, errNoApp)
+			return
+		}
+		apps, err := env.fromTemplate(appTemplates[i], in)
+		if err != nil {
+			fail(w, http.StatusUnprocessableEntity, err)
+			return
+		}
+		edit(w, r, func(f *company.Description) error {
+			for _, a := range apps {
+				if slices.ContainsFunc(f.Apps, func(x company.App) bool { return x.Name == a.Name }) {
+					return fmt.Errorf("there is already an app called %s; choose another name", a.Name)
+				}
+			}
+			f.Apps = append(f.Apps, apps...)
+			return nil
+		})
 	})
 	mux.HandleFunc("PUT /api/apps/registries/{registry}", func(w http.ResponseWriter, r *http.Request) {
 		var l registryLogin

@@ -1,13 +1,17 @@
 package clientmgmt
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"path"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/clbi/emergencycompany/internal/clientapi"
+	"github.com/clbi/emergencycompany/internal/unattended"
 )
 
 // Registry keys for Windows Update policies.
@@ -34,6 +38,11 @@ func Validate(p clientapi.Policy) error {
 	for _, r := range p.Registry {
 		if err := validateValue(r); err != nil {
 			return err
+		}
+	}
+	for _, id := range p.Apps {
+		if !unattended.ValidAppID(id) {
+			return fmt.Errorf("invalid winget id %q", id)
 		}
 	}
 	for _, pk := range p.Packages {
@@ -123,8 +132,17 @@ func Instructions(p clientapi.Policy, baseURL string, files map[string]string, s
 	}
 	in.Registry = append(UpdateValues(p.Updates), p.Registry...)
 	in.Packages = packagesFor(p, clientapi.Windows, baseURL, files)
+	if len(p.Apps) > 0 {
+		in.Apps = &clientapi.Apps{IDs: p.Apps, Script: unattended.InstallApps, SHA256: installAppsSHA256(),
+			Upgrade: p.Updates.Automatic, UpgradeHour: p.Updates.Hour}
+	}
 	return in
 }
+
+var installAppsSHA256 = sync.OnceValue(func() string {
+	sum := sha256.Sum256([]byte(unattended.InstallApps))
+	return hex.EncodeToString(sum[:])
+})
 
 // UnixInstructions is the answer to a Mac or Linux computer (ADR 0015):
 // the company CA, updates, Wi-Fi, shares, bookmarks and the packages

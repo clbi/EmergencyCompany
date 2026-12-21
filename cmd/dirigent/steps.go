@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/netip"
 	"strings"
 
@@ -39,6 +40,8 @@ type Env struct {
 	Export *exportStore
 	// Documents are the crisis documents, some of them for the intranet (ADR 0028).
 	Documents *documents
+	// Log is the conductor's log. Nil in tests.
+	Log *slog.Logger
 	// Plan is the plan, for the GUI's pages and the background jobs outside
 	// it: saved answers, done steps and reruns. Set when the plan has been created.
 	Plan planView

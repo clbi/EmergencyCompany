@@ -411,6 +411,7 @@ klienter:
   program:
     - {namn: firefox.msi, finnsNyckel: 'SOFTWARE\Mozilla\Mozilla Firefox'}
     - {namn: firefox.pkg, plattform: darwin, finnsFil: /Applications/Firefox.app}
+  apps: [Mozilla.Firefox, 7zip.7zip]
   incheckning: 10
 `
 
@@ -439,11 +440,16 @@ func TestKlienterVPNOchDiskar(t *testing.T) {
 	// Merge keeps the new parts and merges the programs one by one.
 	ours, theirs := f.Copy(), f.Copy()
 	ours.Clients.Programs = append(ours.Clients.Programs, Program{Name: "7zip.msi", DetectFile: `C:\Program Files\7-Zip\7z.exe`})
+	ours.Clients.Apps = append(ours.Clients.Apps, "VideoLAN.VLC")
+	theirs.Clients.Apps = []string{"Mozilla.Firefox"}
 	theirs.VPN.Devices = nil
 	theirs.Clients.Updates.Hour = 4
 	m, err := Merge(f, ours, theirs)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Equal(m.Clients.Apps, []string{"Mozilla.Firefox", "VideoLAN.VLC"}) {
+		t.Errorf("merged apps = %v", m.Clients.Apps)
 	}
 	if len(m.Clients.Programs) != 3 || m.Clients.Updates.Hour != 4 || len(m.VPN.Devices) != 0 || len(m.Backup.Disks) != 2 ||
 		len(m.Clients.Registry) != 1 || m.Clients.CheckinMinutes != 10 {
@@ -455,7 +461,7 @@ func TestKlienterVPNOchDiskar(t *testing.T) {
 	for _, c := range Diff(f, m) {
 		got[c.Path] = true
 	}
-	for _, want := range []string{"clients.updates", "clients.programs.7zip.msi", "vpn.devices.anna/3"} {
+	for _, want := range []string{"clients.updates", "clients.programs.7zip.msi", "clients.apps.VideoLAN.VLC", "vpn.devices.anna/3"} {
 		if !got[want] {
 			t.Errorf("diff lacks %s: %v", want, got)
 		}
@@ -466,6 +472,8 @@ func TestKlienterVPNOchDiskar(t *testing.T) {
 
 	// The schema rejects a registry value outside SOFTWARE and SYSTEM, and the same device twice.
 	for _, bad := range []string{
+		strings.Replace(exempelKlienter, "7zip.7zip", "Mozilla.Firefox", 1),
+		strings.Replace(exempelKlienter, "7zip.7zip", "'--force'", 1),
 		strings.Replace(exempelKlienter, `'SOFTWARE\Policies\Microsoft\Edge'`, `'HARDWARE\x'`, 1),
 		strings.Replace(exempelKlienter, "      nyckel: AAAA\n", "      nyckel: AAAA\n    - {id: \"3\", anvandare: bo, namn: x, nyckel: B}\n", 1),
 	} {

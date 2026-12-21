@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -60,16 +61,29 @@ func TestAgentAgainstServer(t *testing.T) {
 	defer ts.Close()
 	s.BaseURL = ts.URL
 
-	// setup.ps1 has the CA, the token and the agent's checksum.
+	// setup.ps1 has the CA and the token. It fetches the agent's checksum, so
+	// that the answer files stay valid when the agent is updated.
 	script, err := s.SetupScript()
 	if err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("agent"))
-	for _, want := range []string{"BEGIN CERTIFICATE", "hemlig-token", strings.ToUpper(hex.EncodeToString(sum[:])), ts.URL + "/agent/ec-klient.exe", "\r\n"} {
+	for _, want := range []string{"BEGIN CERTIFICATE", "hemlig-token", ts.URL + "/agent/ec-klient.exe", ts.URL + "/agent/ec-klient.exe.sha256", "\r\n"} {
 		if !strings.Contains(string(script), want) {
 			t.Errorf("setup.ps1 lacks %q", want)
 		}
+	}
+	if strings.Contains(strings.ToLower(string(script)), hex.EncodeToString(sum[:])) {
+		t.Error("setup.ps1 changes with the agent")
+	}
+	resp, err := ts.Client().Get(ts.URL + "/agent/ec-klient.exe.sha256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if !strings.EqualFold(strings.TrimSpace(string(got)), hex.EncodeToString(sum[:])) {
+		t.Errorf("the agent's checksum: %q", got)
 	}
 
 	// A package is uploaded and put in the policy.
@@ -276,5 +290,23 @@ func TestCCCPAgainstServer(t *testing.T) {
 	s.CCCPTool = filepath.Join(dir, "missing.zip")
 	if s.cccp() != nil {
 		t.Error("CCCP without tool")
+	}
+}
+
+func TestAppsInstructions(t *testing.T) {
+	p := clientapi.Policy{Updates: clientapi.UpdatePolicy{Automatic: true, Hour: 2}, Apps: []string{"Mozilla.Firefox"}}
+	if err := Validate(p); err != nil {
+		t.Fatal(err)
+	}
+	in := Instructions(p, "https://klient", nil, nil)
+	if in.Apps == nil || len(in.Apps.IDs) != 1 || !in.Apps.Upgrade || in.Apps.UpgradeHour != 2 || in.Apps.Script == "" || len(in.Apps.SHA256) != 64 {
+		t.Errorf("%+v", in.Apps)
+	}
+	if in := UnixInstructions(p, clientapi.Environment{}, clientapi.Linux, "", "", nil, nil); in.Apps != nil {
+		t.Error("winget programs on Linux")
+	}
+	p.Apps = []string{"--force"}
+	if Validate(p) == nil {
+		t.Error("an invalid id was accepted")
 	}
 }

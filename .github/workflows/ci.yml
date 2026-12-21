@@ -26,6 +26,9 @@ jobs:
       - name: the go directive stays at 1.24
         # Dependencies that need a newer Go must not be merged by Dependabot (ADR 0019).
         run: grep -qx 'go 1.24' go.mod
+      - name: The files from unattended-installer match the pinned version
+        # Change them in clbi/unattended-installer, not here (ADR 0030).
+        run: make unattended-installer && git diff --exit-code internal/unattended
       - name: Testverktyg
         run: sudo apt-get update && sudo apt-get install -y eapoltest
       - name: Test

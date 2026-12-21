@@ -227,6 +227,14 @@
           },
           "description": "Programs to install on the computers."
         },
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$"
+          },
+          "description": "Winget ids of programs for the Windows computers, for example Mozilla.Firefox (ADR 0030). They can also be chosen on the Computers page."
+        },
         "checkinMinutes": {
           "type": "integer",
           "minimum": 1,
@@ -587,6 +595,32 @@
             "type": "string"
           },
           "description": "Arguments to the container."
+        },
+        "signIn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "redirects"
+          ],
+          "description": "Registers the app in the identity service (OpenID Connect): issuer https://id.<domain>, client ID app-<name>, client secret in the secret <name>.sign-in, which the conductor makes.",
+          "properties": {
+            "redirects": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^/[A-Za-z0-9._~/-]*$"
+              },
+              "description": "The paths in the app that people come back to after signing in, for example /oauth2/callback."
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only members of these groups may sign in. Without it everyone may."
+            }
+          }
         },
         "host": {
           "type": "string",

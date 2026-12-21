@@ -33,6 +33,8 @@ type simState struct {
 	// LocalAdmin is name:password for the administrator account.
 	LocalAdmin      string `json:"localAdmin,omitempty"`
 	BuiltinDisabled bool   `json:"builtinDisabled,omitempty"`
+	// Apps are the programs winget would have installed.
+	Apps []string `json:"apps,omitempty"`
 	// Tunnel is the VPN tunnel if it would have been up (ADR 0018).
 	Tunnel *clientapi.VPN `json:"tunnel,omitempty"`
 }

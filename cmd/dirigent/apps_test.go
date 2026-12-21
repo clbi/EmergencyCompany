@@ -24,6 +24,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/runtime"
 	"github.com/clbi/emergencycompany/internal/services/appproxy"
+	"github.com/clbi/emergencycompany/internal/services/idp"
 )
 
 func (h *moveHost) Restart(ctx context.Context, n string) (agentapi.WorkloadStatus, error) {
@@ -86,9 +87,9 @@ func appsEnv(t *testing.T) (*Env, *envStore, *moveHost, *moveHost) {
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
-	check, port, wait := deployCheckInterval, appHTTPSPort, appHealthWait
-	t.Cleanup(func() { deployCheckInterval, appHTTPSPort, appHealthWait = check, port, wait })
-	deployCheckInterval, appHealthWait = time.Millisecond, 100*time.Millisecond
+	check, port, wait, retry := deployCheckInterval, appHTTPSPort, appHealthWait, appRetryWait
+	t.Cleanup(func() { deployCheckInterval, appHTTPSPort, appHealthWait, appRetryWait = check, port, wait, retry })
+	deployCheckInterval, appHealthWait, appRetryWait = time.Millisecond, 100*time.Millisecond, time.Millisecond
 	_, appHTTPSPort, _ = net.SplitHostPort(srv.Listener.Addr().String())
 	return env, ms, vard1, vard2
 }
@@ -326,5 +327,80 @@ func TestAppsReconcile(t *testing.T) {
 	slices.Sort(got)
 	if !slices.Equal(got, []string{"apps", "dns"}) {
 		t.Fatalf("affected: %v", got)
+	}
+}
+
+// Every ready-made app becomes a valid app with a database, secrets and a
+// sign-in that the identity service knows about.
+func TestAppTemplates(t *testing.T) {
+	ctx := context.Background()
+	env, ms, _, _ := appsEnv(t)
+	commitFile(t, ms, appsFile)
+	srv := httptest.NewServer(env.appsAPI(func(*http.Request) string { return "anna" }))
+	defer srv.Close()
+	post := func(id, body string) (int, string) {
+		t.Helper()
+		resp, err := http.Post(srv.URL+"/api/apps/templates/"+id, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	for _, body := range []string{`{"name":"wiki","admin":"anna"}`, `{"name":"Wiki","admin":"anna@contoso.se"}`, `{"name":"git","admin":"anna@contoso.se"}`} {
+		if c, b := post("prowiki", body); c != 422 {
+			t.Errorf("%s: %d %s", body, c, b)
+		}
+	}
+	if c, _ := post("other", `{}`); c != 404 {
+		t.Errorf("unknown template: %d", c)
+	}
+	for _, tm := range appTemplates {
+		if c, b := post(tm.ID, `{"name":"`+tm.Name+`","admin":"anna@contoso.se"}`); c != 204 {
+			t.Fatalf("%s: %d %s", tm.ID, c, b)
+		}
+		if c, b := post(tm.ID, `{"name":"`+tm.Name+`","admin":"anna@contoso.se"}`); c != 409 {
+			t.Errorf("%s twice: %d %s", tm.ID, c, b)
+		}
+	}
+	clients, err := env.appClients(ctx, "contoso.se")
+	if err != nil || len(clients) != len(appTemplates) {
+		t.Fatalf("clients: %+v %v", clients, err)
+	}
+	s := &conductor.Site{RouterHost: "vard1", Domain: "contoso.se", HostIP: "127.0.0.1"}
+	s.Addr, _ = conductor.PlanAddresses("10.20.0.0/24")
+	got := map[string]agentapi.Workload{}
+	for _, a := range env.desired(ctx).Apps {
+		if len(env.missingAppSecrets(a)) > 0 {
+			t.Errorf("%s lacks %v", a.Name, env.missingAppSecrets(a))
+		}
+		w, err := env.appSpec(s, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[a.Name] = w
+	}
+	wiki, db := got["wiki"], got["wiki-db"]
+	if want := "postgres://prowiki:" + db.Env["POSTGRES_PASSWORD"] + "@wiki-db:5432/prowiki?sslmode=disable"; db.Env["POSTGRES_PASSWORD"] == "" || wiki.Env["PROWIKI_DATABASE_URL"] != want {
+		t.Errorf("database: %q, want %q", wiki.Env["PROWIKI_DATABASE_URL"], want)
+	}
+	i := slices.IndexFunc(clients, func(c idp.Client) bool { return c.ID == wiki.Env["PROWIKI_OIDC_COMPANY_CLIENT_ID"] })
+	if i < 0 || clients[i].SecretSHA256 != idp.HashSecret(wiki.Env["PROWIKI_OIDC_COMPANY_CLIENT_SECRET"]) ||
+		!slices.Equal(clients[i].RedirectURIs, []string{wiki.Env["PROWIKI_BASE_URL"] + "/auth/callback/company"}) {
+		t.Errorf("client: %+v", clients)
+	}
+	// No secret ends up in the file.
+	if b, _ := env.desired(ctx).Marshal(); strings.Contains(string(b), db.Env["POSTGRES_PASSWORD"]) {
+		t.Error("the database password is in the file")
+	}
+
+	// Removed and added again, the app gets the password its data was made with.
+	commitFile(t, ms, appsFile)
+	if c, b := post("prowiki", `{"name":"wiki","admin":"anna@contoso.se"}`); c != 204 {
+		t.Fatalf("again: %d %s", c, b)
+	}
+	if v := env.Secrets.value("app.wiki.db"); v != db.Env["POSTGRES_PASSWORD"] {
+		t.Error("the database got a new password")
 	}
 }

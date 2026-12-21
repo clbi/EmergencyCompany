@@ -24,7 +24,12 @@ CCCP_SERVER_VERSION ?= 596c97aae2cfcfc50ae052638df3f4939ecb5a73
 CCCP_SERVER_GO ?= go1.27.0
 CCCP_TOOL_VERSION ?= 94d2fa5cb8f2feb29b1d44a0a668a7d0fc3a0d73
 
-.PHONY: all build export usb windows klienter chattprogram socd restic cccp test lint fmt clean image image-test avbilder
+# The answer file for Windows, the list of programs and the script that installs
+# them are shared with clbi/unattended-installer (ADR 0030). The copies in
+# internal/unattended are committed; "make unattended-installer" renews them.
+UNATTENDED_INSTALLER_VERSION ?= 73722451f9279f65da9d9feb4dd8b40ad21c2cf6
+
+.PHONY: all build export usb windows klienter chattprogram socd restic cccp unattended-installer test lint fmt clean image image-test avbilder
 
 all: lint test build
 
@@ -126,6 +131,9 @@ cccp:
 restic:
 	GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
 		go install -ldflags "-s -w" github.com/restic/restic/cmd/restic@$(RESTIC_VERSION)
+
+unattended-installer:
+	scripts/unattended-installer.sh $(UNATTENDED_INSTALLER_VERSION)
 
 test:
 	go test -race ./...

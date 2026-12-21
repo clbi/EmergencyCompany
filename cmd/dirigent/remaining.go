@@ -343,7 +343,7 @@ func (env *Env) remainingComputers(ctx context.Context) []remainingItem {
 		return nil
 	}
 	it := remainingItem{ID: "computers", Title: "Connect the company's computers",
-		Help: "Install Windows computers over the network and connect Mac and Linux computers with the command in the step \"Mac and Linux: connection\". " +
+		Help: "Choose the programs for the Windows computers, install Windows over the network or with a USB stick, and connect Mac and Linux computers with the command in the step \"Mac and Linux: connection\". " +
 			"Turn Secure Boot on again in the computers where it was turned off for the installation.",
 		Links: []remainingLink{{"Computers", "datorer.html"}}}
 	if cs, err := env.clients(ctx); err != nil {

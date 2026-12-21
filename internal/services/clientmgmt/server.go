@@ -142,15 +142,17 @@ func (s *Server) packages() map[string]string {
 }
 
 // SetupScript is setup.ps1, which the answer file fetches and runs in specialize.
+// The answer files have its SHA-256, also on USB sticks (ADR 0030), so it must
+// stay the same when the client agent is updated: it fetches the agent's
+// checksum over HTTPS, which the company CA in the script vouches for.
 func (s *Server) SetupScript() ([]byte, error) {
-	sum, err := s.fileHash(filepath.Join(s.BuiltinDir, AgentFile))
-	if err != nil {
+	if _, err := os.Stat(filepath.Join(s.BuiltinDir, AgentFile)); err != nil {
 		return nil, fmt.Errorf("the client agent is missing: %w", err)
 	}
 	var buf bytes.Buffer
-	err = setupTmpl.Execute(&buf, map[string]string{
+	err := setupTmpl.Execute(&buf, map[string]string{
 		"CA": strings.TrimSpace(string(s.CompanyCA)), "URL": s.BaseURL, "Token": s.Token,
-		"AgentURL": strings.TrimRight(s.BaseURL, "/") + "/agent/" + AgentFile, "AgentSHA256": strings.ToUpper(sum),
+		"AgentURL": strings.TrimRight(s.BaseURL, "/") + "/agent/" + AgentFile,
 	})
 	return bytes.ReplaceAll(buf.Bytes(), []byte("\n"), []byte("\r\n")), err
 }
@@ -169,9 +171,13 @@ $caFile = Join-Path $tmp 'ec-foretags-ca.crt'
 if ($LASTEXITCODE -ne 0) { throw "certutil: $LASTEXITCODE" }
 $exe = Join-Path $tmp 'ec-klient.exe'
 for ($i = 0; $i -lt 30; $i++) {
-  try { Invoke-WebRequest -UseBasicParsing -Uri '{{.AgentURL}}' -OutFile $exe; break } catch { Start-Sleep -Seconds 10 }
+  try {
+    $sum = (Invoke-RestMethod -UseBasicParsing -Uri '{{.AgentURL}}.sha256').Trim()
+    Invoke-WebRequest -UseBasicParsing -Uri '{{.AgentURL}}' -OutFile $exe
+    break
+  } catch { Start-Sleep -Seconds 10 }
 }
-if ((Get-FileHash -Algorithm SHA256 $exe).Hash -ne '{{.AgentSHA256}}') { throw 'wrong checksum for ec-klient.exe' }
+if (-not $sum -or (Get-FileHash -Algorithm SHA256 $exe).Hash -ne $sum) { throw 'wrong checksum for ec-klient.exe' }
 & $exe install -server '{{.URL}}' -token '{{.Token}}'
 if ($LASTEXITCODE -ne 0) { throw "ec-klient install: $LASTEXITCODE" }
 Stop-Transcript | Out-Null
@@ -197,6 +203,15 @@ func (s *Server) PublicHandler() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /agent/"+AgentFile, func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, filepath.Join(s.BuiltinDir, AgentFile))
+	})
+	mux.HandleFunc("GET /agent/"+AgentFile+".sha256", func(w http.ResponseWriter, _ *http.Request) {
+		sum, err := s.fileHash(filepath.Join(s.BuiltinDir, AgentFile))
+		if err != nil {
+			http.Error(w, "the client agent is missing", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.WriteString(w, strings.ToUpper(sum)+"\n")
 	})
 	mux.HandleFunc("GET /agent/{file}", func(w http.ResponseWriter, r *http.Request) {
 		f := r.PathValue("file")

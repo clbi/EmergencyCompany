@@ -19,6 +19,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/appproxy"
 	"github.com/clbi/emergencycompany/internal/services/dns"
+	"github.com/clbi/emergencycompany/internal/services/idp"
 )
 
 // The company's own apps (ADR 0026): any container image, listed under apps in
@@ -40,8 +41,11 @@ const (
 )
 
 // appHealthWait is how long an app may take before it answers through the
-// proxy, and appHTTPSPort the port it answers on. Variables for the tests.
+// proxy, appRetryWait how long an app that did not start waits for another
+// one, such as its database, before it is tried again, and appHTTPSPort the
+// port the proxy answers on. Variables for the tests.
 var (
+	appRetryWait  = 10 * time.Second
 	appHealthWait = 2 * time.Minute
 	appHTTPSPort  = "443"
 )
@@ -51,7 +55,7 @@ func appWorkload(name string) string { return agentapi.AppPrefix + name }
 func isApp(workload string) bool { return strings.HasPrefix(workload, agentapi.AppPrefix) }
 
 func appsSteps(env *Env) []plan.Step {
-	return []plan.Step{{ID: appsStepID, Title: "Own apps", DependsOn: []string{"pki", "dns"}, Reads: []string{"apps"}, Run: env.appsStep}}
+	return []plan.Step{{ID: appsStepID, Title: "Own apps", DependsOn: []string{"pki", "dns", "idp"}, Reads: []string{"apps"}, Run: env.appsStep}}
 }
 
 // fileApps are the apps in the company description. ok is false when there is
@@ -126,10 +130,42 @@ func (env *Env) registryAuth(registry string) *agentapi.RegistryAuth {
 	return &agentapi.RegistryAuth{Registry: registry, Username: l.Username, Password: l.Password}
 }
 
+// signInSecret is the app's client secret in the identity service.
+func (env *Env) signInSecret(a company.App) (string, error) {
+	return env.Secrets.get(appSecretPrefix+a.SignInSecret(), conductor.RandomSecret)
+}
+
+// appClients are the apps that sign people in via the identity service.
+func (env *Env) appClients(ctx context.Context, domain string) ([]idp.Client, error) {
+	apps, _, err := env.fileApps(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []idp.Client
+	for _, a := range apps {
+		if a.SignIn == nil {
+			continue
+		}
+		sec, err := env.signInSecret(a)
+		if err != nil {
+			return nil, err
+		}
+		c := idp.Client{ID: appWorkload(a.Name), Name: a.Name, SecretSHA256: idp.HashSecret(sec), Groups: a.SignIn.Groups}
+		for _, p := range a.SignIn.Redirects {
+			c.RedirectURIs = append(c.RedirectURIs, "https://"+a.Name+"."+domain+p)
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
 // missingAppSecrets are the secrets the app needs that have no value yet.
 func (env *Env) missingAppSecrets(a company.App) []string {
 	var out []string
 	for _, n := range a.Secrets {
+		if a.SignIn != nil && n == a.SignInSecret() {
+			continue // the conductor makes it
+		}
 		if env.Secrets.value(appSecretPrefix+n) == "" && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
@@ -142,6 +178,11 @@ func (env *Env) missingAppSecrets(a company.App) []string {
 func (env *Env) appSpec(s *conductor.Site, a company.App) (agentapi.Workload, error) {
 	if m := env.missingAppSecrets(a); len(m) > 0 {
 		return agentapi.Workload{}, fmt.Errorf("the secret %s has no value yet; set it on the Apps page", strings.Join(m, ", "))
+	}
+	if a.SignIn != nil {
+		if _, err := env.signInSecret(a); err != nil {
+			return agentapi.Workload{}, err
+		}
 	}
 	ca, _, err := env.companyCA()
 	if err != nil {
@@ -214,11 +255,18 @@ func (env *Env) appsStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	// Apps without a web address first: they are usually databases and the
-	// like that the others need. What fails gets one more try when the rest
-	// is running.
+	// like that the others need. What fails is tried again when the rest is
+	// running: a new database needs a while before it answers.
 	order := slices.Clone(apps)
 	slices.SortStableFunc(order, func(a, b company.App) int { return cmp.Compare(min(a.Port, 1), min(b.Port, 1)) })
-	for try := range 2 {
+	for try := range 3 {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(appRetryWait):
+			}
+		}
 		for _, a := range order {
 			if try > 0 && errs[a.Name] == nil {
 				continue

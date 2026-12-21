@@ -32,6 +32,35 @@
   </section>
 
   <section class="card">
+    <h2>Programs for the Windows computers</h2>
+    <p class="help">Every Windows computer in client management gets these programs, whether it was installed over the network, from a USB stick or as a VM. They are installed for all users with winget in the background once the computer has checked in, and are updated every night. A program that is no longer chosen is not uninstalled.</p>
+    <form id="programs">
+      <div id="catalog"></div>
+      <div class="grid"><label>Other programs, as winget ids separated by commas
+        <input id="other-apps" autocomplete="off" spellcheck="false" placeholder="for example Figma.Figma"></label></div>
+      <p class="help">Find ids at <a href="https://winstall.app" target="_blank" rel="noreferrer">winstall.app</a> or with <span class="mono">winget search</span>. The program must have an installer for all users.</p>
+      <div class="actions"><button class="primary" type="submit">Save</button> <span id="programs-status" class="help" role="status"></span></div>
+      <div id="programs-error" class="err" role="alert"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Windows from a USB stick</h2>
+    <p class="help">For computers that cannot boot from the network, or where Secure Boot should stay on. The computer gets the same settings, joins the company and shows up below, as after a network installation.</p>
+    <ol>
+      <li>Download the settings here to a Windows computer. <strong>They hold the password of the computers' administrator account</strong>, and the stick will too, so keep both safe and delete the file afterwards.</li>
+      <li>Get <a href="https://github.com/clbi/unattended-installer" target="_blank" rel="noreferrer">unattended-installer</a> (version 1.2.0 or later) and the same Windows 11 ISO as the host uses.</li>
+      <li>Run this in PowerShell as administrator. Everything on the stick is erased; <span class="mono">Get-Disk</span> shows its number.
+        <pre class="log">.\windows\New-WindowsUsb.ps1 -IsoPath C:\Win11.iso -DiskNumber 2 -ConfigPath .\emergencycompany.json</pre></li>
+      <li>Connect the new computer to the company network with a cable and boot it from the stick.</li>
+    </ol>
+    <p><label class="check"><input type="checkbox" id="usb-wipe"> Erase the computer's first disk without asking</label></p>
+    <p class="help">Without this, Windows Setup asks which disk to install on.</p>
+    <div class="actions"><button type="button" id="usb-download">Download the settings</button></div>
+    <div id="usb-error" class="err" role="alert"></div>
+  </section>
+
+  <section class="card">
     <h2>Computers in client management</h2>
     <p class="help" id="clients-note"></p>
     <table id="clients" hidden><thead><tr><th>Name</th><th>Operating system</th><th>Agent</th><th>Last check-in</th><th>Address</th><th>socd agent</th><th>VPN</th><th>Hardened</th><th>CCCP</th><th>BitLocker</th><th>Passwords</th><th>Programs</th><th>Errors</th></tr></thead><tbody></tbody></table>
