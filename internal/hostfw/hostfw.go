@@ -43,11 +43,11 @@ type Firewall struct {
 	StatePath string
 	// Run loads a ruleset; nil means nft -f -.
 	Run func(ctx context.Context, ruleset string) error
-	// Dirigent says that the conductor runs on the same machine (ADR 0023).
+	// Conductor says that the conductor runs on the same machine (ADR 0023).
 	// Then the GUI and the hosts' pairing announcements are also let in from
 	// the company network (the bridge br0), as the conductor's own firewall
 	// otherwise does.
-	Dirigent bool
+	Conductor bool
 
 	mu      sync.Mutex
 	loaded  bool
@@ -140,7 +140,7 @@ func (f *Firewall) saveAndApplyLocked(ctx context.Context) error {
 }
 
 func (f *Firewall) applyLocked(ctx context.Context) error {
-	rules, open := ruleset(f.entries, f.Dirigent)
+	rules, open := ruleset(f.entries, f.Conductor)
 	if len(open) > 0 {
 		f.status = "open: " + strings.Join(open, ", ") + " has not declared its ports"
 	} else {
@@ -163,10 +163,10 @@ func Ruleset(entries map[string]entry) (string, []string) {
 	return ruleset(entries, false)
 }
 
-// DirigentPorts is what the conductor needs to let in on a machine that is
+// ConductorPorts is what the conductor needs to let in on a machine that is
 // also a host: the GUI and the hosts' pairing announcements, as in
 // brandvagg-dirigent.nft.
-const DirigentPorts = "\t\tiifname \"br0\" tcp dport 8080 accept comment \"the conductor's GUI\"\n" +
+const ConductorPorts = "\t\tiifname \"br0\" tcp dport 8080 accept comment \"the conductor's GUI\"\n" +
 	"\t\tiifname \"br0\" udp dport 7445 accept comment \"the hosts' pairing announcements to the conductor\"\n"
 
 func ruleset(entries map[string]entry, dirigent bool) (string, []string) {
@@ -213,7 +213,7 @@ func ruleset(entries map[string]entry, dirigent bool) (string, []string) {
 		fmt.Fprintf(&b, "\t\t%s dport { %s } accept\n", proto, strings.Join(list, ", "))
 	}
 	if dirigent {
-		b.WriteString(DirigentPorts)
+		b.WriteString(ConductorPorts)
 	}
 	b.WriteString("\t\tlimit rate 5/minute log prefix \"ec-firewall denied: \" level info\n\t}\n}\n")
 	return b.String(), nil

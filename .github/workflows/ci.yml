@@ -33,14 +33,14 @@ jobs:
       - name: Build
         run: make build
       - name: The client agent for Windows
-        run: GOOS=windows GOARCH=amd64 go vet ./cmd/ec-klient ./internal/klientagent && GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/ec-klient
+        run: GOOS=windows GOARCH=amd64 go vet ./cmd/ec-klient ./internal/clientagent && GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/ec-klient
       - name: The client agent for Mac
-        run: GOOS=darwin GOARCH=arm64 go vet ./cmd/ec-klient ./internal/klientagent && GOOS=darwin GOARCH=arm64 go build -o /dev/null ./cmd/ec-klient
+        run: GOOS=darwin GOARCH=arm64 go vet ./cmd/ec-klient ./internal/clientagent && GOOS=darwin GOARCH=arm64 go build -o /dev/null ./cmd/ec-klient
       - name: Host backup against real restic and rest-server
         run: |
           make restic
           GOBIN=$PWD/bin go install github.com/restic/rest-server/cmd/rest-server@v0.14.0
-          PATH=$PWD/bin:$PATH go test -race -run TestBackupAgainstRestServer -v ./internal/vardbackup/
+          PATH=$PWD/bin:$PATH go test -race -run TestBackupAgainstRestServer -v ./internal/hostbackup/
       - name: Log export and base rules against real socd
         run: make socd && EC_SOCD_BIN=$PWD/bin/socd go test -run 'TestRealSocd|TestRulesWithRealSocd' -v ./internal/logging/ ./internal/services/socd/
       - name: The CCCP server and the audit of this computer for real

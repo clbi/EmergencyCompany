@@ -130,8 +130,8 @@ func (u *ui) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	cfg.Role = []installer.Role{installer.Dirigent, installer.Vard, installer.DirigentOchVard}[r]
-	if cfg.Role == installer.DirigentOchVard {
+	cfg.Role = []installer.Role{installer.Conductor, installer.Host, installer.ConductorAndHost}[r]
+	if cfg.Role == installer.ConductorAndHost {
 		u.printf("\nThe machine becomes both the conductor and the first host, that is the router. It needs two network cards\n" +
 			"(one to the new network and one to the internet). More hosts can be added later.\n")
 	}
@@ -179,12 +179,12 @@ func (u *ui) run(ctx context.Context) error {
 	} else {
 		u.printf("  Version:   %s (from the USB stick)\n", version.Version)
 	}
-	u.printf("  Role:      %s\n", map[installer.Role]string{installer.Dirigent: "conductor", installer.Vard: "host", installer.DirigentOchVard: "conductor and host"}[cfg.Role])
+	u.printf("  Role:      %s\n", map[installer.Role]string{installer.Conductor: "conductor", installer.Host: "host", installer.ConductorAndHost: "conductor and host"}[cfg.Role])
 	u.printf("  Disk:      %s\n", disk)
 	u.printf("  Hostname:  %s\n", cfg.Hostname)
 	if cfg.Network.Interface != "" {
 		u.printf("  Card:      %s\n", cfg.Network.Interface)
-		if cfg.Role == installer.Dirigent {
+		if cfg.Role == installer.Conductor {
 			u.printf("             (the other cards are turned off)\n")
 		}
 	}
@@ -328,7 +328,7 @@ func (u *ui) nic(role installer.Role) (string, error) {
 		labels[i] = n.String()
 	}
 	q := "Which network card goes to the company's new network (LAN)? The other cards get an address via DHCP, for example a card facing the internet."
-	if role == installer.Dirigent {
+	if role == installer.Conductor {
 		q = "Which network card goes to the company's new network (LAN)? The conductor only uses that card and turns the others off; it reaches the internet via the router."
 	}
 	i, err := u.choose(q, labels)
@@ -340,7 +340,7 @@ func (u *ui) nic(role installer.Role) (string, error) {
 
 func (u *ui) network(role installer.Role) (installer.Network, error) {
 	var n installer.Network
-	if role == installer.DirigentOchVard {
+	if role == installer.ConductorAndHost {
 		// The machine becomes the router and the new network's DHCP server,
 		// so its LAN address must be static. DHCP here would give it an
 		// address in whatever network the LAN cable happens to be in.

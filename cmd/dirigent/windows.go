@@ -22,14 +22,14 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/m365tenant"
-	"github.com/clbi/emergencycompany/internal/klientapi"
+	"github.com/clbi/emergencycompany/internal/clientapi"
 	winmedia "github.com/clbi/emergencycompany/internal/media"
-	"github.com/clbi/emergencycompany/internal/miljo"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/dhcp"
 	"github.com/clbi/emergencycompany/internal/services/dns"
-	"github.com/clbi/emergencycompany/internal/services/klient"
+	"github.com/clbi/emergencycompany/internal/services/clientmgmt"
 	"github.com/clbi/emergencycompany/internal/services/sambaad"
 	"github.com/clbi/emergencycompany/internal/services/vault"
 	"github.com/clbi/emergencycompany/internal/services/windeploy"
@@ -76,7 +76,7 @@ func windowsSteps(env *Env, fileServer bool) []plan.Step {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
 		{ID: "klienthantering", Title: "Windows: client management", DependsOn: []string{"windows", "pki", "socd", "cccp", "vpn", "chatt"},
-			Reads: []string{"klienter"}, Run: env.klientStep},
+			Reads: []string{"klienter"}, Run: env.clientMgmtStep},
 		{ID: "windowsmedia", Title: "Windows: installation media", DependsOn: []string{"windows"}, Run: env.mediaStep},
 		{ID: "windeploy", Title: "Windows: network installation", DependsOn: []string{"windowsmedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
 		{ID: "windowsvm", Title: "Windows: virtual computers", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
@@ -244,7 +244,7 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	}
 	ip := s.Svc(conductor.SvcAD)
 	cfg := sambaad.Config{Realm: s.Realm(), NetBIOS: netbiosName(s.Domain), IP: ip, DNSForwarder: s.Addr.Router.String(),
-		Katalog: "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort), FileServer: fileServer}
+		Directory: "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort), FileServer: fileServer}
 	sc.Progress(0.3, fmt.Sprintf("creating the Windows domain %s (%s) on %s", strings.ToUpper(cfg.Realm), cfg.NetBIOS, ip))
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
 		Name: "sambaad", Image: env.sambaImage(), Service: "sambaad", HostNetwork: true, Data: true, Inbound: sambaADPorts,
@@ -281,7 +281,7 @@ func (env *Env) sambaStep(ctx context.Context, sc *plan.StepContext, fileServer 
 	return nil
 }
 
-func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
+func (env *Env) clientMgmtStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
 		return err
@@ -308,14 +308,14 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	url := "https://" + s.Name(conductor.SvcClients)
-	cfg := klient.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.Name(conductor.SvcPKI),
-		Socd:   &klientapi.Socd{Server: net.JoinHostPort(s.Name(conductor.SvcSOC), socdPort), ServerName: s.Name(conductor.SvcSOC)},
-		CCCP:   &klientapi.CCCP{Server: "https://" + s.Name(conductor.SvcCCCP), Token: cccpToken},
+	cfg := clientmgmt.Config{URL: url, IP: ip, Token: token, PKI: "https://" + s.Name(conductor.SvcPKI),
+		Socd:   &clientapi.Socd{Server: net.JoinHostPort(s.Name(conductor.SvcSOC), socdPort), ServerName: s.Name(conductor.SvcSOC)},
+		CCCP:   &clientapi.CCCP{Server: "https://" + s.Name(conductor.SvcCCCP), Token: cccpToken},
 		Policy: policy,
 		// All computers get a VPN tunnel that is always up outside the office (ADR 0018).
-		VPN: &klient.VPNConfig{API: "https://" + net.JoinHostPort(s.Name(conductor.SvcVPN), vpnComputersPort), Domain: s.Domain},
+		VPN: &clientmgmt.VPNConfig{API: "https://" + net.JoinHostPort(s.Name(conductor.SvcVPN), vpnComputersPort), Domain: s.Domain},
 		// All computers get the chat program, set up for the company's chat.
-		Chat: &klientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.Name(conductor.SvcChat)}}
+		Chat: &clientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.Name(conductor.SvcChat)}}
 	sc.Progress(0.3, "starting client management on "+s.Name(conductor.SvcClients))
 	if _, err := env.deployService(ctx, sc, s, conductor.Service{
 		Name: conductor.SvcClients, What: "client management", CA: conductor.NoCA,
@@ -358,7 +358,7 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 	// file's policy is given to the running client management.
 	sc.Progress(0.9, "giving client management the policy from foretaget.yaml")
 	if err := waitFor(ctx, time.Minute, func() error {
-		return env.adminCall(ctx, http.MethodPut, klientAdmin, "/v1/policy", policy, nil)
+		return env.adminCall(ctx, http.MethodPut, clientAdmin, "/v1/policy", policy, nil)
 	}); err != nil {
 		return err
 	}
@@ -372,26 +372,26 @@ func (env *Env) klientStep(ctx context.Context, sc *plan.StepContext) error {
 }
 
 // defaultClientPolicy is client management's policy when foretaget.yaml has none.
-var defaultClientPolicy = klientapi.Policy{Updates: klientapi.UpdatePolicy{Automatic: true, Hour: 3}}
+var defaultClientPolicy = clientapi.Policy{Updates: clientapi.UpdatePolicy{Automatic: true, Hour: 3}}
 
 // clientPolicy is client management's policy from foretaget.yaml (ADR 0022).
-func (env *Env) clientPolicy(ctx context.Context) (klientapi.Policy, error) {
+func (env *Env) clientPolicy(ctx context.Context) (clientapi.Policy, error) {
 	f := env.desired(ctx)
 	if f == nil || f.Clients == nil {
 		return defaultClientPolicy, nil
 	}
 	c := f.Clients
-	p := klientapi.Policy{CheckinMinutes: c.CheckinMinutes, Updates: klientapi.UpdatePolicy{Automatic: c.Updates.Automatic,
+	p := clientapi.Policy{CheckinMinutes: c.CheckinMinutes, Updates: clientapi.UpdatePolicy{Automatic: c.Updates.Automatic,
 		Hour: c.Updates.Hour, DeferFeatureDays: c.Updates.DeferFeatureDays, DeferQualityDays: c.Updates.DeferQualityDays}}
 	for _, r := range c.Registry {
-		p.Registry = append(p.Registry, klientapi.RegistryValue{Key: r.Key, Name: r.Name, Type: r.Type, Value: r.Value})
+		p.Registry = append(p.Registry, clientapi.RegistryValue{Key: r.Key, Name: r.Name, Type: r.Type, Value: r.Value})
 	}
 	for _, x := range c.Programs {
-		p.Packages = append(p.Packages, klientapi.Package{Name: x.Name, Platform: x.Platform, URL: x.URL, SHA256: x.SHA256,
+		p.Packages = append(p.Packages, clientapi.Package{Name: x.Name, Platform: x.Platform, URL: x.URL, SHA256: x.SHA256,
 			Args: x.Args, DetectKey: x.DetectKey, DetectFile: x.DetectFile, Upgrade: x.Upgrade})
 	}
-	if err := klient.Validate(p); err != nil {
-		return p, fmt.Errorf("klienter in %s: %w", miljo.Filnamn, err)
+	if err := clientmgmt.Validate(p); err != nil {
+		return p, fmt.Errorf("klienter in %s: %w", company.FileName, err)
 	}
 	return p, nil
 }

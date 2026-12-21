@@ -31,11 +31,11 @@ import (
 	"github.com/clbi/emergencycompany/internal/osupdate"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/pki"
-	"github.com/clbi/emergencycompany/internal/programuppdatering"
-	"github.com/clbi/emergencycompany/internal/roll"
+	"github.com/clbi/emergencycompany/internal/programupdate"
+	"github.com/clbi/emergencycompany/internal/role"
 	"github.com/clbi/emergencycompany/internal/runtime"
-	"github.com/clbi/emergencycompany/internal/vardagent"
-	"github.com/clbi/emergencycompany/internal/vardbackup"
+	"github.com/clbi/emergencycompany/internal/hostagent"
+	"github.com/clbi/emergencycompany/internal/hostbackup"
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
@@ -48,8 +48,8 @@ func main() {
 		rootfs      = flag.String("service-rootfs", runtime.DefaultServiceRootfs, "root directory with ec-svc for built-in services")
 		ttys        = flag.String("banner-tty", "", "comma-separated terminals where the pairing code is shown, for example /dev/tty1,/dev/ttyS0")
 		cccpTool    = flag.String("cccp-tool", cccpscan.DefaultToolZip, "the CCCP tool (zip) for the host's own audit")
-		rollFil     = flag.String("roll", roll.Path, "the file with the machine's role")
-		kodFil      = flag.String("lokal-kod", roll.CodePath, "where the pairing code is left for the conductor when it runs on the same machine")
+		rollFil     = flag.String("roll", role.Path, "the file with the machine's role")
+		kodFil      = flag.String("lokal-kod", role.CodePath, "where the pairing code is left for the conductor when it runs on the same machine")
 	)
 	flag.Parse()
 	if *showVersion {
@@ -58,7 +58,7 @@ func main() {
 	}
 	// When the conductor runs on the same machine (ADR 0023) it gets the
 	// pairing code from a file instead of from the screen.
-	if !roll.IsSammaMaskin(*rollFil) {
+	if !role.IsSammaMaskin(*rollFil) {
 		*kodFil = ""
 	}
 	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *cccpTool, *kodFil, strings.Split(*ttys, ",")); err != nil {
@@ -81,7 +81,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 	rt := runtime.Multi{}
 	var apiRT runtime.Runtime = rt
 	kinds := []agentapi.Kind{}
-	var images *vardagent.ImageUpdater
+	var images *hostagent.ImageUpdater
 	if _, err := exec.LookPath(ctrBinary); err == nil {
 		ctrs := &runtime.Containers{
 			Binary:        ctrBinary,
@@ -91,7 +91,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 		rt[agentapi.Container] = ctrs
 		kinds = append(kinds, agentapi.Container)
 		// The images are fetched again every night (ADR 0021).
-		images = &vardagent.ImageUpdater{C: ctrs, Log: log, Hour: 4}
+		images = &hostagent.ImageUpdater{C: ctrs, Log: log, Hour: 4}
 		go images.Run(ctx)
 	}
 	if _, err := exec.LookPath("virsh"); err == nil {
@@ -137,7 +137,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 	// the CCCP server is (ADR 0017).
 	cccp := cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)
 
-	backup := &vardbackup.Backup{
+	backup := &hostbackup.Backup{
 		Restic:    filepath.Join(serviceRootfs, "restic"),
 		Container: ctrBinary,
 		Runtime:   rt,
@@ -151,7 +151,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 
 	// The host's own firewall (ADR 0016). It is loaded after pairing, so that
 	// the pairing port is open until then.
-	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json"), Dirigent: localCode != ""}
+	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json"), Conductor: localCode != ""}
 	if _, err := exec.LookPath("nft"); err == nil {
 		if c, ok := rt[agentapi.Container]; ok {
 			if list, err := c.List(ctx); err == nil {
@@ -177,17 +177,17 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 	}
 	srv := &http.Server{
 		Addr: listen,
-		Handler: vardagent.Handler(apiRT, info, log, vardagent.WithMedia(&media.Store{Log: log}), vardagent.WithDisks(backupdisk.Exec), vardagent.WithReboot(osupdate.Reboot),
-			vardagent.WithProgram(&programuppdatering.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
+		Handler: hostagent.Handler(apiRT, info, log, hostagent.WithMedia(&media.Store{Log: log}), hostagent.WithDisks(backupdisk.Exec), hostagent.WithReboot(osupdate.Reboot),
+			hostagent.WithProgram(&programupdate.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
 				// systemd starts the host agent again with the new programs (Restart=always).
 				os.Exit(0)
-			}), vardagent.WithBackup(backup), vardagent.WithFirewall(hostfw.List), vardagent.WithLogging(func(l agentapi.Logging) error {
+			}), hostagent.WithBackup(backup), hostagent.WithFirewall(hostfw.List), hostagent.WithLogging(func(l agentapi.Logging) error {
 				err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 				if err == nil {
 					go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()
 				}
 				return err
-			}), vardagent.WithCCCP(func(c agentapi.CCCP) error {
+			}), hostagent.WithCCCP(func(c agentapi.CCCP) error {
 				return cccp.Configure(cccpscan.Settings{Server: c.Server, Token: c.Token, CA: c.CA, Address: c.Address})
 			})),
 		TLSConfig:         tlsConf,
@@ -229,7 +229,7 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string, loca
 	}
 	h := &pairing.Host{Dir: dir, Hostname: hostname, Log: log, OnCode: func(code string) {
 		if localCode != "" {
-			if err := roll.WriteCode(localCode, code); err != nil {
+			if err := role.WriteCode(localCode, code); err != nil {
 				log.Warn("cannot leave the pairing code for the conductor", "error", err)
 			}
 			banner.Write(os.Stderr, ttys, banner.Box(

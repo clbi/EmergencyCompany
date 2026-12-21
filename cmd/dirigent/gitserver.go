@@ -21,7 +21,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
-	"github.com/clbi/emergencycompany/internal/miljo"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/gitserver"
 	"github.com/clbi/emergencycompany/internal/services/vault"
@@ -31,7 +31,7 @@ import (
 const (
 	gitOrg      = "foretaget"
 	gitRepo     = "miljo"
-	gitFjarrFil = "miljo-fjarr.json"
+	gitRemoteFile = "miljo-fjarr.json"
 	// gitStatusContext is the name of the conductor's commit status (#152). It
 	// is required by the protection of main, so it keeps its Swedish name.
 	gitStatusContext = "dirigenten"
@@ -43,9 +43,9 @@ func gitRedirect(s *conductor.Site) string {
 	return "https://" + s.Name(conductor.SvcGit) + "/user/oauth2/id/callback"
 }
 
-// fjarrFil is what the conductor remembers about the git server. The password
+// remoteFile is what the conductor remembers about the git server. The password
 // is among the secrets.
-type fjarrFil struct {
+type remoteFile struct {
 	// URL is the repo's address with the git server's IP address, which the
 	// conductor reaches without the company's DNS. The certificate has the address.
 	URL string `json:"url"`
@@ -59,24 +59,24 @@ type fjarrFil struct {
 type remoteState struct {
 	mu      sync.Mutex
 	Web     string    `json:"web,omitempty"`
-	Senast  time.Time `json:"senast,omitzero"`
-	Fel     string    `json:"fel,omitempty"`
-	Fore    bool      `json:"fore"` // local commits not sent yet
-	Krockar []string  `json:"krockar,omitempty"`
+	Last  time.Time `json:"senast,omitzero"`
+	Errors     string    `json:"fel,omitempty"`
+	Before    bool      `json:"fore"` // local commits not sent yet
+	Conflicts []string  `json:"krockar,omitempty"`
 }
 
 func (r *remoteState) snapshot() map[string]any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return map[string]any{"web": r.Web, "senast": r.Senast, "fel": r.Fel, "fore": r.Fore, "krockar": r.Krockar}
+	return map[string]any{"web": r.Web, "senast": r.Last, "fel": r.Errors, "fore": r.Before, "krockar": r.Conflicts}
 }
 
-func (m *miljoStore) loadFjarr() (*fjarrFil, *miljo.Fjarr) {
-	b, err := os.ReadFile(filepath.Join(m.env.StateDir, gitFjarrFil))
+func (m *envStore) loadRemote() (*remoteFile, *company.Remote) {
+	b, err := os.ReadFile(filepath.Join(m.env.StateDir, gitRemoteFile))
 	if err != nil {
 		return nil, nil
 	}
-	var f fjarrFil
+	var f remoteFile
 	if json.Unmarshal(b, &f) != nil || f.URL == "" {
 		return nil, nil
 	}
@@ -84,17 +84,17 @@ func (m *miljoStore) loadFjarr() (*fjarrFil, *miljo.Fjarr) {
 	if m.env.Secrets != nil {
 		pw = m.env.Secrets.value("git.dirigenten")
 	}
-	return &f, &miljo.Fjarr{URL: f.URL, Anvandare: gitserver.DirigentUser, Losenord: pw,
+	return &f, &company.Remote{URL: f.URL, Users: gitserver.ConductorUser, Password: pw,
 		CAFile: filepath.Join(m.env.StateDir, companyCAFile)}
 }
 
-func (m *miljoStore) saveFjarr(f fjarrFil) error {
+func (m *envStore) saveRemote(f remoteFile) error {
 	b, _ := json.MarshalIndent(f, "", "  ")
-	return os.WriteFile(filepath.Join(m.env.StateDir, gitFjarrFil), b, 0o600)
+	return os.WriteFile(filepath.Join(m.env.StateDir, gitRemoteFile), b, 0o600)
 }
 
 // KickRemote asks the conductor to keep the repo in step with the git server now.
-func (m *miljoStore) KickRemote() {
+func (m *envStore) KickRemote() {
 	select {
 	case m.kickRemote <- struct{}{}:
 	default:
@@ -104,7 +104,7 @@ func (m *miljoStore) KickRemote() {
 // RunRemote keeps the repo in step with the git server: at every change, when
 // the git server sends a webhook and every minute. If the git server is down,
 // the conductor's commits stay locally until it is up again.
-func (m *miljoStore) RunRemote(ctx context.Context) {
+func (m *envStore) RunRemote(ctx context.Context) {
 	for {
 		if err := m.remoteSync(ctx); err != nil && ctx.Err() == nil {
 			m.log.Warn("the environment repo is out of step with the git server", "error", err)
@@ -120,8 +120,8 @@ func (m *miljoStore) RunRemote(ctx context.Context) {
 
 // remoteSync fetches main from the git server and sends the conductor's own
 // commits there. If both have changed, the conductor's commits are redone on top of the git server's.
-func (m *miljoStore) remoteSync(ctx context.Context) error {
-	ff, fj := m.loadFjarr()
+func (m *envStore) remoteSync(ctx context.Context) error {
+	ff, fj := m.loadRemote()
 	if fj == nil {
 		return nil
 	}
@@ -132,29 +132,29 @@ func (m *miljoStore) remoteSync(ctx context.Context) error {
 	m.remote.mu.Lock()
 	defer m.remote.mu.Unlock()
 	if err != nil {
-		m.remote.Fel = err.Error()
+		m.remote.Errors = err.Error()
 	} else {
-		m.remote.Fel, m.remote.Senast = "", m.now()
+		m.remote.Errors, m.remote.Last = "", m.now()
 	}
-	local, _ := m.repo.Head(ctx, miljo.Gren)
-	rem, _ := m.repo.Head(ctx, miljo.RemoteMain)
-	m.remote.Fore = local != rem && (rem == "" || m.repo.IsAncestor(ctx, rem, local) || !m.repo.IsAncestor(ctx, local, rem))
+	local, _ := m.repo.Head(ctx, company.Branch)
+	rem, _ := m.repo.Head(ctx, company.RemoteMain)
+	m.remote.Before = local != rem && (rem == "" || m.repo.IsAncestor(ctx, rem, local) || !m.repo.IsAncestor(ctx, local, rem))
 	return err
 }
 
-func (m *miljoStore) remoteSyncLocked(ctx context.Context, fj *miljo.Fjarr) error {
+func (m *envStore) remoteSyncLocked(ctx context.Context, fj *company.Remote) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.repo.Fetch(ctx, *fj); err != nil {
 		return fmt.Errorf("the Git server is not responding: %w", err)
 	}
-	local, err := m.repo.Head(ctx, miljo.Gren)
+	local, err := m.repo.Head(ctx, company.Branch)
 	if err != nil {
 		return err
 	}
-	rem, err := m.repo.Head(ctx, miljo.RemoteMain)
+	rem, err := m.repo.Head(ctx, company.RemoteMain)
 	switch {
-	case errors.Is(err, miljo.ErrTomt):
+	case errors.Is(err, company.ErrEmpty):
 		// The repo on the git server is empty: the conductor's repo is sent there.
 		return m.repo.Push(ctx, *fj)
 	case err != nil:
@@ -163,7 +163,7 @@ func (m *miljoStore) remoteSyncLocked(ctx context.Context, fj *miljo.Fjarr) erro
 		return nil
 	case m.repo.IsAncestor(ctx, local, rem):
 		// Someone has merged to main: main follows the git server and is reconciled.
-		if err := m.repo.MoveRef(ctx, "refs/heads/"+miljo.Gren, rem, local); err != nil {
+		if err := m.repo.MoveRef(ctx, "refs/heads/"+company.Branch, rem, local); err != nil {
 			return err
 		}
 		m.Kick()
@@ -178,14 +178,14 @@ func (m *miljoStore) remoteSyncLocked(ctx context.Context, fj *miljo.Fjarr) erro
 	if len(skipped) > 0 {
 		var names []string
 		for _, c := range skipped {
-			names = append(names, c.Rubrik)
-			m.log.Error("the change in the GUI collided with a change on the git server", "commit", c.Hash[:12], "change", c.Rubrik, "by", c.Forfattare)
+			names = append(names, c.Subject)
+			m.log.Error("the change in the GUI collided with a change on the git server", "commit", c.Hash[:12], "change", c.Subject, "by", c.Author)
 		}
 		m.remote.mu.Lock()
-		m.remote.Krockar = append(m.remote.Krockar, names...)
+		m.remote.Conflicts = append(m.remote.Conflicts, names...)
 		m.remote.mu.Unlock()
 	}
-	if err := m.repo.MoveRef(ctx, "refs/heads/"+miljo.Gren, head, local); err != nil {
+	if err := m.repo.MoveRef(ctx, "refs/heads/"+company.Branch, head, local); err != nil {
 		return err
 	}
 	m.Kick()
@@ -194,7 +194,7 @@ func (m *miljoStore) remoteSyncLocked(ctx context.Context, fj *miljo.Fjarr) erro
 
 // webhook receives the git server's messages about changed branches and pull
 // requests. It requires no sign-in but is signed with a secret.
-func (m *miljoStore) webhook() http.Handler {
+func (m *envStore) webhook() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
 		if err != nil {
@@ -236,13 +236,13 @@ func (m *miljoStore) webhook() http.Handler {
 				http.Error(w, "invalid", http.StatusBadRequest)
 				return
 			}
-			if p.Ref == "refs/heads/"+miljo.Gren && p.Pusher.Login != gitserver.DirigentUser && len(p.After) >= 12 {
+			if p.Ref == "refs/heads/"+company.Branch && p.Pusher.Login != gitserver.ConductorUser && len(p.After) >= 12 {
 				// Only pull requests can be merged to main (and the conductor
 				// writes there). Every such change is logged in socd.
 				m.log.Info("environment changed on the git server", "by", p.Pusher.Login, "commit", p.After[:12],
 					"change", strings.SplitN(strings.TrimSpace(p.HeadCommit.Message), "\n", 2)[0])
 			}
-			if p.Ref != "refs/heads/"+miljo.Gren && strings.HasPrefix(p.Ref, "refs/heads/") && commitRE.MatchString(p.After) &&
+			if p.Ref != "refs/heads/"+company.Branch && strings.HasPrefix(p.Ref, "refs/heads/") && commitRE.MatchString(p.After) &&
 				strings.Trim(p.After, "0") != "" {
 				go func() {
 					if err := m.reviewBranch(context.WithoutCancel(r.Context()), p.After); err != nil {
@@ -305,9 +305,9 @@ func (f *forgejoAPI) do(ctx context.Context, method, path string, in, out any) e
 // setupForgejo creates the organisation with the team for the administrators,
 // the environment repo, the protection of main and the webhook to the
 // conductor. It can run several times.
-func setupForgejo(ctx context.Context, api *forgejoAPI, company, adminTeam, hookURL, hookSecret string) error {
+func setupForgejo(ctx context.Context, api *forgejoAPI, companyName, adminTeam, hookURL, hookSecret string) error {
 	if err := api.do(ctx, http.MethodGet, "/orgs/"+gitOrg, nil, nil); errors.Is(err, errNotFound) {
-		if err := api.do(ctx, http.MethodPost, "/orgs", map[string]any{"username": gitOrg, "full_name": company,
+		if err := api.do(ctx, http.MethodPost, "/orgs", map[string]any{"username": gitOrg, "full_name": companyName,
 			"visibility": "limited", "repo_admin_change_team_access": false}, nil); err != nil {
 			return err
 		}
@@ -336,8 +336,8 @@ func setupForgejo(ctx context.Context, api *forgejoAPI, company, adminTeam, hook
 	repo := "/repos/" + gitOrg + "/" + gitRepo
 	if err := api.do(ctx, http.MethodGet, repo, nil, nil); errors.Is(err, errNotFound) {
 		if err := api.do(ctx, http.MethodPost, "/orgs/"+gitOrg+"/repos", map[string]any{"name": gitRepo,
-			"description": "The company's desired environment (foretaget.yaml). Change it with a pull request.",
-			"private":     false, "default_branch": miljo.Gren, "auto_init": false}, nil); err != nil {
+			"description": "The companyName's desired environment (foretaget.yaml). Change it with a pull request.",
+			"private":     false, "default_branch": company.Branch, "auto_init": false}, nil); err != nil {
 			return err
 		}
 	} else if err != nil {
@@ -373,11 +373,11 @@ func setupForgejo(ctx context.Context, api *forgejoAPI, company, adminTeam, hook
 // main, and requires the conductor's review to be green (#152).
 func protectMain(ctx context.Context, api *forgejoAPI) error {
 	repo := "/repos/" + gitOrg + "/" + gitRepo
-	rule := map[string]any{"branch_name": miljo.Gren, "rule_name": miljo.Gren,
-		"enable_push": true, "enable_push_whitelist": true, "push_whitelist_usernames": []string{gitserver.DirigentUser},
+	rule := map[string]any{"branch_name": company.Branch, "rule_name": company.Branch,
+		"enable_push": true, "enable_push_whitelist": true, "push_whitelist_usernames": []string{gitserver.ConductorUser},
 		"enable_status_check": true, "status_check_contexts": []string{gitStatusContext},
 		"block_on_outdated_branch": true}
-	err := api.do(ctx, http.MethodGet, repo+"/branch_protections/"+miljo.Gren, nil, nil)
+	err := api.do(ctx, http.MethodGet, repo+"/branch_protections/"+company.Branch, nil, nil)
 	switch {
 	case errors.Is(err, errNotFound):
 		return api.do(ctx, http.MethodPost, repo+"/branch_protections", rule, nil)
@@ -385,7 +385,7 @@ func protectMain(ctx context.Context, api *forgejoAPI) error {
 		return err
 	}
 	delete(rule, "branch_name")
-	return api.do(ctx, http.MethodPatch, repo+"/branch_protections/"+miljo.Gren, rule, nil)
+	return api.do(ctx, http.MethodPatch, repo+"/branch_protections/"+company.Branch, rule, nil)
 }
 
 // webhookURL is the conductor's address in the company network, where the
@@ -410,7 +410,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	if env.Miljo == nil {
+	if env.Env == nil {
 		return errors.New("the environment repo does not exist on the conductor (git is missing)")
 	}
 	ip := s.Svc(conductor.SvcGit)
@@ -431,7 +431,7 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	cfg := gitserver.Config{Name: s.Company, Domain: s.Name(conductor.SvcGit), Issuer: s.Issuer(), ClientID: "git",
-		AdminGroup: conductor.AdminGroup, Org: gitOrg, DirigentEmail: gitserver.DirigentUser + "@" + s.Domain,
+		AdminGroup: conductor.AdminGroup, Org: gitOrg, ConductorEmail: gitserver.ConductorUser + "@" + s.Domain,
 		WebhookHosts: []string{dirigentIP}}
 	img := env.Images["forgejo"]
 	if img == "" {
@@ -450,25 +450,25 @@ func (env *Env) gitStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	api := &forgejoAPI{base: web + "/api/v1", user: gitserver.DirigentUser, pw: pw, hc: hc}
+	api := &forgejoAPI{base: web + "/api/v1", user: gitserver.ConductorUser, pw: pw, hc: hc}
 	sc.Progress(0.6, "creating the environment repo and the webhook to the conductor")
 	if err := setupForgejo(ctx, api, s.Company, conductor.AdminGroup, hookURL, hookSecret); err != nil {
 		return err
 	}
-	if err := env.Miljo.saveFjarr(fjarrFil{URL: "https://" + ip + "/" + gitOrg + "/" + gitRepo + ".git", API: "https://" + ip + "/api/v1", Web: web}); err != nil {
+	if err := env.Env.saveRemote(remoteFile{URL: "https://" + ip + "/" + gitOrg + "/" + gitRepo + ".git", API: "https://" + ip + "/api/v1", Web: web}); err != nil {
 		return err
 	}
 	sc.Progress(0.7, "sending the environment repo to the Git server")
-	if _, err := env.Miljo.SyncPlan(ctx); err != nil {
+	if _, err := env.Env.SyncPlan(ctx); err != nil {
 		return err
 	}
-	if err := env.Miljo.remoteSync(ctx); err != nil {
+	if err := env.Env.remoteSync(ctx); err != nil {
 		return err
 	}
 	if err := protectMain(ctx, api); err != nil {
 		return err
 	}
-	if err := env.vaultPut(ctx, s, "delat/git", vault.Entry{Title: "Git server (the conductor's account)", Username: gitserver.DirigentUser, Value: pw,
+	if err := env.vaultPut(ctx, s, "delat/git", vault.Entry{Title: "Git server (the conductor's account)", Username: gitserver.ConductorUser, Value: pw,
 		URL: web, Note: "Sign in with a passkey via the sign-in service. The group " + conductor.AdminGroup + " may write in the environment repo. The conductor's account is used by the conductor and is a fallback if the sign-in service does not work.",
 		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
 		return err

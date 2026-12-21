@@ -22,7 +22,7 @@ import (
 type Env struct {
 	Hosts     *hosts.Registry
 	Discovery *pairing.Discovery
-	Katalog   *katalog
+	Directory   *directory
 	Secrets   *secretStore
 	StateDir  string
 	// GUIURLs gives the addresses the conductor's GUI is reached on, for OIDC returns.
@@ -42,9 +42,9 @@ type Env struct {
 	Plan planView
 	// hostNotes is what has happened with hosts paired from the Computers page.
 	hostNotes hostNotes
-	// SammaMaskin is set when the conductor runs on the same machine as the
+	// SameMachine is set when the conductor runs on the same machine as the
 	// host (ADR 0023). Nil otherwise.
-	SammaMaskin *sammaMaskin
+	SameMachine *sameMachine
 	// LocalAddrs gives the conductor's own addresses in the company network. Nil
 	// in tests means the conductor's address is not checked.
 	LocalAddrs func() []netip.Prefix
@@ -61,8 +61,8 @@ type Env struct {
 	LocalUpdates func() agentapi.UpdateStatus
 	// Programs are new versions of our programs from the release (ADR 0021).
 	Programs *programUpdates
-	// Miljo is the company description in the environment repo (ADR 0022). Nil in tests.
-	Miljo *miljoStore
+	// Env is the company description in the environment repo (ADR 0022). Nil in tests.
+	Env *envStore
 	// restoring is the backup disk served to the hosts while the whole company
 	// is restored.
 	restoring restorer
@@ -164,7 +164,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, append(append(append(phase3Steps(env), env.M365.Steps()...), filserverSteps(env)...), backupSteps(env)...)...)
+	}, append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...)...)
 	return addPlacementReads(withWindows(env, steps))
 }
 

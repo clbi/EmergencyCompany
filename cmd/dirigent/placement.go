@@ -16,10 +16,10 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/backupstatus"
 	"github.com/clbi/emergencycompany/internal/conductor"
-	"github.com/clbi/emergencycompany/internal/miljo"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/addresses"
-	"github.com/clbi/emergencycompany/internal/vardbackup"
+	"github.com/clbi/emergencycompany/internal/hostbackup"
 )
 
 // movable is a service that foretaget.yaml can place on any host (ADR 0024).
@@ -33,7 +33,7 @@ type movable struct {
 	workloads []string
 }
 
-// movables are the services in miljo.MovableServices, in the same order.
+// movables are the services in company.MovableServices, in the same order.
 var movables = []movable{
 	{"pki", conductor.SvcPKI, []string{"pki"}},
 	{"idp", conductor.SvcID, []string{"idp"}},
@@ -420,14 +420,14 @@ func (env *Env) restoreMove(ctx context.Context, sc *plan.StepContext, s *conduc
 // restoreMoveBefore restores a moved workload whose data is files before it
 // starts; restoreMoveAfter restores a database once it has started.
 func (env *Env) restoreMoveBefore(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload, m *movedWorkload) error {
-	if m == nil || vardbackup.MethodFor(w.Name) == agentapi.BackupPgDump {
+	if m == nil || hostbackup.MethodFor(w.Name) == agentapi.BackupPgDump {
 		return nil
 	}
 	return env.restoreMove(ctx, sc, s, m)
 }
 
 func (env *Env) restoreMoveAfter(ctx context.Context, sc *plan.StepContext, s *conductor.Site, w agentapi.Workload, m *movedWorkload) error {
-	if m == nil || vardbackup.MethodFor(w.Name) != agentapi.BackupPgDump {
+	if m == nil || hostbackup.MethodFor(w.Name) != agentapi.BackupPgDump {
 		return nil
 	}
 	// The database takes a while to start the first time.
@@ -492,7 +492,7 @@ func (env *Env) purgeMoved(ctx context.Context, log *slog.Logger, now time.Time)
 
 // exportPlacement lists, for the file, the movable services that run on each
 // host. A service that does not run anywhere keeps the place it had in base.
-func (env *Env) exportPlacement(ctx context.Context, base *miljo.Foretaget, hosts []miljo.Vard) []miljo.Vard {
+func (env *Env) exportPlacement(ctx context.Context, base *company.Description, hosts []company.Host) []company.Host {
 	placementsMu.Lock()
 	p, err := env.loadPlacements()
 	placementsMu.Unlock()
@@ -516,8 +516,8 @@ func (env *Env) exportPlacement(ctx context.Context, base *miljo.Foretaget, host
 		}
 	}
 	for i := range hosts {
-		hosts[i].Tjanster = at[hosts[i].Namn]
-		slices.Sort(hosts[i].Tjanster)
+		hosts[i].Services = at[hosts[i].Name]
+		slices.Sort(hosts[i].Services)
 	}
 	return hosts
 }

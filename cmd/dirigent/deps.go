@@ -77,7 +77,7 @@ func (d capabilityDeps) UpdateDNS(ctx context.Context, sc *plan.StepContext) err
 	return d.env.dns(ctx, sc)
 }
 
-func (d capabilityDeps) Directory() (useradmin.Directory, error) { return d.env.Katalog.Directory() }
+func (d capabilityDeps) Directory() (useradmin.Directory, error) { return d.env.Directory.Directory() }
 
 // Company is what the phone profiles say about the company, once the VPN is running.
 func (d capabilityDeps) Company() (phoneprofile.Company, error) {
@@ -93,7 +93,7 @@ func (d capabilityDeps) Company() (phoneprofile.Company, error) {
 }
 
 func (d capabilityDeps) User(ctx context.Context, uid string) (ldap.User, error) {
-	dir, err := d.env.Katalog.Directory()
+	dir, err := d.env.Directory.Directory()
 	if err != nil {
 		return ldap.User{}, err
 	}

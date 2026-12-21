@@ -35,8 +35,8 @@ const (
 	gitGID = 1000
 )
 
-// DirigentUser is the conductor's account on the git server.
-const DirigentUser = "dirigenten"
+// ConductorUser is the conductor's account on the git server.
+const ConductorUser = "dirigenten"
 
 // Config is the service's configuration. /etc/ec also holds tls.crt, tls.key,
 // ca.crt (the company's CA, for the identity service), client-secret (OIDC) and
@@ -54,8 +54,8 @@ type Config struct {
 	AdminGroup string `json:"adminGroup"`
 	// Org is the organisation that holds the environment repo.
 	Org string `json:"org"`
-	// DirigentEmail is the conductor account's email address.
-	DirigentEmail string `json:"dirigentEmail"`
+	// ConductorEmail is the conductor account's email address.
+	ConductorEmail string `json:"dirigentEmail"`
 	// WebhookHosts are the addresses webhooks may go to (the conductor).
 	WebhookHosts []string `json:"webhookHosts,omitempty"`
 }
@@ -69,8 +69,8 @@ func (c *Config) validate() error {
 	case c.Org == "" || c.AdminGroup == "":
 		return errors.New("org and adminGroup are required")
 	}
-	if c.DirigentEmail == "" {
-		c.DirigentEmail = DirigentUser + "@" + strings.TrimPrefix(c.Domain, "git.")
+	if c.ConductorEmail == "" {
+		c.ConductorEmail = ConductorUser + "@" + strings.TrimPrefix(c.Domain, "git.")
 	}
 	if c.Name == "" {
 		c.Name = "Environment repo"
@@ -230,15 +230,15 @@ func Setup(ctx context.Context, f *Forgejo, cfg Config, clientSecret, dirigentPa
 	if err != nil {
 		return err
 	}
-	if hasRow(users, 1, DirigentUser) {
-		if _, err := f.Cmd(ctx, "admin", "user", "change-password", "--username", DirigentUser,
+	if hasRow(users, 1, ConductorUser) {
+		if _, err := f.Cmd(ctx, "admin", "user", "change-password", "--username", ConductorUser,
 			"--password", dirigentPassword, "--must-change-password=false"); err != nil {
 			return err
 		}
 	} else {
 		log.Info("creating the conductor's account on the git server")
-		if _, err := f.Cmd(ctx, "admin", "user", "create", "--username", DirigentUser, "--password", dirigentPassword,
-			"--email", cfg.DirigentEmail, "--admin", "--must-change-password=false"); err != nil {
+		if _, err := f.Cmd(ctx, "admin", "user", "create", "--username", ConductorUser, "--password", dirigentPassword,
+			"--email", cfg.ConductorEmail, "--admin", "--must-change-password=false"); err != nil {
 			return err
 		}
 	}

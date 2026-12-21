@@ -11,7 +11,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/pki"
-	"github.com/clbi/emergencycompany/internal/vardagent"
+	"github.com/clbi/emergencycompany/internal/hostagent"
 )
 
 func freeAddr(t *testing.T) string {
@@ -73,7 +73,7 @@ func TestPairingEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewUnstartedServer(vardagent.Handler(nil, func() agentapi.HostInfo { return agentapi.HostInfo{Hostname: "vard1"} }, nil))
+	srv := httptest.NewUnstartedServer(hostagent.Handler(nil, func() agentapi.HostInfo { return agentapi.HostInfo{Hostname: "vard1"} }, nil))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{srvCert}, ClientCAs: ca.Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
 	srv.StartTLS()
 	defer srv.Close()

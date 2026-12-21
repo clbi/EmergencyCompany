@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**", "internal/services/filserver/**"]
+    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**", "internal/services/fileserver/**"]
   pull_request:
-    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**", "internal/services/filserver/**"]
+    paths: ["images/samba/**", ".github/workflows/samba-image.yml", "internal/services/sambaad/**", "internal/services/windeploy/**", "internal/services/fileserver/**"]
 
 jobs:
   samba:
@@ -31,8 +31,8 @@ jobs:
           docker run --rm -v "$PWD/windeploy.test:/windeploy.test:ro" samba-test /windeploy.test -test.v
       - name: The file server with real smbd
         run: |
-          CGO_ENABLED=0 go test -c -tags filserverintegration -o filserver.test ./internal/services/filserver
-          docker run --rm -v "$PWD/filserver.test:/filserver.test:ro" samba-test /filserver.test -test.v
+          CGO_ENABLED=0 go test -c -tags filserverintegration -o fileserver.test ./internal/services/fileserver
+          docker run --rm -v "$PWD/fileserver.test:/fileserver.test:ro" samba-test /fileserver.test -test.v
       - name: Publicera
         if: github.event_name != 'pull_request'
         run: |

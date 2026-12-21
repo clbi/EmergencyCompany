@@ -221,7 +221,7 @@ func (env *Env) remainingPeople(ctx context.Context, signIn remainingLink) []rem
 }
 
 func (env *Env) directoryContents(ctx context.Context) ([]ldap.User, []ldap.Group, error) {
-	d, err := env.Katalog.Directory()
+	d, err := env.Directory.Directory()
 	if err != nil {
 		return nil, nil, err
 	}
