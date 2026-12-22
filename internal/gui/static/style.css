@@ -107,3 +107,15 @@ button.small { font-size:.8rem; padding:.1rem .5rem; white-space:nowrap; }
   #dns td { border: 0; padding: .15rem 0; min-width: 0; }
 }
 .facts dd { min-width: 0; overflow-wrap: anywhere; }
+#test { align-items:center; }
+.verdict { font-weight:600; }
+.verdict.ok { color:var(--ok); } .verdict.warning { color:var(--ask); } .verdict.failed { color:var(--fail); }
+.checks { list-style:none; padding:0; margin:0; display:grid; gap:.5rem; }
+.check-item { background:var(--card); border-radius:.5rem; padding:.75rem 1rem; border-left:.3rem solid var(--muted); }
+.check-item.ok { border-color:var(--ok); } .check-item.warning { border-color:var(--ask); } .check-item.failed { border-color:var(--fail); }
+.check-item .row { display:flex; justify-content:space-between; gap:1rem; align-items:baseline; }
+.check-item .title { font-weight:600; }
+.check-item .state, .check-item.skipped .detail { font-size:.85rem; color:var(--muted); }
+.check-item .detail { font-size:.9rem; overflow-wrap:anywhere; }
+.check-item summary { cursor:pointer; font-size:.9rem; margin-top:.4rem; }
+.check-item details ol { margin:.25rem 0 0; padding-left:1.25rem; font-size:.9rem; display:grid; gap:.25rem; }

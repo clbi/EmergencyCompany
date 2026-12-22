@@ -132,6 +132,10 @@ _Avoid_: backup (about the export package), snapshot.
 A container image of the company's own choice that the conductor deploys, listed under `apps` in the company description and on the Apps page (ADR 0026). The services are what the product brings with it; an own app is what the company adds.
 _Avoid_: service, plugin.
 
+**Internet test** (_internettest_)
+The checks on the conductor's Internet page: the host tests its way out from the WAN card and outwards, and says what to try at the first thing that fails (ADR 0031).
+_Avoid_: speed test, ping.
+
 **Backup disk** (_backupdisk_)
 A USB disk labelled `EC-BACKUP-<n>` with an encrypted repository. At least two take turns: one sits in the backup host, the other is kept off site.
 

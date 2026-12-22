@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,10 @@ import (
 	"strconv"
 	"time"
 )
+
+// ErrUnknownCall means that the host agent is older than the conductor and
+// lacks what was asked for.
+var ErrUnknownCall = errors.New("the host agent does not know the request; it is older than the conductor and is updated in the maintenance window")
 
 // Client talks to a host agent.
 type Client struct {
@@ -181,6 +186,9 @@ func (c *Client) putSigned(ctx context.Context, path string, manifest, signature
 		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&e) == nil && e.Message != "" {
 			return &e
 		}
+		if resp.StatusCode == http.StatusNotFound {
+			return ErrUnknownCall
+		}
 		return fmt.Errorf("the host agent answered %s", resp.Status)
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
@@ -222,6 +230,9 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&e) == nil && e.Message != "" {
 			return &e
 		}
+		if resp.StatusCode == http.StatusNotFound {
+			return ErrUnknownCall
+		}
 		return fmt.Errorf("the host agent answered %s", resp.Status)
 	}
 	if out == nil || resp.StatusCode == http.StatusNoContent {
@@ -243,4 +254,12 @@ func (c *Client) Firewall(ctx context.Context) (Firewall, error) {
 	var f Firewall
 	err := c.do(ctx, http.MethodGet, "/v1/brandvagg", nil, &f)
 	return f, err
+}
+
+// InternetTest asks the host to test its way out to the internet through the
+// card wan. It can take up to half a minute.
+func (c *Client) InternetTest(ctx context.Context, wan string) (InternetTest, error) {
+	var t InternetTest
+	err := c.do(ctx, http.MethodPost, "/v1/internet-test", InternetTestRequest{WAN: wan}, &t)
+	return t, err
 }

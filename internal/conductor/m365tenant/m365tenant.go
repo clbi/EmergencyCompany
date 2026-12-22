@@ -294,7 +294,7 @@ func (cp *Capability) waitInternet(ctx context.Context, sc *plan.StepContext) er
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("the conductor cannot reach Microsoft (%v). Check that the conductor has the router's address (.1) as gateway and DNS and that the router reaches the internet through the WAN card, then try again", err)
+			return fmt.Errorf("the conductor cannot reach Microsoft (%v). Check that the conductor has the router's address (.1) as gateway and DNS and that the router reaches the internet through the WAN card (test it on the Internet page), then try again", err)
 		}
 		if first {
 			sc.Log.Info("waiting for internet for Microsoft 365", "error", err)

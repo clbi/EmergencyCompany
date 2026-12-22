@@ -140,6 +140,8 @@ func interfaceLabel(i agentapi.Interface) string {
 	}
 	if i.DefaultRoute {
 		l += " – has a route to the internet"
+	} else if i.NoCable {
+		l += " – no cable"
 	}
 	return l
 }
@@ -227,7 +229,7 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	wan, err := sc.Ask(ctx, plan.Question{
 		ID:      conductor.QWAN,
 		Prompt:  fmt.Sprintf("Which network card on %s goes to the internet (WAN)?", s.Host),
-		Help:    "Everything that comes in on this card is stopped by the firewall.",
+		Help:    "Everything that comes in on this card is stopped by the firewall. You can test a card on the Internet page before you answer.",
 		Choices: labels,
 		Default: wanDef,
 		Validate: func(v string) error {

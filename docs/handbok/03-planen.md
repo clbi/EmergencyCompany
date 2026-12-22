@@ -41,6 +41,8 @@ The conductor looks for hosts on the network. The step shows "looking for hosts 
 - **Which network card on … goes to the company's new network (LAN)?** The suggestion is the card the conductor reaches the host on. The computers are connected here and get their address via DHCP.
 - **Which network card on … goes to the internet (WAN)?** The suggestion is the card that has a route to the internet. Everything that comes in here is stopped by the firewall, except VPN (UDP 51820), email (TCP 25) if the company chose its own email server, and the receiver for collected packages (TCP 7446), which can be turned off on the Export package page. The card the conductor reaches the host on is refused, since it is on the company network.
 
+The **Internet** page tests the internet connection from a card on the host, also before you have answered. Use it if you are unsure which card is WAN; a card without a cable is marked *no cable* in the question.
+
 If the host has only one card the step fails with "the router needs two". Plug in a USB network adapter, restart the host and press **Try again**.
 
 After that **DNS**, **Time server (NTP)**, **User directory (LDAP)** and **DHCP** start without questions. The step **The network is ready** says which addresses the computers get.

@@ -1,6 +1,7 @@
 package hostnet
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,23 @@ func TestNameserversAndRoute(t *testing.T) {
 		"enp2s0\t00000000\t0100A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n")
 	if got := p.defaultRouteIface(); got != "enp2s0" {
 		t.Fatalf("default route: %q", got)
+	}
+	if r := p.DefaultRoutes(); len(r) != 1 || r[0].Gateway.String() != "192.168.0.1" || r[0].Metric != 100 {
+		t.Fatalf("default routes: %+v", r)
+	}
+	// The kernel uses the route with the lowest metric.
+	p.Route = write("route", "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"+
+		"enp2s0\t00000000\t0100A8C0\t0003\t0\t0\t1024\t00000000\t0\t0\t0\n"+
+		"br0\t00000000\t00000000\t0001\t0\t0\t100\t00000000\t0\t0\t0\n")
+	if r := p.DefaultRoutes(); len(r) != 2 || r[0].Iface != "br0" || r[0].Gateway.IsValid() {
+		t.Fatalf("default routes: %+v", r)
+	}
+}
+
+func TestNoCable(t *testing.T) {
+	// A card that is off is not the same as one without a cable.
+	if noCable(net.FlagUp|net.FlagRunning) || !noCable(net.FlagUp) || noCable(0) {
+		t.Fatal("wrong link")
 	}
 }
 

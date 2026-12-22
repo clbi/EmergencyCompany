@@ -253,6 +253,42 @@ type Interface struct {
 	Addresses    []string `json:"addresses,omitempty"` // IPv4 with prefix
 	Up           bool     `json:"up"`
 	DefaultRoute bool     `json:"defaultRoute,omitempty"`
+	// NoCable means that the card is on but has no link: no cable, or nothing
+	// switched on at the other end. False from an older host agent.
+	NoCable bool `json:"noCable,omitempty"`
+}
+
+// InternetTestRequest asks the host to test its way out to the internet
+// through the card WAN (POST /v1/internet-test, ADR 0031).
+type InternetTestRequest struct {
+	WAN string `json:"wan"`
+}
+
+// CheckState is how a check in the internet test went.
+type CheckState string
+
+// States for the checks in the internet test.
+const (
+	CheckOK      CheckState = "ok"
+	CheckWarning CheckState = "warning"
+	CheckFailed  CheckState = "failed"
+	CheckSkipped CheckState = "skipped"
+)
+
+// InternetCheck is one check in the internet test.
+type InternetCheck struct {
+	ID    string     `json:"id"`
+	Title string     `json:"title"`
+	State CheckState `json:"state"`
+	// Detail is what was seen, and Help what to try, the most likely first.
+	Detail string   `json:"detail,omitempty"`
+	Help   []string `json:"help,omitempty"`
+}
+
+// InternetTest is the result of the internet test, in the order the checks
+// depend on each other: the first one that failed is where to start.
+type InternetTest struct {
+	Checks []InternetCheck `json:"checks"`
 }
 
 // Logging tells where the host should send its logs (socd) and with which
