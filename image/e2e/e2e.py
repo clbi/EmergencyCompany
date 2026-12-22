@@ -600,12 +600,15 @@ def check_file():
     check("10.20.0.50" in ips, f"the DNS record in the file: intranat.{DOMAIN} -> {', '.join(ips) or '?'}")
 
     # A new reconciliation afterwards should not change anything.
-    a = wait_for(settled, "the reconciliation finishes", 600)
-    before = a["main"]
+    # The conductor writes down what the last steps changed a moment after the
+    # plan is done, so main must also have stood still for a while first.
+    before = wait_for(quiet, "the reconciliation finishes", 600)["main"]
     api("POST", "/api/miljo/avstam")
     time.sleep(5)
     a = api("GET", "/api/miljo/avstamningar")
     check(a["main"] == before == a["avstamd"], f"a new reconciliation changes nothing (main {a['main'][:12]}, reconciled {a['avstamd'][:12]})")
+    for c in api("GET", "/api/miljo/historik")[:3]:
+        info(f"commit {c['hash'][:12]} {c['tid']} {c['forfattare']}: {c['rubrik']}")
     steps = api("GET", "/api/steps")
     check(all(s["state"] == "done" for s in steps), "all steps are still done after the reconciliation")
     no_deviations()
@@ -616,6 +619,16 @@ def settled():
     a = api("GET", "/api/miljo/avstamningar")
     running = [x for x in a.get("lista") or [] if x.get("tillstand") == "running"]
     return a if a.get("main") and a["main"] == a.get("avstamd") and not running else None
+
+
+def quiet():
+    """settled, and main has not changed for ten seconds."""
+    a = settled()
+    if not a:
+        return None
+    time.sleep(10)
+    b = settled()
+    return b if b and b["main"] == a["main"] else None
 
 
 def no_deviations():
