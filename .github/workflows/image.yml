@@ -27,9 +27,11 @@ jobs:
           sudo apt-get install -y mkosi systemd-ukify systemd-boot systemd-repart kmod cpio zstd mtools dosfstools e2fsprogs bubblewrap skopeo
       - name: Bygg imagen
         run: |
-          (while sleep 2; do date +%T; df -h / /home/runner/.cache /tmp /var/tmp | sort -u; df -i /; free -m; \
-            for d in /home/runner/.cache/mkosi-workspace*; do sudo du -sh "$d"/.#* "$d"/repart-* "$d"/root "$d"/staging 2>/dev/null; done; done > /tmp/disk.log 2>&1) &
-          sudo env "PATH=$PATH" make image || { tail -120 /tmp/disk.log; mount | grep -v cgroup; sudo dmesg | tail -20; exit 1; }
+          lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS; sudo dmsetup table; sudo dmsetup status
+          (set +e; while sleep 5; do echo "$(date +%T) $(df -h / | tail -1) mem $(free -m | awk '/Mem/{print $7}') dm $(sudo dmsetup status | tr '\n' ' ')"; done > /tmp/disk.log 2>&1) &
+          r=0; sudo env "PATH=$PATH" make image || r=$?
+          awk 'NR%6==1' /tmp/disk.log; tail -8 /tmp/disk.log; sudo dmesg | grep -v audit | tail -30
+          exit $r
       - name: Storlek
         run: |
           ls -lh out/
