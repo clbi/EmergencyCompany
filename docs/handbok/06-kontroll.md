@@ -12,6 +12,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 
 - [ ] The computer gets an address in .100–.249 via DHCP, with gateway and DNS on the router (.1).
 - [ ] `nslookup id.<domain>` answers with .10 and `nslookup www.google.com` answers.
+- [ ] **Test the connection** on the conductor's **Internet** page says that the connection works.
 - [ ] Web pages on the internet can be opened.
 - [ ] From the internet (for example a phone on 4G) neither the conductor's GUI nor any service answers. Only the VPN is open.
 

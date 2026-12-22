@@ -5,11 +5,13 @@ package hostnet
 
 import (
 	"bufio"
+	"encoding/binary"
 	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
@@ -52,6 +54,7 @@ func (p Paths) Interfaces() ([]agentapi.Interface, error) {
 			MAC:          i.HardwareAddr.String(),
 			Up:           i.Flags&net.FlagUp != 0,
 			DefaultRoute: i.Name == def,
+			NoCable:      noCable(i.Flags),
 		}
 		addrs, _ := i.Addrs()
 		for _, a := range addrs {
@@ -79,19 +82,49 @@ func exists(p string) bool {
 	return err == nil
 }
 
-// defaultRouteIface returns the card with the IPv4 default route.
-func (p Paths) defaultRouteIface() string {
+// noCable says whether a card is on but has no link.
+func noCable(f net.Flags) bool { return f&net.FlagUp != 0 && f&net.FlagRunning == 0 }
+
+// Route is an IPv4 default route.
+type Route struct {
+	Iface string
+	// Gateway is invalid when the route goes straight out on the card.
+	Gateway netip.Addr
+	Metric  int
+}
+
+// DefaultRoutes returns the IPv4 default routes, the one that is used first.
+func (p Paths) DefaultRoutes() []Route {
 	f, err := os.Open(p.Route)
 	if err != nil {
-		return ""
+		return nil
 	}
 	defer func() { _ = f.Close() }()
+	var out []Route
 	s := bufio.NewScanner(f)
 	for s.Scan() {
 		fields := strings.Fields(s.Text())
-		if len(fields) >= 8 && fields[1] == "00000000" && fields[7] == "00000000" {
-			return fields[0]
+		if len(fields) < 8 || fields[1] != "00000000" || fields[7] != "00000000" {
+			continue
 		}
+		r := Route{Iface: fields[0]}
+		// The kernel prints the address in the machine's byte order.
+		if gw, err := strconv.ParseUint(fields[2], 16, 32); err == nil && gw != 0 {
+			var b [4]byte
+			binary.NativeEndian.PutUint32(b[:], uint32(gw))
+			r.Gateway = netip.AddrFrom4(b)
+		}
+		r.Metric, _ = strconv.Atoi(fields[6])
+		out = append(out, r)
+	}
+	sort.SliceStable(out, func(a, b int) bool { return out[a].Metric < out[b].Metric })
+	return out
+}
+
+// defaultRouteIface returns the card with the IPv4 default route.
+func (p Paths) defaultRouteIface() string {
+	if r := p.DefaultRoutes(); len(r) > 0 {
+		return r[0].Iface
 	}
 	return ""
 }

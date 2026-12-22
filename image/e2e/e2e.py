@@ -512,6 +512,7 @@ def main():
     pw = u["password"]
     info("anna.svensson has got a password via the GUI")
 
+    internet_test()
     client(pw)
     own_apps()
     secrets = browser(pw)
@@ -696,6 +697,18 @@ def remove_apps():
     out = ns("ec-adm", f"busybox nslookup demo.{DOMAIN} {ROUTER}", check=False)
     check(VARD_LAN not in out, f"demo.{DOMAIN} is gone from the DNS")
     no_deviations()
+
+
+def internet_test():
+    step("the Internet page: test from the host's WAN card and through the router")
+    r = api("POST", "/api/internet", {})
+    for c in r["checks"]:
+        info(f"{c['title']}: {c['state']} {c.get('detail', '')}")
+    # The rest depends on the internet outside the test.
+    got = {c["id"]: c["state"] for c in r["checks"]}
+    for c in ["cable", "address", "gateway"]:
+        check(got.get(c) == "ok", f"the internet test: {c} is {got.get(c)}")
+    check("router" in got and "company-dns" in got, "the internet test includes the router and the company's DNS")
 
 
 def client(pw):
