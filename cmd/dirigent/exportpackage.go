@@ -192,7 +192,8 @@ func reservedName(name string) bool {
 	case "gw", "dns", "ntp", "ldap", "radius", "_ldap._tcp", "_ldaps._tcp", "_ntp._udp":
 		return true
 	}
-	return slices.Contains(conductor.ServiceNames, conductor.ServiceName(name))
+	// An old mail server's name is kept: it may still be in use somewhere else.
+	return name != string(conductor.SvcMail) && slices.Contains(conductor.ServiceNames, conductor.ServiceName(name))
 }
 
 // addExportRecords adds the package's records to the zone, except names and

@@ -39,7 +39,7 @@ func unixSteps(env *Env, fileServer bool) []plan.Step {
 }
 
 // unixEnvironment is what the Mac and Linux computers learn about the network.
-func unixEnvironment(s *conductor.Site, ssid string, fileServer bool) clientapi.Environment {
+func unixEnvironment(s *conductor.Site, ssid string, fileServer, mail bool) clientapi.Environment {
 	e := clientapi.Environment{Links: []clientapi.Link{
 		{Name: "Intranet", URL: "https://" + s.Name(conductor.SvcIntranet)},
 		{Name: "Sign-in and passkeys", URL: "https://" + s.Name(conductor.SvcID)},
@@ -47,6 +47,9 @@ func unixEnvironment(s *conductor.Site, ssid string, fileServer bool) clientapi.
 		{Name: "Valv", URL: "https://" + s.Name(conductor.SvcVault)},
 		{Name: "VPN", URL: "https://" + s.Name(conductor.SvcVPN)},
 	}}
+	if mail {
+		e.Links = append(e.Links, clientapi.Link{Name: "Email", URL: "https://" + s.Name(conductor.SvcMail)})
+	}
 	if ssid != "" {
 		e.Wifi = &clientapi.Wifi{SSID: ssid, ServerName: s.Name(conductor.SvcRadius)}
 	}
@@ -91,7 +94,7 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	if err := env.deployIntranet(ctx, sc, s, ssid); err != nil {
 		return err
 	}
-	e := unixEnvironment(s, ssid, fileServer)
+	e := unixEnvironment(s, ssid, fileServer, env.mailOn())
 	hc, err := env.companyClient(s)
 	if err != nil {
 		return err

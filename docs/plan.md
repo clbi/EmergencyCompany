@@ -62,6 +62,10 @@ The whole desired environment is described in `company.yaml` in the environment 
 
 All machines that are deployed are hardened according to [ADR 0016](adr/0016-hardning.md) and measured with CCCP's `baseline` profile: the conductor and hosts already in the USB image, Windows, Mac and Linux clients with a hardening script from client management.
 
+## Email
+
+A company without Microsoft 365 can choose its own email server with a webmail in the plan ([ADR 0032](adr/0032-local-email.md)). It is ready when the plan is done; the Email page shows the DNS records that are left to add.
+
 ## Outside the plan for now
 
 - Print service

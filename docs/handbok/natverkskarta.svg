@@ -9,7 +9,7 @@
 </style></defs>
 <rect width="100%" height="100%" fill="#ffffff"/>
 <text x="30" y="40" class="h">EmergencyCompany – network map</text>
-<text x="30" y="62" class="sub">The default network 10.20.0.0/24. With another network each machine keeps the same last number (.1, .2, .3, .10–.20, .100–.249).</text>
+<text x="30" y="62" class="sub">The default network 10.20.0.0/24. With another network each machine keeps the same last number (.1, .2, .3, .10–.24, .100–.249).</text>
 <rect x="30" y="85" width="1220" height="120" rx="14" fill="#f3f0fa" stroke="#8a74c2" stroke-dasharray="6 4"/>
 <text x="50" y="110" class="t">Internet</text>
 <rect x="50" y="122" width="260" height="68" rx="8" fill="#fff" stroke="#8a74c2"/><text x="64" y="145" class="t">The internet provider</text><text x="64" y="165" class="s">gives the WAN card an address via DHCP</text><text x="64" y="182" class="s">(public or the provider's network)</text>
@@ -76,7 +76,7 @@
 <rect x="940" y="662" width="285" height="50" rx="8" fill="#fff" stroke="#2f6ea8"/>
 <text x="952" y="683" class="ip">10.20.0.21</text><text x="1065" y="683" class="t">cccp</text>
 <text x="952" y="702" class="s">The CCCP server (compliance)</text>
-<text x="640" y="728" class="s">The names become &lt;name&gt;.&lt;domain&gt; in DNS.</text>
+<text x="640" y="728" class="s">Also .22 git, .23 intranet and .24 mail (email server, if chosen). The names become &lt;name&gt;.&lt;domain&gt; in DNS.</text>
 <line x1="180" y1="732" x2="180" y2="790" stroke="#0b4f8a" stroke-width="3"/>
 <text x="192" y="762" class="s">The LAN card (br0)</text>
 <rect x="30" y="784" width="1220" height="12" rx="6" fill="#0b4f8a"/>
@@ -88,7 +88,7 @@
 <text x="64" y="917" class="s">gateway and DNS 10.20.0.1</text>
 <line x1="480" y1="790" x2="480" y2="830" stroke="#0b4f8a" stroke-width="2"/>
 <rect x="340" y="830" width="280" height="110" rx="10" fill="#fff" stroke="#777" stroke-width="1.6"/>
-<text x="354" y="854" class="t">Your own fixed addresses</text><text x="354" y="876" class="ip">10.20.0.4–.9 and .21–.99</text>
+<text x="354" y="854" class="t">Your own fixed addresses</text><text x="354" y="876" class="ip">10.20.0.4–.9 and .25–.99</text>
 <text x="354" y="898" class="s">printers, Wi-Fi access points</text>
 <text x="354" y="917" class="s">(set by hand)</text>
 <line x1="780" y1="790" x2="780" y2="830" stroke="#0b4f8a" stroke-width="2"/>

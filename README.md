@@ -25,7 +25,7 @@ It does **not**:
 - bring back old email or files; that is the job of the ordinary backup
 - replace an incident response team, the police report or the insurance company
 
-Email is only included if Microsoft 365 is chosen. Companies that have their email elsewhere can keep it there.
+Email is included if you choose it: Microsoft 365, or an email server of its own with a webmail, which needs a few DNS records. Companies that have their email elsewhere can keep it there.
 
 The environment is hardened from the first boot, installs its own security updates and is backed up every night once a backup disk is plugged in. It is therefore built to run for the weeks a recovery may take. Some small companies may choose to keep it, but that is a decision to make afterwards, in peace and quiet.
 
@@ -216,7 +216,7 @@ The host becomes the company's router and firewall and runs all services as cont
 |---|---|
 | Network | Firewall and router, DNS, DHCP, NTP, Wi-Fi with RADIUS, WireGuard VPN that is always up outside the office |
 | Identity | User directory (LDAP), sign-in with passkeys and SSO, internal PKI, secrets vault, Samba AD for Windows |
-| Collaboration | Mattermost chat, file server with one share per group, a crisis intranet with a contact list and a guide to the services, Microsoft 365 as an option |
+| Collaboration | Mattermost chat, file server with one share per group, a crisis intranet with a contact list and a guide to the services, email as an option: Microsoft 365 or an own server with webmail |
 | Computers and phones | Windows via network install or as a VM, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |
 | Security | Hardening according to CCCP's baseline, logs and alerts in socd, compliance auditing of all machines |
 | Backup | Nightly backup to a store that cannot be deleted, rotating backup disks, locked cloud copy, restore of everything from the USB stick |

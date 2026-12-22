@@ -36,6 +36,7 @@ type Description struct {
 	Wifi     Wifi     `yaml:"wifi,omitempty" json:"wifi,omitzero"`
 	Windows  Windows  `yaml:"windows,omitempty" json:"windows,omitzero"`
 	M365     M365     `yaml:"m365,omitempty" json:"m365,omitzero"`
+	Mail     Mail     `yaml:"mail,omitempty" json:"mail,omitzero"`
 	Backup   Backup   `yaml:"backup,omitempty" json:"backup,omitzero"`
 	// Clients is client management's policy for the company's computers.
 	// Without it client management keeps its default: automatic updates at 03:00.
@@ -132,6 +133,11 @@ type M365 struct {
 	// Passkey is whether the users sign in to Microsoft 365 with their
 	// passkey (the domain is federated to the identity service, ADR 0011).
 	Passkey string `yaml:"passkey,omitempty" json:"passkey,omitempty"`
+}
+
+// Mail is the company's own mail server (ADR 0032).
+type Mail struct {
+	Choice string `yaml:"choice,omitempty" json:"choice,omitempty"`
 }
 
 // Backup is the backup's schedule, cloud copy and disks.
@@ -279,6 +285,7 @@ var Answers = []Field{
 	{Question: "m365.license", Path: "m365.license", ref: func(f *Description) *string { return &f.M365.License }},
 	{Question: "m365.country", Path: "m365.country", ref: func(f *Description) *string { return &f.M365.Country }},
 	{Question: "m365.passkey", Path: "m365.passkey", ref: func(f *Description) *string { return &f.M365.Passkey }},
+	{Question: "mail.choice", Path: "mail.choice", ref: func(f *Description) *string { return &f.Mail.Choice }},
 	{Question: "windows.download", Path: "windows.download", ref: func(f *Description) *string { return &f.Windows.Download }},
 	{Question: "backup.cloud", Path: "backup.cloud", ref: func(f *Description) *string { return &f.Backup.Cloud }},
 	{Question: "backup.cloud.bucket", Path: "backup.bucket", ref: func(f *Description) *string { return &f.Backup.Bucket }},

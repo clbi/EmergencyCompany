@@ -78,7 +78,7 @@ func (env *Env) intranetConfig(s *conductor.Site, ssid string) (intranet.Config,
 	}
 	web := func(n conductor.ServiceName) string { return "https://" + s.Name(n) }
 	base := ldap.BaseDN(s.Domain)
-	return intranet.Config{
+	cfg := intranet.Config{
 		Listen: net.JoinHostPort(s.Svc(conductor.SvcIntranet), "443"),
 		Admin:  net.JoinHostPort(s.Svc(conductor.SvcIntranet), intranetAdminPort),
 		OIDC: &oidcclient.Config{Issuer: s.Issuer(), ClientID: "intranet", ClientSecret: sec,
@@ -92,5 +92,9 @@ func (env *Env) intranetConfig(s *conductor.Site, ssid string) (intranet.Config,
 			WiFi: ssid, WiFiServer: s.Name(conductor.SvcRadius),
 			Microsoft365: env.M365 != nil && env.M365.Store != nil && env.M365.Store.Get().Enabled,
 		},
-	}, nil
+	}
+	if env.mailOn() {
+		cfg.Guide.Mail, cfg.Guide.MailServer = web(conductor.SvcMail), s.Name(conductor.SvcMail)
+	}
+	return cfg, nil
 }

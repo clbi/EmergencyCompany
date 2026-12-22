@@ -65,7 +65,7 @@ func phase3Steps(env *Env) []plan.Step {
 		{ID: "socd", Title: "Logging and alerts (socd)", DependsOn: []string{"valv"}, Run: env.socdStep},
 		{ID: "cccp", Title: "Compliance and vulnerabilities (CCCP)", DependsOn: []string{"valv"}, Run: env.cccpCap().Step},
 		{ID: "git", Title: "Git server for the environment repo (Forgejo)", DependsOn: []string{"valv"}, Run: env.gitStep},
-		{ID: "intranet", Title: "Intranet with contact list", DependsOn: []string{"idp", "chatt", "vpn", "filserver", "m365val"}, Run: env.intranetStep},
+		{ID: "intranet", Title: "Intranet with contact list", DependsOn: []string{"idp", "chatt", "vpn", "filserver", "m365val", "mailchoice"}, Run: env.intranetStep},
 		{ID: "fas3klar", Title: "Sign-in and services are ready", DependsOn: []string{"klart", "radius", "vpn", "chatt", "socd", "cccp"}, Run: env.phase3Summary},
 	}
 }
@@ -245,15 +245,24 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
+	return env.deployIDP(ctx, sc, s)
+}
+
+// deployIDP starts the sign-in service on the site's host with the apps that
+// sign in through it.
+func (env *Env) deployIDP(ctx context.Context, sc *plan.StepContext, s *conductor.Site) error {
 	// Service account in the directory for lookups when someone signs in with a passkey.
 	pw, err := env.ldapAccount("idp")
 	if err != nil {
 		return err
 	}
-	// The intranet reads the contact list with an account of its own. It is
-	// added here too, so that the directory is only restarted once.
-	if _, err := env.ldapAccount("intranet"); err != nil {
-		return err
+	// The intranet and the mail server read the directory with accounts of
+	// their own. They are added here too, so that the directory is only
+	// restarted once.
+	for _, name := range []string{"intranet", "mail"} {
+		if _, err := env.ldapAccount(name); err != nil {
+			return err
+		}
 	}
 	sc.Progress(0.1, "adding the services' accounts to the directory")
 	if err := env.deployLDAP(ctx, sc, s); err != nil {
@@ -289,6 +298,7 @@ func (env *Env) idpStep(ctx context.Context, sc *plan.StepContext) error {
 		{"socd", "socd (logs and alerts)", []string{"https://" + s.Name(conductor.SvcSOC) + socdsvc.CallbackPath}, false, []string{conductor.AdminGroup}},
 		{"git", "the git server (environment repo)", []string{gitRedirect(s)}, false, nil},
 		{"intranet", "the intranet", []string{"https://" + s.Name(conductor.SvcIntranet) + "/oidc/callback"}, false, nil},
+		{"mail", "the webmail", []string{"https://" + s.Name(conductor.SvcMail) + "/oidc/callback"}, false, nil},
 	}
 	for _, a := range apps {
 		if len(a.redirects) == 0 {

@@ -55,6 +55,14 @@ func applyConn(c *nftables.Conn, r rules) error {
 		c.AddRule(&nftables.Rule{Table: ft, Chain: ch, Exprs: all})
 	}
 
+	// Nobody on the internet side addresses the LAN directly. It is stopped
+	// before Podman's DNAT, which would otherwise make a port that is published
+	// on a service address look like one that is meant for the internet.
+	raw := c.AddChain(&nftables.Chain{Name: "prerouting", Table: ft, Type: nftables.ChainTypeFilter,
+		Hooknum: nftables.ChainHookPrerouting, Priority: nftables.ChainPriorityMangle, Policy: &accept})
+	add(raw, iif(r.wan), []expr.Any{&expr.Meta{Key: expr.MetaKeyNFPROTO, Register: 1},
+		&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: []byte{unix.NFPROTO_IPV4}}}, daddrIn(r.lanAddr.Masked()), verdict(expr.VerdictDrop))
+
 	// input: from WAN only replies, ICMP, DHCP replies and openings are let in.
 	add(input, iif(r.wan), ctState(expr.CtStateBitESTABLISHED|expr.CtStateBitRELATED), verdict(expr.VerdictAccept))
 	add(input, iif(r.wan), ctState(expr.CtStateBitINVALID), verdict(expr.VerdictDrop))
@@ -68,11 +76,18 @@ func applyConn(c *nftables.Conn, r rules) error {
 	}
 	add(input, iif(r.wan), verdict(expr.VerdictDrop))
 
-	// forward: LAN out to WAN is allowed, WAN in only as replies or via DNAT.
+	// forward: LAN out to WAN is allowed, containers only to the ports they
+	// need, and WAN in only as replies or via DNAT.
 	add(fwd, iif(r.wan), ctState(expr.CtStateBitESTABLISHED|expr.CtStateBitRELATED), verdict(expr.VerdictAccept))
 	add(fwd, iif(r.wan), ctStatus(0x20 /* IPS_DST_NAT */), verdict(expr.VerdictAccept))
 	add(fwd, iif(r.wan), verdict(expr.VerdictDrop))
 	add(fwd, iif(r.lan), oif(r.wan), verdict(expr.VerdictAccept))
+	// The answers from a container whose port Podman has published.
+	add(fwd, oif(r.wan), ctState(expr.CtStateBitESTABLISHED), verdict(expr.VerdictAccept))
+	for _, o := range r.out {
+		p, _ := protoNum(o.Proto)
+		add(fwd, oif(r.wan), l4(p), dport(o.Port), verdict(expr.VerdictAccept))
+	}
 	add(fwd, oif(r.wan), verdict(expr.VerdictDrop))
 
 	// NAT (only IPv4).
@@ -153,11 +168,15 @@ func ctBits(key expr.CtKey, bits uint32) []expr.Any {
 func ctState(bits uint32) []expr.Any  { return ctBits(expr.CtKeySTATE, bits) }
 func ctStatus(bits uint32) []expr.Any { return ctBits(expr.CtKeySTATUS, bits) }
 
-func saddrIn(p netip.Prefix) []expr.Any {
+func saddrIn(p netip.Prefix) []expr.Any { return addrIn(p, 12) }
+func daddrIn(p netip.Prefix) []expr.Any { return addrIn(p, 16) }
+
+// addrIn compares the address at offset in the IPv4 header.
+func addrIn(p netip.Prefix, offset uint32) []expr.Any {
 	mask := net.CIDRMask(p.Bits(), 32)
 	addr := p.Addr().As4()
 	return []expr.Any{
-		&expr.Payload{DestRegister: 1, Base: expr.PayloadBaseNetworkHeader, Offset: 12, Len: 4},
+		&expr.Payload{DestRegister: 1, Base: expr.PayloadBaseNetworkHeader, Offset: offset, Len: 4},
 		&expr.Bitwise{SourceRegister: 1, DestRegister: 1, Len: 4, Mask: mask, Xor: make([]byte, 4)},
 		&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: addr[:]},
 	}

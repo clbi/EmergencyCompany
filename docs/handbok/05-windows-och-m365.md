@@ -90,3 +90,23 @@ The column *Programs* in the list of computers shows how many are installed, and
 ### Client management
 
 `https://klient.<domain>` keeps the computers up to date (Windows Update is installed automatically at 03:00) and installs the socd agent so that the computers' logs end up in socd. The computers also audit themselves with CCCP every day and send the report to `https://cccp.<domain>`. The computers are shown on the **Computers** page in the conductor's GUI with name, Windows version, last check-in, address, whether the socd agent is installed, when the last CCCP report was sent, which programs were installed, and errors. A computer that hasn't checked in for half an hour is marked red.
+
+## The company's own email
+
+If the company doesn't use Microsoft 365 it can have its own email server. Answer *Yes* to **Should the company have its own email server?** The plan sets everything up, and email inside the company works as soon as the step **Email server and webmail** is done.
+
+For email to and from others, open the page **Email**:
+
+1. Add the **DNS records** in the table at the domain's DNS provider. *Copy* gives the exact values. Remove the old MX records, otherwise some of the email still goes to the old server. Press **Check again** until all are *In place*.
+2. If the page says so, forward TCP 25 in the internet provider's router to the address given.
+3. Ask the internet provider to set the reverse name (PTR) of the company's public address to `mail.<domain>`. Many email servers refuse email without it.
+4. If *Email out* says *Blocked*, the internet provider stops outgoing email. Ask them to open it, or enter a relay under **Send through another email server**.
+5. Send a test email from the page, and answer it from outside.
+
+What the staff get:
+
+- The **webmail** at `https://mail.<domain>`, with the same passkey as everything else. The address is the one on the Users page, and `username@<domain>` always works too.
+- Every **group** has an address, `group@<domain>`. Its members see its mailbox under *Shared Folders* in the webmail. Email to `postmaster@` and `abuse@` goes to `admins`.
+- An **email program** or phone can use IMAP (`mail.<domain>`, port 993) and SMTP (port 465) with the whole address as the username and the password from the directory.
+
+The webmail and the email programs work on the company network and over the VPN, not from the internet. The mailboxes are in the nightly backup. Old email is not brought in. The conductor sends phone profiles from `noreply@<domain>`, which cannot be answered. If the answer is changed to *No* the server is stopped but the mailboxes stay on the host. The decisions are in [ADR 0032](../adr/0032-local-email.md).

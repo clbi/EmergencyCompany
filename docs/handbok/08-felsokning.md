@@ -37,12 +37,21 @@ The error messages of the conductor and the installer are in English.
 | "the router needs two" | The host has only one card. Plug in a USB network adapter, restart the host, **Try again**. |
 | LAN and WAN swapped | The computers get no address and internet doesn't get out. The answers can be changed under **Answered questions** as long as the router step is waiting or has failed. Once the router has finished, DNS, NTP and LDAP start right away with the same answers, and then the conductor and the host must be reinstalled. The plan refuses WAN on the card the conductor reaches the host on, which catches the most common mix-up. |
 | "the conductor was installed with the address …, which is not in …" | The answer to the network question doesn't contain the machines. Take the suggestion, which is the network from the installation. |
-| "… has the address …, which the router is to have", or a service or DHCP | The conductor or host was installed with .1, .10–.21 or an address in the DHCP range. Reinstall that machine with .2 or .3 respectively. |
+| "… has the address …, which the router is to have", or a service or DHCP | The conductor or host was installed with .1, .10–.24 or an address in the DHCP range. Reinstall that machine with .2 or .3 respectively. |
 | The conductor shows an address from the old or external network | The conductor has a second card with a cable that got an address via DHCP. Conductors installed from this version turn their other cards off. On an older installation, unplug that cable: the conductor reaches the internet via the router. |
 | "Pair host" stands still at "waiting for the host agent to start" | The conductor cannot reach the host agent on its LAN address. On a machine that is both conductor and host, installed from an older version, the LAN address only comes up when the LAN card has a cable with link: connect it to the switch and the step goes on by itself. The message shows the error after half a minute. Read the conductor's log under **Show the conductor's log** on the Computers page. |
 | Computers get no address | Are they on the new switch? Is there another DHCP server (a 4G router, the old network) on the same switch? |
-| "{service} does not start. Last lines of the log for {service}: …" | Read the log lines in the error, or the whole log on the Computers page. The most common cause is that an address in .10–.21 is already used by something else on the switch. |
+| "{service} does not start. Last lines of the log for {service}: …" | Read the log lines in the error, or the whole log on the Computers page. The most common cause is that an address in .10–.24 is already used by something else on the switch. |
 | Internet doesn't work for the computers | The WAN card has no address from the internet provider. Test the cable in an ordinary computer. A static WAN address is not supported yet. |
+
+## The company's own email
+
+| Symptom | Cause and remedy |
+|---|---|
+| Email from others doesn't arrive | On the **Email** page all DNS records are to be *In place*. If they are, TCP 25 doesn't reach the router: forward it in the internet provider's router, or ask the provider to open it. |
+| Email to others stays under *Waiting to be delivered* | The column *Latest problem* says why. "Blocked" under *Email out* means that the internet provider stops TCP 25: ask them to open it, or enter a relay at the bottom of the page. |
+| Email to others is refused or ends up as spam | SPF, DKIM and DMARC are to be *In place* and the reverse name (PTR) is to be `mail.<domain>`; the internet provider sets it. A new address may still be regarded as spam for the first weeks. A relay avoids it. |
+| The webmail doesn't open from home | It is only reachable on the company network and over the VPN. |
 
 ## Microsoft 365
 

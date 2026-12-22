@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,10 +35,12 @@ type fakeDeps struct {
 	ca      []byte
 	secrets map[string]string
 	devices []vpn.UserDevice
+	local   *LocalMail
 }
 
 func (f *fakeDeps) Company() (Company, error)             { return f.company, f.err }
 func (f *fakeDeps) CompanyCA() ([]byte, error)            { return f.ca, nil }
+func (f *fakeDeps) LocalMail() (*LocalMail, error)        { return f.local, nil }
 func (f *fakeDeps) SecretValue(n string) string           { return f.secrets[n] }
 func (f *fakeDeps) SetSecret(n, v string) (string, error) { f.secrets[n] = v; return v, nil }
 func (f *fakeDeps) User(_ context.Context, uid string) (ldap.User, error) {
@@ -356,6 +359,39 @@ func TestDevicesAndDeletedUser(t *testing.T) {
 	}
 	d.err = errors.New("no VPN yet")
 	if err := c.RemoveUser(context.Background(), "bo"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The company's own mail server is used when no other one is set.
+func TestLocalMail(t *testing.T) {
+	c, d, srv := setup(t)
+	if _, out := call(t, c, "GET", "/api/phones", nil); out["mailReady"] != false || out["localMail"] != false {
+		t.Fatalf("%v", out)
+	}
+	if err := c.TestLocal(t.Context(), "a@b.se"); err == nil {
+		t.Fatal("sent without a mail server")
+	}
+	host, port, _ := net.SplitHostPort(srv.addr)
+	n, _ := strconv.Atoi(port)
+	// The certificate is for example.com; the address is where it answers.
+	d.local = &LocalMail{Settings: MailSettings{Host: "example.com", Port: n, Username: "noreply@contoso.se", From: "noreply@contoso.se"},
+		Password: "pw", Address: host, TLS: c.TLS}
+	if _, out := call(t, c, "GET", "/api/phones", nil); out["mailReady"] != true || out["localMail"] != true {
+		t.Fatalf("%v", out)
+	}
+	if code, out := call(t, c, "POST", "/api/phones/mail/test", map[string]string{"to": "a@b.se"}); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	if got := <-srv.creds; got != "|noreply@contoso.se|pw" {
+		t.Fatal(got)
+	}
+	// Another one that is set takes over, but not for the test of our own.
+	call(t, c, "PUT", "/api/phones/mail", srv.settings("secret"))
+	if _, out := call(t, c, "GET", "/api/phones", nil); out["localMail"] != false {
+		t.Fatalf("%v", out)
+	}
+	if err := c.TestLocal(t.Context(), "a@b.se"); err != nil || <-srv.creds != "|noreply@contoso.se|pw" {
 		t.Fatal(err)
 	}
 }

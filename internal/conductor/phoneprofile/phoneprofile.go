@@ -35,6 +35,9 @@ type Deps interface {
 	CompanyCA() ([]byte, error)
 	SecretValue(name string) string
 	SetSecret(name, value string) (string, error)
+	// LocalMail is the company's own mail server (ADR 0032), or nil. It is used
+	// when no other mail server is set.
+	LocalMail() (*LocalMail, error)
 	User(ctx context.Context, uid string) (ldap.User, error)
 	// The users' own devices in the VPN.
 	Devices(ctx context.Context) ([]vpn.UserDevice, error)
@@ -112,18 +115,52 @@ func (c *Capability) saveSettings(s MailSettings, password string) error {
 	return os.Rename(c.Path+".tmp", c.Path)
 }
 
+// mailReady says whether there is a mail server to send through, and whether
+// it is the company's own.
+func (c *Capability) mailReady() (ready, local bool, err error) {
+	s, err := c.settings()
+	if err != nil || s.Host != "" {
+		return err == nil, false, err
+	}
+	l, err := c.Deps.LocalMail()
+	return l != nil, l != nil, err
+}
+
 func (c *Capability) mail(ctx context.Context, m message) error {
 	s, err := c.settings()
 	if err != nil {
 		return err
 	}
 	if s.Host == "" {
-		return badRequest("set up the mail server first, under Email for phone profiles")
+		return c.localMail(ctx, m)
 	}
-	if err := send(ctx, s, c.Deps.SecretValue(passwordSecret), c.TLS, m); err != nil {
+	if err := send(ctx, s, "", c.Deps.SecretValue(passwordSecret), c.TLS, m); err != nil {
 		return fmt.Errorf("the email could not be sent: %w", err)
 	}
 	return nil
+}
+
+func (c *Capability) localMail(ctx context.Context, m message) error {
+	l, err := c.Deps.LocalMail()
+	if err != nil {
+		return err
+	}
+	if l == nil {
+		return badRequest("set up the mail server first, under Email for phone profiles")
+	}
+	if err := send(ctx, l.Settings, l.Address, l.Password, l.TLS, m); err != nil {
+		return fmt.Errorf("the email could not be sent: %w", err)
+	}
+	return nil
+}
+
+// TestLocal sends a test email through the company's own mail server.
+func (c *Capability) TestLocal(ctx context.Context, to string) error {
+	if _, err := bareAddress(to); err != nil {
+		return err
+	}
+	return c.localMail(ctx, message{To: to, Subject: "Test from the company's email server",
+		Text: "The company's email server can send email. This message was sent from the conductor.\n"})
 }
 
 // Request asks for a profile for a user's phone.
@@ -157,9 +194,9 @@ func (c *Capability) Create(ctx context.Context, r Request) (res Result, err err
 			return res, badRequest(err.Error())
 		}
 		// Checked before the phone is added to the VPN.
-		if s, err := c.settings(); err != nil {
+		if ready, _, err := c.mailReady(); err != nil {
 			return res, err
-		} else if s.Host == "" {
+		} else if !ready {
 			return res, badRequest("set up the mail server first, under Email for phone profiles")
 		}
 	}
@@ -293,7 +330,11 @@ func (c *Capability) API() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		out := map[string]any{"ready": true, "mail": s, "mailReady": s.Host != ""}
+		ready, local, err := c.mailReady()
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"ready": true, "mail": s, "mailReady": ready, "localMail": local}
 		if _, err := c.Deps.Company(); err != nil {
 			out["ready"], out["reason"] = false, err.Error()
 		}

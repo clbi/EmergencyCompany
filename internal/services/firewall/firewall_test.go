@@ -73,13 +73,13 @@ func TestRouterInNetns(t *testing.T) {
 	pfx := fmt.Sprintf("ecfw%d", os.Getpid()%10000)
 	ns := func(n string) string { return pfx + n }
 	cleanup := func() {
-		for _, n := range []string{"cli", "rtr", "inet"} {
+		for _, n := range []string{"cli", "rtr", "inet", "ctr"} {
 			_, _ = sh("ip netns del " + ns(n))
 		}
 	}
 	cleanup()
 	t.Cleanup(cleanup)
-	for _, n := range []string{"cli", "rtr", "inet"} {
+	for _, n := range []string{"cli", "rtr", "inet", "ctr"} {
 		must("ip netns add " + ns(n))
 		must("ip -n " + ns(n) + " link set lo up")
 	}
@@ -90,6 +90,11 @@ func TestRouterInNetns(t *testing.T) {
 	// An attempt to reach the LAN directly from the internet, which the firewall should stop.
 	must("ip -n " + ns("inet") + " route add 10.20.0.0/24 via 198.51.100.2")
 	must("ip -n " + ns("cli") + " addr add 10.20.0.50/24 dev eth0 && ip -n " + ns("cli") + " link set eth0 up")
+	// A container on the router, with a network of its own.
+	must(fmt.Sprintf("ip link add ctr0 netns %s type veth peer name eth0 netns %s", ns("rtr"), ns("ctr")))
+	must("ip -n " + ns("rtr") + " addr add 10.89.0.1/24 dev ctr0 && ip -n " + ns("rtr") + " link set ctr0 up")
+	must("ip -n " + ns("ctr") + " addr add 10.89.0.2/24 dev eth0 && ip -n " + ns("ctr") + " link set eth0 up && ip -n " + ns("ctr") + " route add default via 10.89.0.1")
+	must("ip -n " + ns("inet") + " route add 10.89.0.0/24 via 198.51.100.2") // Podman does the NAT for its networks
 	must("ip netns exec " + ns("rtr") + " sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward'")
 
 	// Servers that answer with the client's address.
@@ -111,6 +116,7 @@ while True:
 		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	}
 	serve("inet", 80)
+	serve("inet", 25)
 	serve("cli", 80)
 	serve("rtr", 2222)
 	serve("rtr", 8443)
@@ -136,8 +142,8 @@ except Exception as e:
 	}
 
 	cfg := Config{WAN: "wan", LAN: "lan", LANAddress: "10.20.0.1/24",
-		OpenPorts: []Port{{Proto: "tcp", Port: 8443}},
-		Forwards:  []Forward{{Proto: "tcp", Port: 8080, To: "10.20.0.50:80"}}}
+		OpenPorts: []Port{{Proto: "tcp", Port: 8443}}, ContainerOut: []Port{{Proto: "tcp", Port: 25}},
+		Forwards: []Forward{{Proto: "tcp", Port: 8080, To: "10.20.0.50:80"}}}
 	r, err := cfg.validate()
 	if err != nil {
 		t.Fatal(err)
@@ -160,11 +166,30 @@ except Exception as e:
 		{"inet", "198.51.100.2", 8443, "198.51.100.1"}, // opened port
 		{"inet", "198.51.100.2", 8080, "198.51.100.1"}, // forward to cli
 		{"cli", "10.20.0.1", 2222, "10.20.0.50"},       // the LAN reaches the router freely
+		{"ctr", "198.51.100.1", 25, "10.89.0.2"},       // a container to a port it may use
+		{"ctr", "198.51.100.1", 80, "FAIL"},            // and to another one
 	}
 	for _, c := range cases {
 		got := connect(c.from, c.host, c.port)
 		if !strings.HasPrefix(got, c.want) {
 			t.Errorf("%s -> %s:%d: fick %q, ville ha %q", c.from, c.host, c.port, got, c.want)
+		}
+	}
+
+	// A container's port that is published towards the internet, as Podman does it.
+	if _, err := exec.LookPath("nft"); err == nil {
+		serve("ctr", 2525)
+		time.Sleep(300 * time.Millisecond)
+		must("ip netns exec " + ns("rtr") + ` nft 'table ip pod { chain pre { type nat hook prerouting priority dstnat; tcp dport 2525 dnat to 10.89.0.2:2525; ip daddr 10.20.0.1 tcp dport 2526 dnat to 10.89.0.2:2525; }; }'`)
+		if got := connect("inet", "198.51.100.2", 2525); got != "198.51.100.1" {
+			t.Errorf("a published port: %q", got)
+		}
+		// One on an address in the LAN is not reached from the internet side.
+		if got := connect("inet", "10.20.0.1", 2526); !strings.HasPrefix(got, "FAIL") {
+			t.Errorf("a port published in the LAN is reached from the internet: %q", got)
+		}
+		if got := connect("cli", "10.20.0.1", 2526); got != "10.20.0.50" {
+			t.Errorf("a port published in the LAN: %q", got)
 		}
 	}
 
