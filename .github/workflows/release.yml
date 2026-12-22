@@ -94,6 +94,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mkosi systemd-ukify systemd-boot systemd-repart kmod cpio zstd mtools dosfstools e2fsprogs bubblewrap skopeo
+      # The build needs more disk than the runner has free. The Android and .NET
+      # SDKs that come with the runner are not used here.
+      - name: Free disk space
+        if: steps.behov.outputs.bygg == 'ja'
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h /
       - name: Build the image
         if: steps.behov.outputs.bygg == 'ja'
         run: |

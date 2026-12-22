@@ -47,6 +47,13 @@ jobs:
           npm install -g playwright@1.49
           sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npx -y playwright@1.49 install --with-deps chromium
           ls -l /dev/kvm
+      # The build needs more disk than the runner has free. The Android and .NET
+      # SDKs that come with the runner are not used here.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h /
       - name: Bygg imagen
         run: sudo env "PATH=$PATH" make image
       - name: Run the full rebuild
