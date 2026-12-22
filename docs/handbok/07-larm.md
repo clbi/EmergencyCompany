@@ -4,6 +4,8 @@ socd ([ADR 0009](../adr/0009-socd-tar-emot-alla-loggar.md)) receives logs from t
 
 If the sign-in service is down, use the fallback password: it is in the vault under **The services' passwords**, but the vault uses the sign-in service too, so keep a copy somewhere safe outside the environment. An account that is disabled cannot sign in again, but a session that is already open lasts up to 12 hours. Restart socd to end all sessions at once.
 
+Under *Sources* on the start page the conductor, each host and each container (`idp`, `dns`, `mattermost` and so on, including your own apps) is a source of its own. A container that is running reports at least every 30 minutes, so one marked *silent* has stopped or its host has lost contact with socd.
+
 Access points and switches that only support unencrypted syslog send to `soc.<domain>` on UDP 514.
 
 Your own rules go in `/data/rules/` next to the base rules and are left untouched by updates.

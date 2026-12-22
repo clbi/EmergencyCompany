@@ -36,11 +36,18 @@ type Forwarder struct {
 	Log      *slog.Logger
 	// Interval is how often the container list is read (by default 5 s).
 	Interval time.Duration
+	// StatusInterval is how often each running container is reported as
+	// running (by default 30 min). socd shows a source as silent after an
+	// hour without events, and many containers log nothing for longer.
+	StatusInterval time.Duration
 
 	mu        sync.Mutex
 	following map[string]bool
 	since     map[string]time.Time
 	dirty     bool
+	// reported is when each container was last reported as running. Only
+	// scan uses it.
+	reported map[string]time.Time
 }
 
 const stateFile = "loggpositioner.json"
@@ -56,7 +63,11 @@ func (f *Forwarder) Run(ctx context.Context) {
 	if f.Interval == 0 {
 		f.Interval = 5 * time.Second
 	}
+	if f.StatusInterval == 0 {
+		f.StatusInterval = 30 * time.Minute
+	}
 	f.following = map[string]bool{}
+	f.reported = map[string]time.Time{}
 	f.since = map[string]time.Time{}
 	if b, err := os.ReadFile(filepath.Join(f.StateDir, stateFile)); err == nil {
 		_ = json.Unmarshal(b, &f.since)
@@ -93,7 +104,8 @@ func (f *Forwarder) save() {
 	}
 }
 
-// scan starts a reader for each running container not already followed.
+// scan starts a reader for each running container not already followed, and
+// reports the running containers every StatusInterval.
 func (f *Forwarder) scan(ctx context.Context) {
 	out, err := exec.CommandContext(ctx, f.Podman, "ps", "--format", "{{.Names}}").Output()
 	if err != nil {
@@ -103,6 +115,10 @@ func (f *Forwarder) scan(ctx context.Context) {
 	for _, name := range strings.Fields(string(out)) {
 		if !strings.HasPrefix(name, f.Prefix) {
 			continue
+		}
+		if now := time.Now(); now.Sub(f.reported[name]) >= f.StatusInterval {
+			f.reported[name] = now
+			f.write(name, logging.Record{Time: now, Level: "INFO", Msg: "container is running"})
 		}
 		f.mu.Lock()
 		busy := f.following[name]
@@ -149,14 +165,22 @@ func (f *Forwarder) read(name string, since time.Time, r io.Reader) {
 			continue
 		}
 		since = rec.Time
-		rec.App = name
-		if err := f.Exporter.Write(rec); err != nil {
-			f.Log.Warn("cannot buffer log", "error", err)
-		}
+		f.write(name, rec)
 		f.mu.Lock()
 		f.since[name] = since
 		f.dirty = true
 		f.mu.Unlock()
+	}
+}
+
+// write buffers an entry from a container. The container is its own host in
+// socd, which lists its sources per host; otherwise all containers are hidden
+// under the machine they run on. The machine is still the CN of the client
+// certificate, which socd saves as the event's source.
+func (f *Forwarder) write(name string, rec logging.Record) {
+	rec.App, rec.Host = name, strings.TrimPrefix(name, f.Prefix)
+	if err := f.Exporter.Write(rec); err != nil {
+		f.Log.Warn("cannot buffer log", "error", err)
 	}
 }
 
