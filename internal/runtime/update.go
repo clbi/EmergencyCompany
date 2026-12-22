@@ -188,7 +188,7 @@ func (c *Containers) Restart(ctx context.Context, name string) (agentapi.Workloa
 		}
 		return c.Get(ctx, name)
 	}
-	if _, err := c.run(ctx, "rm", "-f", Prefix+name); err != nil {
+	if _, err := c.run(ctx, "rm", "-f", "-v", Prefix+name); err != nil {
 		return agentapi.WorkloadStatus{}, err
 	}
 	return c.Apply(ctx, w)

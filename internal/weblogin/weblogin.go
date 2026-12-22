@@ -243,13 +243,18 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
+	a.End(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// End signs the user out of the page.
+func (a *Auth) End(w http.ResponseWriter, r *http.Request) {
 	if ck, err := r.Cookie(a.cookie); err == nil {
 		a.mu.Lock()
 		delete(a.sessions, ck.Value)
 		a.mu.Unlock()
 	}
 	http.SetCookie(w, &http.Cookie{Name: a.cookie, Value: "", Path: "/", MaxAge: -1})
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // StartSession signs in user, with the groups groups, directly; for tests

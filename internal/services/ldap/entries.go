@@ -6,11 +6,30 @@ import (
 	"strings"
 )
 
+// Attributes for the company's own mail server (ADR 0032). AttrMailbox is the
+// address of the person's or the group's mailbox. It is made from the username
+// or the group's name, so it stays the same for as long as the account exists;
+// the address in "mail" can be changed, or belong to another domain.
+// AttrMailAlias are other addresses in the company's domain for the same mailbox.
+const (
+	AttrMailbox   = "ecMailbox"
+	AttrMailAlias = "ecMailAlias"
+)
+
+// adminGroup gets the mail to the addresses every mail domain must have.
+const adminGroup = "admins"
+
+// requiredAddresses are the addresses other mail servers and people expect to
+// reach someone at (RFC 2142).
+var requiredAddresses = []string{"postmaster", "abuse", "hostmaster"}
+
 // Entry is an entry in the LDAP tree. The attribute names are lower case.
 type Entry struct {
 	DN    string
 	Attrs map[string][]string
 }
+
+var lowerMailbox, lowerMailAlias = strings.ToLower(AttrMailbox), strings.ToLower(AttrMailAlias)
 
 // BaseDN turns a domain into a base DN: exempel.se -> dc=exempel,dc=se.
 func BaseDN(domain string) string {
@@ -54,6 +73,12 @@ func (d *Directory) Entries(base, domain string) []Entry {
 		{DN: peopleDN(base), Attrs: map[string][]string{"objectclass": {"top", "organizationalUnit"}, "ou": {"people"}}},
 		{DN: groupsDN(base), Attrs: map[string][]string{"objectclass": {"top", "organizationalUnit"}, "ou": {"groups"}}},
 	}
+	at := "@" + strings.ToLower(strings.Trim(domain, "."))
+	// taken are the names that are someone's mailbox.
+	taken := map[string]bool{}
+	for uid := range d.users {
+		taken[uid] = true
+	}
 	uids := make([]string, 0, len(d.users))
 	for uid := range d.users {
 		uids = append(uids, uid)
@@ -75,6 +100,11 @@ func (d *Directory) Entries(base, domain string) []Entry {
 		}
 		if u.Mail != "" {
 			attrs["mail"] = []string{u.Mail}
+		}
+		attrs[lowerMailbox] = []string{uid + at}
+		if local, ok := strings.CutSuffix(strings.ToLower(u.Mail), at); ok && local != uid && !taken[local] && d.groups[local] == nil {
+			attrs[lowerMailAlias] = []string{local + at}
+			taken[local] = true
 		}
 		if u.Phone != "" {
 			attrs["telephonenumber"] = []string{u.Phone}
@@ -101,6 +131,17 @@ func (d *Directory) Entries(base, domain string) []Entry {
 			"objectclass": {"top", "groupOfNames", "posixGroup"},
 			"cn":          {g.CN},
 			"gidnumber":   {fmt.Sprint(g.GIDNumber)},
+		}
+		// A group with the same name as a person has no mailbox of its own.
+		if !taken[cn] {
+			attrs[lowerMailbox] = []string{cn + at}
+		}
+		if cn == adminGroup {
+			for _, a := range requiredAddresses {
+				if !taken[a] && d.groups[a] == nil {
+					attrs[lowerMailAlias] = append(attrs[lowerMailAlias], a+at)
+				}
+			}
 		}
 		if g.Description != "" {
 			attrs["description"] = []string{g.Description}

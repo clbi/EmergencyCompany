@@ -17,6 +17,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/intake"
 	"github.com/clbi/emergencycompany/internal/services/intranet"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
+	"github.com/clbi/emergencycompany/internal/services/mail"
 	"github.com/clbi/emergencycompany/internal/services/ntp"
 	"github.com/clbi/emergencycompany/internal/services/pki"
 	"github.com/clbi/emergencycompany/internal/services/radius"
@@ -44,6 +45,7 @@ var services = []svc.Service{
 	intake.Service,
 	clientmgmt.Service,
 	ldap.Service,
+	mail.Service,
 	ntp.Service,
 	pki.Service,
 	radius.Service,
