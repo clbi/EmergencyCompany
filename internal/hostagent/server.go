@@ -468,3 +468,18 @@ func WithFirewall(list func(ctx context.Context) (agentapi.Firewall, error)) Opt
 		})
 	}
 }
+
+// WithInternetTest accepts POST /v1/internet-test: the host tests its way out
+// to the internet through a card (ADR 0031).
+func WithInternetTest(test func(ctx context.Context, wan string) agentapi.InternetTest) Option {
+	return func(mux *http.ServeMux, _ *slog.Logger) {
+		mux.HandleFunc("POST /v1/internet-test", func(w http.ResponseWriter, r *http.Request) {
+			var req agentapi.InternetTestRequest
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.WAN == "" {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: the network card to test is missing"})
+				return
+			}
+			writeJSON(w, http.StatusOK, test(r.Context(), req.WAN))
+		})
+	}
+}

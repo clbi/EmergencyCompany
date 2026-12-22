@@ -214,7 +214,7 @@ The host becomes the company's router and firewall and runs all services as cont
 
 | Area | Contents |
 |---|---|
-| Network | Firewall and router, DNS, DHCP, NTP, Wi-Fi with RADIUS, WireGuard VPN that is always up outside the office |
+| Network | Firewall and router, DNS, DHCP, NTP, Wi-Fi with RADIUS, WireGuard VPN that is always up outside the office, a test of the internet connection with troubleshooting help |
 | Identity | User directory (LDAP), sign-in with passkeys and SSO, internal PKI, secrets vault, Samba AD for Windows |
 | Collaboration | Mattermost chat, file server with one share per group, a crisis intranet with a contact list and a guide to the services, Microsoft 365 as an option |
 | Computers and phones | Windows via network install or as a VM, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |

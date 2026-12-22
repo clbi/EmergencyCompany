@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Internet – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="internet.html" aria-current="page">Internet</a> <a href="apps.html">Apps</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="backup.html">Backup</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
+  <h1>Internet</h1>
+</header>
+<main>
+  <section class="card">
+    <h2>Test the internet connection</h2>
+    <p class="help">Tests the way out from the host, from the cable and outwards, and says what to try if something does not work. It changes nothing and can be run at any time, also before the router is set up.</p>
+    <form id="test" class="inline" hidden>
+      <label for="wan">Network card to the internet (WAN)</label>
+      <select id="wan"></select>
+      <button class="primary" type="submit">Test the connection</button>
+    </form>
+    <p id="note"></p>
+    <div id="error" class="err" role="alert"></div>
+    <div id="verdict" class="verdict" role="status"></div>
+  </section>
+  <ol id="checks" class="checks"></ol>
+</main>
+<script src="internet.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>

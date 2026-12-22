@@ -32,6 +32,8 @@ The error messages of the conductor and the installer are in English.
 
 ## The network
 
+**Internet doesn't work?** Open the **Internet** page and press **Test the connection**. It tests from the host's WAN card and outwards (cable, address, the provider's router, the internet, DNS, web pages, certificates, the clock) and, when the router is running, also through the router as the computers do. Start with the first check that failed and follow *What to try*. The test changes nothing and works as soon as the host is paired.
+
 | Symptom | Cause and remedy |
 |---|---|
 | "the router needs two" | The host has only one card. Plug in a USB network adapter, restart the host, **Try again**. |
@@ -42,13 +44,14 @@ The error messages of the conductor and the installer are in English.
 | "Pair host" stands still at "waiting for the host agent to start" | The conductor cannot reach the host agent on its LAN address. On a machine that is both conductor and host, installed from an older version, the LAN address only comes up when the LAN card has a cable with link: connect it to the switch and the step goes on by itself. The message shows the error after half a minute. Read the conductor's log under **Show the conductor's log** on the Computers page. |
 | Computers get no address | Are they on the new switch? Is there another DHCP server (a 4G router, the old network) on the same switch? |
 | "{service} does not start. Last lines of the log for {service}: …" | Read the log lines in the error, or the whole log on the Computers page. The most common cause is that an address in .10–.21 is already used by something else on the switch. |
-| Internet doesn't work for the computers | The WAN card has no address from the internet provider. Test the cable in an ordinary computer. A static WAN address is not supported yet. |
+| Internet doesn't work for the computers | Run the test on the **Internet** page. The most common cause is that the WAN card has no address from the internet provider. A static WAN address is not supported yet. |
+| Internet stopped working after a change of provider or to a 4G router | The company's DNS still asks the old provider's DNS servers. The **Internet** page shows it under *The company's DNS*, with the button **Set up the company's DNS again**. |
 
 ## Microsoft 365
 
 | Symptom | Cause and remedy |
 |---|---|
-| "the conductor cannot reach Microsoft" | The conductor lacks the router's address (.1) as gateway and DNS, or the router has no internet via the WAN card. Fix it and press **Try again**. |
+| "the conductor cannot reach Microsoft" | The conductor lacks the router's address (.1) as gateway and DNS, or the router has no internet via the WAN card (test it on the **Internet** page). Fix it and press **Try again**. |
 | "the sign-in is not confirmed by Microsoft yet" | The code hasn't been entered or the permissions haven't been approved for the whole organisation. |
 | "Microsoft does not see the record yet" | The DNS change hasn't propagated. Wait a few minutes and answer again. |
 | The users can't get into M365 with passkey from home | The sign-in service is only reachable internally; they must have the VPN up. The global administrator on onmicrosoft.com can turn off federation. |

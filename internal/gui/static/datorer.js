@@ -96,7 +96,7 @@ function updatesFacts(u, maintenance) {
   if (!u) return [];
   if (!u.apt) return [el("dt", {}, "Updates"), el("dd", { class: "err" }, "installed from an older USB stick without apt; reinstall to get security updates")];
   const old = !u.lastUpgrade || Date.now() - new Date(u.lastUpgrade) > 72 * 3600000;
-  const out = [el("dt", {}, "Updates"), el("dd", { class: old ? "err" : "" }, "security updates " + (u.lastUpgrade ? when(u.lastUpgrade) : "never installed") + (old ? " (too old, check the internet connection)" : ""))];
+  const out = [el("dt", {}, "Updates"), el("dd", { class: old ? "err" : "" }, "security updates " + (u.lastUpgrade ? when(u.lastUpgrade) : "never installed") + (old ? " (too old, test the connection on the Internet page)" : ""))];
   if (u.pendingWorkloads && u.pendingWorkloads.length) {
     const at = maintenance ? new Date(maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
     out.push(el("dt", {}, "New version"), el("dd", {}, `${u.pendingWorkloads.join(", ")} restart ${at}`));
