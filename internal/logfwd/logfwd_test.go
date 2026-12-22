@@ -63,7 +63,7 @@ func TestFollowsContainers(t *testing.T) {
 	podman := filepath.Join(dir, "podman")
 	script := `#!/bin/sh
 case "$1" in
-ps) echo "ec-dns"; echo "other"; echo "ec-mattermost";;
+ps) echo "ec-dns"; echo "other"; echo "ec-mattermost"; echo "ec-quiet";;
 logs)
   for a; do last=$a; done
   case "$*" in *--since*) since=1;; esac
@@ -101,6 +101,15 @@ esac
 	}
 	if strings.Contains(s, "must not be included") || !strings.Contains(s, `"app":"ec-mattermost"`) {
 		t.Fatalf("spool:\n%s", s)
+	}
+	// Each container is a host of its own in socd, also one that logs nothing.
+	for _, want := range []string{`"app":"ec-dns","host":"dns"`, `"app":"ec-mattermost","host":"mattermost"`, `"app":"ec-quiet","host":"quiet"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("%s is missing in the spool:\n%s", want, s)
+		}
+	}
+	if n := strings.Count(s, "container is running"); n != 3 {
+		t.Errorf("%d status entries, want one per container:\n%s", n, s)
 	}
 	st, _ := os.ReadFile(filepath.Join(dir, stateFile))
 	if !strings.Contains(string(st), "ec-dns") {
