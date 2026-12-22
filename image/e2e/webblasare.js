@@ -162,6 +162,11 @@ async function signedIn(page, url) {
         const n = parseInt(h, 10) || 0;
         check(n > 0, `socd: ${n} log lines from ${app}`);
       }
+      // Each container is a source of its own on the start page.
+      await page.goto(`https://soc.${domain}/`);
+      const sources = (await page.locator('.hosts .src-name').allTextContents()).map((s) => s.trim());
+      const missing = want.filter((a) => a.startsWith('ec-')).map((a) => a.slice(3)).filter((a) => !sources.includes(a));
+      check(missing.length === 0, `socd: every container is a source${missing.length ? `, missing ${missing.join(', ')}` : ''}`);
       for (const [what, q] of [['sign-in with passkey', 'q=passkey'], ['the vault showed a shared password', 'q=shared']]) {
         await page.goto(`https://soc.${domain}/search?${q}&since=24h0m0s`);
         const h = await page.locator('.card-head h2').first().textContent().catch(() => '');

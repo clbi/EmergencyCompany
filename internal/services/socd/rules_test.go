@@ -85,7 +85,11 @@ func TestRulesWithRealSocd(t *testing.T) {
 	_ = exp.Configure(logging.Settings{Address: addr, ServerName: "soc.exempel.se", CA: string(pki.EncodeCert(ca.Cert)),
 		Cert: string(pki.EncodeCert(cli.Leaf)), Key: string(key(cli.PrivateKey))})
 	rec := func(app, level, msg string, attrs map[string]any) {
-		if err := exp.Write(logging.Record{Time: time.Now(), App: app, Level: level, Msg: msg, Attrs: attrs}); err != nil {
+		r := logging.Record{Time: time.Now(), App: app, Level: level, Msg: msg, Attrs: attrs}
+		if c, ok := strings.CutPrefix(app, "ec-"); ok {
+			r.Host = c // as internal/logfwd sends containers
+		}
+		if err := exp.Write(r); err != nil {
 			t.Fatal(err)
 		}
 	}
