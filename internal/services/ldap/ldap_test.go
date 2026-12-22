@@ -410,3 +410,37 @@ func TestSyncOnlyForSyncClients(t *testing.T) {
 		t.Fatal("the plain-text password was handed out twice")
 	}
 }
+
+// Everyone and every group has a mailbox, and the addresses do not collide.
+func TestMailAddresses(t *testing.T) {
+	d, err := OpenDirectory(filepath.Join(t.TempDir(), "d.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []User{{UID: "anna", Mail: "Anna.Berg@exempel.se"}, {UID: "bo", Mail: "bo@annat.se"}, {UID: "cia", Mail: "anna@exempel.se"},
+		{UID: "dan", Mail: "anna.berg@exempel.se"}, {UID: "abuse"}, {UID: "it"}} {
+		u.GivenName, u.Surname = "A", "B"
+		if _, err := d.PutUser(u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, g := range []Group{{CN: "admins", Members: []string{"anna"}}, {CN: "it", Members: []string{}}, {CN: "ekonomi", Members: []string{}}} {
+		if _, err := d.PutGroup(g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[string]string{}
+	for _, e := range d.Entries("dc=exempel,dc=se", "exempel.se") {
+		if strings.HasPrefix(e.DN, "uid=") || strings.HasPrefix(e.DN, "cn=") {
+			name, _, _ := strings.Cut(e.DN, ",")
+			got[name] = strings.Join(append(e.Attrs[strings.ToLower(AttrMailbox)], e.Attrs[strings.ToLower(AttrMailAlias)]...), " ")
+		}
+	}
+	for k, want := range map[string]string{
+		"uid=anna": "anna@exempel.se anna.berg@exempel.se", "uid=bo": "bo@exempel.se", "uid=cia": "cia@exempel.se", "uid=dan": "dan@exempel.se",
+		"cn=admins": "admins@exempel.se postmaster@exempel.se hostmaster@exempel.se", "cn=it": "", "cn=ekonomi": "ekonomi@exempel.se"} {
+		if got[k] != want {
+			t.Errorf("%s: %q, want %q", k, got[k], want)
+		}
+	}
+}

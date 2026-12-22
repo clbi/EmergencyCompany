@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="internet.html">Internet</a> <a href="apps.html">Apps</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="mail.html" aria-current="page">Email</a> <a href="backup.html">Backup</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
+  <h1>Email</h1>
+  <div id="status" class="conn" aria-live="polite"></div>
+</header>
+<main id="main" hidden>
+  <section class="card">
+    <h2>DNS records to add</h2>
+    <p class="help" id="dns-help"></p>
+    <table id="dns"><thead><tr><th>Name</th><th>Type</th><th>Value</th><th>State</th></tr></thead><tbody></tbody></table>
+    <div class="inline">
+      <button class="primary" id="check">Check again</button>
+      <span id="check-status" class="help" aria-live="polite"></span>
+    </div>
+    <p class="help">At some providers you enter only the part of the name before the company's domain, and @ for the domain itself. An MX record often has a separate field for the priority, the number in front of the name. It can take an hour or more before a changed record is seen everywhere.</p>
+  </section>
+
+  <section class="card">
+    <h2>The way to and from the internet</h2>
+    <dl id="way" class="facts"></dl>
+  </section>
+
+  <section class="card" id="test-card" hidden>
+    <h2>Send a test email</h2>
+    <p class="help">Sent from the company's email server to an address outside the company. If it ends up as spam, look at the DNS records and the reverse name first.</p>
+    <form id="test" class="inline">
+      <input name="to" type="email" required autocomplete="off" placeholder="an address outside the company" aria-label="Address for the test email">
+      <button type="submit">Send</button>
+      <span id="test-status" class="help" aria-live="polite"></span>
+    </form>
+    <div id="queue-box" hidden>
+      <h3>Waiting to be delivered</h3>
+      <table id="queue"><thead><tr><th>From</th><th>To</th><th>Since</th><th>Latest problem</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>For the users</h2>
+    <dl id="users" class="facts"></dl>
+  </section>
+
+  <section class="card">
+    <h2>Send through another email server (relay)</h2>
+    <p class="help">Only needed if the internet provider blocks outgoing email (TCP 25), or if email from the company's address is refused. The provider of the relay gives you the details. Leave it empty otherwise.</p>
+    <form id="relay" class="grid">
+      <label>Server <input name="host" required autocomplete="off" placeholder="smtp.example.com"></label>
+      <label>Port <input name="port" type="number" min="1" max="65535" value="587" required></label>
+      <label>Username <input name="username" autocomplete="off"></label>
+      <label>Password <input name="password" type="password" autocomplete="new-password"></label>
+      <label>Domain for SPF (from the provider) <input name="spfInclude" autocomplete="off" placeholder="spf.example.com"></label>
+      <div class="actions"><button class="primary" type="submit">Save</button> <button type="button" id="relay-off" hidden>Send directly instead</button></div>
+      <div class="err" role="alert" id="relay-err"></div>
+    </form>
+  </section>
+</main>
+<script src="mail.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>

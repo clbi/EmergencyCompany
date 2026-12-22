@@ -23,8 +23,9 @@ async function loadPhones() {
   }
   $("phone-send").disabled = !s.mailReady;
   $("mail-test").hidden = !s.mailReady;
+  $("mail-local").hidden = !s.localMail;
   const f = $("mail-form");
-  if (s.mailReady) {
+  if (s.mail.host) {
     for (const k of ["host", "port", "from"]) f.elements[k].value = s.mail[k];
     f.elements.username.value = s.mail.username || "";
     f.elements.password.placeholder = s.mail.username ? "unchanged" : "";

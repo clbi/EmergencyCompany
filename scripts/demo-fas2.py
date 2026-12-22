@@ -28,6 +28,8 @@ import time
 W = "/tmp/ec-demo-fas2"
 NS = ["ec-inet", "ec-rtr", "ec-dir", "ec-cli"]
 CONTAINERS = ["brandvagg", "dns", "ntp", "ldap", "dhcp"]
+# The zones in the internet's DNS.
+ZONES = [{"name": "internet.test", "records": [{"name": "www", "type": "A", "value": "198.51.100.1"}]}]
 procs = []
 
 
@@ -159,8 +161,7 @@ def setup():
 
     step("starting 'the internet': DNS for internet.test and a web server")
     os.makedirs(f"{W}/inet/cfg", exist_ok=True)
-    json.dump({"listen": "198.51.100.1:53", "zones": [{"name": "internet.test", "records": [
-        {"name": "www", "type": "A", "value": "198.51.100.1"}]}]}, open(f"{W}/inet/cfg/config.json", "w"))
+    json.dump({"listen": "198.51.100.1:53", "zones": ZONES}, open(f"{W}/inet/cfg/config.json", "w"))
     bg("ec-inet", f"env EC_CONFIG_DIR={W}/inet/cfg EC_DATA_DIR={W}/inet {W}/bin/ec-svc dns", "inet-dns.log")
     os.makedirs(f"{W}/inet/www", exist_ok=True)
     open(f"{W}/inet/www/index.html", "w").write("Hello from the internet\n")

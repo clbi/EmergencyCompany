@@ -90,6 +90,10 @@ _Avoid_: MDM profile (there is no MDM).
 The staff's start page at `intranet.<domain>`: a guide to the services and the **contact list**, which shows the people in the directory with role, phone number, email and chat name (ADR 0027).
 _Avoid_: portal, dashboard.
 
+**Email server** (_mejlserver_)
+The company's own server for email at `mail.<domain>`, chosen in the plan instead of Microsoft 365, with a **webmail** and a mailbox for everyone in the directory and every group (ADR 0032).
+_Avoid_: mail relay (that is another company's server, which the email server may send through).
+
 **Hardening** (_härdning_)
 The security settings every machine gets when it is deployed: the conductor and hosts via the USB image, the clients via client management. The yardstick is that CCCP's `baseline` profile passes, with known deviations in ADR 0016.
 _Avoid_: security baseline, GPO.

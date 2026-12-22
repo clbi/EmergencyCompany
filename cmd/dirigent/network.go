@@ -246,13 +246,25 @@ func (env *Env) router(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	cfg := firewall.Config{WAN: nameOf(wan), LAN: lanName,
+	s.WAN, s.LAN = nameOf(wan), lanName
+	return env.deployFirewall(ctx, sc, s)
+}
+
+// deployFirewall starts the firewall with the rules for what is chosen now.
+// The step for the company's own mail calls it too.
+func (env *Env) deployFirewall(ctx context.Context, sc *plan.StepContext, s *conductor.Site) error {
+	cfg := firewall.Config{WAN: s.WAN, LAN: s.LAN,
 		LANAddress: netip.PrefixFrom(s.Addr.Router, s.Addr.Subnet.Bits()).String(),
 		// From the start the VPN (WireGuard) is the only thing reached from the internet.
 		OpenPorts: []firewall.Port{{Proto: "udp", Port: vpnPort}}}
 	// And the receiver for collected packages, when it is turned on (ADR 0029).
 	if env.intakeSetting().On {
 		cfg.OpenPorts = append(cfg.OpenPorts, firewall.Port{Proto: "tcp", Port: intakePort})
+	}
+	// The mail server has a network of its own, so its port is opened by
+	// Podman. It has to reach other mail servers itself (ADR 0032).
+	if env.mailOn() {
+		cfg.ContainerOut = env.mailPortsOut()
 	}
 	// Own openings from company.yaml (ADR 0022).
 	if f := env.desired(ctx); f != nil {
@@ -312,6 +324,9 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 		ForwardZones: env.windowsForwardZones(s),
 	}
 	for _, n := range conductor.ServiceNames {
+		if n == conductor.SvcMail && !env.mailOn() {
+			continue
+		}
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(n), Type: "A", Value: s.Addr.Services[n].String()})
 	}
 	// Microsoft 365 (option): the same records as in the public DNS, so that
@@ -319,9 +334,20 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	for _, r := range env.M365.DNSRecords() {
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: r.Name + ".", Type: r.Type, Value: r.Value, TTL: uint32(max(r.TTL, 0))})
 	}
+	// The company's own mail (option), as in the public DNS.
+	own, err := env.mailZone(s.Domain)
+	if err != nil {
+		return err
+	}
+	cfg.Zones[0].Records = append(cfg.Zones[0].Records, own...)
 	// The export package (option): the company's own records from the old DNS,
 	// except those that pointed into the old network.
 	carry, _ := exportDNS(env.Export.get(), s.Domain)
+	if env.mailOn() {
+		carry = slices.DeleteFunc(carry, func(r dns.Record) bool {
+			return r.Type == "AAAA" && strings.EqualFold(r.Name, string(conductor.SvcMail))
+		})
+	}
 	if n := addExportRecords(&cfg.Zones[0], carry); n > 0 {
 		sc.Log.Info("DNS records from the export package", "count", n)
 	}
@@ -417,7 +443,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conduct
 	}
 	cfg := ldap.Config{Domain: s.Domain, SyncClients: env.ldapSyncClients()}
 	cfg.Listen, cfg.ListenTLS = env.ldapListen(s)
-	for _, name := range []string{"idp", "intranet"} {
+	for _, name := range []string{"idp", "intranet", "mail"} {
 		if h := env.Secrets.value("ldap." + name + ".hash"); h != "" {
 			cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: name, PasswordHash: h})
 		}

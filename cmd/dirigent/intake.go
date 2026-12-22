@@ -332,7 +332,7 @@ func (c *collected) received(ctx context.Context) ([]intake.Package, error) {
 // publicAddress suggests how the router is reached from the internet: the
 // address chosen for the VPN, otherwise the one on the WAN card.
 func (env *Env) publicAddress(ctx context.Context) string {
-	if a := strings.TrimSpace(env.savedAnswer("vpn.adress")); a != "" {
+	if a := strings.TrimSpace(env.savedAnswer("vpn.address")); a != "" {
 		if h, _, err := net.SplitHostPort(a); err == nil {
 			return h
 		}

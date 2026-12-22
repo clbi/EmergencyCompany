@@ -1,0 +1,375 @@
+package mail
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
+	"time"
+)
+
+// AdminUser is the mail server's administrator. It is set in the mail
+// server's environment, so it works whatever the directory is doing.
+const AdminUser = "conductor"
+
+// admin calls the mail server's (Stalwart's) management API, which is JMAP
+// (RFC 8620) with object types of its own that start with "x:".
+type admin struct {
+	url      string // for example http://ec-mail:8080
+	password string
+	hc       *http.Client
+}
+
+type object = map[string]any
+
+// call runs one JMAP method and decodes its answer into out. as is the
+// account to act as, or empty for the administrator.
+func (a *admin) call(ctx context.Context, as, method string, args object, out any) error {
+	body, err := json.Marshal(object{
+		"using":       []string{"urn:ietf:params:jmap:core", "urn:stalwart:jmap"},
+		"methodCalls": []any{[]any{method, args, "0"}},
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.url+"/jmap", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	user := AdminUser
+	if as != "" {
+		user = as + "%" + AdminUser
+	}
+	req.SetBasicAuth(user, a.password)
+	resp, err := a.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the mail server answered %s to %s", resp.Status, method)
+	}
+	var r struct {
+		MethodResponses [][]json.RawMessage `json:"methodResponses"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		return err
+	}
+	if len(r.MethodResponses) != 1 || len(r.MethodResponses[0]) != 3 {
+		return fmt.Errorf("unexpected answer to %s", method)
+	}
+	var name string
+	if err := json.Unmarshal(r.MethodResponses[0][0], &name); err != nil {
+		return err
+	}
+	if name == "error" {
+		return fmt.Errorf("%s: %s", method, r.MethodResponses[0][1])
+	}
+	return json.Unmarshal(r.MethodResponses[0][1], out)
+}
+
+func (a *admin) list(ctx context.Context, as, typ string) ([]object, error) {
+	var r struct {
+		List []object `json:"list"`
+	}
+	err := a.call(ctx, as, typ+"/get", object{}, &r)
+	return r.List, err
+}
+
+type setAnswer struct {
+	Created      map[string]object          `json:"created"`
+	NotCreated   map[string]json.RawMessage `json:"notCreated"`
+	NotUpdated   map[string]json.RawMessage `json:"notUpdated"`
+	NotDestroyed map[string]json.RawMessage `json:"notDestroyed"`
+}
+
+func (a *admin) set(ctx context.Context, as, typ string, args object) (setAnswer, error) {
+	var r setAnswer
+	if err := a.call(ctx, as, typ+"/set", args, &r); err != nil {
+		return r, err
+	}
+	for _, m := range []map[string]json.RawMessage{r.NotCreated, r.NotUpdated, r.NotDestroyed} {
+		for id, e := range m {
+			return r, fmt.Errorf("the mail server refused %s %s: %s", typ, id, e)
+		}
+	}
+	return r, nil
+}
+
+func (a *admin) create(ctx context.Context, as, typ string, o object) (object, error) {
+	r, err := a.set(ctx, as, typ, object{"create": object{"new": o}})
+	if err != nil {
+		return nil, err
+	}
+	c := r.Created["new"]
+	if id, _ := c["id"].(string); id == "" {
+		return nil, fmt.Errorf("the mail server gave no ID for the new %s", typ)
+	}
+	return c, nil
+}
+
+// ensure creates the object, or updates the one that has the same values for
+// the keys, and returns its ID. An object that already has all the values is
+// left alone.
+func (a *admin) ensure(ctx context.Context, typ string, o object, keys ...string) (string, error) {
+	list, err := a.list(ctx, "", typ)
+	if err != nil {
+		return "", err
+	}
+	// Through JSON, so that the values compare with those in the answer.
+	b, err := json.Marshal(o)
+	if err != nil {
+		return "", err
+	}
+	want := object{}
+	if err := json.Unmarshal(b, &want); err != nil {
+		return "", err
+	}
+	for _, have := range list {
+		if slices.ContainsFunc(keys, func(k string) bool { return !reflect.DeepEqual(have[k], want[k]) }) {
+			continue
+		}
+		id, _ := have["id"].(string)
+		change := object{}
+		for k, v := range want {
+			if !reflect.DeepEqual(have[k], v) {
+				change[k] = v
+			}
+		}
+		if len(change) == 0 {
+			return id, nil
+		}
+		_, err := a.set(ctx, "", typ, object{"update": object{id: change}})
+		return id, err
+	}
+	c, err := a.create(ctx, "", typ, o)
+	if err != nil {
+		return "", err
+	}
+	return c["id"].(string), nil
+}
+
+// singleton changes settings that there is one of.
+func (a *admin) singleton(ctx context.Context, typ string, o object) error {
+	_, err := a.set(ctx, "", typ, object{"update": object{"singleton": o}})
+	return err
+}
+
+func file(name string) object { return object{"@type": "File", "filePath": "/etc/ec/" + name} }
+
+func set(values ...string) object {
+	o := object{}
+	for _, v := range values {
+		o[v] = true
+	}
+	return o
+}
+
+// relayRoute is the name of the route through another mail server.
+const relayRoute = "relay"
+
+// configure gives the mail server all its settings. It can be done again at any
+// time; what is already right is left alone.
+func (a *admin) configure(ctx context.Context, c Config, trusted []string) error {
+	// The log goes to the container's log and from there to socd.
+	tracers, err := a.list(ctx, "", "x:Tracer")
+	if err != nil {
+		return err
+	}
+	for _, t := range tracers {
+		if t["@type"] != "Stdout" {
+			if _, err := a.set(ctx, "", "x:Tracer", object{"destroy": []any{t["id"]}}); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := a.ensure(ctx, "x:Tracer", object{"@type": "Stdout", "ansi": false, "level": "info", "multiline": false}, "@type"); err != nil {
+		return err
+	}
+
+	manual := object{"@type": "Manual"}
+	// Automatic reports would go to the mail server's own suggestion of DNS
+	// records, which is not the one the conductor shows.
+	domain, err := a.ensure(ctx, "x:Domain", object{"name": c.Domain, "dkimManagement": manual, "dnsManagement": manual,
+		"certificateManagement": manual, "reportAddressUri": nil}, "name")
+	if err != nil {
+		return err
+	}
+	if _, err := a.ensure(ctx, "x:DkimSignature", object{"@type": "Dkim1RsaSha256", "domainId": domain, "selector": DKIMSelector,
+		"privateKey": file("dkim.key")}, "selector", "domainId"); err != nil {
+		return err
+	}
+	// The certificate files are read again at every start, so one object is
+	// enough for as long as the server exists.
+	cert, err := a.ensure(ctx, "x:Certificate", object{"certificate": file("tls.crt"), "privateKey": file("tls.key")}, "certificate")
+	if err != nil {
+		return err
+	}
+	if err := a.singleton(ctx, "x:SystemSettings", object{"defaultHostname": c.Host, "defaultDomainId": domain, "defaultCertificateId": cert}); err != nil {
+		return err
+	}
+
+	// People sign in with their password from the directory. Each group is a
+	// shared mailbox for its members.
+	const byAddress = "(|(ecMailbox=?)(ecMailAlias=?))"
+	dir, err := a.ensure(ctx, "x:Directory", object{"@type": "Ldap", "description": "directory", "url": c.Directory.URL,
+		"baseDn": c.Directory.BaseDN, "bindDn": c.Directory.BindDN, "bindSecret": file("directory.password"), "bindAuthentication": true,
+		"tlsSettings": object{"@type": "Custom", "caCertificates": file("directory-ca.crt")},
+		"attrEmail":   set("ecMailbox"), "attrEmailAlias": set("ecMailAlias"), "attrDescription": set("displayName", "cn"),
+		"attrMemberOf": set("memberOf"), "attrSecret": object{}, "attrSecretChanged": object{}, "filterMemberOf": nil,
+		"groupClass":      "groupOfNames",
+		"filterLogin":     "(&(objectClass=inetOrgPerson)(!(nsAccountLock=TRUE))" + byAddress + ")",
+		"filterRecipient": byAddress}, "description")
+	if err != nil {
+		return err
+	}
+	if err := a.singleton(ctx, "x:Authentication", object{"directoryId": dir}); err != nil {
+		return err
+	}
+	// Failed sign-ins in the webmail must not block the webmail for everyone.
+	for _, n := range trusted {
+		if _, err := a.ensure(ctx, "x:AllowedIp", object{"address": n}, "address"); err != nil {
+			return err
+		}
+	}
+	if err := a.route(ctx, c.Relay); err != nil {
+		return err
+	}
+
+	// The account that automatic messages are sent from.
+	accounts, err := a.list(ctx, "", "x:Account")
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(accounts, func(o object) bool { return o["emailAddress"] == c.noReply() }) {
+		if _, err := a.create(ctx, "", "x:Account", object{"@type": "User", "name": noReplyName, "domainId": domain,
+			"description": "Automatic messages"}); err != nil {
+			return err
+		}
+	}
+	for _, act := range []string{"ReloadSettings", "ReloadTlsCertificates"} {
+		if _, err := a.create(ctx, "", "x:Action", object{"@type": act}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// route decides how mail to others is sent: straight to the receiver's mail
+// server, or through another one.
+func (a *admin) route(ctx context.Context, r *Relay) error {
+	name := "mx"
+	if r != nil {
+		auth := object{"@type": "None"}
+		if r.Username != "" {
+			auth = object{"@type": "Basic", "username": r.Username, "secret": file("relay.password")}
+		}
+		if _, err := a.ensure(ctx, "x:MtaRoute", object{"@type": "Relay", "name": relayRoute, "host": r.Host, "port": r.Port,
+			"implicitTls": r.Port == 465, "protocol": "smtp", "auth": auth}, "name"); err != nil {
+			return err
+		}
+		name = relayRoute
+	}
+	return a.singleton(ctx, "x:MtaOutboundStrategy", object{"route": object{
+		"match": object{"0": object{"if": "is_local_domain(rcpt_domain)", "then": "'local'"}}, "else": "'" + name + "'"}})
+}
+
+// appPassword makes a new password for the account that only works in the
+// mail server. Older ones with the same description are removed. The account
+// is made if the person is in the directory but has not used the mail before.
+func (a *admin) appPassword(ctx context.Context, address, description string, expires time.Time) (string, error) {
+	old, err := a.list(ctx, address, "x:AppPassword")
+	if err != nil {
+		return "", err
+	}
+	var ids []any
+	for _, o := range old {
+		if o["description"] == description {
+			ids = append(ids, o["id"])
+		}
+	}
+	if len(ids) > 0 {
+		if _, err := a.set(ctx, address, "x:AppPassword", object{"destroy": ids}); err != nil {
+			return "", err
+		}
+	}
+	o := object{"description": description, "permissions": object{"@type": "Inherit"}, "allowedIps": object{}}
+	if !expires.IsZero() {
+		o["expiresAt"] = expires.UTC().Format(time.RFC3339)
+	}
+	c, err := a.create(ctx, address, "x:AppPassword", o)
+	if err != nil {
+		return "", err
+	}
+	s, _ := c["secret"].(string)
+	if s == "" {
+		return "", errors.New("the mail server gave no password")
+	}
+	return s, nil
+}
+
+// Queued is a message that has not been delivered yet.
+type Queued struct {
+	From    string    `json:"from"`
+	To      string    `json:"to"`
+	Since   time.Time `json:"since"`
+	Retries int       `json:"retries"`
+	// Error is why the latest attempt failed.
+	Error string `json:"error,omitempty"`
+}
+
+func (a *admin) queue(ctx context.Context) ([]Queued, error) {
+	var r struct {
+		List []struct {
+			CreatedAt  time.Time `json:"createdAt"`
+			ReturnPath string    `json:"returnPath"`
+			Recipients map[string]struct {
+				RetryCount int            `json:"retryCount"`
+				Status     map[string]any `json:"status"`
+			} `json:"recipients"`
+		} `json:"list"`
+	}
+	if err := a.call(ctx, "", "x:QueuedMessage/get", object{}, &r); err != nil {
+		return nil, err
+	}
+	out := []Queued{}
+	for _, m := range r.List {
+		for to, rc := range m.Recipients {
+			if rc.Status["@type"] == "Completed" {
+				continue
+			}
+			out = append(out, Queued{From: m.ReturnPath, To: to, Since: m.CreatedAt, Retries: rc.RetryCount, Error: reason(rc.Status)})
+		}
+	}
+	slices.SortFunc(out, func(a, b Queued) int { return a.Since.Compare(b.Since) })
+	return out, nil
+}
+
+// reason finds the explanation in a delivery status.
+func reason(st map[string]any) string {
+	if st["@type"] == "Scheduled" {
+		return ""
+	}
+	for _, k := range []string{"errorMessage", "responseMessage", "details", "reason"} {
+		if s, _ := st[k].(string); s != "" {
+			return s
+		}
+	}
+	delete(st, "@type")
+	b, err := json.Marshal(st)
+	if err != nil || len(st) == 0 {
+		return "the delivery failed"
+	}
+	return strconv.Quote(string(b))
+}

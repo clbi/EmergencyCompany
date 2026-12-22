@@ -189,6 +189,7 @@ type adminAPI struct {
 var (
 	clientAdmin = adminAPI{"client management", conductor.SvcClients, clientAdminPort, 0}
 	vpnAdmin    = adminAPI{"the VPN", conductor.SvcVPN, vpnComputersPort, 0}
+	mailAdmin   = adminAPI{"the mail server", conductor.SvcMail, mailAdminPort, 30 * time.Second}
 	// A document may be large.
 	intranetAdmin = adminAPI{"the intranet", conductor.SvcIntranet, intranetAdminPort, 2 * time.Minute}
 )

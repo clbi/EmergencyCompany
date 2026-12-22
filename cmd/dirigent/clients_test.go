@@ -27,14 +27,14 @@ func TestUnixStepInPlan(t *testing.T) {
 
 func TestUnixEnvironment(t *testing.T) {
 	s := &conductor.Site{Domain: "exempel.se"}
-	e := unixEnvironment(s, "The Company", true)
+	e := unixEnvironment(s, "The Company", true, true)
 	if err := clientmgmt.ValidateEnvironment(e); err != nil {
 		t.Fatal(err)
 	}
 	if e.Wifi.ServerName != "radius.exempel.se" || len(e.Shares) != 2 || e.Shares[0].URL != "smb://filer.exempel.se/gemensam" {
 		t.Errorf("%+v", e)
 	}
-	if e := unixEnvironment(s, "", false); e.Wifi != nil || len(e.Shares) != 0 || len(e.Links) == 0 {
+	if e := unixEnvironment(s, "", false, false); e.Wifi != nil || len(e.Shares) != 0 || len(e.Links) == 0 {
 		t.Errorf("without Wi-Fi and file server: %+v", e)
 	}
 	cmd := installCommand("klient.exempel.se", "abc")

@@ -112,6 +112,9 @@ func (c *Containers) dataRoot() string {
 
 var validService = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 
+// validAlias is a name, or a full DNS name when the certificate is made for one.
+var validAlias = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}(\.[a-z0-9][a-z0-9-]{0,62})*$`)
+
 func validate(w agentapi.Workload) error {
 	switch {
 	case w.Service == "" && w.Image == "":
@@ -138,7 +141,7 @@ func validate(w agentapi.Workload) error {
 	if w.DataPath != "" && (!w.Data || !path.IsAbs(w.DataPath) || path.Clean(w.DataPath) != w.DataPath || w.DataPath == "/" || strings.ContainsAny(w.DataPath, ": \t\n")) {
 		return fmt.Errorf("invalid data path %q", w.DataPath)
 	}
-	if w.Alias != "" && (w.Network == "" || ValidateName(w.Alias) != nil) {
+	if w.Alias != "" && (w.Network == "" || !validAlias.MatchString(w.Alias) || len(w.Alias) > 253) {
 		return fmt.Errorf("invalid alias %q (requires network)", w.Alias)
 	}
 	if a := w.RegistryAuth; a != nil && (w.Image == "" || a.Registry == "" || a.Username == "" || a.Password == "") {
@@ -265,7 +268,7 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 			}
 			return c.Get(ctx, w.Name)
 		}
-		if _, err := c.run(ctx, "rm", "-f", Prefix+w.Name); err != nil {
+		if _, err := c.run(ctx, "rm", "-f", "-v", Prefix+w.Name); err != nil {
 			return agentapi.WorkloadStatus{}, err
 		}
 	}
@@ -463,7 +466,7 @@ func (c *Containers) Remove(ctx context.Context, name string) error {
 	if _, err := c.Get(ctx, name); err != nil {
 		return err
 	}
-	if _, err := c.run(ctx, "rm", "-f", Prefix+name); err != nil {
+	if _, err := c.run(ctx, "rm", "-f", "-v", Prefix+name); err != nil {
 		return err
 	}
 	_ = os.Remove(filepath.Join(c.dataRoot(), name, specFile))

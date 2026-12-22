@@ -17,7 +17,7 @@ Groups are created further down the page. The groups' names are used everywhere:
 
 A phone needs the company certificate, the Wi-Fi and the VPN. Email them to the people who are to have them:
 
-1. The first time, fill in **Email for phone profiles** at the bottom of the Users page: mail server, port, sender and account. Send a test email. Any mail account that allows SMTP with a password works.
+1. The first time, fill in **Email for phone profiles** at the bottom of the Users page: mail server, port, sender and account. Send a test email. Any mail account that allows SMTP with a password works. If the company has [its own email server](05-windows-och-m365.md#the-companys-own-email) this is already done.
 2. When you create a user, tick *Email a phone profile with instructions*, choose iPhone or Android and enter an address the person can already read on the phone, usually a private one.
 3. Hand over the initial password separately. It is not in the email.
 

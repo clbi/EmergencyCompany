@@ -2,6 +2,7 @@ package phoneprofile
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -30,6 +31,16 @@ type MailSettings struct {
 	Port     int    `json:"port"`
 	Username string `json:"username,omitempty"`
 	From     string `json:"from"`
+}
+
+// LocalMail is the company's own mail server.
+type LocalMail struct {
+	Settings MailSettings
+	Password string
+	// Address is the server's IP address, since the conductor's own DNS may
+	// not know the company's names.
+	Address string
+	TLS     *tls.Config
 }
 
 func (m MailSettings) validate() error {
@@ -62,8 +73,9 @@ type message struct {
 const mailTimeout = time.Minute
 
 // send sends the message. The files hold a VPN key, so the connection to the
-// mail server must be encrypted and its certificate valid.
-func send(ctx context.Context, s MailSettings, password string, tc *tls.Config, m message) error {
+// mail server must be encrypted and its certificate valid. addr is the address
+// to connect to when it is not the one the server's name has in the DNS.
+func send(ctx context.Context, s MailSettings, addr, password string, tc *tls.Config, m message) error {
 	body, err := m.build(s.From, time.Now())
 	if err != nil {
 		return err
@@ -76,7 +88,7 @@ func send(ctx context.Context, s MailSettings, password string, tc *tls.Config, 
 
 	ctx, cancel := context.WithTimeout(ctx, mailTimeout)
 	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.Host, strconv.Itoa(s.Port)))
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(cmp.Or(addr, s.Host), strconv.Itoa(s.Port)))
 	if err != nil {
 		return err
 	}

@@ -149,6 +149,7 @@ func (env *Env) remaining(ctx context.Context) []remainingItem {
 			Links:  []remainingLink{{"Backup", "backup.html"}}, Detected: true, Done: n >= wantedBackupDisks})
 	}
 	out = append(out, vpn...)
+	out = append(out, env.remainingMail(ctx, s)...)
 	if env.M365 != nil && env.M365.Store != nil {
 		out = append(out, env.remainingM365(answers, environment)...)
 	}

@@ -47,6 +47,10 @@ type Config struct {
 	ReleaseAddresses []string `json:"releaseAddresses,omitempty"`
 	// OpenPorts are services on the host that should be reachable from the internet.
 	OpenPorts []Port `json:"openPorts,omitempty"`
+	// ContainerOut are ports on the internet that containers with a network of
+	// their own on the router may connect to, for example the mail server.
+	// Without it they only reach the LAN.
+	ContainerOut []Port `json:"containerOut,omitempty"`
 	// Forwards forward traffic from the internet to a computer in the LAN.
 	Forwards []Forward `json:"forwards,omitempty"`
 }
@@ -74,6 +78,7 @@ type rules struct {
 	extra    []netip.Prefix
 	release  []netip.Prefix
 	open     []Port
+	out      []Port
 	forwards []forward
 }
 
@@ -126,13 +131,17 @@ func (c Config) validate() (rules, error) {
 		}
 		r.release = append(r.release, netip.PrefixFrom(ad, p.Bits()))
 	}
-	for _, o := range c.OpenPorts {
-		if _, err := protoNum(o.Proto); err != nil || o.Port == 0 {
-			errs = append(errs, fmt.Errorf("invalid opening %s/%d", o.Proto, o.Port))
-			continue
+	ports := func(in []Port) (out []Port) {
+		for _, o := range in {
+			if _, err := protoNum(o.Proto); err != nil || o.Port == 0 {
+				errs = append(errs, fmt.Errorf("invalid opening %s/%d", o.Proto, o.Port))
+				continue
+			}
+			out = append(out, Port{Proto: strings.ToLower(o.Proto), Port: o.Port})
 		}
-		r.open = append(r.open, Port{Proto: strings.ToLower(o.Proto), Port: o.Port})
+		return out
 	}
+	r.open, r.out = ports(c.OpenPorts), ports(c.ContainerOut)
 	for _, f := range c.Forwards {
 		proto, err := protoNum(f.Proto)
 		if err != nil || f.Port == 0 {

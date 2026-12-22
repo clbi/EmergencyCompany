@@ -48,7 +48,7 @@ func TestServiceAddressOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for n, want := range map[ServiceName]string{SvcID: "10.20.0.10", SvcVault: "10.20.0.12", SvcDeploy: "10.20.0.16", SvcBackup: "10.20.0.20", SvcCCCP: "10.20.0.21", SvcGit: "10.20.0.22", SvcIntranet: "10.20.0.23"} {
+	for n, want := range map[ServiceName]string{SvcID: "10.20.0.10", SvcVault: "10.20.0.12", SvcDeploy: "10.20.0.16", SvcBackup: "10.20.0.20", SvcCCCP: "10.20.0.21", SvcGit: "10.20.0.22", SvcIntranet: "10.20.0.23", SvcMail: "10.20.0.24"} {
 		if got := p.Services[n].String(); got != want {
 			t.Errorf("%s: %s, want %s", n, got, want)
 		}

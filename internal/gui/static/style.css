@@ -92,6 +92,21 @@ pre.instructions { white-space:pre-wrap; font:inherit; }
 .secret img { background:white; max-width:100%; }
 textarea { font:.9rem/1.4 ui-monospace, monospace; padding:.35rem .5rem; resize:vertical; }
 textarea.wide { width:100%; box-sizing:border-box; }
+.copyable { display:flex; gap:.5rem; align-items:start; justify-content:space-between; }
+button.small { font-size:.8rem; padding:.1rem .5rem; white-space:nowrap; }
+.help.mono { white-space:pre-line; }
+.state-ok b { color:var(--ok); }
+.state-missing b, .state-wrong b { color:var(--fail); }
+/* The DNS records: the names keep their width, and on a phone each record is a block. */
+#dns td:first-child { min-width: 15rem; }
+#dns td:last-child { min-width: 9rem; }
+@media (max-width: 700px) {
+  #dns thead { display: none; }
+  #dns tr, #dns td { display: block; }
+  #dns tr { padding: .5rem 0; border-bottom: 1px solid #8884; }
+  #dns td { border: 0; padding: .15rem 0; min-width: 0; }
+}
+.facts dd { min-width: 0; overflow-wrap: anywhere; }
 #test { align-items:center; }
 .verdict { font-weight:600; }
 .verdict.ok { color:var(--ok); } .verdict.warning { color:var(--ask); } .verdict.failed { color:var(--fail); }

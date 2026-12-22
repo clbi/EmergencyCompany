@@ -49,6 +49,10 @@ type Guide struct {
 	// WiFi is the network's name and WiFiServer the name in its certificate.
 	WiFi       string `json:"wifi,omitempty"`
 	WiFiServer string `json:"wifiServer,omitempty"`
+	// Mail is the webmail's web address and MailServer the server's name, when
+	// the company has its own mail (ADR 0032).
+	Mail       string `json:"mail,omitempty"`
+	MailServer string `json:"mailServer,omitempty"`
 	// Microsoft365 says whether the company uses Microsoft 365 for email and Teams.
 	Microsoft365 bool `json:"microsoft365,omitempty"`
 }

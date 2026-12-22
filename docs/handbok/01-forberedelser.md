@@ -33,7 +33,7 @@ Add for each Windows computer that is to run as a VM on the host: **4 GB memory,
 
 The figures apply to a company with up to about 50 users. The whole restore is tested every night in QEMU with the conductor on 2 cores, 3 GB memory and 8 GB disk and the host on 3 cores, 7 GB memory and 24 GB disk, without Windows and M365 (see [image/e2e](../../image/e2e)). The minimum above has some margin over that. Recommended leaves room for files, logs in socd, chat history and updates over several years.
 
-**The USB stick.** The image is about 6 GB uncompressed, so an 8 GB stick is enough. USB 3 makes the installation noticeably faster. A second USB stick of at least 8 GB is needed for the Windows 11 ISO if the machines have no internet.
+**The USB stick.** The image is about 7 GB uncompressed, so an 8 GB stick is enough. USB 3 makes the installation noticeably faster. A second USB stick of at least 8 GB is needed for the Windows 11 ISO if the machines have no internet.
 
 **The conductor** only runs the GUI and the plan and controls the nightly backup. An ordinary laptop is enough. If the whole company is to be restored from the cloud copy, a night's backup is first downloaded to the conductor's disk, so the disk must then hold the whole backup (roughly as much as the hosts' data).
 

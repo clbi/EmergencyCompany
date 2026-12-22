@@ -23,7 +23,7 @@ The page also shows internal DNS names that pointed to the old network, DHCP res
 ### The company's details
 
 - **What is the company called?** Shown in interfaces and M365.
-- **Which domain name should the new environment use?** For example `foretaget.se`. All internal names become `<service>.foretaget.se` (`id`, `chatt`, `valv`, `vpn`, `pki`, `soc`, `deploy`, `ad`, `klient`, `filer`), and email and M365 use the same domain. Use the company's real domain, not a made-up one.
+- **Which domain name should the new environment use?** For example `foretaget.se`. All internal names become `<service>.foretaget.se` (`id`, `chatt`, `valv`, `vpn`, `pki`, `soc`, `deploy`, `ad`, `klient`, `filer`, `mail`), and email and M365 use the same domain. Use the company's real domain, not a made-up one.
 
 ### Pair host
 
@@ -34,12 +34,12 @@ The conductor looks for hosts on the network. The step shows "looking for hosts 
 
 ### Network plan
 
-- **Which IP network should the new environment use?** The question comes when the host is paired. The suggestion is the network the conductor and host were installed in, for example `10.20.0.0/24`; take it. A network that does not contain both machines is refused with an error saying which address doesn't fit. Between /16 and /27, private. The router gets the first address, the services .10–.21 and DHCP .100–.249.
+- **Which IP network should the new environment use?** The question comes when the host is paired. The suggestion is the network the conductor and host were installed in, for example `10.20.0.0/24`; take it. A network that does not contain both machines is refused with an error saying which address doesn't fit. Between /16 and /27, private. The router gets the first address, the services .10–.24 and DHCP .100–.249.
 
 ### Firewall and router
 
 - **Which network card on … goes to the company's new network (LAN)?** The suggestion is the card the conductor reaches the host on. The computers are connected here and get their address via DHCP.
-- **Which network card on … goes to the internet (WAN)?** The suggestion is the card that has a route to the internet. Everything that comes in here is stopped by the firewall, except VPN (UDP 51820) and the receiver for collected packages (TCP 7446), which can be turned off on the Export package page. The card the conductor reaches the host on is refused, since it is on the company network.
+- **Which network card on … goes to the internet (WAN)?** The suggestion is the card that has a route to the internet. Everything that comes in here is stopped by the firewall, except VPN (UDP 51820), email (TCP 25) if the company chose its own email server, and the receiver for collected packages (TCP 7446), which can be turned off on the Export package page. The card the conductor reaches the host on is refused, since it is on the company network.
 
 The **Internet** page tests the internet connection from a card on the host, also before you have answered. Use it if you are unsure which card is WAN; a card without a cable is marked *no cable* in the question.
 
@@ -71,6 +71,12 @@ The company's computers (Windows, Mac and Linux with the client agent) then get 
 ### Microsoft 365, Windows and file server
 
 The question about **Microsoft 365** comes early, right after the company's details. The rest of the M365 questions come when the router gives the conductor internet. The **Windows** questions come when the directory is running. They are described in [chapter 5](05-windows-och-m365.md).
+
+### Email
+
+- **Should the company have its own email server?** Asked right after the question about Microsoft 365, and only if the answer there was *No*. *Yes* gives everyone in the directory a mailbox and a webmail at `https://mail.<domain>`. Choose *No* if the company's email is somewhere else and still works. See [The company's own email](05-windows-och-m365.md#the-companys-own-email).
+
+### File server
 
 **File server** starts without questions at `\\filer.<domain>`, with one share per group in the directory, `\\filer.<domain>\gemensam` (common) and everyone's own `\\filer.<domain>\hem` (home).
 

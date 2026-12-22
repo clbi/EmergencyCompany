@@ -69,12 +69,12 @@ func (a App) HasName() bool { return a.Port != 0 || len(a.Ports) > 0 }
 // ReservedNames are names in the company's zone that an app cannot have,
 // because the plan uses them.
 var ReservedNames = []string{"id", "chatt", "valv", "vpn", "pki", "soc", "deploy", "ad", "klient", "filer", "backup", "cccp", "git",
-	"radius", "gw", "dns", "ntp", "ldap", "localhost", "intranet", "intake"}
+	"radius", "gw", "dns", "ntp", "ldap", "localhost", "intranet", "intake", "mail"}
 
 // reservedPorts are used on the hosts' own addresses: the app proxy, the
 // directory's API, the host agent, pairing, the receiver for collected
-// packages and the conductor's GUI.
-var reservedPorts = map[string]bool{"tcp/443": true, "tcp/7389": true, "tcp/7443": true, "udp/7445": true, "tcp/7446": true, "tcp/7447": true, "tcp/8080": true,
+// packages, the mail server and the conductor's GUI.
+var reservedPorts = map[string]bool{"tcp/443": true, "tcp/7389": true, "tcp/7443": true, "udp/7445": true, "tcp/7446": true, "tcp/7447": true, "tcp/8080": true, "tcp/25": true,
 	"tcp/53": true, "udp/53": true, "udp/67": true, "udp/68": true, "udp/123": true}
 
 // reservedDirs cannot be replaced by the app's data without breaking the

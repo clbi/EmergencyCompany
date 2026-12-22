@@ -113,6 +113,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		GUIURLs: func() []string { return guiURLs(listen, guiAddrs(sm)) }, M365: &m365tenant.Capability{Store: ms}, Export: xs, Documents: docs, Backup: bs, LocalAddrs: localAddrs}
 	env.M365.Deps = capabilityDeps{env}
 	env.Phones = phoneprofile.New(stateDir, capabilityDeps{env}, log)
+	env.Mail = newMailChecker(env, log)
 	if sm != nil {
 		log.Info("the conductor runs on the same machine as the host")
 		env.SameMachine = sm
@@ -202,6 +203,8 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	})
 	mux.Handle("/api/m365", auth.Wrap(env.M365.API()))
 	mux.Handle("/api/m365/", auth.Wrap(env.M365.API()))
+	mux.Handle("/api/mail", auth.Wrap(env.Mail.api()))
+	mux.Handle("/api/mail/", auth.Wrap(env.Mail.api()))
 	mux.Handle("/api/phones", auth.Wrap(env.Phones.API()))
 	mux.Handle("/api/phones/", auth.Wrap(env.Phones.API()))
 	exportAPI := auth.Wrap(env.exportAPI(func() string { return env.savedAnswer(conductor.QDomain) }, auth.User))

@@ -146,6 +146,16 @@
         }
       }
     },
+    "mail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "choice": {
+          "type": "string",
+          "description": "Whether the company has its own mail server (the plan's question mail.choice)."
+        }
+      }
+    },
     "backup": {
       "type": "object",
       "additionalProperties": false,

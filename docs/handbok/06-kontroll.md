@@ -14,7 +14,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 - [ ] `nslookup id.<domain>` answers with .10 and `nslookup www.google.com` answers.
 - [ ] **Test the connection** on the conductor's **Internet** page says that the connection works.
 - [ ] Web pages on the internet can be opened.
-- [ ] From the internet (for example a phone on 4G) neither the conductor's GUI nor any service answers. Only the VPN is open.
+- [ ] From the internet (for example a phone on 4G) neither the conductor's GUI nor any service answers. Only the VPN is open, and TCP 25 if the company has its own email server.
 
 ## Sign-in and services
 
@@ -37,6 +37,11 @@ Go through the list from an ordinary computer connected to the new switch, not f
 - [ ] The computer has a time in the column *Hardened* on the Computers page and no hardening error. Hardening runs once a day and after every new version ([ADR 0016](../adr/0016-hardning.md)). Mac and Linux computers are checked the same way.
 - [ ] The Windows computer shows *encrypted* or *encrypting* under BitLocker. The password for the local administrator account `ec-admin` and the BitLocker key are shown with *Show* on the same row; the built-in administrator is disabled.
 - [ ] On the Computers page the column *VPN* says *at the office* for a computer on the office network. If it is taken home (or connected to a mobile hotspot) it says *up* with an address within a minute or so, and `https://chatt.<domain>` can be opened.
+
+## The company's own email (if chosen)
+
+- [ ] On the **Email** page all DNS records are *In place*, *Email out* is open or goes through a relay, and the reverse name is right.
+- [ ] An email from an address outside the company shows up in the webmail at `https://mail.<domain>`, and the answer arrives without ending up as spam.
 
 ## Microsoft 365 (if chosen)
 

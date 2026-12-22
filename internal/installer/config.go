@@ -236,7 +236,7 @@ func (c Config) WriteRoot(root string) error {
 // SuggestedAddress is the address the installer suggests for the role in the
 // default network 10.20.0.0/24: the host (which becomes the router) gets .2
 // and the conductor .3. The router takes .1 once the plan has run, and the
-// services .10–.19. A machine with both roles is a host and gets .2.
+// services .10–.24. A machine with both roles is a host and gets .2.
 func SuggestedAddress(r Role) netip.Prefix {
 	if r.RunsHost() {
 		return netip.MustParsePrefix("10.20.0.2/24")

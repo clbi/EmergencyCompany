@@ -48,6 +48,12 @@
       <p>The company's computers already have the Mattermost program. On a phone, install the app Mattermost and enter the address <code>{{.Chat}}</code>.</p>
       <p><a class="button" href="{{.Chat}}">Open the chat</a></p>
     </article>{{end}}
+    {{if .Mail}}<article>
+      <h3>Email</h3>
+      <p>Your mailbox opens in the web browser, with the same sign-in as everything else. Each group you are in has a mailbox too, under <b>Shared Folders</b>.</p>
+      <p>To use another email program, choose IMAP and SMTP with the server <code>{{.MailServer}}</code>, the ports 993 and 465 (SSL/TLS), your username followed by @ and the company's domain, and your password. Outside the office the VPN has to be on.</p>
+      <p><a class="button" href="{{.Mail}}">Open the email</a></p>
+    </article>{{end}}
     {{if .Microsoft365}}<article>
       <h3>Email, calendar and Teams</h3>
       <p>In Microsoft 365. Sign in with your work email address.</p>

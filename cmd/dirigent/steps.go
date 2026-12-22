@@ -36,6 +36,8 @@ type Env struct {
 	M365 *m365tenant.Capability
 	// Phones makes and sends phone profiles (ADR 0025).
 	Phones *phoneprofile.Capability
+	// Mail checks the DNS records of the company's own mail (ADR 0032).
+	Mail *mailChecker
 	// Export is the read-in export package from ec-export, if any.
 	Export *exportStore
 	// Documents are the crisis documents, some of them for the intranet (ADR 0028).
@@ -169,7 +171,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, append(append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...), append(appsSteps(env), intakeSteps(env)...)...)...)
+	}, append(append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...), append(append(appsSteps(env), intakeSteps(env)...), mailSteps(env)...)...)...)
 	return addPlacementReads(withWindows(env, steps))
 }
 
@@ -181,7 +183,7 @@ func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 		ID:     conductor.QSubnet,
 		Prompt: "Which IP network should the new environment use?",
 		Help: "The suggestion is the network in which the conductor and the host got their addresses during installation; the network must contain them. " +
-			"The router gets the first address (.1), the services .10–.19 and DHCP hands out .100–.249.",
+			"The router gets the first address (.1), the services .10–.24 and DHCP hands out .100–.249.",
 		Default: suggestSubnet(dirigent, hostsAt),
 		Validate: func(v string) error {
 			// Reread the addresses: a host may have been paired since the question was asked.

@@ -241,7 +241,7 @@ var canonicalNames = map[string]string{}
 func init() {
 	for _, n := range []string{"objectClass", "uid", "cn", "sn", "givenName", "displayName", "mail", "telephoneNumber", "title",
 		"uidNumber", "gidNumber", "homeDirectory", "loginShell", "memberOf", "member", "memberUid",
-		"nsAccountLock", "description", "ou", "dc"} {
+		"nsAccountLock", "description", "ou", "dc", AttrMailbox, AttrMailAlias} {
 		canonicalNames[strings.ToLower(n)] = n
 	}
 }
