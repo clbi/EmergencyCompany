@@ -238,6 +238,15 @@ func (ns *networkSettings) subnetFixed(ctx context.Context) string {
 	if ns.env.Secrets != nil && ns.env.Secrets.value(secretSambaActive) != "" {
 		return "The IP network cannot be changed after the Windows domain (Samba AD) has been created, since the domain controller cannot change address. It requires a new installation."
 	}
+	if ns.env.stepDone("klienthantering") {
+		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if cs, err := ns.env.clients(cctx); err != nil {
+			return "The IP network cannot be changed right now, since client management does not say whether there are computers in it: " + err.Error()
+		} else if len(cs) > 0 {
+			return fmt.Sprintf("The IP network cannot be changed while %d computers are in client management. They trust the company's certificates for the old network only, and would lose contact.", len(cs))
+		}
+	}
 	if ns.env.stepDone("vpn") {
 		vctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
