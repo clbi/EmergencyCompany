@@ -558,6 +558,15 @@ func errText(errs []error) string {
 	return strings.Join(out, "; ")
 }
 
+// ErrNoAddress means that the DNS server answered, but without an address.
+var ErrNoAddress = errors.New("no address")
+
+// noAddress is an ErrNoAddress that says what the server answered.
+type noAddress string
+
+func (e noAddress) Error() string        { return string(e) }
+func (e noAddress) Is(target error) bool { return target == ErrNoAddress }
+
 // Lookup asks a DNS server for a name's IPv4 addresses.
 func Lookup(ctx context.Context, server, name string) ([]netip.Addr, error) {
 	m := new(dns.Msg)
@@ -571,7 +580,7 @@ func Lookup(ctx context.Context, server, name string) ([]netip.Addr, error) {
 			continue
 		}
 		if in.Rcode != dns.RcodeSuccess {
-			return nil, fmt.Errorf("the DNS server %s answered %s", server, dns.RcodeToString[in.Rcode])
+			return nil, noAddress(fmt.Sprintf("the DNS server %s answered %s", server, dns.RcodeToString[in.Rcode]))
 		}
 		var out []netip.Addr
 		for _, rr := range in.Answer {
@@ -582,7 +591,7 @@ func Lookup(ctx context.Context, server, name string) ([]netip.Addr, error) {
 			}
 		}
 		if len(out) == 0 {
-			return nil, fmt.Errorf("the DNS server %s has no address for %s", server, name)
+			return nil, noAddress(fmt.Sprintf("the DNS server %s has no address for %s", server, name))
 		}
 		return out, nil
 	}

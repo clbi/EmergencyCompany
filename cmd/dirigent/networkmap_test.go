@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/hostnet"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
+	"github.com/clbi/emergencycompany/internal/nettest"
 	"github.com/clbi/emergencycompany/internal/pki"
 )
 
@@ -33,12 +35,25 @@ func (c countLog) Write(b []byte) (int, error) { c.n.Add(1); return len(b), nil 
 
 func newCountLog(n *atomic.Int32) *log.Logger { return log.New(countLog{n}, "", 0) }
 
+// mapNames is what the company's DNS answers. The hosts are on the loopback
+// address in tests.
+var mapNames = map[string]string{nettest.LookupName: "203.0.113.9", "dns.contoso.se": "10.20.0.1", "ntp.contoso.se": "10.20.0.1",
+	"id.contoso.se": "10.20.0.10", "chatt.contoso.se": "10.20.0.11", "pki.contoso.se": "10.20.0.14", "ad.contoso.se": "10.20.0.17",
+	"wiki.contoso.se": "127.0.0.1"}
+
 // okProbe reaches everything, except the addresses in bad.
 func okProbe(bad map[string]error) *mapProbe {
 	return &mapProbe{
 		lanProbe: &lanProbe{
-			lookup: func(_ context.Context, server, _ string) ([]netip.Addr, error) {
-				return nil, bad[server+":53"]
+			lookup: func(_ context.Context, server, name string) ([]netip.Addr, error) {
+				if err := cmp.Or(bad[server+":53"], bad["name "+name]); err != nil {
+					return nil, err
+				}
+				at, ok := mapNames[name]
+				if !ok {
+					return nil, nettest.ErrNoAddress
+				}
+				return []netip.Addr{netip.MustParseAddr(at)}, nil
 			},
 			dial:   func(_ context.Context, a string) error { return bad[a] },
 			routes: func() []hostnet.Route { return []hostnet.Route{{Iface: "eth0"}} },
@@ -46,6 +61,9 @@ func okProbe(bad map[string]error) *mapProbe {
 		tls: func(_ context.Context, a string, _ *tls.Config) error { return bad[a] },
 		ntp: func(_ context.Context, a string) error { return bad[a] },
 		app: func(_ context.Context, _, _ string, a company.App) error { return bad[a.Name] },
+		own: func(context.Context, string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("10.20.0.1")}, bad["own"]
+		},
 	}
 }
 
@@ -162,6 +180,34 @@ func TestNetworkMap(t *testing.T) {
 		if s := h1.service(n); s == nil || s.State != want.state || !strings.Contains(s.Detail, want.text) {
 			t.Errorf("%s: %+v", n, s)
 		}
+	}
+
+	// Everything answers on its address, but not by name.
+	one.w["ntp"] = agentapi.WorkloadStatus{Name: "ntp", State: agentapi.Running}
+	one.w["mattermost-db"] = agentapi.WorkloadStatus{Name: "mattermost-db", State: agentapi.Running}
+	v = getMap(t, env, okProbe(map[string]error{"name chatt.contoso.se": nettest.ErrNoAddress, "name " + nettest.LookupName: errors.New("SERVFAIL"), "own": errors.New("no such host")}))
+	if s := v.Hosts[0].service("Chat"); s.State != reachFailed || !strings.Contains(s.Detail, "chatt.contoso.se is not in the company's DNS") {
+		t.Errorf("a name that is missing: %+v", s)
+	}
+	if s := v.Hosts[0].service("DNS"); s.State != reachWarning || !strings.Contains(s.Detail, "not names on the internet") {
+		t.Errorf("DNS without the internet: %+v", s)
+	}
+	if v.Conductor.State != reachWarning || !strings.Contains(v.Conductor.Detail, "own screen") {
+		t.Errorf("the conductor asks another DNS: %+v", v.Conductor)
+	}
+	// With the web application firewall the web services' names go to it.
+	if err := env.setWAFActive(true); err != nil {
+		t.Fatal(err)
+	}
+	v = getMap(t, env, okProbe(nil))
+	if s := v.Hosts[0].service("Chat"); s.State != reachFailed || !strings.Contains(s.Detail, "and not 10.20.0.25") {
+		t.Errorf("a name that goes past the firewall: %+v", s)
+	}
+	if s := v.Hosts[0].service("Certificates (PKI)"); s.State != reachOK {
+		t.Errorf("a service that is not behind it: %+v", s)
+	}
+	if err := env.setWAFActive(false); err != nil {
+		t.Fatal(err)
 	}
 
 	// The router: the address is gone, no cable, and the internet cable.

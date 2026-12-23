@@ -188,6 +188,16 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		}
 	}
 
+	// The links in the GUI work on the machine's own screen too (ADR 0037).
+	go env.runCompanyDNS(ctx)
+	if env.stepDone("dns") {
+		if changed, err := useCompanyDNS(ctx, strings.ToLower(strings.TrimSpace(env.savedAnswer(conductor.QDomain)))); err != nil {
+			log.Warn("the conductor's machine could not be set to look up the company's names", "error", err)
+		} else if changed {
+			log.Info("the conductor's machine now looks up the company's names")
+		}
+	}
+
 	// The network settings from the installation can be changed afterwards (ADR 0036).
 	var own hostagent.NetworkManager
 	if m := netconfig.NewManager(rollFil, log); m != nil {

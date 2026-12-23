@@ -388,11 +388,17 @@ func (env *Env) deployDNS(ctx context.Context, sc *plan.StepContext, s *conducto
 	}
 	cfg.Zones[0].Records = append(cfg.Zones[0].Records, apps...)
 	sc.Progress(0.3, fmt.Sprintf("starting DNS for %s on %s, internet queries are forwarded to %s", s.Domain, r, strings.Join(upstream, ", ")))
-	return env.deploy(ctx, sc, s, agentapi.Workload{
+	if err := env.deploy(ctx, sc, s, agentapi.Workload{
 		Name: "dns", Service: "dns", HostNetwork: true,
 		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(53), agentapi.UDP(53))},
 		Files:   map[string]string{"config.json": conductor.MustJSON(cfg)},
-	})
+	}); err != nil {
+		return err
+	}
+	if _, err := useCompanyDNS(ctx, s.Domain); err != nil {
+		sc.Log.Warn("the conductor's machine could not be set to look up the company's names", "error", err)
+	}
+	return nil
 }
 
 func (env *Env) ntp(ctx context.Context, sc *plan.StepContext) error {

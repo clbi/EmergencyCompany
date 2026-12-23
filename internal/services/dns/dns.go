@@ -191,9 +191,16 @@ func hasType(rrs []mdns.RR, t uint16) bool {
 
 // ListenAndServe listens on UDP and TCP until ctx is cancelled.
 func (s *Server) ListenAndServe(ctx context.Context, addr string) error {
+	return Serve(ctx, addr, func() *Server { return s })
+}
+
+// Serve is ListenAndServe with a server that is asked for at each query, for a
+// configuration that changes.
+func Serve(ctx context.Context, addr string, server func() *Server) error {
+	h := mdns.HandlerFunc(func(w mdns.ResponseWriter, req *mdns.Msg) { server().ServeDNS(w, req) })
 	servers := []*mdns.Server{
-		{Addr: addr, Net: "udp", Handler: s},
-		{Addr: addr, Net: "tcp", Handler: s},
+		{Addr: addr, Net: "udp", Handler: h},
+		{Addr: addr, Net: "tcp", Handler: h},
 	}
 	errc := make(chan error, len(servers))
 	var wg sync.WaitGroup

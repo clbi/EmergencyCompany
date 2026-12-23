@@ -765,6 +765,8 @@ def network_map():
     r = m.get("router") or {}
     check(r.get("state") == "ok" and r.get("lan") == ROUTER and r.get("wan"), f"the router on the map: {r}")
     check(not m.get("warning"), f"the map has no warning: {m.get('warning')}")
+    c = m["conductor"]
+    check(c["state"] == "ok" and "finds the company's names" in c.get("detail", ""), f"the conductor's own machine finds the company's names: {c}")
     # Whether the internet is reached depends on the world outside the test.
     info(f"internet on the map: {m['internet']}")
     services = [s for h in m["hosts"] for s in h["services"]]

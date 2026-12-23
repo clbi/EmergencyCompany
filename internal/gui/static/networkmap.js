@@ -71,6 +71,7 @@
     const add = (name, n) => { if (n.state === "failed" || n.state === "warning") out.push({ name, ...n, title: name }); };
     add("Internet", m.internet);
     if (m.router) add("Router", m.router);
+    add("Conductor", m.conductor);
     for (const h of m.hosts) add("Host " + h.name, h);
     for (const h of m.hosts) for (const s of h.services) add(s.name, s);
     return out;
@@ -110,7 +111,7 @@
     const lan = el("div", { class: "map-lan" },
       el("div", { class: "map-bus" }, el("b", {}, "Company network"), n ? el("span", { class: "mono" }, n.subnet) : el("span", {}, "not chosen yet"),
         n ? el("span", { class: "help" }, `computers get ${n.dhcpStart}–${n.dhcpEnd} via DHCP`) : null),
-      node("conductor", { ...m.conductor, addr: m.conductor.addresses.join(", ") }, [["Status", "you are looking at it now"], ["Address", m.conductor.addresses.join(", ")]]),
+      node("conductor", { ...m.conductor, addr: m.conductor.addresses.join(", ") }, [["Status", m.conductor.detail || "you are looking at it now"], ["Address", m.conductor.addresses.join(", ")]]),
       ...m.hosts.map(host),
       ...m.unpaired.map((u) => node("unpaired/" + u.name, { ...u, name: `Host ${u.name} (not paired)`, addr: u.addresses.join(", ") }, [status(u)])),
       computers(m));
