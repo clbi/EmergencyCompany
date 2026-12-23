@@ -25,19 +25,65 @@ function update(s) {
   steps.set(s.id, s);
 }
 
+// The marks in front of the steps; the spinner of a running step is drawn in the stylesheet.
+const glyphs = { done: "✓", failed: "!", "waiting for answer": "?" };
+const className = (s) => s.state.replaceAll(" ", "-");
+// What is drawn for each step, by ID. A step is only drawn again when it changes, so
+// that the animations run to their end.
+const drawn = new Map();
+
+function drawStep(id, i) {
+  const s = steps.get(id);
+  let d = drawn.get(id);
+  if (d && d.step === s) return;
+  if (!d) {
+    d = { cell: el("div", { class: "cell" }, el("i")), li: null, step: null };
+    d.cell.style.setProperty("--i", i);
+    d.cell.addEventListener("click", () => point(id));
+    $("cells").append(d.cell);
+    drawn.set(id, d);
+  }
+  const before = d.step;
+  const changed = before && before.state !== s.state;
+  d.step = s;
+  d.cell.className = "cell " + className(s) + (s.state === "done" && (changed || d.cell.classList.contains("lit")) ? " lit" : "");
+  d.cell.style.setProperty("--fill", s.state === "done" ? 1 : s.progress);
+  d.cell.dataset.tipTitle = s.title || s.id;
+  d.cell.dataset.tip = s.state === "running" ? `running, ${Math.round(s.progress * 100)}%` : s.state;
+
+  const width = Math.round(s.progress * 100) + "%";
+  if (before && !changed && s.state === "running" && !s.error && !before.error) {
+    // Only the progress has moved.
+    d.bar.firstChild.style.width = width;
+    d.msg.replaceChildren(...linkify(s.message || ""));
+    return;
+  }
+  d.bar = el("div", { class: "bar" }, el("div"));
+  d.bar.firstChild.style.width = width;
+  d.msg = el("div", { class: "msg" }, ...linkify(s.message || ""));
+  const li = el("li", { class: "step " + className(s) + (changed ? " changed" : "") },
+    glyphs[s.state] ? el("span", { class: "glyph", "aria-hidden": "true" }, glyphs[s.state]) : null,
+    el("div", { class: "row" }, el("span", { class: "title" }, s.title || s.id), el("span", { class: "state" }, s.state)),
+    d.msg,
+    s.state === "running" ? d.bar : null,
+    s.error ? el("div", { class: "err" }, s.error) : null,
+    s.state === "failed" ? el("button", { onclick: () => retry(s.id) }, "Try again") : null);
+  if (d.li) d.li.replaceWith(li); else $("steps").append(li);
+  d.li = li;
+}
+
+// point goes to a step in the list from its cell.
+function point(id) {
+  const li = drawn.get(id).li;
+  li.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  li.classList.remove("changed", "pointed");
+  void li.offsetWidth; // Starts the animation again.
+  li.classList.add("pointed");
+}
+
+let wasDone = null;
 function render() {
-  const list = $("steps");
-  list.replaceChildren(...order.map((id) => {
-    const s = steps.get(id);
-    const bar = el("div", { class: "bar" }, el("div"));
-    bar.firstChild.style.width = Math.round(s.progress * 100) + "%";
-    return el("li", { class: "step " + s.state.replaceAll(" ", "-") },
-      el("div", { class: "row" }, el("span", { class: "title" }, s.title || s.id), el("span", { class: "state" }, s.state)),
-      s.message ? el("div", { class: "msg" }, ...linkify(s.message)) : null,
-      s.state === "running" ? bar : null,
-      s.error ? el("div", { class: "err" }, s.error) : null,
-      s.state === "failed" ? el("button", { onclick: () => retry(s.id) }, "Try again") : null);
-  }));
+  order.forEach(drawStep);
 
   const qs = $("questions");
   const open = order.map((id) => steps.get(id)).filter((s) => s.question);
@@ -50,8 +96,19 @@ function render() {
   const all = order.map((id) => steps.get(id));
   const done = all.filter((s) => s.state === "done").length;
   const total = all.reduce((a, s) => a + (s.state === "done" ? 1 : s.progress), 0);
+  const failed = all.filter((s) => s.state === "failed").length;
+  const planDone = all.length > 0 && done === all.length;
+  // Not 100 until everything is done.
+  const percent = !all.length ? 0 : planDone ? 100 : Math.min(99, Math.round((total / all.length) * 100));
+  $("headline").textContent = planDone ? "The company is up and running" : open.length ? "Your answer is needed"
+    : failed ? "A step needs attention" : "Rebuilding the company";
   $("overall").textContent = all.length ? `${done} of ${all.length} steps done` : "Waiting for the plan…";
-  $("overall-bar").style.width = all.length ? Math.round((total / all.length) * 100) + "%" : "0";
+  $("percent").textContent = all.length ? percent + "%" : "";
+  $("cells").setAttribute("aria-valuenow", percent);
+  document.title = (open.length ? "Question – " : all.length && !planDone ? percent + "% – " : "") + "EmergencyCompany";
+  // Light runs through the cells when the last step is done.
+  $("cells").classList.toggle("finished", planDone && (wasDone === false || $("cells").classList.contains("finished")));
+  if (all.length) wasDone = planDone;
 }
 
 function question(s) {
