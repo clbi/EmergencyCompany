@@ -9,3 +9,13 @@ fetch("api/me").then((r) => (r.ok ? r.json() : null)).then((me) => {
   a.textContent = "Sign out";
   el.append(a);
 });
+// Shows on every page that a new version waits (ADR 0033).
+fetch("api/updates/summary").then((r) => (r.ok ? r.json() : null)).then((u) => {
+  const link = document.querySelector('nav a[href="updates.html"]');
+  if (!u || !link || !(u.available || u.running)) return;
+  const badge = document.createElement("span");
+  badge.className = "badge";
+  badge.textContent = u.running ? "updating" : "new version";
+  if (u.available) badge.title = u.available;
+  link.append(" ", badge);
+});

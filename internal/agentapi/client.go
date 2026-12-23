@@ -127,6 +127,21 @@ func (c *Client) Update(ctx context.Context, name string) (WorkloadStatus, error
 	return s, err
 }
 
+// PullResult is the answer to POST /v1/images/pull.
+type PullResult struct {
+	// Pending are the workloads that have a newer version waiting for a restart.
+	Pending []string `json:"pending,omitempty"`
+	// Error is why some images could not be pulled. The others were.
+	Error string `json:"error,omitempty"`
+}
+
+// PullImages asks the host to look for new versions of its container images
+// now (ADR 0033). It takes a few minutes if there are any.
+func (c *Client) PullImages(ctx context.Context) (PullResult, error) {
+	var res PullResult
+	return res, c.do(ctx, http.MethodPost, "/v1/images/pull", nil, &res)
+}
+
 // Headers for PUT /v1/program and /v1/karna: the signed version file, base64-encoded.
 const (
 	HeaderManifest  = "X-EC-Manifest"

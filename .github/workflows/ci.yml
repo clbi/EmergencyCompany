@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # own-project.yml tests a new version of one of our own projects.
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+
+permissions:
+  contents: read
 
 jobs:
   go:
@@ -20,6 +29,8 @@ jobs:
         options: --health-cmd "pg_isready -U cccp" --health-interval 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod

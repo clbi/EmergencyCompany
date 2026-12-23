@@ -126,7 +126,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	env.LocalUpdates = func() agentapi.UpdateStatus { return osupdate.Read("/") }
 	env.Restart = func() {
 		// systemd starts the conductor again (Restart=always).
-		log.Info("the conductor restarts after restore from backup")
+		log.Info("the conductor restarts")
 		os.Exit(0)
 	}
 	go env.watchBackupStore(ctx)
@@ -137,7 +137,9 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	// Sundays at 05.00 (ADR 0021).
 	env.Programs = newProgramUpdates(stateDir, log)
 	go env.Programs.Run(ctx)
-	go newMaintenance(env, log).Run(ctx)
+	maint := newMaintenance(env, log)
+	env.Updates = newUpdater(env, maint, log)
+	go maint.Run(ctx)
 
 	eng, err := plan.New(Steps(env), oldAnswersStore{plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}}, log)
 	if err != nil {
@@ -145,6 +147,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	}
 	eng.WaitForRetry = true
 	env.Plan = eng
+	env.Updates.setPlan(eng.Snapshot)
 	go docs.run(ctx, env.syncDocuments)
 	going, err := openGetGoing(env, log)
 	if err != nil {
@@ -239,6 +242,9 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	internetAPI := auth.Wrap(env.internetAPI(newLANProbe()))
 	mux.Handle("/api/internet", internetAPI)
 	mux.Handle("/api/internet/", internetAPI)
+	updatesAPI := auth.Wrap(env.Updates.api(ctx, auth.User))
+	mux.Handle("/api/updates", updatesAPI)
+	mux.Handle("/api/updates/", updatesAPI)
 	computersAPI := auth.Wrap(env.computersAPI(ctx, auth.User))
 	mux.Handle("/api/datorer", computersAPI)
 	mux.Handle("/api/datorer/", computersAPI)

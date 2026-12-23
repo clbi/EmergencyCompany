@@ -21,6 +21,7 @@ type ImageUpdater struct {
 	// security updates, after the backup).
 	Hour int
 
+	pulling sync.Mutex // one pull at a time
 	mu      sync.Mutex
 	pending []string
 	checked time.Time
@@ -44,12 +45,15 @@ func (u *ImageUpdater) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		u.PullOnce(ctx)
+		_, _ = u.PullOnce(ctx)
 	}
 }
 
-// PullOnce pulls the images now.
-func (u *ImageUpdater) PullOnce(ctx context.Context) {
+// PullOnce pulls the images now and gives the workloads that wait for a restart.
+// An image that could not be pulled does not stop the others.
+func (u *ImageUpdater) PullOnce(ctx context.Context) ([]string, error) {
+	u.pulling.Lock()
+	defer u.pulling.Unlock()
 	changed, err := u.C.Pull(ctx)
 	if err != nil {
 		// Without internet this is expected; the conductor does not show it as an error.
@@ -58,9 +62,8 @@ func (u *ImageUpdater) PullOnce(ctx context.Context) {
 	if len(changed) > 0 {
 		u.Log.Info("new container images downloaded, the services restart in the maintenance window", "images", strings.Join(changed, " "))
 	}
-	u.mu.Lock()
-	u.checked = time.Time{}
-	u.mu.Unlock()
+	u.Forget()
+	return u.Pending(ctx), err
 }
 
 // Pending returns the workloads waiting for a restart. The answer is kept for a minute,

@@ -79,6 +79,21 @@ type maintenance struct {
 	// may hold back the restart.
 	poll, down, up, backupWait time.Duration
 
+	// use is held during the maintenance, so that a new release is not
+	// downloaded over the one being installed. Nil in tests.
+	use *sync.Mutex
+	// install says whether new versions are to be installed in the maintenance
+	// window (ADR 0033). Nil means yes. Without it only the restarts that the
+	// security updates require are done.
+	install func() bool
+	// progress is told what happens, for the Updates page: a step, or with
+	// problem something that went wrong without stopping the maintenance. Nil
+	// means nobody listens.
+	progress func(text string, problem bool)
+	// began and ended are called around each run in the maintenance window.
+	began func(install bool)
+	ended func(error)
+
 	mu sync.Mutex
 	// warned is when the conductor last raised an alert about a machine without
 	// security updates, so that it happens at most once a day.
@@ -145,10 +160,39 @@ func (m *maintenance) Run(ctx context.Context) {
 			t.Stop()
 			m.CheckStale(ctx)
 		case <-t.C:
-			if err := m.RunOnce(ctx); err != nil {
-				m.log.Error("the maintenance was stopped", "error", err)
-			}
+			m.window(ctx)
 		}
+	}
+}
+
+// window is the maintenance on Sundays.
+func (m *maintenance) window(ctx context.Context) {
+	if m.use != nil {
+		m.use.Lock()
+		defer m.use.Unlock()
+	}
+	install := m.install == nil || m.install()
+	if m.began != nil {
+		m.began(install)
+	}
+	err := m.run(ctx, install)
+	if err != nil {
+		m.log.Error("the maintenance was stopped", "error", err)
+	}
+	if m.ended != nil {
+		m.ended(err)
+	}
+}
+
+func (m *maintenance) step(format string, args ...any) {
+	if m.progress != nil {
+		m.progress(fmt.Sprintf(format, args...), false)
+	}
+}
+
+func (m *maintenance) problem(format string, args ...any) {
+	if m.progress != nil {
+		m.progress(fmt.Sprintf(format, args...), true)
 	}
 }
 
@@ -197,10 +241,13 @@ func (m *maintenance) CheckStale(ctx context.Context) {
 	}
 }
 
-// RunOnce restarts the machines waiting for a restart, one at a time. A host
-// that does not come back stops the maintenance, so no more hosts go
-// down.
-func (m *maintenance) RunOnce(ctx context.Context) error {
+// RunOnce installs new versions and restarts the machines waiting for a restart.
+func (m *maintenance) RunOnce(ctx context.Context) error { return m.run(ctx, true) }
+
+// run restarts the machines waiting for a restart, one at a time, and first
+// installs new versions if install is true. A host that does not come back
+// stops the maintenance, so no more hosts go down.
+func (m *maintenance) run(ctx context.Context, install bool) error {
 	hs := m.hosts()
 	// The router host last, because the other hosts and the conductor reach
 	// the internet and each other through it.
@@ -218,7 +265,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 	var bundle programupdate.Bundle
 	var rel *release.Manifest
 	haveProgram := false
-	if m.program != nil {
+	if m.program != nil && install {
 		bundle, rel, haveProgram = m.program()
 	}
 	// kver is the kernel in the release, if it has one (issue #146).
@@ -227,6 +274,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		v, err := programupdate.KernelVersion(bundle.Kernel)
 		if err != nil {
 			m.log.Error("update failed", "host", "dirigent", "workload", "kernel", "version", rel.Version, "error", err)
+			m.problem("The kernel in %s cannot be read: %v", rel.Version, err)
 		}
 		kver = v
 	}
@@ -244,6 +292,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 		cancel()
 		if err != nil {
 			m.log.Warn("maintenance: the host is not responding, skipping it", "host", h.Name, "error", err)
+			m.problem("The host %s does not answer and was skipped.", h.Name)
 			continue
 		}
 		if haveProgram && release.Newer(rel.Version, info.Version) {
@@ -274,7 +323,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			}
 			cancel()
 		}
-		if info.Updates != nil {
+		if info.Updates != nil && install {
 			for _, w := range info.Updates.PendingWorkloads {
 				m.restartWorkload(ctx, h, w)
 			}
@@ -304,6 +353,9 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			m.log.Info("the host runs the new kernel", "host", h.Name, "kernel", kver)
 		}
 	}
+	if haveProgram {
+		m.step("Installing %s on the conductor", rel.Version)
+	}
 	if haveProgram && localDone {
 		// The host agent on the same machine has already installed the
 		// programs and the kernel; the conductor only needs to restart.
@@ -323,6 +375,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 			// programs; the previous kernel is used and the error raises an alert.
 			if v, err := m.installSelfKernel(ctx, bundle); err != nil {
 				m.log.Error("update failed", "host", "dirigent", "workload", "kernel", "version", rel.Version, "error", err)
+				m.problem("The kernel could not be installed on the conductor: %v", err)
 			} else {
 				m.log.Warn("new kernel installed on the conductor", "kernel", v)
 			}
@@ -340,6 +393,7 @@ func (m *maintenance) RunOnce(ctx context.Context) error {
 				return err
 			}
 		}
+		m.step("Restarting the conductor's machine")
 		m.log.Warn("the conductor restarts after security updates", "packages", strings.Join(s.RebootPackages, " "))
 		if err := m.rebootSelf(ctx); err != nil {
 			m.log.Error("restart failed", "host", "dirigent", "error", err)
@@ -361,6 +415,7 @@ func ptr[T any](v T) *T { return &v }
 // installKernel sends the kernel to the host, which puts it in place and then
 // waits for a restart.
 func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programupdate.Bundle, kver string) error {
+	m.step("Installing the kernel %s on the host %s", kver, h.Name)
 	m.log.Info("installing a new kernel on the host", "host", h.Name, "kernel", kver)
 	res, err := h.C.InstallKernel(ctx, b.Manifest, b.Signature, b.Kernel)
 	if err != nil {
@@ -376,6 +431,7 @@ func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programu
 // until it runs. A service that does not start is logged and socd raises an
 // alert; the maintenance continues with the next.
 func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name string) {
+	m.step("Restarting %s on the host %s", name, h.Name)
 	m.log.Info("restarting the service with a new version", "host", h.Name, "workload", name)
 	st, err := h.C.Restart(ctx, name)
 	end := m.now().Add(m.up)
@@ -390,12 +446,14 @@ func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name str
 	}
 	if err != nil {
 		m.log.Error("update failed", "host", h.Name, "workload", name, "error", err)
+		m.problem("%s on the host %s did not start with the new version: %v", name, h.Name, err)
 	}
 }
 
 // installProgram sends the programs to the host and waits until the host
 // agent answers with the new version.
 func (m *maintenance) installProgram(ctx context.Context, h namedHost, b programupdate.Bundle, want string) error {
+	m.step("Installing %s on the host %s", want, h.Name)
 	m.log.Info("updating the programs on the host", "host", h.Name, "version", want)
 	if _, err := h.C.InstallProgram(ctx, b.Manifest, b.Signature, b.Programs); err != nil {
 		return err
@@ -441,6 +499,7 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 	if err := m.waitBackup(ctx, h); err != nil {
 		return err
 	}
+	m.step("Restarting the host %s", h.Name)
 	m.log.Warn("restarting the host after security updates", "host", h.Name, "packages", strings.Join(pkgs, " "))
 	before, _ := h.C.Info(ctx)
 	if err := h.C.Reboot(ctx); err != nil {

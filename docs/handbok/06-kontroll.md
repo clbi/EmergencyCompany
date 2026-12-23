@@ -51,6 +51,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 
 ## Handover
 
+- [ ] The customer has chosen on the **Updates** page if new versions are installed by themselves on Sundays at 05:00 or only when someone says so. With the second choice someone has to look there: *new version* is shown next to **Updates** in the menu on every page.
 - [ ] The customer's IT manager is in `admins`, has a passkey and can sign in to the conductor, the vault and socd.
 - [ ] The initial passwords have been handed over in person.
 - [ ] The group `admins` contains only those who should be there.

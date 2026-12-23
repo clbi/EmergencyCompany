@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -47,6 +48,19 @@ func BuildManifest(version, commit string, built time.Time, raw string, parts, f
 		}
 	}
 	return m, m.Validate()
+}
+
+// ReadChanges reads what scripts/changes.sh wrote.
+func ReadChanges(path string) ([]Changes, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var c []Changes
+	if err := json.Unmarshal(b, &c); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return c, nil
 }
 
 // Marshal gives the version file's bytes, which are signed.

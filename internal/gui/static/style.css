@@ -119,3 +119,7 @@ button.small { font-size:.8rem; padding:.1rem .5rem; white-space:nowrap; }
 .check-item .detail { font-size:.9rem; overflow-wrap:anywhere; }
 .check-item summary { cursor:pointer; font-size:.9rem; margin-top:.4rem; }
 .check-item details ol { margin:.25rem 0 0; padding-left:1.25rem; font-size:.9rem; display:grid; gap:.25rem; }
+#facts + .actions { margin-top:1rem; }
+nav .badge { font-size:.75rem; font-weight:600; padding:.05rem .4rem; border-radius:.6rem; background:var(--run); color:white; }
+#confirm { margin:.75rem 0 0; }
+#confirm p { margin-top:0; }

@@ -92,14 +92,14 @@ function workloadRow(h, w) {
 }
 
 // Security updates on the conductor and hosts (ADR 0021).
-function updatesFacts(u, maintenance) {
+function updatesFacts(u, maintenance, ask) {
   if (!u) return [];
   if (!u.apt) return [el("dt", {}, "Updates"), el("dd", { class: "err" }, "installed from an older USB stick without apt; reinstall to get security updates")];
   const old = !u.lastUpgrade || Date.now() - new Date(u.lastUpgrade) > 72 * 3600000;
   const out = [el("dt", {}, "Updates"), el("dd", { class: old ? "err" : "" }, "security updates " + (u.lastUpgrade ? when(u.lastUpgrade) : "never installed") + (old ? " (too old, test the connection on the Internet page)" : ""))];
   if (u.pendingWorkloads && u.pendingWorkloads.length) {
     const at = maintenance ? new Date(maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
-    out.push(el("dt", {}, "New version"), el("dd", {}, `${u.pendingWorkloads.join(", ")} restart ${at}`));
+    out.push(el("dt", {}, "New version"), el("dd", {}, `${u.pendingWorkloads.join(", ")} ${ask ? "wait for your approval on the Updates page" : "restart " + at}`));
   }
   if (u.kernel) {
     // The kernel from the release (issue #146). If it did not boot, systemd-boot
@@ -119,7 +119,7 @@ function updatesFacts(u, maintenance) {
 function renderConductor(c) {
   const at = c.maintenance ? new Date(c.maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
   let release = c.releaseError ? `cannot download: ${c.releaseError}` : (c.checked ? `last checked ${when(c.checked)}` : "not checked yet");
-  if (c.available) release = `${c.available} is downloaded and is installed ${at}` + (c.availableKernel ? `, with the kernel ${c.availableKernel}` : "");
+  if (c.available) release = `${c.available} is downloaded and ${c.ask ? "waits for your approval on the Updates page" : "is installed " + at}` + (c.availableKernel ? `, with the kernel ${c.availableKernel}` : "");
   // The log box survives the page's refreshes, so an open log stays open.
   if (!conductorLog) {
     conductorLog = el("pre", { class: "log" });
@@ -134,7 +134,7 @@ function renderConductor(c) {
   $("conductor").replaceChildren(el("dl", { class: "facts" },
     el("dt", {}, "Version"), el("dd", {}, c.version || "–"),
     el("dt", {}, "New version"), el("dd", { class: c.releaseError && !c.available ? "err" : "" }, release),
-    ...updatesFacts(c.updates, c.maintenance)), conductorLogButton, conductorLog);
+    ...updatesFacts(c.updates, c.maintenance, c.ask)), conductorLogButton, conductorLog);
 }
 
 let conductorLog = null;
@@ -160,6 +160,8 @@ function usageFacts(info) {
 }
 
 let maintenanceAt = null;
+// updatesAsk is that new versions wait for an approval (ADR 0033).
+let updatesAsk = false;
 // agentVersion is the conductor's version; the client agents are updated to it.
 let agentVersion = "";
 
@@ -179,7 +181,7 @@ function renderHosts(hosts) {
       facts.append(el("dt", {}, "Machine"), el("dd", {}, `${h.info.cpus} CPU, ${Math.round(h.info.memoryMB / 1024)} GB memory, can run ${(h.info.kinds || []).map((k) => k === "vm" ? "VMs" : "containers").join(" and ")}`));
       facts.append(...usageFacts(h.info));
       facts.append(el("dt", {}, "Version"), el("dd", {}, h.info.version || "–"));
-      facts.append(...updatesFacts(h.info.updates, maintenanceAt));
+      facts.append(...updatesFacts(h.info.updates, maintenanceAt, updatesAsk));
     }
     if (h.online && h.error) facts.append(el("dt", {}, "Error"), el("dd", { class: "err" }, h.error));
     if (h.note) facts.append(el("dt", {}, "Latest"), el("dd", {}, h.note));
@@ -338,6 +340,7 @@ async function load() {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     const v = await r.json();
     maintenanceAt = v.conductor && v.conductor.maintenance;
+    updatesAsk = !!(v.conductor && v.conductor.ask);
     agentVersion = v.conductor && v.conductor.version !== "dev" ? v.conductor.version : "";
     if (v.conductor) renderConductor(v.conductor);
     renderHosts(v.hosts);
