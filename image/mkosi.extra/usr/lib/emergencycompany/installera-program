@@ -28,7 +28,7 @@ put() {
 for f in "$src"/*; do
 	[ -f "$f" ] || continue
 	n=$(basename "$f")
-	case $n in cccp-server) continue ;; esac
+	case $n in cccp-server | waf) continue ;; esac
 	case $n in dirigent | vardagent)
 		[ -f "$bin/$n" ] && [ "$(readlink -f "$f")" != "$(readlink -f "$bin/$n")" ] && cp -p "$bin/$n" "$bin/$n.forra"
 		;;
@@ -37,8 +37,8 @@ for f in "$src"/*; do
 done
 
 # The root directory for the built-in services (ADR 0005): ec-svc, socd,
-# the CCCP server and restic.
-for n in ec-svc socd cccp-server restic; do
+# the web application firewall, the CCCP server and restic.
+for n in ec-svc socd waf cccp-server restic; do
 	[ -f "$src/$n" ] && put "$src/$n" "$r/$n" 0755
 done
 # The auditing tool for the conductor, hosts and clients (ADR 0017).

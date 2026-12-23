@@ -34,6 +34,7 @@ type moveHost struct {
 	restores []agentapi.RestoreRequest
 	purged   []string
 	updated  []string
+	guard    agentapi.Guard
 	running  bool
 }
 
@@ -136,7 +137,12 @@ func startMoveHost(t *testing.T, reg *hosts.Registry, name string, h *moveHost) 
 		return agentapi.HostInfo{Hostname: name, Kinds: []agentapi.Kind{agentapi.Container},
 			Interfaces: []agentapi.Interface{{Name: "br0", Up: true, Addresses: []string{"127.0.0.1/8"}}}}
 	}
-	srv := httptest.NewUnstartedServer(hostagent.Handler(h, info, nil, hostagent.WithBackup(h)))
+	srv := httptest.NewUnstartedServer(hostagent.Handler(h, info, nil, hostagent.WithBackup(h), hostagent.WithGuard(func(_ context.Context, g agentapi.Guard) error {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.guard = g
+		return nil
+	})))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: reg.CA().Pool(), ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13}
 	srv.StartTLS()
 	t.Cleanup(srv.Close)

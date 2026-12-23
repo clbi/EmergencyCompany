@@ -41,7 +41,7 @@ jobs:
           [ "$(git rev-parse HEAD)" != "$before" ] || exit 0
           branch=bump/$PROJECT
           if [ "$GITHUB_EVENT_NAME" = schedule ] && git fetch -q --depth 1 origin "$branch" 2>/dev/null \
-            && [ "$(git show FETCH_HEAD:Makefile | grep -E '^(SOCD|CCCP_SERVER|CCCP_TOOL|UNATTENDED_INSTALLER)_VERSION')" = "$(grep -E '^(SOCD|CCCP_SERVER|CCCP_TOOL|UNATTENDED_INSTALLER)_VERSION' Makefile)" ]; then
+            && [ "$(git show FETCH_HEAD:Makefile | grep -E '^(SOCD|WAF|CCCP_SERVER|CCCP_TOOL|UNATTENDED_INSTALLER)_VERSION')" = "$(grep -E '^(SOCD|WAF|CCCP_SERVER|CCCP_TOOL|UNATTENDED_INSTALLER)_VERSION' Makefile)" ]; then
             echo "::warning::This version of $PROJECT has already failed, see the branch $branch. Run the workflow by hand to try again."
             exit 0
           fi

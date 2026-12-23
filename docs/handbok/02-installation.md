@@ -26,7 +26,7 @@ With the network `10.20.0.0/24` the addresses become:
 | Router (set by the plan) | 10.20.0.1 |
 | Host | 10.20.0.2/24 |
 | Conductor | 10.20.0.3/24 |
-| The services (set by the plan) | 10.20.0.10–10.20.0.24 |
+| The services (set by the plan) | 10.20.0.10–10.20.0.25 |
 | DHCP for computers | 10.20.0.100–10.20.0.249 |
 
 ![Network map with all addresses in 10.20.0.0/24](natverkskarta.svg)

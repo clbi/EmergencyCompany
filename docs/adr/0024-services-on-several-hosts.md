@@ -8,7 +8,7 @@ ADR 0006 puts all services on the first paired host, the router. Later hosts cou
 
 ## Decision
 
-- `hosts[].services` places a service on a host. The services that can be placed are `pki`, `idp`, `valv`, `chatt`, `socd`, `cccp`, `git`, `filserver`, `sambaad`, `klienthantering`, `windeploy` and `intranet` (the plan step's ID). A service listed under no host runs on the router.
+- `hosts[].services` places a service on a host. The services that can be placed are `pki`, `idp`, `valv`, `chatt`, `socd`, `cccp`, `git`, `filserver`, `sambaad`, `klienthantering`, `windeploy`, `intranet` and `waf` (the plan step's ID). A service listed under no host runs on the router.
 - The router's own services stay on the router: the firewall, DNS, NTP, DHCP, the directory, RADIUS and the VPN (they listen on the router's address or need the WAN card). So does the backup store, which is tied to the backup disks.
 - A service is listed under one host at most; the file is rejected otherwise.
 - The diff gives a change `plats.<service>` for each service that moves. The service's step reads `plats.<service>` and the router step reads `plats`, so a move reruns only them, in dependency order.

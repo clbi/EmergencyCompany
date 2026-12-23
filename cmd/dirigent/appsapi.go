@@ -42,11 +42,25 @@ type appsView struct {
 	// Templates are the apps that can be added ready-made.
 	Templates []*appTemplate `json:"templates"`
 	// Step is how the last deployment went.
-	Step struct {
-		State   string `json:"state"`
-		Message string `json:"message,omitempty"`
-		Error   string `json:"error,omitempty"`
-	} `json:"step"`
+	Step stepView `json:"step"`
+	// WAF is the web application firewall in front of the apps (ADR 0035). Nil
+	// before there is a company description.
+	WAF *wafView `json:"waf,omitempty"`
+}
+
+// stepView is how a step in the plan went, for a page.
+type stepView struct {
+	State   string `json:"state"`
+	Message string `json:"message,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+func (env *Env) stepView(id string) stepView {
+	if env.Env == nil || env.Env.eng == nil {
+		return stepView{}
+	}
+	st := env.Env.eng.States([]string{id})[id]
+	return stepView{State: string(st.State), Message: st.Message, Error: st.Error}
 }
 
 func (env *Env) appsView(ctx context.Context) appsView {
@@ -84,6 +98,8 @@ func (env *Env) appsView(ctx context.Context) appsView {
 		router = v.Hosts[0]
 	}
 	if f := env.desired(ctx); f != nil {
+		w := env.wafView(f, v.Domain)
+		v.WAF = &w
 		for _, a := range f.Apps {
 			av := appView{App: a, On: cmp.Or(a.Host, router), State: "not deployed", Missing: env.missingAppSecrets(a)}
 			if a.Port != 0 && v.Domain != "" {
@@ -104,11 +120,7 @@ func (env *Env) appsView(ctx context.Context) appsView {
 			v.Registries = append(v.Registries, r)
 		}
 	}
-	if env.Env != nil && env.Env.eng != nil {
-		if st, ok := env.Env.eng.States([]string{appsStepID})[appsStepID]; ok {
-			v.Step.State, v.Step.Message, v.Step.Error = string(st.State), st.Message, st.Error
-		}
-	}
+	v.Step = env.stepView(appsStepID)
 	return v
 }
 
@@ -228,9 +240,11 @@ func (env *Env) appsAPI(user func(*http.Request) string) http.Handler {
 			if len(f.Apps) == n {
 				return errNoApp
 			}
+			delete(f.WAF.Apps, r.PathValue("name"))
 			return nil
 		})
 	})
+	wafAPI(mux, decode, edit)
 	// Pull the image again and restart now, instead of in the maintenance window.
 	mux.HandleFunc("POST /api/apps/app/{name}/update", func(w http.ResponseWriter, r *http.Request) {
 		f := env.desired(r.Context())

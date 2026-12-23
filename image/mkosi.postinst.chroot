@@ -30,12 +30,12 @@ systemctl enable ec-start-klar.service
 r=/usr/lib/emergencycompany/rootfs
 install -d -m 0755 "$r" "$r/etc/ec" "$r/etc/ssl/certs" "$r/data" "$r/proc" "$r/sys" "$r/dev" "$r/tmp" "$r/run"
 # Programmen läggs på plats med samma skript som uppdateringarna i drift
-# använder (ADR 0021): ec-svc, socd, CCCP-servern och restic i rotkatalogen,
+# använder (ADR 0021): ec-svc, socd, WAF:en, CCCP-servern och restic i rotkatalogen,
 # granskningsverktyget (ADR 0017), det klienthanteringen delar ut till
 # Windows, Mac och Linux, och wimboot för nätverksinstallationen.
 install -d -m 0755 "$r/cccp" "$r/windows" "$r/klienter" /usr/lib/emergencycompany/cccp
 /usr/lib/emergencycompany/installera-program /usr/local/bin
-rm -rf /usr/local/bin/cccp-server /usr/local/bin/cccp
+rm -rf /usr/local/bin/waf /usr/local/bin/cccp-server /usr/local/bin/cccp
 # Chattprogrammet (ADR 0020) är stort och behövs bara i rotkatalogen.
 rm -f /usr/local/bin/windows/mattermost-* /usr/local/bin/klienter/mattermost-*
 cp /etc/ssl/certs/ca-certificates.crt "$r/etc/ssl/certs/"

@@ -490,6 +490,26 @@ func WithFirewall(list func(ctx context.Context) (agentapi.Firewall, error)) Opt
 	}
 }
 
+// WithGuard accepts PUT /v1/guard: who may connect straight to the web
+// services, past the web application firewall (ADR 0035).
+func WithGuard(set func(ctx context.Context, g agentapi.Guard) error) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		mux.HandleFunc("PUT /v1/guard", func(w http.ResponseWriter, r *http.Request) {
+			var g agentapi.Guard
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&g); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid guard: " + err.Error()})
+				return
+			}
+			if err := set(context.WithoutCancel(r.Context()), g); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: err.Error()})
+				return
+			}
+			log.Info("the guard for the web services is set", "addresses", len(g.Addresses))
+			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+}
+
 // WithInternetTest accepts POST /v1/internet-test: the host tests its way out
 // to the internet through a card (ADR 0031).
 func WithInternetTest(test func(ctx context.Context, wan string) agentapi.InternetTest) Option {

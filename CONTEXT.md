@@ -50,6 +50,10 @@ The choice of how Windows machines are joined to a domain: Entra ID (via M365) o
 **socd**
 A separate project (Claes) that receives logs and handles monitoring. All services send their logs there.
 
+**Web application firewall** (_WAF_)
+Claes' SelfImprovingWAF at `waf.<domain>`, in front of the web services and the own apps. It stops requests that look like attacks and is controlled from socd (ADR 0035).
+_Avoid_: firewall alone (that is the router's), proxy.
+
 **CCCP**
 Claes' auditing tool ComplianceCheckerCrossPlatform (WinCompliance). Every machine audits itself every day and sends the report and an SBOM to the **CCCP server** at `cccp.<domain>`, which shows compliance, vulnerabilities and what to patch first.
 _Avoid_: compliance agent, scanner.

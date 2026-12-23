@@ -1,10 +1,11 @@
 name: Own projects
 
 # Brings in what has changed in our own projects that are part of
-# EmergencyCompany: socd, the CCCP server and audit, and unattended-installer
-# (ADR 0033). It runs before the night's release (release.yml), so that what is
-# merged there one day can be installed the next. One project at a time, so
-# that one that needs changes here does not hold back the others.
+# EmergencyCompany: socd, the web application firewall, the CCCP server and
+# audit, and unattended-installer (ADR 0033). It runs before the night's release
+# (release.yml), so that what is merged there one day can be installed the next.
+# One project at a time, so that one that needs changes here does not hold back
+# the others.
 
 on:
   schedule:
@@ -24,7 +25,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        project: [socd, cccp-server, cccp-audit, unattended-installer]
+        project: [socd, waf, cccp-server, cccp-audit, unattended-installer]
     uses: ./.github/workflows/own-project.yml
     with:
       project: ${{ matrix.project }}

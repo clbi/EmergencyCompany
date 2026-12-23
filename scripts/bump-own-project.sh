@@ -3,12 +3,13 @@
 # commit and makes a commit of it (ADR 0033). Changes nothing if it is already
 # the latest. Needs gh (signed in) and jq.
 #
-#   scripts/bump-own-project.sh socd|cccp-server|cccp-audit|unattended-installer
+#   scripts/bump-own-project.sh socd|waf|cccp-server|cccp-audit|unattended-installer
 set -eu
 cd "$(dirname "$0")/.."
 
 case "$1" in
     socd) repo=clbi/ProxmoxSoc var=SOCD_VERSION name=socd ;;
+    waf) repo=clbi/SelfImprovingWAF var=WAF_VERSION name="the web application firewall" ;;
     cccp-server) repo=clbi/CCCP-Server var=CCCP_SERVER_VERSION name="the CCCP server" ;;
     cccp-audit) repo=clbi/ComplianceCheckerCrossPlatform-CCCP var=CCCP_TOOL_VERSION name="the CCCP audit" ;;
     unattended-installer) repo=clbi/unattended-installer var=UNATTENDED_INSTALLER_VERSION name=unattended-installer ;;

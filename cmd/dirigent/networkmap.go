@@ -208,6 +208,7 @@ var shownServices = []shownService{
 	{name: "Time server (NTP)", step: "ntp", workloads: []string{"ntp"}, dns: "ntp", try: tryNTP, port: 123},
 	{name: "Directory (LDAP)", step: "ldap", workloads: []string{"ldap"}, dns: "ldap", try: tryTCP, port: 389},
 	{name: "Wi-Fi sign-in (RADIUS)", step: "radius", workloads: []string{"radius"}, dns: "radius", udp: 1812},
+	{name: "Web application firewall", step: wafStepID, workloads: []string{wafWorkload}, service: conductor.SvcWAF, try: tryTLS, port: 9180},
 	{name: "Sign-in service", step: "idp", workloads: []string{"idp"}, service: conductor.SvcID, try: tryTLS, port: 443, web: true},
 	{name: "Chat", step: "chatt", workloads: []string{"mattermost", "mattermost-db"}, service: conductor.SvcChat, try: tryTLS, port: 443, web: true},
 	{name: "Vault", step: "valv", workloads: []string{"valv"}, service: conductor.SvcVault, try: tryTLS, port: 443, web: true},
@@ -582,6 +583,8 @@ func (env *Env) shouldRun(sv shownService, placed *placements) bool {
 		return false
 	}
 	switch _, movable := movableNamed(sv.step); {
+	case sv.step == wafStepID:
+		return env.wafActive()
 	case movable:
 		return placed.Deployed[sv.workloads[0]] != ""
 	case sv.step == "mail":

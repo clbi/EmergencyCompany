@@ -21,6 +21,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/appproxy"
 	"github.com/clbi/emergencycompany/internal/services/dns"
 	"github.com/clbi/emergencycompany/internal/services/idp"
+	"github.com/clbi/emergencycompany/internal/services/waf"
 )
 
 // The company's own apps (ADR 0026): any container image, listed under apps in
@@ -111,6 +112,9 @@ func (env *Env) appRecords(ctx context.Context, s *conductor.Site) ([]dns.Record
 			continue
 		}
 		if ip, err := env.appHostIP(a, s.RouterHost); err == nil {
+			if a.BehindWAF() && env.wafActive() {
+				ip = s.Svc(conductor.SvcWAF)
+			}
 			out = append(out, dns.Record{Name: a.Name, Type: "A", Value: ip})
 		}
 	}
@@ -224,21 +228,7 @@ func (env *Env) appsStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.removeApps(ctx, sc, apps); err != nil {
 		errs["(removal)"] = err
 	}
-	sites := map[string]*conductor.Site{}
-	siteOf := func(a company.App) (*conductor.Site, error) {
-		if _, err := env.appHostIP(a, router.RouterHost); err != nil {
-			return nil, err
-		}
-		host := cmp.Or(a.Host, router.RouterHost)
-		if s := sites[host]; s != nil {
-			return s, nil
-		}
-		s, err := env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, false, host)
-		if err == nil {
-			sites[host] = s
-		}
-		return s, err
-	}
+	siteOf := env.appSites(ctx, router)
 	deploy := func(a company.App) error {
 		s, err := siteOf(a)
 		if err != nil {
@@ -284,7 +274,7 @@ func (env *Env) appsStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 	}
 	sc.Progress(0.7, "setting up HTTPS for the apps")
-	if err := env.deployAppProxies(ctx, sc, router, apps, siteOf); err != nil {
+	if err := env.deployWeb(ctx, sc, router, apps, siteOf); err != nil {
 		errs["(https)"] = err
 	} else {
 		for _, a := range apps {
@@ -292,7 +282,11 @@ func (env *Env) appsStep(ctx context.Context, sc *plan.StepContext) error {
 				continue
 			}
 			sc.Progress(0.8, "waiting for "+a.Name+" to answer")
-			if err := env.waitApp(ctx, sites[cmp.Or(a.Host, router.RouterHost)], a); err != nil {
+			at, err := siteOf(a)
+			if err == nil {
+				err = env.waitApp(ctx, at, a)
+			}
+			if err != nil {
 				errs[a.Name] = err
 			}
 		}
@@ -372,6 +366,56 @@ func (env *Env) removeApps(ctx context.Context, sc *plan.StepContext, apps []com
 	return errors.Join(errs...)
 }
 
+// appSites gives the site on the host an app runs on, asked for once per host.
+func (env *Env) appSites(ctx context.Context, router *conductor.Site) func(company.App) (*conductor.Site, error) {
+	sites := map[string]*conductor.Site{}
+	return func(a company.App) (*conductor.Site, error) {
+		if _, err := env.appHostIP(a, router.RouterHost); err != nil {
+			return nil, err
+		}
+		host := cmp.Or(a.Host, router.RouterHost)
+		if s := sites[host]; s != nil {
+			return s, nil
+		}
+		s, err := env.siteOn(ctx, router, host)
+		if err == nil {
+			sites[host] = s
+		}
+		return s, err
+	}
+}
+
+// deployWeb gives the apps their web addresses: the proxies on the hosts and,
+// when it is in use, the web application firewall in front of them (ADR 0035).
+func (env *Env) deployWeb(ctx context.Context, sc *plan.StepContext, router *conductor.Site, apps []company.App,
+	siteOf func(company.App) (*conductor.Site, error)) error {
+	wafMu.Lock()
+	defer wafMu.Unlock()
+	if err := env.deployAppProxies(ctx, sc, router, apps, siteOf); err != nil || !env.wafActive() {
+		return err
+	}
+	at, err := env.wafSite(ctx, router)
+	if err != nil {
+		return err
+	}
+	return env.deployWAF(ctx, sc, at)
+}
+
+// redeployAppProxies makes the proxies follow whether the web application
+// firewall is in use.
+func (env *Env) redeployAppProxies(ctx context.Context, sc *plan.StepContext, router *conductor.Site) error {
+	apps, ok, err := env.fileApps(ctx)
+	if err != nil || !ok {
+		return err
+	}
+	// The apps step says what is wrong with an app whose host is not paired.
+	apps = slices.DeleteFunc(slices.Clone(apps), func(a company.App) bool {
+		_, err := env.appHostIP(a, router.RouterHost)
+		return err != nil
+	})
+	return env.deployAppProxies(ctx, sc, router, apps, env.appSites(ctx, router))
+}
+
 // deployAppProxies gives each host that has apps with a port a proxy on its
 // own address, with one certificate per app, and removes it from the others.
 func (env *Env) deployAppProxies(ctx context.Context, sc *plan.StepContext, router *conductor.Site, apps []company.App,
@@ -412,7 +456,12 @@ func (env *Env) deployAppProxies(ctx context.Context, sc *plan.StepContext, rout
 				continue
 			}
 			files[a.Name+".crt"], files[a.Name+".key"] = crt, key
-			cfg.Apps = append(cfg.Apps, appproxy.App{Name: a.Name, Host: host, Upstream: fmt.Sprintf("%s:%d", a.Name, a.Port)})
+			secret, err := env.appSecret(a)
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			cfg.Apps = append(cfg.Apps, appproxy.App{Name: a.Name, Host: host, Upstream: fmt.Sprintf("%s:%d", a.Name, a.Port), Secret: secret})
 		}
 		files["config.json"] = conductor.MustJSON(cfg)
 		errs = append(errs, env.deployOnly(ctx, sc, s, agentapi.Workload{Name: appProxyWorkload, Service: "appproxy", Network: appNetwork,
@@ -421,7 +470,8 @@ func (env *Env) deployAppProxies(ctx context.Context, sc *plan.StepContext, rout
 	return errors.Join(errs...)
 }
 
-// waitApp waits until the app answers through the proxy.
+// waitApp waits until the app answers through its proxy, past the web
+// application firewall, so that what is wrong is the app.
 func (env *Env) waitApp(ctx context.Context, s *conductor.Site, a company.App) error {
 	if err := waitFor(ctx, appHealthWait, func() error { return env.askApp(ctx, s.HostIP, s.Domain, a) }); err != nil {
 		return withLog(ctx, s.Client, appWorkload(a.Name), err)
@@ -446,6 +496,14 @@ func (env *Env) askApp(ctx context.Context, hostIP, domain string, a company.App
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+a.Name+"."+domain+"/", nil)
 	if err != nil {
 		return err
+	}
+	// An app behind the web application firewall only answers with its secret.
+	secret, err := env.appSecret(a)
+	if err != nil {
+		return err
+	}
+	if secret != "" {
+		req.Header.Set(waf.Header, secret)
 	}
 	resp, err := hc.Do(req)
 	if err != nil {

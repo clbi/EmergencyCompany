@@ -272,6 +272,13 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 	if err == nil {
 		err = env.hostLogging(ctx, s, host)
 	}
+	if err == nil {
+		// The new host may pass by the web application firewall too.
+		if gerr := env.syncGuards(ctx, s); gerr != nil {
+			env.hostNotes.set(host, "paired, but it could not be told who may pass by the web application firewall: "+gerr.Error()+". Run the step Web application firewall again.")
+			return
+		}
+	}
 	if err != nil {
 		env.hostNotes.set(host, "paired, but the logs could not be connected to socd: "+err.Error()+". Run the step Logging and alerts again.")
 		return

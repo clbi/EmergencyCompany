@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/clbi/emergencycompany/internal/services/waf"
 )
 
 func TestHandler(t *testing.T) {
@@ -33,16 +35,20 @@ func TestHandler(t *testing.T) {
 	var failed []string
 	h, err := Handler(Config{Apps: []App{
 		{Name: "myapp", Host: "myapp.contoso.se", Upstream: strings.TrimPrefix(app.URL, "http://")},
+		{Name: "guarded", Host: "guarded.contoso.se", Upstream: strings.TrimPrefix(app.URL, "http://"), Secret: "s"},
 		{Name: "dead", Host: "dead.contoso.se", Upstream: dead}}}, func(host string, _ error) { failed = append(failed, host) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(h)
 	defer srv.Close()
-	get := func(host string) (*http.Response, string) {
+	get := func(host string, header ...string) (*http.Response, string) {
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/path", nil)
 		req.Host = host
 		req.Header.Set("X-Forwarded-For", "6.6.6.6")
+		if len(header) > 0 {
+			req.Header.Set(waf.Header, header[0])
+		}
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -60,6 +66,17 @@ func TestHandler(t *testing.T) {
 	}
 	if resp, _ := get("other.contoso.se"); resp.StatusCode != http.StatusMisdirectedRequest {
 		t.Fatal(resp.StatusCode)
+	}
+
+	// An app behind the web application firewall only answers it, and is told
+	// the visitor's address, which the firewall has set.
+	for _, h := range [][]string{nil, {"guess"}} {
+		if resp, _ := get("guarded.contoso.se", h...); resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("%v: %d", h, resp.StatusCode)
+		}
+	}
+	if resp, body := get("guarded.contoso.se", "s"); resp.StatusCode != 200 || !strings.HasPrefix(body, "guarded.contoso.se|/path|6.6.6.6|") {
+		t.Fatalf("%d %q", resp.StatusCode, body)
 	}
 
 	// WebSocket passes through.

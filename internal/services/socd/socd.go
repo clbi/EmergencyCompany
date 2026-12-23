@@ -8,6 +8,7 @@ package socd
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -43,6 +44,9 @@ type Config struct {
 	OIDC *OIDC `json:"oidc,omitempty"`
 	// RetentionDays is how long events are kept (default 90).
 	RetentionDays int `json:"retentionDays,omitempty"`
+	// WAF is the web application firewall that socd shows and controls (ADR
+	// 0035). The token is in the file waf-token.
+	WAF string `json:"waf,omitempty"`
 }
 
 // OIDC is socd's client in the identity service. The client secret is in the
@@ -76,6 +80,9 @@ var Service = svc.Service{
 		if err := InstallRules(filepath.Join(env.DataDir, "rules")); err != nil {
 			return fmt.Errorf("installera grundreglerna: %w", err)
 		}
+		if err := connectWAF(cfg.WAF, env); err != nil {
+			return err
+		}
 		bin := os.Getenv("EC_SOCD_BIN")
 		if bin == "" {
 			bin = Binary
@@ -94,6 +101,32 @@ var Service = svc.Service{
 		}
 		return fmt.Errorf("socd: %w", err)
 	},
+}
+
+// connectWAF writes how socd reaches the web application firewall, or removes
+// it. socd reads the file when it starts; its page for connecting a WAF writes
+// the same file, so a change made there lasts until the next start.
+func connectWAF(url string, env *svc.Env) error {
+	path := filepath.Join(env.DataDir, "waf.json")
+	if url == "" {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	token, err := env.File("waf-token")
+	if err != nil {
+		return err
+	}
+	ca, err := env.File("ca.crt")
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(map[string]string{"url": url, "token": strings.TrimSpace(string(token)), "ca": string(ca)})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
 }
 
 //go:embed rules/*.yml

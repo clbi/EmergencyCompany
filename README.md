@@ -218,7 +218,7 @@ The host becomes the company's router and firewall and runs all services as cont
 | Identity | User directory (LDAP), sign-in with passkeys and SSO, internal PKI, secrets vault, Samba AD for Windows |
 | Collaboration | Mattermost chat, file server with one share per group, a crisis intranet with a contact list and a guide to the services, email as an option: Microsoft 365 or an own server with webmail |
 | Computers and phones | Windows via network install or as a VM, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |
-| Security | Hardening according to CCCP's baseline, logs and alerts in socd, compliance auditing of all machines |
+| Security | Hardening according to CCCP's baseline, a web application firewall, logs and alerts in socd, compliance auditing of all machines |
 | Backup | Nightly backup to a store that cannot be deleted, rotating backup disks, locked cloud copy, restore of everything from the USB stick |
 | Preparation | Guide that collects users, groups, DNS, DHCP and crisis documents, daily collection to USB, S3 or a one-way receiver |
 | Operations | Signed releases, security updates every night and restarts in a maintenance window, the environment as code, own apps as containers |

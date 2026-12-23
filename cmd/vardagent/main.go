@@ -72,6 +72,12 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// A host from before the web application firewall puts the program with the
+	// others when it is updated, and not in the services' root directory (ADR 0035).
+	if err := os.Rename("/usr/local/bin/waf", filepath.Join(serviceRootfs, "waf")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintln(os.Stderr, "vardagent: the web application firewall:", err)
+	}
+
 	exp, err := logging.NewExporter(filepath.Join(stateDir, "logg"), "vardagent")
 	if err != nil {
 		return err
@@ -152,6 +158,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 
 	// The host's own firewall (ADR 0016). It is loaded after pairing, so that
 	// the pairing port is open until then.
+	guard := &hostfw.Guard{StatePath: filepath.Join(stateDir, "guard.json")}
 	fw := &hostfw.Firewall{StatePath: filepath.Join(stateDir, "brandvagg.json"), Conductor: localCode != ""}
 	if _, err := exec.LookPath("nft"); err == nil {
 		if c, ok := rt[agentapi.Container]; ok {
@@ -167,6 +174,9 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 			log.Warn("the host firewall could not be loaded", "error", err)
 		}
 		log.Info("the host firewall", "mode", fw.Status())
+		if err := guard.Apply(ctx); err != nil {
+			log.Warn("the guard for the web services could not be loaded", "error", err)
+		}
 		apiRT = runtime.Firewalled{Runtime: rt, FW: fw}
 	} else {
 		log.Warn("nft is missing, the host has no firewall of its own")
@@ -182,7 +192,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 			hostagent.WithProgram(&programupdate.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
 				// systemd starts the host agent again with the new programs (Restart=always).
 				os.Exit(0)
-			}), hostagent.WithBackup(backup), hostagent.WithImages(images), hostagent.WithFirewall(hostfw.List), hostagent.WithInternetTest(nettest.New().Run), hostagent.WithLogging(func(l agentapi.Logging) error {
+			}), hostagent.WithBackup(backup), hostagent.WithImages(images), hostagent.WithFirewall(hostfw.List), hostagent.WithGuard(guard.Set), hostagent.WithInternetTest(nettest.New().Run), hostagent.WithLogging(func(l agentapi.Logging) error {
 				err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 				if err == nil {
 					go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()

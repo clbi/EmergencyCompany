@@ -34,7 +34,7 @@ The conductor looks for hosts on the network. The step shows "looking for hosts 
 
 ### Network plan
 
-- **Which IP network should the new environment use?** The question comes when the host is paired. The suggestion is the network the conductor and host were installed in, for example `10.20.0.0/24`; take it. A network that does not contain both machines is refused with an error saying which address doesn't fit. Between /16 and /27, private. The router gets the first address, the services .10–.24 and DHCP .100–.249.
+- **Which IP network should the new environment use?** The question comes when the host is paired. The suggestion is the network the conductor and host were installed in, for example `10.20.0.0/24`; take it. A network that does not contain both machines is refused with an error saying which address doesn't fit. Between /16 and /27, private. The router gets the first address, the services .10–.25 and DHCP .100–.249.
 
 ### Firewall and router
 

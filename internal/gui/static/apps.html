@@ -47,6 +47,15 @@
     </form>
   </section>
 
+  <section class="card" id="waf" hidden>
+    <h2>Web application firewall</h2>
+    <p class="help">SelfImprovingWAF stands in front of the web services and the apps, and stops requests that look like attacks. What it stops, the rules it suggests and the addresses it blocks are in socd. Every change here becomes a commit in the environment repo.</p>
+    <p id="waf-state"></p>
+    <form class="inline"><label>Protection <select id="waf-mode"></select></label></form>
+    <table id="waf-apps"><thead><tr><th>Service or app</th><th>Protection</th></tr></thead><tbody></tbody></table>
+    <div class="err" role="alert" id="waf-err"></div>
+  </section>
+
   <section class="card">
     <h2>Secrets</h2>
     <p class="help">Kept in the conductor and never shown again. The apps that use a secret restart when it gets a new value.</p>

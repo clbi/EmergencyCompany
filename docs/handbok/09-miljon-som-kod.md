@@ -50,7 +50,7 @@ hosts:
     services: [chatt, filserver, valv]
 ```
 
-The services that can be moved are `pki`, `idp`, `valv`, `chatt`, `socd`, `cccp`, `git`, `filserver`, `sambaad`, `klienthantering` and `windeploy`. The router's own services (firewall, DNS, NTP, DHCP, the directory, RADIUS, VPN) and the backup store stay on the router. A service not listed runs on the router.
+The services that can be moved are `pki`, `idp`, `valv`, `chatt`, `socd`, `waf`, `cccp`, `git`, `filserver`, `sambaad`, `klienthantering` and `windeploy`. The router's own services (firewall, DNS, NTP, DHCP, the directory, RADIUS, VPN) and the backup store stay on the router. A service not listed runs on the router.
 
 When the change is merged the conductor backs the service up on the old host, stops it there, restores it on the new host and starts it. The service keeps its address and name, so the computers notice nothing but a short break. The old host keeps the data for 30 days and then deletes it; the backup has it as usual. If the old host does not answer, nothing moves and the step on the Plan page says why. The decisions are in [ADR 0024](../adr/0024-services-on-several-hosts.md).
 
@@ -86,6 +86,25 @@ The conductor starts the apps and answers at `https://orders.<domain>` with a ce
 - **Removed**: the app stops at once. Its data stays on the host for 30 days, and then only in the backup.
 
 If something is wrong, the step **Own apps** in the plan and the page Apps say what, and **Show log** shows the app's own log.
+
+### The web application firewall
+
+The sign-in service, the chat, the vault, the intranet, the Git server, CCCP and the own apps are behind a web application firewall, which stops requests that look like attacks. An app with other `ports` than the web is not, since its name leads to the host.
+
+- **What it stops** is in socd, on the page **WAF**. There you also approve the rules it suggests, make exceptions and block addresses. An address can be blocked straight from an alert.
+- **How strict it is** is set on the page **Apps**, or in the file:
+
+```yaml
+waf:
+  mode: block        # block, detect (only log) or off
+  apps:
+    orders: detect   # an app or service that differs
+```
+
+- **Someone gets the page "The request was blocked"** in their ordinary work: note the reference on the page, look it up in socd and make an exception. Until then, set the app to **Only log attacks**.
+- **Everything is down but the hosts run**: turn the firewall off on the Apps page. The names go straight to the services again within five minutes. Sign in to the conductor with the code from its screen if the sign-in service does not answer.
+
+An environment from before the firewall gets it when the step **Web application firewall** is run on the Plan page. The decisions are in [ADR 0035](../adr/0035-web-application-firewall.md).
 
 ## Pull requests
 

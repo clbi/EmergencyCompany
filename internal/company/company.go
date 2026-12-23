@@ -44,7 +44,9 @@ type Description struct {
 	// Hosts are the paired hosts and the services on them.
 	Hosts []Host `yaml:"hosts,omitempty" json:"hosts,omitempty"`
 	// Apps are the company's own containers (ADR 0026).
-	Apps   []App   `yaml:"apps,omitempty" json:"apps,omitempty"`
+	Apps []App `yaml:"apps,omitempty" json:"apps,omitempty"`
+	// WAF is the web application firewall in front of them (ADR 0035).
+	WAF    WAF     `yaml:"waf,omitempty" json:"waf,omitzero"`
 	Groups []Group `yaml:"groups,omitempty" json:"groups,omitempty"`
 	Users  []User  `yaml:"users,omitempty" json:"users,omitempty"`
 	// Secrets are the names of the secrets in the conductor's vault. The values
@@ -208,7 +210,7 @@ func (p Program) key() string {
 // the directory, RADIUS and the VPN) and the backup store, which is tied to
 // the backup disks, stay on the router and cannot be listed.
 var MovableServices = []string{"pki", "idp", "valv", "chatt", "socd", "cccp", "git",
-	"filserver", "sambaad", "klienthantering", "windeploy", "intranet"}
+	"filserver", "sambaad", "klienthantering", "windeploy", "intranet", "waf"}
 
 // Placement gives the host for each service listed under hosts[].services.
 func (f *Description) Placement() map[string]string {
@@ -451,7 +453,7 @@ func (f *Description) check() []string {
 			apps[id] = true
 		}
 	}
-	return append(errs, f.checkApps()...)
+	return append(append(errs, f.checkApps()...), f.checkWAF()...)
 }
 
 // Marshal writes the file in a stable format: lists are sorted so that the same

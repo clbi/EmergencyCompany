@@ -452,6 +452,14 @@ type RestoreResult struct {
 	Previous string `json:"previous,omitempty"`
 }
 
+// Guard says who may connect straight to the web services' own addresses on
+// port 443 (PUT /v1/guard). Everyone else has to go through the web application
+// firewall (ADR 0035). No addresses means no guard.
+type Guard struct {
+	Addresses []string `json:"addresses"`
+	From      []string `json:"from"`
+}
+
 // FirewallTable is a table in the host's nftables, as nft prints it.
 type FirewallTable struct {
 	Family string `json:"family"`

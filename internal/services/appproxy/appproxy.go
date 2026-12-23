@@ -7,6 +7,7 @@ package appproxy
 
 import (
 	"context"
+	"crypto/subtle"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clbi/emergencycompany/internal/services/waf"
 	"github.com/clbi/emergencycompany/internal/svc"
 )
 
@@ -42,6 +44,10 @@ type App struct {
 	Host string `json:"host"`
 	// Upstream is the app's address on the podman network, for example myapp:8080.
 	Upstream string `json:"upstream"`
+	// Secret is what the web application firewall in front of the proxy sends in
+	// waf.Header (ADR 0035). When it is set, only requests with it are let in,
+	// and what they say about where the visitor is is believed.
+	Secret string `json:"secret,omitempty"`
 }
 
 // Service is the proxy as a built-in service.
@@ -117,7 +123,7 @@ func Handler(cfg Config, failed func(host string, err error)) (http.Handler, err
 			return nil, fmt.Errorf("the name %s is used twice", a.Host)
 		}
 		target := &url.URL{Scheme: "http", Host: a.Upstream}
-		apps[host] = &httputil.ReverseProxy{
+		proxy := &httputil.ReverseProxy{
 			FlushInterval: -1, // streamed answers go out at once
 			ErrorLog:      log.New(discard{}, "", 0),
 			Rewrite: func(r *httputil.ProxyRequest) {
@@ -126,6 +132,10 @@ func Handler(cfg Config, failed func(host string, err error)) (http.Handler, err
 				// from; what the client claims about itself is dropped.
 				r.Out.Host = r.In.Host
 				r.SetXForwarded()
+				if a.Secret != "" {
+					r.Out.Header["X-Forwarded-For"] = r.In.Header["X-Forwarded-For"]
+				}
+				r.Out.Header.Del(waf.Header) // the app has no use for it
 			},
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 				// A browser that went away is not the app's fault.
@@ -135,6 +145,10 @@ func Handler(cfg Config, failed func(host string, err error)) (http.Handler, err
 				w.Header().Set(StateHeader, "down")
 				http.Error(w, a.Name+" does not answer right now.", http.StatusBadGateway)
 			},
+		}
+		apps[host] = proxy
+		if a.Secret != "" {
+			apps[host] = onlyWAF(a, proxy)
 		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -150,4 +164,16 @@ func Handler(cfg Config, failed func(host string, err error)) (http.Handler, err
 		}
 		h.ServeHTTP(w, r)
 	}), nil
+}
+
+// onlyWAF refuses requests that have not passed the web application firewall.
+func onlyWAF(a App, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get(waf.Header)), []byte(a.Secret)) != 1 {
+			w.Header().Set(StateHeader, "refused")
+			http.Error(w, "Go through https://"+a.Host+". If that is what you did, your computer remembers an old address; try again in five minutes.", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
