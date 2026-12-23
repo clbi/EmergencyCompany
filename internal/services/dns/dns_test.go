@@ -135,7 +135,13 @@ func TestForwardAndServeOverNetwork(t *testing.T) {
 	}
 	m.SetQuestion("vard1.exempel.se.", mdns.TypeA)
 	tcp := &mdns.Client{Net: "tcp", Timeout: 2 * time.Second}
-	r, _, err = tcp.Exchange(m, addr)
+	// UDP and TCP start separately, so TCP may be a moment later.
+	for range 50 {
+		if r, _, err = tcp.Exchange(m, addr); err == nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	if err != nil || len(r.Answer) != 1 {
 		t.Fatalf("TCP: %v %v", r, err)
 	}

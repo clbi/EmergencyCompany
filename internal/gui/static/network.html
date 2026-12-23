@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="network.html" aria-current="page">Network</a> <a href="internet.html">Internet</a> <a href="apps.html">Apps</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="mail.html">Email</a> <a href="backup.html">Backup</a> <a href="updates.html">Updates</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
+  <h1>Network</h1>
+</header>
+<main>
+  <section class="card" id="map-card">
+    <h2>Network map</h2>
+    <p class="help">What the environment consists of, which address each part has, and whether the conductor reaches it right now. Press a part to see more. The map is updated every 15 seconds.</p>
+    <div id="map-verdict" class="verdict" role="status">Trying the addresses…</div>
+    <ul id="map-problems" class="map-problems"></ul>
+    <div id="map" class="map" hidden></div>
+    <p id="map-checked" class="help"></p>
+  </section>
+</main>
+<script src="networkmap.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>

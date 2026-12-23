@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -420,37 +421,39 @@ func (env *Env) deployAppProxies(ctx context.Context, sc *plan.StepContext, rout
 	return errors.Join(errs...)
 }
 
-// waitApp waits until the app answers through the proxy. Any answer from the
-// app itself will do, also an error or a redirect to a sign-in page.
+// waitApp waits until the app answers through the proxy.
 func (env *Env) waitApp(ctx context.Context, s *conductor.Site, a company.App) error {
-	hc, err := env.companyClient(s)
+	if err := waitFor(ctx, appHealthWait, func() error { return env.askApp(ctx, s.HostIP, s.Domain, a) }); err != nil {
+		return withLog(ctx, s.Client, appWorkload(a.Name), err)
+	}
+	return nil
+}
+
+// askApp asks the app for its first page through the proxy on hostIP. Any
+// answer from the app itself will do, also an error or a redirect to a
+// sign-in page.
+func (env *Env) askApp(ctx context.Context, hostIP, domain string, a company.App) error {
+	_, pool, err := env.companyCA()
 	if err != nil {
 		return err
 	}
 	// The conductor does not use the company's DNS.
-	tr := hc.Transport.(*http.Transport).Clone()
-	tr.TLSClientConfig.Certificates, tr.TLSClientConfig.GetClientCertificate = nil, nil
-	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, net.JoinHostPort(s.HostIP, appHTTPSPort))
+	tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}, DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, net.JoinHostPort(hostIP, appHTTPSPort))
+		}}
+	hc := &http.Client{Transport: tr, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+a.Name+"."+domain+"/", nil)
+	if err != nil {
+		return err
 	}
-	defer tr.CloseIdleConnections()
-	hc = &http.Client{Transport: tr, Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if err := waitFor(ctx, appHealthWait, func() error {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+a.Name+"."+s.Domain+"/", nil)
-		if err != nil {
-			return err
-		}
-		resp, err := hc.Do(req)
-		if err != nil {
-			return err
-		}
-		_ = resp.Body.Close()
-		if resp.Header.Get(appproxy.StateHeader) != "" {
-			return fmt.Errorf("nothing answers http on port %d in the container", a.Port)
-		}
-		return nil
-	}); err != nil {
-		return withLog(ctx, s.Client, appWorkload(a.Name), err)
+	resp, err := hc.Do(req)
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.Header.Get(appproxy.StateHeader) != "" {
+		return fmt.Errorf("nothing answers http on port %d in the container", a.Port)
 	}
 	return nil
 }

@@ -136,6 +136,10 @@ _Avoid_: service, plugin.
 The checks on the conductor's Internet page: the host tests its way out from the WAN card and outwards, and says what to try at the first thing that fails (ADR 0031).
 _Avoid_: speed test, ping.
 
+**Network map** (_nätverksdiagram_)
+The diagram on the conductor's Network page: the internet, the router, the hosts and their services, with the address of each part and whether the conductor reaches it right now (ADR 0034).
+_Avoid_: topology, monitoring.
+
 **Backup disk** (_backupdisk_)
 A USB disk labelled `EC-BACKUP-<n>` with an encrypted repository. At least two take turns: one sits in the backup host, the other is kept off site.
 
