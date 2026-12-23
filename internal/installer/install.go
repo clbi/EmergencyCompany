@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +21,8 @@ type Installer struct {
 	Run func(ctx context.Context, name string, args ...string) error
 	// Progress is called with the copied and total bytes.
 	Progress func(done, total int64)
+	// Log is called with a line about something worth telling the technician.
+	Log func(line string)
 }
 
 // BootDisk finds out which disk the system booted from, by looking at where
@@ -79,6 +82,9 @@ func (in *Installer) InstallFrom(ctx context.Context, src Source, bootDisk, targ
 	if bootDisk == target {
 		return errors.New("cannot install on the USB stick the system runs from")
 	}
+	// What was on the disk before: the firmware's entries for it are dead once
+	// it is overwritten.
+	oldGUIDs, _ := partGUIDs(ctx, "/dev/"+target)
 	if err := in.copy(ctx, src, "/dev/"+target); err != nil {
 		return err
 	}
@@ -139,17 +145,58 @@ func (in *Installer) InstallFrom(ctx context.Context, src Source, bootDisk, targ
 	// Add a boot entry in the firmware so the machine boots from the disk even
 	// if it does not look for \EFI\BOOT\BOOTX64.EFI itself. Firmware that
 	// cannot be written to is not an error; it usually finds the disk anyway.
-	// Remove the entries earlier installations made first: --create always
-	// adds a new one, so every reinstallation left one more EmergencyCompany
-	// in the firmware's boot menu.
-	if out, err := exec.CommandContext(ctx, "efibootmgr").Output(); err == nil {
-		for _, num := range bootEntries(string(out), bootLabel) {
-			_ = in.Run(ctx, "efibootmgr", "--quiet", "--bootnum", num, "--delete-bootnum")
-		}
+	// Remove the entries left by earlier installations first.
+	in.removeOldBootEntries(ctx, oldGUIDs)
+	if err := in.Run(ctx, "efibootmgr", "--quiet", "--create", "--disk", "/dev/"+target, "--part", "1",
+		"--label", bootLabel, "--loader", `\EFI\systemd\systemd-bootx64.efi`); err != nil {
+		in.log("Could not add a boot entry in the firmware: %v", err)
 	}
-	_ = in.Run(ctx, "efibootmgr", "--create", "--disk", "/dev/"+target, "--part", "1",
-		"--label", bootLabel, "--loader", `\EFI\systemd\systemd-bootx64.efi`)
 	return nil
+}
+
+func (in *Installer) log(format string, args ...any) {
+	if in.Log != nil {
+		in.Log(fmt.Sprintf(format, args...))
+	}
+}
+
+// removeOldBootEntries removes the firmware's boot entries that earlier
+// installations left behind, see staleBootEntries. oldGUIDs are the partitions
+// the target disk had before the installation.
+func (in *Installer) removeOldBootEntries(ctx context.Context, oldGUIDs map[string]bool) {
+	out, err := exec.CommandContext(ctx, "efibootmgr", "--verbose").Output()
+	if err != nil {
+		in.log("Could not read the firmware's boot entries: %v", err)
+		return
+	}
+	present, err := partGUIDs(ctx)
+	if err != nil {
+		in.log("Could not list the partitions, so only boot entries named %s are removed: %v", bootLabel, err)
+	} else if len(present) == 0 {
+		// The system runs from a GPT disk, so none at all means they are unknown.
+		present = nil
+	}
+	for _, e := range staleBootEntries(parseBootEntries(string(out)), oldGUIDs, present) {
+		if err := in.Run(ctx, "efibootmgr", "--quiet", "--bootnum", e.Num, "--delete-bootnum"); err != nil {
+			in.log("Could not remove the old boot entry Boot%s %s: %v", e.Num, e.Label, err)
+			continue
+		}
+		in.log("Removed the old boot entry Boot%s %s", e.Num, e.Label)
+	}
+}
+
+// partGUIDs gives the GUIDs, in lower case, of the partitions on devs, or on
+// all disks in the machine if devs is empty.
+func partGUIDs(ctx context.Context, devs ...string) (map[string]bool, error) {
+	out, err := exec.CommandContext(ctx, "lsblk", append([]string{"-nro", "PARTUUID"}, devs...)...).Output()
+	if err != nil {
+		return nil, err
+	}
+	guids := map[string]bool{}
+	for _, g := range strings.Fields(string(out)) {
+		guids[strings.ToLower(g)] = true
+	}
+	return guids, nil
 }
 
 // newGUIDCommands gives the sfdisk arguments that give dev a new random disk
@@ -174,28 +221,67 @@ func randomGUID() string {
 // bootLabel is the name of the firmware boot entry the installer creates.
 const bootLabel = "EmergencyCompany"
 
-// bootEntries gives the numbers of the boot entries called label in the
-// output of efibootmgr, lines such as "Boot0003* EmergencyCompany\tHD(...)".
-func bootEntries(out, label string) []string {
-	var nums []string
+// bootEntry is one of the firmware's boot entries.
+type bootEntry struct {
+	Num      string // four hexadecimal digits
+	Label    string
+	PartGUID string // the partition it boots from, in lower case; empty if it is not on a GPT disk
+	Path     string // the device path
+}
+
+var (
+	bootEntryRe = regexp.MustCompile(`^Boot([0-9A-Fa-f]{4})[* ] ?([^\t]*)(?:\t(.*))?$`)
+	hdPathRe    = regexp.MustCompile(`(?i)HD\([0-9]+,GPT,([0-9a-f-]{36})`)
+)
+
+// parseBootEntries reads the output of efibootmgr, lines such as
+// "Boot0003* EmergencyCompany\tHD(1,GPT,<GUID>,...)/File(...)".
+func parseBootEntries(out string) []bootEntry {
+	var entries []bootEntry
 	for _, line := range strings.Split(out, "\n") {
-		rest, ok := strings.CutPrefix(line, "Boot")
-		if !ok || len(rest) < 5 {
+		m := bootEntryRe.FindStringSubmatch(line)
+		if m == nil {
 			continue
 		}
-		num := rest[:4]
-		if _, err := strconv.ParseUint(num, 16, 16); err != nil {
+		e := bootEntry{Num: m[1], Label: strings.TrimSpace(m[2]), Path: m[3]}
+		if g := hdPathRe.FindStringSubmatch(e.Path); g != nil {
+			e.PartGUID = strings.ToLower(g[1])
+		}
+		entries = append(entries, e)
+	}
+	return entries
+}
+
+// staleBootEntries picks the entries that earlier installations left behind:
+//
+//   - those the installer made, by name
+//   - all entries for what was on the target disk before (oldGUIDs)
+//   - entries for a partition that is no longer in the machine, if they start
+//     one of the image's boot files. The firmware makes such entries itself,
+//     often called "UEFI OS", for each disk with \EFI\BOOT\BOOTX64.EFI. As
+//     every installation has new GUIDs, it made a new one each time.
+//
+// Entries for a partition in present, for example another system's disk or the
+// USB stick, are kept, and so are entries without a GPT partition (network,
+// firmware shell). If present is nil only the installer's own are picked.
+func staleBootEntries(entries []bootEntry, oldGUIDs, present map[string]bool) []bootEntry {
+	var stale []bootEntry
+	for _, e := range entries {
+		if e.Label == bootLabel {
+			stale = append(stale, e)
 			continue
 		}
-		name := strings.TrimPrefix(rest[4:], "*")
-		if i := strings.IndexByte(name, '\t'); i >= 0 {
-			name = name[:i]
+		if e.PartGUID == "" || present == nil || present[e.PartGUID] {
+			continue
 		}
-		if strings.TrimSpace(name) == label {
-			nums = append(nums, num)
+		path := strings.ToLower(e.Path)
+		if oldGUIDs[e.PartGUID] ||
+			strings.Contains(path, `\efi\boot\bootx64.efi`) ||
+			strings.Contains(path, `\efi\systemd\systemd-bootx64.efi`) {
+			stale = append(stale, e)
 		}
 	}
-	return nums
+	return stale
 }
 
 // rootPartition finds the root partition on target by its GPT type.
