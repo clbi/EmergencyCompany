@@ -26,6 +26,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -110,7 +111,28 @@ func LoadOrCreate(dir, name string, policy Policy) (*CA, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !permits(cert, policy.Networks) {
+		// The company network has changed. The certificate is issued again with the
+		// same key and name, so that what it has issued stays valid.
+		tmpl := template(cert.Subject, policy)
+		if cert, err = selfSign(crtPath, tmpl, key); err != nil {
+			return nil, err
+		}
+	}
 	return &CA{Cert: cert, key: key, Policy: policy}, nil
+}
+
+// permits says whether the CA certificate allows addresses in all the networks.
+func permits(ca *x509.Certificate, networks []netip.Prefix) bool {
+	for _, n := range networks {
+		if n.Addr().Is4() && !slices.ContainsFunc(ca.PermittedIPRanges, func(r *net.IPNet) bool {
+			ones, bits := r.Mask.Size()
+			return bits == 32 && ones <= n.Bits() && r.Contains(n.Masked().Addr().AsSlice())
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 func create(crtPath, keyPath, name string, policy Policy) (*CA, error) {
@@ -118,10 +140,26 @@ func create(crtPath, keyPath, name string, policy Policy) (*CA, error) {
 	if err != nil {
 		return nil, err
 	}
+	kder, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder}), 0o600); err != nil {
+		return nil, err
+	}
+	cert, err := selfSign(crtPath, template(pkix.Name{CommonName: name, Organization: []string{name}}, policy), key)
+	if err != nil {
+		return nil, err
+	}
+	return &CA{Cert: cert, key: key, Policy: policy}, nil
+}
+
+// template is the CA certificate for the policy.
+func template(subject pkix.Name, policy Policy) *x509.Certificate {
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial(),
-		Subject:               pkix.Name{CommonName: name, Organization: []string{name}},
+		Subject:               subject,
 		NotBefore:             now.Add(-time.Hour),
 		NotAfter:              now.AddDate(10, 0, 0),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
@@ -140,22 +178,23 @@ func create(crtPath, keyPath, name string, policy Policy) (*CA, error) {
 			}
 		}
 	}
+	return tmpl
+}
+
+// selfSign issues the CA certificate and saves it. The file is replaced in one
+// go, since a CA without its certificate would be created anew.
+func selfSign(path string, tmpl *x509.Certificate, key *ecdsa.PrivateKey) (*x509.Certificate, error) {
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
 		return nil, err
 	}
-	cert, _ := x509.ParseCertificate(der)
-	kder, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
+	if err := os.WriteFile(path+".new", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder}), 0o600); err != nil {
+	if err := os.Rename(path+".new", path); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(crtPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
-		return nil, err
-	}
-	return &CA{Cert: cert, key: key, Policy: policy}, nil
+	return x509.ParseCertificate(der)
 }
 
 func serial() *big.Int {

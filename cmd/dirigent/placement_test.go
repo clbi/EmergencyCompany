@@ -129,7 +129,7 @@ func (h *moveHost) workload(n string) (agentapi.Workload, bool) {
 
 func startMoveHost(t *testing.T, reg *hosts.Registry, name string, h *moveHost) {
 	t.Helper()
-	cert, err := reg.CA().IssueKeyPair(name, pki.Server, []string{"127.0.0.1"}, time.Hour)
+	cert, err := reg.CA().IssueKeyPair(name, pki.Server, []string{"127.0.0.1", name}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

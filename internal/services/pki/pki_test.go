@@ -106,6 +106,45 @@ func TestCASignAndReload(t *testing.T) {
 	}
 }
 
+// When the company network changes, the CA allows the new addresses, and what it
+// has already issued to names stays valid.
+func TestCAInAnotherNetwork(t *testing.T) {
+	dir := t.TempDir()
+	old, err := LoadOrCreate(dir, "Exempel AB CA", testPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sign := func(ca *CA, names ...string) *x509.Certificate {
+		csr, _ := csrFor(t, names...)
+		c, err := ca.Sign(csr, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	before := sign(old, "www.exempel.lan")
+	p := testPolicy()
+	p.Networks = []netip.Prefix{netip.MustParsePrefix("10.99.0.0/24")}
+	ca, err := LoadOrCreate(dir, "Exempel AB CA", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := LoadOrCreate(dir, "Exempel AB CA", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ca.Cert.Equal(old.Cert) || !again.Cert.Equal(ca.Cert) {
+		t.Fatal("the CA certificate should be issued again exactly once")
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(ca.Cert)
+	for name, c := range map[string]*x509.Certificate{"www.exempel.lan": before, "10.99.0.7": sign(ca, "a.exempel.lan", "10.99.0.7")} {
+		if _, err := c.Verify(x509.VerifyOptions{Roots: roots, DNSName: name}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 // Name constraints prevent a leaked CA key from being used for other domains,
 // even if someone bypasses Sign.
 func TestNameConstraintsEnforcedByVerifier(t *testing.T) {

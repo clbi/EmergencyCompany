@@ -24,9 +24,11 @@ import (
 	"github.com/clbi/emergencycompany/internal/conductor/phoneprofile"
 	"github.com/clbi/emergencycompany/internal/gui"
 	"github.com/clbi/emergencycompany/internal/guiauth"
+	"github.com/clbi/emergencycompany/internal/hostagent"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
+	"github.com/clbi/emergencycompany/internal/netconfig"
 	"github.com/clbi/emergencycompany/internal/osupdate"
 	"github.com/clbi/emergencycompany/internal/pairing"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -186,6 +188,16 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		}
 	}
 
+	// The network settings from the installation can be changed afterwards (ADR 0036).
+	var own hostagent.NetworkManager
+	if m := netconfig.NewManager(rollFil, log); m != nil {
+		own = m
+		go m.Watch(ctx)
+		netconfig.StartMenu(ctx, log)
+	}
+	netset := newNetworkSettings(env, own, listen, log)
+	go netset.Run(ctx)
+
 	auth, err := guiauth.New(stateDir, log)
 	if err != nil {
 		return err
@@ -239,7 +251,10 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	remainingAPI := auth.Wrap(env.remainingAPI())
 	mux.Handle("/api/remaining", remainingAPI)
 	mux.Handle("/api/remaining/", remainingAPI)
+	networkAPI := auth.Wrap(netset.api())
 	internetAPI := auth.Wrap(env.internetAPI(newLANProbe()))
+	mux.Handle("/api/network/settings", networkAPI)
+	mux.Handle("/api/network/settings/", networkAPI)
 	mux.Handle("/api/internet", internetAPI)
 	mux.Handle("/api/internet/", internetAPI)
 	mux.Handle("GET /api/network/map", auth.Wrap(env.networkMapAPI(newMapProbe(env))))
@@ -335,7 +350,7 @@ func showAddress(ctx context.Context, listen string, ttys []string, code string,
 			for _, a := range addrs {
 				lines = append(lines, "    http://"+net.JoinHostPort(a, port)+"/")
 			}
-			lines = append(lines, "", "Code to sign in:     "+code)
+			lines = append(lines, "", "Code to sign in:     "+code, "", netconfig.MenuHint)
 			banner.Write(os.Stderr, ttys, banner.Box(lines...))
 			last = cur
 		}

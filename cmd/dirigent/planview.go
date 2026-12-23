@@ -1,5 +1,7 @@
 package main
 
+import "github.com/clbi/emergencycompany/internal/plan"
+
 // planView is what the conductor's pages and background jobs need from the
 // plan once it exists: the saved answers, which steps are done, and rerunning
 // steps. Env.Plan is set when the plan has been created; before that, and in
@@ -8,6 +10,8 @@ type planView interface {
 	Answers() map[string]string
 	Done(id string) bool
 	Rerun(ids []string) error
+	Affected(c plan.Change) []string
+	Reconcile(c plan.Change) ([]string, error)
 }
 
 // answers are the plan's saved answers; empty before the plan exists.

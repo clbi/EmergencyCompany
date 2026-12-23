@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/clbi/emergencycompany/internal/netconfig"
 )
 
 // Kind is the type of workload.
@@ -471,4 +473,21 @@ type FirewallTable struct {
 // the conductor's check of deviations (ADR 0022).
 type Firewall struct {
 	Tables []FirewallTable `json:"tables"`
+}
+
+// NetworkStatus is the host's network settings (GET /v1/network).
+type NetworkStatus struct {
+	Network netconfig.Network `json:"network"`
+	// Cards are the host's physical network cards.
+	Cards []netconfig.NIC `json:"cards"`
+	// Pending is a change that is not confirmed yet.
+	Pending *netconfig.Pending `json:"pending,omitempty"`
+}
+
+// NetworkRequest changes the host's network settings (PUT /v1/network).
+type NetworkRequest struct {
+	Network netconfig.Network `json:"network"`
+	// KeepSeconds is how long the host waits for the confirmation before the
+	// old settings come back.
+	KeepSeconds int `json:"keepSeconds"`
 }

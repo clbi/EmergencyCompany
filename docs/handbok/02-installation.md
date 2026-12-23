@@ -96,4 +96,11 @@ internet ── WAN card [ conductor + host ] LAN card ── switch ── the 
 
 ## If you make a mistake
 
-Start over by booting from the USB stick again and reinstalling. The conductor's state (answers, secrets, certificates) is then lost, so only do this before the plan has got far. A reinstalled host must be paired again.
+A wrong LAN card, address, gateway or DNS server is changed afterwards, without reinstalling:
+
+- **On the conductor's page Network**, under **Network settings**, for the conductor and for hosts that are paired. The IP network and the card to the internet from the plan are changed there too.
+- **On the machine's own screen**, if the page cannot be reached or the host is not paired: press **Alt+F2** (**Ctrl+Alt+F2** from the GUI), choose **Change the settings** and answer the same questions as in the installer. **Ctrl+Alt+F7** goes back to the GUI, and **Alt+F1** to the host's pairing code.
+
+The new settings are on trial. If you change the conductor's address, open the page on the new address from another computer within five minutes, sign in and press **Keep the new settings**. In the menu on the screen you have three minutes to type YES. Otherwise the old settings come back by themselves, also after a restart. Hosts are checked by the conductor.
+
+If the wrong disk, role or hostname was chosen, start over by booting from the USB stick again and reinstalling. The conductor's state (answers, secrets, certificates) is then lost, so only do this before the plan has got far. A reinstalled host must be paired again.

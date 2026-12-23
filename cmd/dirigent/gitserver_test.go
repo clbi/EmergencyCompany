@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -111,6 +112,13 @@ func TestSetupForgejo(t *testing.T) {
 	if strings.Count(all, "POST /orgs\n") != 1 || len(fake.hooks) != 1 {
 		t.Errorf("created twice:\n%s", all)
 	}
+	// The conductor gets another address: the hook to the old one goes away.
+	if err := setupForgejo(ctx, api, "Contoso", "admins", "http://10.20.0.5:8080/api/miljo/webhook", "s"); err != nil {
+		t.Fatal(err)
+	}
+	if all := strings.Join(fake.calls, "\n"); !strings.Contains(all, "DELETE /repos/foretaget/miljo/hooks/7") {
+		t.Errorf("the hook to the old address is left:\n%s", all)
+	}
 }
 
 func signed(t *testing.T, h http.Handler, secret, event string, body any) int {
@@ -201,4 +209,52 @@ func TestRemoteSync(t *testing.T) {
 		t.Errorf("state = %v", st)
 	}
 	_ = env
+}
+
+// A git server that does not answer, as when the network has just been changed,
+// must not stop the changes made in the GUI.
+func TestGitServerThatDoesNotAnswer(t *testing.T) {
+	_, ms, dir, _ := miljoEnv(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0") // takes the connection and says nothing
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	reached := make(chan struct{})
+	go func() {
+		if c, err := l.Accept(); err == nil {
+			defer func() { _ = c.Close() }()
+			close(reached)
+			<-t.Context().Done()
+		}
+	}()
+	if err := ms.saveRemote(remoteFile{URL: "http://" + l.Addr().String() + "/miljo.git"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	synced := make(chan error, 1)
+	go func() { synced <- ms.remoteSync(ctx) }()
+	<-reached
+
+	_, _ = dir.PutUser(ctx, ldap.User{UID: "bo", GivenName: "Bo", Surname: "Berg"})
+	done := make(chan error, 1)
+	go func() { _, err := ms.Sync(t.Context(), conductorAuthor); done <- err }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the change waits for the git server")
+	}
+	cancel()
+	select {
+	case err := <-synced:
+		if err == nil {
+			t.Fatal("no error from a git server that does not answer")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("git does not stop")
+	}
 }

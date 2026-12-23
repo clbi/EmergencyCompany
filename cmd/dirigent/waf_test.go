@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -126,6 +127,17 @@ func TestWAFStep(t *testing.T) {
 		if !slices.Contains(h.guard.Addresses, "10.20.0.10") || slices.Contains(h.guard.Addresses, "10.20.0.15") || !slices.Contains(h.guard.From, "10.20.0.25") {
 			t.Fatalf("guard: %+v", h.guard)
 		}
+	}
+	// A conductor that has got a new address may pass by at once, before the steps run again.
+	saved, addrs := env.Plan, env.LocalAddrs
+	env.Plan = &fakePlan{answers: map[string]string{conductor.QCompanyName: "Contoso AB", conductor.QDomain: "contoso.se", conductor.QSubnet: "10.20.0.0/24"}}
+	env.LocalAddrs = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.7/24")} }
+	if err := env.networkChanged(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	env.Plan, env.LocalAddrs = saved, addrs
+	if !slices.Contains(vard1.guard.From, "10.20.0.7") || !slices.Contains(vard2.guard.From, "10.20.0.7") {
+		t.Fatalf("the guard stops the conductor on its new address: %+v", vard1.guard)
 	}
 	// The apps step keeps an app behind it, and a new one is added to it.
 	commitFile(t, ms, appsFile+wikiApp+"  - {name: more, image: ghcr.io/a/b, port: 80}\n")

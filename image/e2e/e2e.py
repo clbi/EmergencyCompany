@@ -22,6 +22,10 @@ a client in the new network and from "the internet":
 The checks:
 
   * installation from the USB stick of both roles, boot from disk;
+  * the machines are installed in the wrong network, 10.21.0.0/24, and moved to
+    10.20.0.0/24 on the Network page when half the plan is done (ADR 0036): the new
+    settings come back out by themselves when nobody confirms them, and are kept when
+    the technician does. Everything after that is checked in the new network;
   * pairing with the code from the host's screen and sign-in to the conductor with
     the code from the conductor's screen;
   * the whole plan completes (network, directory, PKI, sign-in, vault, RADIUS, VPN,
@@ -60,6 +64,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -83,6 +88,13 @@ ADM = "10.20.0.4"
 ISP = "198.51.100.1"
 CAFE = "198.51.100.200"
 GUI = f"http://{DIRIGENT}:8080"
+SUBNET = "10.20.0.0/24"
+
+
+def wrong(addr):
+    """The address in the network the machines are installed in by mistake."""
+    return addr.replace("10.20.", "10.21.")
+
 
 MAC_DIR = "52:54:00:20:00:03"
 MAC_VARD_LAN = "52:54:00:20:00:02"
@@ -102,7 +114,7 @@ IPT = [  # (table, rule) added and removed
 ANSWERS = {
     "company.name": "Exempel AB",
     "company.domain": DOMAIN,
-    "network.subnet": "10.20.0.0/24",
+    "network.subnet": wrong(SUBNET),
     "m365.choice": "No",
     # The Windows installation is tested separately; here only that the plan copes without it.
     "windows.download": "Skip, no Windows computers are installed now",
@@ -116,7 +128,7 @@ company:
   name: Exempel AB
   domain: {DOMAIN}
 network:
-  subnet: 10.20.0.0/24
+  subnet: {wrong(SUBNET)}
 groups:
   - name: admins
   - name: ekonomi
@@ -147,6 +159,7 @@ APP_SECRET = "hemligt-meddelande-4711"
 
 IN_FILE = ["company.name", "company.domain", "network.subnet"]
 
+GUI_CODE = ""  # the code on the conductor's screen
 ANSWERED = {}  # the answers given, per question
 procs = []
 vms = {}
@@ -215,7 +228,7 @@ class VM:
         args = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(cpus), "-machine", "q35",
                 "-drive", f"if=pflash,format=raw,readonly=on,file={OVMF_CODE}",
                 "-drive", f"if=pflash,format=raw,file={vars_file}",
-                "-display", "none", "-serial", "stdio", "-monitor", "none", "-device", "virtio-rng-pci"]
+                "-display", "none", "-serial", "stdio", "-monitor", f"unix:{W}/{name}.monitor,server=on,wait=off", "-device", "virtio-rng-pci"]
         for i, (tap, mac) in enumerate(nics):
             args += ["-netdev", f"tap,id=n{i},ifname={tap},script=no,downscript=no",
                      "-device", f"virtio-net-pci,netdev=n{i},mac={mac},romfile="]  # no network boot
@@ -241,6 +254,15 @@ class VM:
             with self.lock:
                 self.buf += text
                 self.all = (self.all + text)[-200000:]
+
+    def monitor(self, *commands):
+        """Gives commands to QEMU, for the keyboard and the screen."""
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(10)
+            s.connect(f"{W}/{self.name}.monitor")
+            for c in commands:
+                s.sendall((c + "\n").encode())
+                time.sleep(2)
 
     def expect(self, pattern, timeout=600):
         end = time.time() + timeout * SLOW
@@ -353,6 +375,8 @@ def network():
         sh(f"ip link set {n}0 master {br} up && ip -n {n} link set eth0 up")
         if addr:
             sh(f"ip -n {n} addr add {addr} dev eth0")
+        if n == "ec-adm":
+            sh(f"ip -n {n} addr add {wrong(ADM)}/24 dev eth0")
         if gw:
             sh(f"ip -n {n} route add default via {gw}")
         os.makedirs(f"/etc/netns/{n}", exist_ok=True)
@@ -406,8 +430,73 @@ def answer_for(q, code):
     fail(f"unknown question without a suggestion: {qid}: {q.get('prompt')}")
 
 
+def network_menu():
+    """The menu on the machine's own screen (ADR 0036), for the screenshots."""
+    step("the network menu on the machine's screen: Ctrl+Alt+F2")
+    for name, vm in vms.items():
+        vm.monitor("sendkey ctrl-alt-f2", f"screendump {W}/bilder/network-menu-{name}.png -f png",
+                   "sendkey ctrl-alt-f7" if name == "dirigent" or SAME else "sendkey alt-f1")
+        check(os.path.exists(f"{W}/bilder/network-menu-{name}.png"), f"{name}: a picture of the menu")
+
+
+def move_network():
+    """Moves the machines and the plan to the right network, as a technician who
+    typed the wrong one in the installation."""
+    global GUI
+    old_gui, new_gui = GUI, f"http://{DIRIGENT}:8080"
+    step(f"changing the network settings: from {wrong(SUBNET)} to {SUBNET}")
+    v = api("GET", "/api/network/settings")
+    check(v["subnet"] == wrong(SUBNET) and not v["warnings"], f"the settings before: {v['subnet']}, warnings {v['warnings']}")
+    machines = {}
+    for m in v["machines"]:
+        n = m["network"]
+        n["address"] = n["address"].replace("10.21.", "10.20.")
+        n["gateway"] = n["gateway"].replace("10.21.", "10.20.")
+        n["dns"] = [d.replace("10.21.", "10.20.") for d in n["dns"] or []]
+        machines[m["id"]] = n
+    check(len(machines) == (1 if SAME else 2), f"the machines on the Network page: {', '.join(machines)}")
+    body = {"machines": machines, "subnet": SUBNET}
+
+    def answers(gui):
+        return curl(gui + "/login", timeout=3)[0] == 0
+
+    def sign_in():
+        rc, out = curl("-c", f"{W}/cookies.txt", "-o", "/dev/null", "-w", "%{http_code}", "-d", f"code={GUI_CODE}", GUI + "/login")
+        return rc == 0 and out in ("200", "302", "303")
+
+    api("POST", "/api/network/settings", body)
+    wait_for(lambda: answers(new_gui), "the conductor answers on the new address", 60)
+    check(not answers(old_gui), "the conductor has left the old address")
+    # Nobody confirms: the conductor and the host go back by themselves.
+    wait_for(lambda: answers(old_gui), "the old settings come back when nobody confirms", 420)
+    wait_for(lambda: not api("GET", "/api/network/settings").get("pending"), "the change is over", 60)
+    # The host waits a minute longer than the conductor.
+    wait_for(lambda: all(not m.get("error") for m in api("GET", "/api/network/settings")["machines"]), "the host is back too", 120)
+
+    api("POST", "/api/network/settings", body)
+    wait_for(lambda: answers(new_gui), "the conductor answers on the new address again", 60)
+    GUI = new_gui
+    check(sign_in(), "sign-in on the new address")
+    api("POST", "/api/network/settings/confirm", {})
+    v = api("GET", "/api/network/settings")
+    check(v["resultOK"] and v["subnet"] == SUBNET and not v.get("pending"), f"the new settings are kept: {v.get('result')}")
+    ANSWERS["network.subnet"] = SUBNET
+
+
+def conductor_log():
+    """Prints the end of the conductor's log, from whichever address it has."""
+    for host in (DIRIGENT, wrong(DIRIGENT)):
+        gui = f"http://{host}:8080"
+        curl("-c", f"{W}/cookies.txt", "-o", "/dev/null", "-d", f"code={GUI_CODE}", gui + "/login", timeout=5)
+        rc, out = curl("-b", f"{W}/cookies.txt", gui + "/api/datorer/dirigent/logg", timeout=20)
+        if rc == 0:
+            print(f"\n----- the conductor's log -----\n{out[-12000:]}", flush=True)
+            return
+
+
 def run_plan(code):
     step("running the plan via the conductor's API")
+    moved = False
     answered = set()
     started = time.time()
     last = ""
@@ -419,6 +508,14 @@ def run_plan(code):
                 service_logs(s["id"])
                 fail(f"the step {s['id']} failed: {s.get('error')}")
             q = s.get("question")
+            if q and q["id"] == "windows.join" and not moved:
+                # The IP network can be changed until the Windows domain exists.
+                # By now the router, the DNS and the directory are running.
+                if any(x["state"] == "running" or (x.get("question") and x is not s) for x in steps):
+                    continue
+                move_network()
+                moved = True
+                break
             if q and q["id"] not in answered:
                 v = answer_for(q, code)
                 api("POST", "/api/answers", {"questionId": q["id"], "value": v})
@@ -431,6 +528,7 @@ def run_plan(code):
             info(f"[{int(time.time() - started):4}s] {status}")
             last = status
         if done == len(steps):
+            check(moved, "the network settings were changed along the way")
             dump_steps(steps)
             info(f"the plan finished in {int(time.time() - started)} s")
             return steps
@@ -499,14 +597,21 @@ def main():
     else:
         code, gui_code = install_two()
 
+    global GUI, GUI_CODE
+    GUI, GUI_CODE = f"http://{wrong(DIRIGENT)}:8080", gui_code
     step("the technician signs in to the conductor's GUI")
     wait_for(lambda: curl(GUI + "/")[0] == 0, "the conductor's GUI answers", 300)
     rc, out = curl("-c", f"{W}/cookies.txt", "-o", "/dev/null", "-w", "%{http_code}", "-d", f"code={gui_code}", GUI + "/login")
     check(out in ("200", "302", "303"), f"sign-in with the code from the screen (HTTP {out})")
     api("GET", "/api/steps")
 
+    network_menu()
     from_file()
-    run_plan(code)
+    try:
+        run_plan(code)
+    except SystemExit:
+        conductor_log()
+        raise
     info(f"from the USB stick to a finished environment: {int(time.time() - t0)} s")
     check_file()
     u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "mail": ANNA_MAIL, "newPassword": True})
@@ -537,10 +642,10 @@ def install_two():
             boot[name] = install(name, *a, **kw)
         except SystemExit as e:
             print(e, flush=True)
-    th = [threading.Thread(target=inst, args=("dirigent", "dirigent", [("ec-dir0", MAC_DIR)], 8, 3072, f"{DIRIGENT}/24"),
-                           kwargs={"gateway": ROUTER, "dns": ROUTER}),
+    th = [threading.Thread(target=inst, args=("dirigent", "dirigent", [("ec-dir0", MAC_DIR)], 8, 3072, f"{wrong(DIRIGENT)}/24"),
+                           kwargs={"gateway": wrong(ROUTER), "dns": wrong(ROUTER)}),
           threading.Thread(target=inst, args=("vard1", "vard", [("ec-vwan0", MAC_VARD_WAN), ("ec-vlan0", MAC_VARD_LAN)],
-                                              24, 7168, f"{VARD_LAN}/24"), kwargs={"lan_mac": MAC_VARD_LAN})]
+                                              24, 7168, f"{wrong(VARD_LAN)}/24"), kwargs={"lan_mac": MAC_VARD_LAN})]
     for t in th:
         t.start()
     for t in th:
@@ -567,7 +672,7 @@ def install_same():
     step("installing from the USB stick: conductor and host on the same machine")
     t0 = time.time()
     boot = install("vard1", "samma", [("ec-vwan0", MAC_VARD_WAN), ("ec-vlan0", MAC_VARD_LAN)],
-                   24, 9216, f"{VARD_LAN}/24", lan_mac=MAC_VARD_LAN)
+                   24, 9216, f"{wrong(VARD_LAN)}/24", lan_mac=MAC_VARD_LAN)
     info(f"the installation took {int(time.time() - t0)} s")
 
     step("booting the installed machine from disk")
@@ -614,6 +719,7 @@ def check_file():
     steps = api("GET", "/api/steps")
     check(all(s["state"] == "done" for s in steps), "all steps are still done after the reconciliation")
     no_deviations()
+    check(api("GET", "/api/network/settings")["subnet"] == SUBNET, f"the environment is in {SUBNET}")
 
 
 def settled():

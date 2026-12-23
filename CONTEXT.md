@@ -144,6 +144,14 @@ _Avoid_: speed test, ping.
 The diagram on the conductor's Network page: the internet, the router, the hosts and their services, with the address of each part and whether the conductor reaches it right now (ADR 0034).
 _Avoid_: topology, monitoring.
 
+**Network settings** (_nätverksinställningar_)
+What a machine has on the company network: LAN card, address, gateway and DNS server. Changed on the Network page or in the network menu, together with the plan's IP network and WAN card. A change is on trial until it is confirmed, otherwise the old settings come back (ADR 0036).
+_Avoid_: network configuration, IP settings.
+
+**Network menu** (_nätverksmenyn_)
+The menu on a machine's own screen (Alt+F2) that changes its network settings when the conductor's web page cannot be reached: the program `ec-network` (ADR 0036).
+_Avoid_: console, recovery mode.
+
 **Backup disk** (_backupdisk_)
 A USB disk labelled `EC-BACKUP-<n>` with an encrypted repository. At least two take turns: one sits in the backup host, the other is kept off site.
 
