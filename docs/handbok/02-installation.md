@@ -50,15 +50,15 @@ The questions:
 3. **Hostname**. The suggestion is `dirigent` or `vard1` respectively. Only a–z, 0–9 and hyphens.
 4. **Which keyboard layout does the conductor's screen use?** Only for the conductor (and conductor and host). Swedish is first; the layout is used by the GUI on the machine's own screen.
 5. **How should the machine get its IP address?** Choose **Static address**. The network has no DHCP until the plan has started it.
-6. **Address with prefix**, **Gateway** and **DNS server**, see the table below. The suggestions in square brackets follow the table; press Enter to accept them. Type `-` to leave the gateway or DNS empty on the conductor.
+6. **Address with prefix**, **Gateway** and **DNS server**, see the table below. The suggestions in square brackets follow the table; press Enter to accept them. Gateway and DNS are for the company's new network (LAN), not for the internet (WAN). Type `none` for no gateway or DNS.
 7. **Which network card goes to the company's new network (LAN)?** Only asked if the machine has several cards. On a host the other cards get their address via DHCP, so the host's WAN card gets its address from the internet provider. On a conductor the other cards are turned off: the conductor only belongs to the company's new network and reaches the internet via the router.
 8. **Summary**. Type `YES` to install.
 
 | | Host | Conductor |
 |---|---|---|
 | Address | `10.20.0.2/24` | `10.20.0.3/24` |
-| Gateway | leave empty (the way out goes via the WAN card), suggested | `10.20.0.1` (the router), suggested |
-| DNS server | leave empty, suggested | `10.20.0.1`, suggested |
+| Gateway | `none` (the way out goes via the WAN card), suggested | `10.20.0.1` (the router), suggested |
+| DNS server | `none`, suggested | `10.20.0.1`, suggested |
 | LAN card | the card that goes to the switch | not asked if it only has one card |
 
 The conductor needs a gateway and DNS to reach the internet once the router is running, for example for Microsoft 365.
@@ -85,7 +85,7 @@ With the role **Conductor and host on the same machine**, a single machine becom
 internet ── WAN card [ conductor + host ] LAN card ── switch ── the company's new computers, access points
 ```
 
-- Answer the questions as for a host: the address `10.20.0.2/24`, gateway and DNS empty (the suggestions), and choose the LAN card. The installer does not offer DHCP here, since the machine becomes the router. Choose a network that the old network does not use.
+- Answer the questions as for a host: the address `10.20.0.2/24`, gateway and DNS `none` (the suggestions), and choose the LAN card. The installer does not offer DHCP here, since the machine becomes the router. Choose a network that the old network does not use.
 - After the restart the GUI is shown full screen on the machine's screen. No pairing code is shown: the conductor pairs with the host by itself in the step that pairs a host.
 - From another computer on the switch you reach the GUI at `http://10.20.0.2:8080`, with the sign-in code from the console (**Ctrl+Alt+F1**).
 - The WAN card gets an address from the internet provider via DHCP; that is expected. The GUI is not reachable on that address, only on the LAN side, and the console only shows the LAN address.

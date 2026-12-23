@@ -203,11 +203,7 @@ func (u *ui) run(ctx context.Context) error {
 			u.printf("             (the other cards are turned off)\n")
 		}
 	}
-	if cfg.Network.DHCP {
-		u.printf("  Network:   DHCP\n")
-	} else {
-		u.printf("  Network:   %s via %s\n", cfg.Network.Address, cfg.Network.Gateway)
-	}
+	u.printf("  Network:   %s\n", describe(cfg.Network))
 	confirm, err := u.ask(fmt.Sprintf("\nEverything on %s is erased. Type YES to install", disk.Dev()), "")
 	if err != nil {
 		return err
@@ -388,35 +384,66 @@ func (u *ui) network(role installer.Role) (installer.Network, error) {
 		u.printf("Invalid address.\n")
 	}
 	gw := installer.SuggestedGateway(role, n.Address)
-	def, hint := "", "leave empty for none"
+	def := noAddress
+	u.printf("\nThe gateway and DNS server below are for the company's new network (LAN), not for the internet (WAN).\n")
 	if gw.IsValid() {
-		def, hint = gw.String(), "the router's address; type - for none"
+		def = gw.String()
+		u.printf("The default is the new router's address. It starts answering when the plan has set up the router.\n")
+	} else {
+		u.printf("The default is none, since the host that becomes the router reaches the internet via its WAN card,\n" +
+			"which gets its own address and gateway via DHCP.\n")
 	}
+	u.printf("Press Enter to accept the default in square brackets.\n")
 	for {
-		s, err := u.ask("Gateway ("+hint+")", def)
+		s, err := u.ask("Gateway on the LAN", def)
 		if err != nil {
 			return n, err
 		}
-		if s == "" || s == "-" {
+		if isNone(s) {
 			break
 		}
 		if n.Gateway, err = netip.ParseAddr(s); err == nil {
 			break
 		}
-		u.printf("Invalid address.\n")
+		u.printf("Invalid address. Type %s for no gateway.\n", noAddress)
 	}
-	def = ""
+	def = noAddress
 	if n.Gateway.IsValid() {
 		def = n.Gateway.String()
 	}
-	s, err := u.ask("DNS server ("+hint+")", def)
-	if err != nil {
-		return n, err
+	for {
+		s, err := u.ask("DNS server on the LAN", def)
+		if err != nil {
+			return n, err
+		}
+		if isNone(s) {
+			return n, nil
+		}
+		if a, err := netip.ParseAddr(s); err == nil {
+			n.DNS = []netip.Addr{a}
+			return n, nil
+		}
+		u.printf("Invalid address. Type %s for no DNS server.\n", noAddress)
 	}
-	if a, err := netip.ParseAddr(s); err == nil {
-		n.DNS = []netip.Addr{a}
+}
+
+// noAddress is the shown default, and an accepted answer, when the machine
+// should have no gateway or DNS server on the LAN.
+const noAddress = "none"
+
+func isNone(s string) bool {
+	return s == "-" || strings.EqualFold(s, noAddress)
+}
+
+// describe is the network's line in the summary.
+func describe(n installer.Network) string {
+	if n.DHCP {
+		return "DHCP"
 	}
-	return n, nil
+	if !n.Gateway.IsValid() {
+		return n.Address.String() + ", no gateway on the LAN"
+	}
+	return fmt.Sprintf("%s via %s", n.Address, n.Gateway)
 }
 
 // lock makes sure only one console installs at a time.
