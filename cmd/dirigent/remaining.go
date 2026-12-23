@@ -357,7 +357,7 @@ func (env *Env) remainingComputers(ctx context.Context) []remainingItem {
 
 func remainingWindows(answers map[string]string, environment remainingLink) []remainingItem {
 	switch {
-	case strings.TrimSpace(answers["windows.media"]) == skipMedia:
+	case answers["windows.download"] == dlSkip, strings.TrimSpace(answers["windows.media"]) == skipMedia:
 		return []remainingItem{{ID: "windows-media", Title: "Add the Windows media if Windows computers are to be installed",
 			Help:  "It was skipped, so Windows cannot be installed over the network or as VMs yet. Set windows.download in company.yaml to one of the downloads.",
 			Links: []remainingLink{environment}}}

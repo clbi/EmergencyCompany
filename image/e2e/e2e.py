@@ -104,8 +104,7 @@ ANSWERS = {
     "network.subnet": "10.20.0.0/24",
     "m365.choice": "No",
     # The Windows installation is tested separately; here only that the plan copes without it.
-    "windows.download": "No, I will provide the ISO myself",
-    "windows.media": "skip",
+    "windows.download": "Skip, no Windows computers are installed now",
     "wifi.ssid": "Exempel",
 }
 
