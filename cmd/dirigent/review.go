@@ -149,10 +149,7 @@ func (m *envStore) reviewPR(ctx context.Context, body []byte) error {
 	if err != nil {
 		return err
 	}
-	m.mu.Lock()
-	err = m.repo.Fetch(ctx, *fj)
-	m.mu.Unlock()
-	if err != nil {
+	if err := m.fetch(ctx, fj); err != nil {
 		return err
 	}
 	base, err := m.repo.MergeBase(ctx, company.RemoteMain, sha)
@@ -222,10 +219,7 @@ func (m *envStore) reviewBranch(ctx context.Context, sha string) error {
 	if err != nil {
 		return err
 	}
-	m.mu.Lock()
-	err = m.repo.Fetch(ctx, *fj)
-	m.mu.Unlock()
-	if err != nil {
+	if err := m.fetch(ctx, fj); err != nil {
 		return err
 	}
 	base, err := m.repo.MergeBase(ctx, company.RemoteMain, sha)

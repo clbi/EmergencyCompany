@@ -527,6 +527,16 @@ func certCovers(crt string, names []string) bool {
 	return !slices.ContainsFunc(names, func(n string) bool { return c.VerifyHostname(n) != nil })
 }
 
+// lacksAddress says whether the certificate was issued before the service got
+// one of the addresses in names (ADR 0036).
+func lacksAddress(crt string, names []string) bool {
+	c, err := pki.DecodeCert([]byte(crt))
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(names, func(n string) bool { return net.ParseIP(n) != nil && c.VerifyHostname(n) != nil })
+}
+
 // storePair saves a certificate and its key.
 func (env *Env) storePair(name, crt, key string) (string, string, error) {
 	if _, err := env.Secrets.set(name+".key", key); err != nil {

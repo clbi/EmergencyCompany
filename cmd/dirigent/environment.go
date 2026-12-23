@@ -36,7 +36,9 @@ type envStore struct {
 	env  *Env
 	log  *slog.Logger
 	mu   sync.Mutex // one commit at a time
-	now  func() time.Time
+	// fetchMu is one fetch from the git server at a time.
+	fetchMu sync.Mutex
+	now     func() time.Time
 	// changed wakes the background sync when the plan has finished a step.
 	changed chan struct{}
 	// eng is the plan engine the reconciliation reruns steps in. Nil in some tests.

@@ -86,6 +86,8 @@ func (r *Repo) git(ctx context.Context, stdin []byte, env []string, args ...stri
 	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
+	// git's helper for https outlives git and keeps the output open.
+	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(errb.String()))
 	}

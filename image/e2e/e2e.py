@@ -513,11 +513,7 @@ def run_plan(code):
                 # By now the router, the DNS and the directory are running.
                 if any(x["state"] == "running" or (x.get("question") and x is not s) for x in steps):
                     continue
-                try:
-                    move_network()
-                except SystemExit:
-                    conductor_log()
-                    raise
+                move_network()
                 moved = True
                 break
             if q and q["id"] not in answered:
@@ -611,7 +607,11 @@ def main():
 
     network_menu()
     from_file()
-    run_plan(code)
+    try:
+        run_plan(code)
+    except SystemExit:
+        conductor_log()
+        raise
     info(f"from the USB stick to a finished environment: {int(time.time() - t0)} s")
     check_file()
     u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "mail": ANNA_MAIL, "newPassword": True})

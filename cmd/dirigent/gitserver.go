@@ -118,6 +118,20 @@ func (m *envStore) RunRemote(ctx context.Context) {
 	}
 }
 
+// gitTimeout is how long the git server gets. git itself waits for minutes for
+// an address where nothing answers, as when the network has just been changed.
+const gitTimeout = 20 * time.Second
+
+// fetch fetches the branches from the git server. It is done without mu, so
+// that the GUI's changes do not wait for a git server that does not answer.
+func (m *envStore) fetch(ctx context.Context, fj *company.Remote) error {
+	m.fetchMu.Lock()
+	defer m.fetchMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	return m.repo.Fetch(ctx, *fj)
+}
+
 // remoteSync fetches main from the git server and sends the conductor's own
 // commits there. If both have changed, the conductor's commits are redone on top of the git server's.
 func (m *envStore) remoteSync(ctx context.Context) error {
@@ -143,11 +157,13 @@ func (m *envStore) remoteSync(ctx context.Context) error {
 }
 
 func (m *envStore) remoteSyncLocked(ctx context.Context, fj *company.Remote) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := m.repo.Fetch(ctx, *fj); err != nil {
+	if err := m.fetch(ctx, fj); err != nil {
 		return fmt.Errorf("the Git server is not responding: %w", err)
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
 	local, err := m.repo.Head(ctx, company.Branch)
 	if err != nil {
 		return err
@@ -353,10 +369,19 @@ func setupForgejo(ctx context.Context, api *forgejoAPI, companyName, adminTeam, 
 	hook := map[string]any{"type": "forgejo", "active": true, "branch_filter": "*",
 		"events": []string{"push", "pull_request"},
 		"config": map[string]string{"url": hookURL, "content_type": "json", "secret": hookSecret}}
+	own, err := url.Parse(hookURL)
+	if err != nil {
+		return err
+	}
 	var id int64
 	for _, h := range hooks {
 		if h.Config["url"] == hookURL {
 			id = h.ID
+		} else if u, err := url.Parse(h.Config["url"]); err == nil && u.Path == own.Path {
+			// The conductor had another address before (ADR 0036).
+			if err := api.do(ctx, http.MethodDelete, fmt.Sprintf("%s/hooks/%d", repo, h.ID), nil, nil); err != nil {
+				return err
+			}
 		}
 	}
 	if id == 0 {

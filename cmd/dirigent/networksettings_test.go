@@ -18,6 +18,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
 	"github.com/clbi/emergencycompany/internal/netconfig"
+	"github.com/clbi/emergencycompany/internal/pki"
 )
 
 // fakeNet is a machine's network settings without a machine.
@@ -336,5 +337,20 @@ func TestNetworkPendingShowsTheNewAddressAtOnce(t *testing.T) {
 	p := f.view().Pending
 	if p == nil || !p.Confirm || p.URL != "http://10.20.0.5:8080/network.html" || p.Seconds != int(confirmTime.Seconds()) {
 		t.Fatalf("pending: %+v", p)
+	}
+}
+
+func TestCertificateForAnotherAddress(t *testing.T) {
+	ca, err := pki.NewCA("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ca.IssueKeyPair("git", pki.Server, []string{"git.contoso.se", "10.21.0.22"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	crt := string(pki.EncodeCert(c.Leaf))
+	if lacksAddress(crt, []string{"git.contoso.se", "10.21.0.22"}) || !lacksAddress(crt, []string{"git.contoso.se", "10.20.0.22"}) {
+		t.Fatal("a certificate for the old address is kept, or one for the right address is replaced")
 	}
 }

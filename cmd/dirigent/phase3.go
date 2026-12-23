@@ -117,7 +117,7 @@ func (env *Env) companyClientCert(ctx context.Context, s *conductor.Site, name, 
 }
 
 func (env *Env) signCompany(ctx context.Context, s *conductor.Site, name, clientName string, names ...string) (string, string, error) {
-	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
+	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" && !lacksAddress(c, names) {
 		return c, k, nil
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
