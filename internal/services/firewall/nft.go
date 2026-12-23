@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"net"
 	"net/netip"
+	"slices"
 
 	"github.com/google/nftables"
 	"github.com/google/nftables/expr"
@@ -194,8 +195,36 @@ func ensureLANAddresses(r rules) error {
 			return err
 		}
 	}
+	if err := leaveNetworks(r.lan, r.leave); err != nil {
+		return err
+	}
 	if len(r.release) > 0 {
 		return addresses.Ensure(addresses.Set{Card: r.lan, Release: r.release})
+	}
+	return nil
+}
+
+// leaveNetworks takes the addresses in the networks nets off the card.
+func leaveNetworks(name string, nets []netip.Prefix) error {
+	if len(nets) == 0 {
+		return nil
+	}
+	link, err := netlink.LinkByName(name)
+	if err != nil {
+		return err
+	}
+	list, err := netlink.AddrList(link, netlink.FAMILY_V4)
+	if err != nil {
+		return err
+	}
+	for _, a := range list {
+		ip, ok := netip.AddrFromSlice(a.IP)
+		if !ok || !slices.ContainsFunc(nets, func(n netip.Prefix) bool { return n.Contains(ip.Unmap()) }) {
+			continue
+		}
+		if err := netlink.AddrDel(link, &a); err != nil {
+			return err
+		}
 	}
 	return nil
 }

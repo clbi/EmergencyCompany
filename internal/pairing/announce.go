@@ -44,6 +44,29 @@ func Announce(ctx context.Context, target string, a Announcement, interval time.
 	}
 }
 
+// AnnouncePaired says on the card, every interval, which address a paired host
+// has. It only goes out on the company network's card, and to 255.255.255.255
+// so that it is also heard by a conductor with an address in another network.
+func AnnouncePaired(ctx context.Context, card string, a Announcement, interval time.Duration) error {
+	a.Service, a.Paired = AnnounceService, true
+	b, _ := json.Marshal(a)
+	conn, err := listenOn(ctx, card)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	to := &net.UDPAddr{IP: net.IPv4bcast, Port: AnnouncePort}
+	for {
+		// Without a cable or an address the next one is tried instead.
+		_, _ = conn.WriteTo(b, to)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(interval):
+		}
+	}
+}
+
 // directedBroadcasts returns the broadcast address of each IPv4 network on
 // cards that are up.
 func directedBroadcasts() []net.IP {
@@ -99,6 +122,7 @@ type Found struct {
 type Discovery struct {
 	mu    sync.Mutex
 	found map[string]Found // key: Addr
+	moved map[string]Found // paired hosts, key: Hostname
 }
 
 // Listen receives announcements on addr (for example ":7445") until ctx is cancelled.
@@ -124,12 +148,36 @@ func (d *Discovery) Listen(ctx context.Context, addr string) error {
 		ip := from.(*net.UDPAddr).IP.String()
 		f := Found{Hostname: a.Hostname, Addr: net.JoinHostPort(ip, fmt.Sprint(a.Port)), Seen: time.Now()}
 		d.mu.Lock()
+		if a.Paired {
+			if d.moved == nil {
+				d.moved = map[string]Found{}
+			}
+			f.Addr = ip
+			d.moved[f.Hostname] = f
+			d.mu.Unlock()
+			continue
+		}
 		if d.found == nil {
 			d.found = map[string]Found{}
 		}
 		d.found[f.Addr] = f
 		d.mu.Unlock()
 	}
+}
+
+// Paired returns the paired hosts heard from within maxAge, with their address
+// without port. An announcement proves nothing: the caller must check that the
+// host answers there with its certificate.
+func (d *Discovery) Paired(maxAge time.Duration) []Found {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []Found
+	for _, f := range d.moved {
+		if time.Since(f.Seen) <= maxAge {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // Hosts returns hosts heard from within maxAge.

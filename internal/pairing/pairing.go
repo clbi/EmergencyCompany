@@ -53,6 +53,9 @@ type Announcement struct {
 	Service  string `json:"service"` // alltid "emergencycompany-vard"
 	Hostname string `json:"hostname"`
 	Port     int    `json:"port"`
+	// Paired means that the host is already paired and only says which address
+	// it has, so that the conductor finds it after a change (ADR 0036).
+	Paired bool `json:"paired,omitempty"`
 }
 
 // AnnounceService identifies announcements from hosts.

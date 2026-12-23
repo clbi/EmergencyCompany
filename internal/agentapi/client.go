@@ -14,6 +14,8 @@ import (
 	"os"
 	"strconv"
 	"time"
+
+	"github.com/clbi/emergencycompany/internal/netconfig"
 )
 
 // ErrUnknownCall means that the host agent is older than the conductor and
@@ -274,6 +276,30 @@ func (c *Client) Firewall(ctx context.Context) (Firewall, error) {
 	var f Firewall
 	err := c.do(ctx, http.MethodGet, "/v1/brandvagg", nil, &f)
 	return f, err
+}
+
+// Network gives the host's network settings.
+func (c *Client) Network(ctx context.Context) (NetworkStatus, error) {
+	var s NetworkStatus
+	err := c.do(ctx, http.MethodGet, "/v1/network", nil, &s)
+	return s, err
+}
+
+// SetNetwork changes the host's network settings. The host answers first and
+// changes a moment later. The old settings come back after keep unless
+// ConfirmNetwork is called, which shows that the host is reached on the new ones.
+func (c *Client) SetNetwork(ctx context.Context, n netconfig.Network, keep time.Duration) error {
+	return c.do(ctx, http.MethodPut, "/v1/network", NetworkRequest{Network: n, KeepSeconds: int(keep / time.Second)}, nil)
+}
+
+// ConfirmNetwork keeps the host's new network settings.
+func (c *Client) ConfirmNetwork(ctx context.Context) error {
+	return c.do(ctx, http.MethodPost, "/v1/network/confirm", nil, nil)
+}
+
+// RevertNetwork puts the host's old network settings back.
+func (c *Client) RevertNetwork(ctx context.Context) error {
+	return c.do(ctx, http.MethodPost, "/v1/network/revert", nil, nil)
 }
 
 // InternetTest asks the host to test its way out to the internet through the

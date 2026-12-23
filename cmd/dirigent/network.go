@@ -277,6 +277,12 @@ func (env *Env) deployFirewall(ctx context.Context, sc *plan.StepContext, s *con
 	// The addresses of services that company.yaml places on other hosts move
 	// there (ADR 0024). The other hosts let go of theirs first.
 	cfg.ServiceAddresses, cfg.ReleaseAddresses = env.routerAddresses(ctx, s)
+	// The addresses in a network the company has left (ADR 0036).
+	for _, n := range env.oldSubnets() {
+		if p, err := netip.ParsePrefix(n); err == nil && !p.Overlaps(s.Addr.Subnet) {
+			cfg.ReleaseNetworks = append(cfg.ReleaseNetworks, n)
+		}
+	}
 	if err := env.syncAddresses(ctx, sc, s); err != nil {
 		return err
 	}
@@ -497,7 +503,7 @@ func (env *Env) ldapAccount(name string) (string, error) {
 // internalCert gives a certificate from the conductor's CA, saved among the
 // secrets.
 func (env *Env) internalCert(name string, names []string) (string, string, error) {
-	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" {
+	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" && certCovers(c, names) {
 		return c, k, nil
 	}
 	c, err := env.Hosts.CA().IssueKeyPair(names[0], pki.Server, names, 2*365*24*time.Hour)
@@ -509,6 +515,16 @@ func (env *Env) internalCert(name string, names []string) (string, string, error
 		return "", "", err
 	}
 	return env.storePair(name, string(pki.EncodeCert(c.Leaf)), string(k))
+}
+
+// certCovers says whether the certificate is valid for all the names and
+// addresses. It is not after the machine's address has changed (ADR 0036).
+func certCovers(crt string, names []string) bool {
+	c, err := pki.DecodeCert([]byte(crt))
+	if err != nil {
+		return false
+	}
+	return !slices.ContainsFunc(names, func(n string) bool { return c.VerifyHostname(n) != nil })
 }
 
 // storePair saves a certificate and its key.

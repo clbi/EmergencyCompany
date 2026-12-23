@@ -31,8 +31,8 @@ func TestCheckSubnet(t *testing.T) {
 		host   []machineAddr
 		want   string
 	}{
-		"conductor outside": {"10.30.0.0/24", dir, nil, "the conductor was installed with the address 10.20.0.3"},
-		"host outside":      {"10.20.0.0/24", dir, []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.40.0.2")}}, "the host v1 was installed"},
+		"conductor outside": {"10.30.0.0/24", dir, nil, "the conductor has the address 10.20.0.3"},
+		"host outside":      {"10.20.0.0/24", dir, []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.40.0.2")}}, "the host v1 has the address 10.40.0.2"},
 		"router's address":  {"10.20.0.0/24", nil, []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.20.0.1")}}, "which the router is to have"},
 		"service's address": {"10.20.0.0/24", nil, []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.20.0.12")}}, "the service valv"},
 		"in the DHCP range": {"10.20.0.0/24", nil, []machineAddr{{Who: "the host v1", Addr: netip.MustParseAddr("10.20.0.150")}}, "DHCP range"},

@@ -103,27 +103,27 @@ func checkSubnet(v string, dirigent, hostsAt []machineAddr) error {
 			}
 		}
 		if len(inside) == 0 {
-			return fmt.Errorf("the conductor was installed with the address %s, which is not in %s. Choose the network the conductor and the host were installed in (%s)",
+			return fmt.Errorf("the conductor has the address %s, which is not in %s. Choose the network the conductor and the host are in (%s), or change their addresses on the Network page",
 				strings.Join(outside, ", "), ap.Subnet, suggestSubnet(dirigent, hostsAt))
 		}
 	}
 	for _, h := range hostsAt {
 		if !ap.Subnet.Contains(h.Addr) {
-			return fmt.Errorf("%s was installed with the address %s, which is not in %s. The conductor and the host must be in the plan's network; choose their network or reinstall them", h.Who, h.Addr, ap.Subnet)
+			return fmt.Errorf("%s has the address %s, which is not in %s. The conductor and the host must be in the plan's network; choose their network, or change their addresses on the Network page", h.Who, h.Addr, ap.Subnet)
 		}
 		inside = append(inside, h)
 	}
 	for _, m := range inside {
 		if m.Addr == ap.Router {
-			return fmt.Errorf("%s has the address %s, which the router is to have. Reinstall %s with another address, for example .2 or .3", m.Who, m.Addr, m.Who)
+			return fmt.Errorf("%s has the address %s, which the router is to have. Change the address on the Network page, for example to .2 or .3", m.Who, m.Addr)
 		}
 		for name, a := range ap.Services {
 			if m.Addr == a {
-				return fmt.Errorf("%s has the address %s, which the service %s is to have (.10–.25 are reserved). Reinstall %s with another address, for example .2 or .3", m.Who, m.Addr, name, m.Who)
+				return fmt.Errorf("%s has the address %s, which the service %s is to have (.10–.25 are reserved). Change the address on the Network page, for example to .2 or .3", m.Who, m.Addr, name)
 			}
 		}
 		if m.Addr.Compare(ap.RangeStart) >= 0 && m.Addr.Compare(ap.RangeEnd) <= 0 {
-			return fmt.Errorf("%s has the address %s, which is in the DHCP range %s–%s. Reinstall %s with an address below .10", m.Who, m.Addr, ap.RangeStart, ap.RangeEnd, m.Who)
+			return fmt.Errorf("%s has the address %s, which is in the DHCP range %s–%s. Change the address on the Network page to one below .10", m.Who, m.Addr, ap.RangeStart, ap.RangeEnd)
 		}
 	}
 	return nil
@@ -138,7 +138,7 @@ func oldNetWarnings(old []netip.Prefix, machines []machineAddr, suggestion strin
 			if o.Contains(m.Addr) {
 				w := fmt.Sprintf("%s is installed with the address %s, which is in the old network %s. The new network should not clash with the old one.", strings.ToUpper(m.Who[:1])+m.Who[1:], m.Addr, o)
 				if suggestion != "" {
-					w += " Reinstall the conductor and the host in for example " + suggestion + " if the old network is still on the same cable."
+					w += " Change the conductor and the host to for example " + suggestion + " on the Network page if the old network is still on the same cable."
 				}
 				out = append(out, w)
 				break

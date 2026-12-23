@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -182,10 +183,10 @@ func TestMiljoMiddleware(t *testing.T) {
 			http.Error(w, "nej", http.StatusBadRequest)
 			return
 		}
-		_, _ = dir.PutUser(ctx, ldap.User{UID: strings.TrimPrefix(r.URL.Path, "/api/katalog/users/"), GivenName: "B", Surname: "B"})
+		_, _ = dir.PutUser(ctx, ldap.User{UID: path.Base(r.URL.Path), GivenName: "B", Surname: "B"})
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	for _, p := range []string{"/api/fel", "/api/katalog/users/bo"} {
+	for _, p := range []string{"/api/fel", "/api/network/settings/nat", "/api/katalog/users/bo"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, p, nil))
 	}
@@ -193,7 +194,8 @@ func TestMiljoMiddleware(t *testing.T) {
 	if len(log) != 2 {
 		t.Fatalf("log = %+v", log)
 	}
-	// The failed call made no commit; the next one included both.
+	// The failed call made no commit, and the network settings leave it to the
+	// plan; the next one included everything.
 	if log[0].Author != "anna" || !strings.Contains(log[0].Message, "Add the user bo") {
 		t.Errorf("commit = %+v", log[0])
 	}

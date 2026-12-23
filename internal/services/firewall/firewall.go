@@ -45,6 +45,9 @@ type Config struct {
 	// ReleaseAddresses are service addresses that are taken off the LAN card if they
 	// are there, since company.yaml has placed their services on another host (ADR 0024).
 	ReleaseAddresses []string `json:"releaseAddresses,omitempty"`
+	// ReleaseNetworks are networks the company has left (ADR 0036). All addresses
+	// in them are taken off the LAN card.
+	ReleaseNetworks []string `json:"releaseNetworks,omitempty"`
 	// OpenPorts are services on the host that should be reachable from the internet.
 	OpenPorts []Port `json:"openPorts,omitempty"`
 	// ContainerOut are ports on the internet that containers with a network of
@@ -77,6 +80,7 @@ type rules struct {
 	lanAddr  netip.Prefix
 	extra    []netip.Prefix
 	release  []netip.Prefix
+	leave    []netip.Prefix
 	open     []Port
 	out      []Port
 	forwards []forward
@@ -130,6 +134,14 @@ func (c Config) validate() (rules, error) {
 			continue
 		}
 		r.release = append(r.release, netip.PrefixFrom(ad, p.Bits()))
+	}
+	for _, n := range c.ReleaseNetworks {
+		old, err := netip.ParsePrefix(n)
+		if err != nil || old.Overlaps(p) {
+			errs = append(errs, fmt.Errorf("the network %q cannot be released", n))
+			continue
+		}
+		r.leave = append(r.leave, old)
 	}
 	ports := func(in []Port) (out []Port) {
 		for _, o := range in {

@@ -86,6 +86,9 @@ func (m *envStore) current(ctx context.Context) (*company.Description, string, e
 	return f, head, err
 }
 
+// directoryTimeout is how long an answer from the directory is waited for.
+const directoryTimeout = 10 * time.Second
+
 // export fills in base with the conductor's current state. What exists
 // nowhere but in the file, for example own DNS records, is left as it is.
 //
@@ -132,7 +135,11 @@ func (m *envStore) export(ctx context.Context, base *company.Description, katalo
 	}
 	if m.env.Directory != nil && katalog {
 		if d, err := m.env.Directory.Directory(); err == nil {
-			if g, u, err := dirfile.Read(ctx, d); err == nil {
+			// The directory may be out of reach, for example while the network is
+			// being changed, and whoever made the change waits for the answer.
+			dctx, cancel := context.WithTimeout(ctx, directoryTimeout)
+			defer cancel()
+			if g, u, err := dirfile.Read(dctx, d); err == nil {
 				f.Groups, f.Users = g, u
 			} else {
 				m.log.Warn("the directory could not be read into the environment repo", "error", err)
@@ -282,7 +289,8 @@ func (m *envStore) middleware(user func(*http.Request) string, h http.Handler) h
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || !strings.HasPrefix(r.URL.Path, "/api/") ||
-			strings.HasPrefix(r.URL.Path, "/api/miljo") {
+			strings.HasPrefix(r.URL.Path, "/api/miljo") || strings.HasPrefix(r.URL.Path, "/api/network/settings") {
+			// The network settings go through the plan, which makes the commit itself.
 			h.ServeHTTP(w, r)
 			return
 		}

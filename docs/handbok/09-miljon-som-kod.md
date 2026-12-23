@@ -15,7 +15,7 @@ The **Environment** page in the GUI shows the file, the history and the reconcil
 
 Every time `main` changes the conductor reconciles: it compares the new file with the last reconciled one and reruns only the plan steps affected, for example *Directory users and groups* when a user has been added, or DNS when a record has changed. The state is shown under *Reconciliation* on the Environment page.
 
-The domain (`company.domain`), the network (`network.subnet`) and the Windows join (`windows.join`) are **fixed**: once set they cannot be changed in a running environment without reinstalling. Such a change is rejected, and the alert *The reconciliation against company.yaml failed* appears in socd. Then go back to the previous version on the Environment page.
+The domain (`company.domain`), the network (`network.subnet`) and the Windows join (`windows.join`) are **fixed**: once set they cannot be changed in a running environment without reinstalling. Such a change is rejected, and the alert *The reconciliation against company.yaml failed* appears in socd. Then go back to the previous version on the Environment page. The exception is the network, which can be changed on the **Network** page, where the machines move with it ([chapter 2](02-installation.md#if-you-make-a-mistake)); the file is then updated by itself.
 
 ### Programs and policies for the computers
 

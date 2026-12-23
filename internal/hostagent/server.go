@@ -20,6 +20,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/backupdisk"
 	"github.com/clbi/emergencycompany/internal/hostbackup"
 	"github.com/clbi/emergencycompany/internal/media"
+	"github.com/clbi/emergencycompany/internal/netconfig"
 	"github.com/clbi/emergencycompany/internal/programupdate"
 	"github.com/clbi/emergencycompany/internal/runtime"
 )
@@ -521,6 +522,80 @@ func WithInternetTest(test func(ctx context.Context, wan string) agentapi.Intern
 				return
 			}
 			writeJSON(w, http.StatusOK, test(r.Context(), req.WAN))
+		})
+	}
+}
+
+// NetworkManager changes the host's network settings (netconfig.Manager).
+type NetworkManager interface {
+	Current() (netconfig.Network, error)
+	NICs() ([]netconfig.NIC, error)
+	Check(n netconfig.Network) error
+	Apply(ctx context.Context, n netconfig.Network, keep time.Duration) error
+	Confirm() error
+	Revert(ctx context.Context) error
+	Pending() *netconfig.Pending
+}
+
+// networkDelay lets the answer to the conductor out before the address changes.
+var networkDelay = time.Second
+
+// WithNetwork accepts /v1/network: the conductor reads and changes the host's
+// network settings. A change that the conductor does not confirm on the new
+// address is undone by the host itself (ADR 0036).
+func WithNetwork(m NetworkManager) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		mux.HandleFunc("GET /v1/network", func(w http.ResponseWriter, _ *http.Request) {
+			n, err := m.Current()
+			if err != nil {
+				writeErr(w, err)
+				return
+			}
+			cards, err := m.NICs()
+			if err != nil {
+				writeErr(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, agentapi.NetworkStatus{Network: n, Cards: cards, Pending: m.Pending()})
+		})
+		mux.HandleFunc("PUT /v1/network", func(w http.ResponseWriter, r *http.Request) {
+			var req agentapi.NetworkRequest
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+				writeJSON(w, http.StatusBadRequest, agentapi.Error{Message: "invalid request: " + err.Error()})
+				return
+			}
+			if err := m.Check(req.Network); err != nil {
+				writeJSON(w, http.StatusConflict, agentapi.Error{Message: err.Error()})
+				return
+			}
+			keep := min(max(time.Duration(req.KeepSeconds)*time.Second, 30*time.Second), 15*time.Minute)
+			w.WriteHeader(http.StatusAccepted)
+			ctx := context.WithoutCancel(r.Context())
+			time.AfterFunc(networkDelay, func() {
+				if err := m.Apply(ctx, req.Network, keep); err != nil {
+					log.Error("the network settings could not be changed", "error", err)
+				}
+			})
+		})
+		mux.HandleFunc("POST /v1/network/confirm", func(w http.ResponseWriter, _ *http.Request) {
+			if err := m.Confirm(); err != nil {
+				writeJSON(w, http.StatusConflict, agentapi.Error{Message: err.Error()})
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})
+		mux.HandleFunc("POST /v1/network/revert", func(w http.ResponseWriter, r *http.Request) {
+			if m.Pending() == nil {
+				writeJSON(w, http.StatusConflict, agentapi.Error{Message: netconfig.ErrNotPending.Error()})
+				return
+			}
+			w.WriteHeader(http.StatusAccepted)
+			ctx := context.WithoutCancel(r.Context())
+			time.AfterFunc(networkDelay, func() {
+				if err := m.Revert(ctx); err != nil && !errors.Is(err, netconfig.ErrNotPending) {
+					log.Error("the old network settings could not be put back", "error", err)
+				}
+			})
 		})
 	}
 }

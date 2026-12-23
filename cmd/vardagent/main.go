@@ -30,6 +30,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/media"
+	"github.com/clbi/emergencycompany/internal/netconfig"
 	"github.com/clbi/emergencycompany/internal/nettest"
 	"github.com/clbi/emergencycompany/internal/osupdate"
 	"github.com/clbi/emergencycompany/internal/pairing"
@@ -62,13 +63,13 @@ func main() {
 	if !role.IsSammaMaskin(*rollFil) {
 		*kodFil = ""
 	}
-	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *cccpTool, *kodFil, strings.Split(*ttys, ",")); err != nil {
+	if err := run(*listen, *stateDir, *ctrBinary, *rootfs, *cccpTool, *rollFil, *kodFil, strings.Split(*ttys, ",")); err != nil {
 		fmt.Fprintln(os.Stderr, "vardagent:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string, ttys []string) error {
+func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, rollFil, localCode string, ttys []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -123,6 +124,14 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 		}
 		return agentapi.HostInfo{Hostname: h, Version: version.Version, CPUs: goruntime.NumCPU(), MemoryMB: mem.TotalMB, Usage: usage.Usage(), Kinds: kinds,
 			Interfaces: ifs, Nameservers: hostnet.Default.Nameservers(), Updates: &upd}
+	}
+
+	// The network settings can be changed from the conductor and on the
+	// machine's own screen, already before the pairing (ADR 0036).
+	netman := netconfig.NewManager(rollFil, log)
+	if netman != nil {
+		go netman.Watch(ctx)
+		netconfig.StartMenu(ctx, log)
 	}
 
 	tlsDir := filepath.Join(stateDir, "tls")
@@ -182,6 +191,20 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 		log.Warn("nft is missing, the host has no firewall of its own")
 	}
 
+	var netOpt hostagent.Option = func(*http.ServeMux, *slog.Logger) {}
+	if netman != nil {
+		netOpt = hostagent.WithNetwork(netman)
+		// A conductor on the same machine reads the address itself.
+		if localCode == "" {
+			go func() {
+				h, _ := os.Hostname()
+				if err := pairing.AnnouncePaired(ctx, netconfig.Bridge, pairing.Announcement{Hostname: h, Port: pairing.APIPort}, 15*time.Second); err != nil {
+					log.Warn("could not announce the host's address", "error", err)
+				}
+			}()
+		}
+	}
+
 	tlsConf, err := serverTLS(tlsDir)
 	if err != nil {
 		return fmt.Errorf("the host is not paired with a conductor (%w)", err)
@@ -192,7 +215,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 			hostagent.WithProgram(&programupdate.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
 				// systemd starts the host agent again with the new programs (Restart=always).
 				os.Exit(0)
-			}), hostagent.WithBackup(backup), hostagent.WithImages(images), hostagent.WithFirewall(hostfw.List), hostagent.WithGuard(guard.Set), hostagent.WithInternetTest(nettest.New().Run), hostagent.WithLogging(func(l agentapi.Logging) error {
+			}), hostagent.WithBackup(backup), hostagent.WithImages(images), hostagent.WithFirewall(hostfw.List), hostagent.WithGuard(guard.Set), hostagent.WithInternetTest(nettest.New().Run), netOpt, hostagent.WithLogging(func(l agentapi.Logging) error {
 				err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 				if err == nil {
 					go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()
@@ -254,6 +277,8 @@ func pair(ctx context.Context, dir string, log *slog.Logger, ttys []string, loca
 			"Enter this code in the conductor's web interface:",
 			"",
 			"         "+code[:3]+" "+code[3:],
+			"",
+			netconfig.MenuHint,
 		))
 	}}
 	return h.Run(ctx, fmt.Sprintf(":%d", pairing.PairPort))

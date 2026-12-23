@@ -181,7 +181,7 @@ func Steps(env *Env) []plan.Step {
 // network the conductor was installed in, and the answer must contain both the conductor and the host.
 func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 	dirigent, hostsAt := env.installedAddrs()
-	_, err := sc.Ask(ctx, plan.Question{
+	subnet, err := sc.Ask(ctx, plan.Question{
 		ID:     conductor.QSubnet,
 		Prompt: "Which IP network should the new environment use?",
 		Help: "The suggestion is the network in which the conductor and the host got their addresses during installation; the network must contain them. " +
@@ -194,6 +194,12 @@ func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 		},
 	})
 	if err != nil {
+		return err
+	}
+	// The answer may be from company.yaml, or the machines may have got other
+	// addresses since it was given (ADR 0036).
+	dirigent, hostsAt = env.installedAddrs()
+	if err := checkSubnet(subnet, dirigent, hostsAt); err != nil {
 		return err
 	}
 	sc.Progress(1, "the network plan is saved")

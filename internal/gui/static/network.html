@@ -12,6 +12,7 @@
   <h1>Network</h1>
 </header>
 <main>
+  <section class="card" id="net-pending" hidden></section>
   <section class="card" id="map-card">
     <h2>Network map</h2>
     <p class="help">What the environment consists of, which address each part has, and whether the conductor reaches it right now. Press a part to see more. The map is updated every 15 seconds.</p>
@@ -20,8 +21,21 @@
     <div id="map" class="map" hidden></div>
     <p id="map-checked" class="help"></p>
   </section>
+  <section class="card" id="net-card">
+    <h2>Network settings</h2>
+    <p class="help">Put right what was entered in the installation or in the plan. If a machine cannot be reached on its new settings, it goes back to the old ones by itself.</p>
+    <div id="net-result" class="verdict" role="status"></div>
+    <ul id="net-warnings" class="map-problems"></ul>
+    <form id="net-form" hidden>
+      <div id="net-fields" class="grid"></div>
+      <p class="actions"><button class="primary" type="submit">Change the settings</button> <button type="button" id="net-reset">Undo my edits</button></p>
+      <div id="net-error" class="err" role="alert"></div>
+    </form>
+    <p class="help">If this page cannot be opened from another computer: use the GUI on the conductor's own screen, or press <b>Alt+F2</b> on the machine (<b>Ctrl+Alt+F2</b> from the GUI) and change the settings there. <b>Ctrl+Alt+F7</b> goes back to the GUI.</p>
+  </section>
 </main>
 <script src="networkmap.js"></script>
+<script src="networksettings.js"></script>
 <script src="nav.js"></script>
 </body>
 </html>

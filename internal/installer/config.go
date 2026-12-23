@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 
+	"github.com/clbi/emergencycompany/internal/netconfig"
 	"github.com/clbi/emergencycompany/internal/role"
 )
 
@@ -31,17 +31,7 @@ func (r Role) RunsConductor() bool { return r == Conductor || r == ConductorAndH
 func (r Role) RunsHost() bool { return r == Host || r == ConductorAndHost }
 
 // Network is the network setting for the installed machine.
-type Network struct {
-	// Interface is the network card facing the company's new network. Empty
-	// means all wired cards (machines with a single card). The other cards get
-	// DHCP, for example a card facing the internet on a host that becomes the
-	// router.
-	Interface string
-	DHCP      bool
-	Address   netip.Prefix // for example 10.20.0.2/24
-	Gateway   netip.Addr   // may be invalid (none)
-	DNS       []netip.Addr
-}
+type Network = netconfig.Network
 
 // Config is everything written into the installed machine.
 type Config struct {
@@ -67,8 +57,6 @@ var Keyboards = []Keyboard{
 
 var keyboardRE = regexp.MustCompile(`^[a-z]{2,3}$`)
 
-var ifaceRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,15}$`)
-
 var hostnameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // ValidHostname checks a hostname.
@@ -87,11 +75,8 @@ func (c Config) Validate() error {
 	if err := ValidHostname(c.Hostname); err != nil {
 		return err
 	}
-	if c.Network.Interface != "" && !ifaceRE.MatchString(c.Network.Interface) {
-		return fmt.Errorf("invalid network card %q", c.Network.Interface)
-	}
-	if !c.Network.DHCP && !c.Network.Address.IsValid() {
-		return errors.New("the static address is missing")
+	if err := c.Network.Validate(); err != nil {
+		return err
 	}
 	if c.Keyboard != "" && !keyboardRE.MatchString(c.Keyboard) {
 		return fmt.Errorf("invalid keyboard layout %q", c.Keyboard)
@@ -109,29 +94,18 @@ const fstab = "# Created by ec-install. The root is mounted writable and grows t
 // paths relative to the root.
 func (c Config) Files() map[string]string {
 	files := map[string]string{
-		"etc/hostname":                      c.Hostname + "\n",
-		"etc/emergencycompany/roll":         string(c.Role) + "\n",
-		"etc/fstab":                         fstab,
-		"etc/repart.d/50-root.conf":         "[Partition]\nType=root\n",
-		"etc/systemd/network/10-ec.network": c.networkFile(),
+		"etc/hostname":              c.Hostname + "\n",
+		"etc/emergencycompany/roll": string(c.Role) + "\n",
+		"etc/fstab":                 fstab,
+		"etc/repart.d/50-root.conf": "[Partition]\nType=root\n",
 	}
-	if c.Role.RunsHost() {
-		// VMs are attached to the bridge br0, which gets the machine's address.
-		files["etc/systemd/network/05-br0.netdev"] = "[NetDev]\nName=br0\nKind=bridge\n"
-		files["etc/systemd/network/06-uplink.network"] = "[Match]\n" + c.match() + "\n[Network]\nBridge=br0\n"
+	for name, content := range c.Network.Files(c.Role.RunsHost()) {
+		files["etc/systemd/network/"+name] = content
 	}
 	if c.Keyboard != "" && c.Role.RunsConductor() {
 		// The kiosk (cage) reads the layout from XKB_DEFAULT_LAYOUT.
 		files["etc/systemd/system/ec-kiosk.service.d/keyboard.conf"] =
 			"# Created by ec-install: the keyboard layout on the conductor's screen.\n[Service]\nEnvironment=XKB_DEFAULT_LAYOUT=" + c.Keyboard + "\n"
-	}
-	if c.Role == Conductor && c.Network.Interface != "" {
-		// A conductor belongs only to the company network and reaches the
-		// internet via the router. Its other cards are turned off instead of
-		// getting DHCP from the image's 90-dhcp.network: otherwise it gets an
-		// address in the old or external network, the GUI is reachable there
-		// and the plan can suggest that network.
-		files["etc/systemd/network/11-ec-other.network"] = otherCardsOff
 	}
 	return files
 }
@@ -159,49 +133,6 @@ func (c Config) Links() map[string]string {
 		wants("sysinit.target", "ec-brandvagg.service")
 	}
 	return links
-}
-
-// otherCardsOff matches the cards that 10-ec.network did not match and keeps
-// them down without addresses.
-const otherCardsOff = "# Created by ec-install. The conductor only uses the LAN card (10-ec.network).\n" +
-	"[Match]\nType=ether\n\n[Link]\nActivationPolicy=down\n\n" +
-	"[Network]\nDHCP=no\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n"
-
-func (c Config) match() string {
-	if c.Network.Interface != "" {
-		return "Name=" + c.Network.Interface + "\n"
-	}
-	return "Type=ether\nName=en* eth*\n"
-}
-
-func (c Config) networkFile() string {
-	var b strings.Builder
-	b.WriteString("[Match]\n")
-	if c.Role.RunsHost() {
-		b.WriteString("Name=br0\n")
-	} else {
-		b.WriteString(c.match())
-	}
-	b.WriteString("\n[Network]\n")
-	if c.Network.DHCP {
-		b.WriteString("DHCP=yes\n")
-	} else {
-		fmt.Fprintf(&b, "Address=%s\n", c.Network.Address)
-		if c.Role.RunsHost() {
-			// The bridge gets its address even without a cable in the LAN
-			// card. Otherwise a conductor on the same machine cannot reach
-			// the host agent on the LAN address, and the services do not
-			// start, until the cable is in.
-			b.WriteString("ConfigureWithoutCarrier=yes\n")
-		}
-		if c.Network.Gateway.IsValid() {
-			fmt.Fprintf(&b, "Gateway=%s\n", c.Network.Gateway)
-		}
-		for _, d := range c.Network.DNS {
-			fmt.Fprintf(&b, "DNS=%s\n", d)
-		}
-	}
-	return b.String()
 }
 
 // WriteRoot writes the configuration into a mounted root file system.

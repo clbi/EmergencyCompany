@@ -101,6 +101,23 @@ func (r *Registry) Add(name, host string, port int, fingerprint string) error {
 	return r.saveLocked()
 }
 
+// SetAddr saves a paired host's new address, when its network settings have changed.
+func (r *Registry) SetAddr(name, host string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	h, ok := r.hosts[name]
+	if !ok {
+		return fmt.Errorf("the host %q is not paired", name)
+	}
+	_, port, err := net.SplitHostPort(h.APIAddr)
+	if err != nil {
+		return err
+	}
+	h.APIAddr = net.JoinHostPort(host, port)
+	r.hosts[name] = h
+	return r.saveLocked()
+}
+
 // AddInProcess pairs a host whose host agent handler runs in this process.
 // Its client calls the handler directly, without a network or TLS. Tests use
 // it to put a host agent with a fake runtime behind the registry.
@@ -156,7 +173,15 @@ func (r *Registry) Get(name string) (Host, bool) {
 }
 
 // Client returns an API client for a paired host.
-func (r *Registry) Client(name string) (*agentapi.Client, error) {
+func (r *Registry) Client(name string) (*agentapi.Client, error) { return r.ClientAt(name, "") }
+
+// ClientAt is Client at another address than the saved one, for a host whose
+// network settings are changing. Empty means the saved one.
+//
+// The host's certificate is checked against the host's name and not its
+// address, since the address can change after the pairing (ADR 0036). Only the
+// conductor's own CA, which issued it to that name, is trusted.
+func (r *Registry) ClientAt(name, host string) (*agentapi.Client, error) {
 	r.mu.Lock()
 	h, ok := r.hosts[name]
 	local := r.inProcess[name]
@@ -167,7 +192,17 @@ func (r *Registry) Client(name string) (*agentapi.Client, error) {
 	if local != nil {
 		return agentapi.NewInProcessClient(local), nil
 	}
-	return agentapi.NewClient("https://"+h.APIAddr, r.ClientTLS()), nil
+	addr := h.APIAddr
+	if host != "" {
+		_, port, err := net.SplitHostPort(h.APIAddr)
+		if err != nil {
+			return nil, err
+		}
+		addr = net.JoinHostPort(host, port)
+	}
+	conf := r.ClientTLS()
+	conf.ServerName = name
+	return agentapi.NewClient("https://"+addr, conf), nil
 }
 
 // ClientTLS is the TLS configuration the conductor uses towards services whose
