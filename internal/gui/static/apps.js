@@ -145,7 +145,7 @@ function appRows(a) {
     el("td", {}, a.url ? el("a", { href: a.url, target: "_blank", rel: "noopener" }, a.name) : a.name),
     el("td", { class: "mono" }, a.image),
     el("td", {}, a.on),
-    el("td", {}, a.state + (a.restarts ? `, restarted ${a.restarts} time(s)` : "") + ((a.missing || []).length ? `; no value for the secret ${a.missing.join(", ")}` : "")),
+    el("td", {}, el("span", { class: a.state === "running" ? "live on" : "live off" }, a.state + (a.restarts ? `, restarted ${a.restarts} time(s)` : "") + ((a.missing || []).length ? `; no value for the secret ${a.missing.join(", ")}` : ""))),
     el("td", { class: "actions" },
       el("button", { type: "button", onclick: () => { openLog = open ? "" : a.name; render(); } }, open ? "Hide log" : "Show log"),
       el("button", { type: "button", disabled: dis, title: "Download the image again and restart the app now", onclick: () => act(a, "POST", "/update", `Downloading ${a.image} and restarting ${a.name}…`) }, "Update now"),

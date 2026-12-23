@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -160,4 +162,42 @@ func TestDirectoryMounted(t *testing.T) {
 		t.Fatalf("users.html: %v %v", err, resp)
 	}
 	_ = resp.Body.Close()
+}
+
+// Every page has the same menu, and every entry has an icon and a tooltip in nav.js.
+func TestMenu(t *testing.T) {
+	script, err := static.ReadFile("static/nav.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, err := fs.Glob(static, "static/*.html")
+	if err != nil || len(pages) == 0 {
+		t.Fatalf("no pages: %v", err)
+	}
+	link := regexp.MustCompile(`<a href="([^"]+)"`)
+	var first string
+	for _, page := range pages {
+		b, err := static.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, rest, _ := strings.Cut(string(b), "<nav>")
+		nav, _, ok := strings.Cut(rest, "</nav>")
+		if !ok {
+			t.Errorf("%s has no menu", page)
+			continue
+		}
+		nav = strings.Replace(nav, ` aria-current="page"`, "", 1)
+		if first == "" {
+			first = nav
+		} else if nav != first {
+			t.Errorf("the menu in %s differs from the one in %s", page, pages[0])
+		}
+	}
+	for _, m := range link.FindAllStringSubmatch(first, -1) {
+		row := regexp.MustCompile(`(?m)^\s*"` + regexp.QuoteMeta(m[1]) + `": \["[^"]+", "[^"]+"\],$`)
+		if !row.Match(script) {
+			t.Errorf("the menu entry %s has no icon and tooltip in nav.js", m[1])
+		}
+	}
 }

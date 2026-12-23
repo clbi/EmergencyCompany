@@ -86,7 +86,7 @@ function workloadRow(h, w) {
   const bad = w.state !== "running" || w.restarts > 0;
   const row = el("tr", { class: bad ? "bad" : "" },
     el("td", {}, w.name), el("td", {}, w.kind === "vm" ? "VM" : "container"),
-    el("td", {}, state + (w.restarts ? `, restarted ${w.restarts} time(s)` : "")),
+    el("td", {}, el("span", { class: w.state === "running" ? "live on" : "live off" }, state + (w.restarts ? `, restarted ${w.restarts} time(s)` : ""))),
     el("td", { class: "actions" }, w.kind === "vm" ? null : btn));
   return [row, logRow];
 }
@@ -176,7 +176,7 @@ function renderHosts(hosts) {
     const facts = el("dl", { class: "facts" },
       el("dt", {}, "Address"), el("dd", { class: "mono" }, h.addr),
       el("dt", {}, "Role"), el("dd", {}, h.router ? "router, runs the plan's services" : "extra host"),
-      el("dt", {}, "Status"), el("dd", { class: h.online ? "" : "err" }, h.online ? "responding" : (h.error || "not responding")));
+      el("dt", {}, "Status"), el("dd", { class: h.online ? "" : "err" }, el("span", { class: h.online ? "live on" : "live off" }, h.online ? "responding" : (h.error || "not responding"))));
     if (h.info) {
       facts.append(el("dt", {}, "Machine"), el("dd", {}, `${h.info.cpus} CPU, ${Math.round(h.info.memoryMB / 1024)} GB memory, can run ${(h.info.kinds || []).map((k) => k === "vm" ? "VMs" : "containers").join(" and ")}`));
       facts.append(...usageFacts(h.info));
