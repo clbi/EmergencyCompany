@@ -65,6 +65,8 @@ The conductor needs a gateway and DNS to reach the internet once the router is r
 
 When the copying is done: **remove the USB stick** and press Enter. The machine restarts from the disk.
 
+The installer also cleans up the firmware's boot menu: it removes the entries earlier installations left behind and everything that pointed to the erased disk, shows which ones, and adds one new entry, *EmergencyCompany*. Entries for the USB stick and for other disks in the machine are kept. The firmware may add an entry of its own for the disk, often called *UEFI OS*; it is replaced at the next installation too.
+
 Tip: watch the link lights or unplug one cable at a time to see which card is which. The cards are shown with names like `enp1s0` and their MAC address.
 
 ## After the restart

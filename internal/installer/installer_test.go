@@ -267,18 +267,48 @@ func TestDirigentOtherCardsOff(t *testing.T) {
 	}
 }
 
-func TestBootEntries(t *testing.T) {
-	out := "BootCurrent: 0005\nTimeout: 1 seconds\nBootOrder: 0004,0003,0005,0000\n" +
+func TestStaleBootEntries(t *testing.T) {
+	const (
+		oldDisk = "11111111-1111-4111-8111-111111111111" // on the target before the installation
+		gone    = "22222222-2222-4222-8222-222222222222" // from an even earlier installation
+		usb     = "33333333-3333-4333-8333-333333333333"
+		other   = "44444444-4444-4444-8444-444444444444" // another disk in the machine
+	)
+	hd := func(guid, file string) string {
+		return "\tHD(1,GPT," + guid + ",0x800,0x100000)/File(" + file + ")"
+	}
+	const fallback, sdboot = `\EFI\BOOT\BOOTX64.EFI`, `\EFI\systemd\systemd-bootx64.efi`
+	entries := parseBootEntries("BootCurrent: 0005\nTimeout: 1 seconds\nBootOrder: 0004,0003,0005,0000\n" +
 		"Boot0000* UEFI Shell\tFvVol(...)\n" +
-		"Boot0003* EmergencyCompany\tHD(1,GPT,...)/File(\\EFI\\systemd\\systemd-bootx64.efi)\n" +
-		"Boot0004* EmergencyCompany\tHD(1,GPT,...)/File(\\EFI\\systemd\\systemd-bootx64.efi)\n" +
-		"Boot0005* UEFI: SanDisk USB, Partition 1\tPciRoot(...)\n" +
-		"Boot0006  EmergencyCompany Old\tHD(...)\n" +
-		"Boot000A EmergencyCompany\n"
-	got := bootEntries(out, "EmergencyCompany")
-	want := []string{"0003", "0004", "000A"}
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("got %v, want %v", got, want)
+		"Boot0001* Windows Boot Manager" + hd(oldDisk, `\EFI\Microsoft\Boot\bootmgfw.efi`) + "\n" +
+		"Boot0002* Windows Boot Manager" + hd(other, `\EFI\Microsoft\Boot\bootmgfw.efi`) + "\n" +
+		"Boot0003* EmergencyCompany" + hd(gone, sdboot) + "\n" +
+		"Boot0004* UEFI OS" + hd(strings.ToUpper(gone), fallback) + "..BO\n" +
+		"      dp: 04 01 2a 00 / 7f ff 04 00\n" +
+		"Boot0005* UEFI: SanDisk USB, Partition 1" + hd(usb, fallback) + "\n" +
+		"Boot0006  UEFI OS" + hd(oldDisk, fallback) + "\n" +
+		"Boot0007* ubuntu" + hd(gone, `\EFI\ubuntu\shimx64.efi`) + "\n" +
+		"Boot0008* Linux Boot Manager\tHD(1,GPT," + gone + ",0x800,0x100000)/" + sdboot + "\n" +
+		"Boot0009* UEFI OS" + hd(other, fallback) + "\n" +
+		"Boot000A EmergencyCompany\n" +
+		"Boot000B* EmergencyCompany Old\tPciRoot(0x0)\n")
+	nums := func(present map[string]bool) string {
+		var n []string
+		for _, e := range staleBootEntries(entries, map[string]bool{oldDisk: true}, present) {
+			n = append(n, e.Num)
+		}
+		return strings.Join(n, ",")
+	}
+	if got, want := nums(map[string]bool{usb: true, other: true}), "0001,0003,0004,0006,0008,000A"; got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+	// Disks installed before #172 have the same GUIDs as the USB stick: the
+	// stick's entries must stay.
+	if got, want := nums(map[string]bool{usb: true, other: true, oldDisk: true}), "0003,0004,0008,000A"; got != want {
+		t.Fatalf("shared GUID: got %s, want %s", got, want)
+	}
+	if got, want := nums(nil), "0003,000A"; got != want {
+		t.Fatalf("unknown partitions: got %s, want %s", got, want)
 	}
 }
 

@@ -232,6 +232,7 @@ func (u *ui) run(ctx context.Context) error {
 			bar := strings.Repeat("#", pct/4) + strings.Repeat(".", 25-pct/4)
 			u.printf("\r  %s [%s] %3d%%  %s of %s ", u.label, bar, pct, installer.HumanSize(done), installer.HumanSize(total))
 		},
+		Log: func(line string) { u.printf("\n  %s", line) },
 	}
 	u.printf("\n")
 	if u.latest != nil {
