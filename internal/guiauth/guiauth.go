@@ -231,7 +231,7 @@ func (a *Auth) startSessionTTL(w http.ResponseWriter, user string, ttl time.Dura
 		SameSite: http.SameSiteStrictMode, MaxAge: int(ttl.Seconds())})
 }
 
-// Wrap protects h. The sign-in pages and the stylesheet are open.
+// Wrap protects h. The sign-in pages, the stylesheet and its font are open.
 func (a *Auth) Wrap(h http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login", a.loginPage)
@@ -249,6 +249,7 @@ func (a *Auth) Wrap(h http.Handler) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"user": u})
 	})
 	mux.Handle("GET /style.css", h)
+	mux.Handle("GET /archivo.woff2", h)
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if a.User(r) != "" {
 			h.ServeHTTP(w, r)

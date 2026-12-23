@@ -24,9 +24,9 @@ let timer = null;
 let view = null;
 
 function verdict(v, services) {
-  if (v.running) return ["warning", "Updating. The services come back one at a time."];
-  if (v.fetching) return ["warning", `Downloading ${v.fetching}. It is about 1 GB, so it can take a while.`];
-  if (v.looking) return ["warning", "Looking for new versions…"];
+  if (v.running) return ["busy", "Updating. The services come back one at a time."];
+  if (v.fetching) return ["busy", `Downloading ${v.fetching}. It is about 1 GB, so it can take a while.`];
+  if (v.looking) return ["busy", "Looking for new versions…"];
   const what = [v.available, services ? `new versions of ${services} service${services > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ");
   const reboot = v.reboot || v.hosts.some((h) => h.reboot);
   if (what || reboot) {

@@ -39,6 +39,8 @@ function render(result) {
     c.help && c.help.length ? el("details", { open: c === start ? "" : null }, el("summary", {}, "What to try"),
       el("ol", {}, ...c.help.map((h) => el("li", {}, h)))) : null,
     c.fix === "dns" ? el("p", {}, el("button", { type: "button", onclick: fixDNS }, "Set up the company's DNS again")) : null)));
+  // They appear one after the other, in the order they were tested.
+  [...$("checks").children].forEach((c, i) => c.style.setProperty("--i", i));
 }
 
 async function fixDNS(ev) {
@@ -74,11 +76,12 @@ $("test").addEventListener("submit", async (ev) => {
   button.disabled = true;
   $("error").textContent = "";
   $("checks").replaceChildren();
-  $("verdict").className = "verdict";
+  $("verdict").className = "verdict busy";
   $("verdict").textContent = "Testing. It takes up to a minute if something does not answer…";
   try {
     render(await call("api/internet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ wan: $("wan").value }) }));
   } catch (e) {
+    $("verdict").className = "verdict";
     $("verdict").textContent = "";
     $("error").textContent = e.message;
   } finally {
