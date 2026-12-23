@@ -136,8 +136,9 @@ func fileExists(p string) bool {
 
 // Download fetches the latest release to dir if it is newer than current.
 // It gives nil if there is no newer one. Without a release key in the build
-// it gives release.ErrNoKey.
-func Download(ctx context.Context, c *release.Client, current, dir string) (*release.Manifest, error) {
+// it gives release.ErrNoKey. found, if not nil, is called when a newer release
+// has been found and its files are about to be fetched, which takes a while.
+func Download(ctx context.Context, c *release.Client, current, dir string, found func(*release.Manifest)) (*release.Manifest, error) {
 	key := c.Key
 	if key == "" {
 		key = release.PublicKey
@@ -181,6 +182,9 @@ func Download(ctx context.Context, c *release.Client, current, dir string) (*rel
 		if have, err := b.Verify(key); err == nil && have.Version == m.Version {
 			return have, nil
 		}
+	}
+	if found != nil {
+		found(m)
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return nil, err

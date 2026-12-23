@@ -1,0 +1,439 @@
+package main
+
+// The Updates page (ADR 0033): what is new, looking for new versions now
+// instead of at night, and the choice between installing them by itself in the
+// maintenance window or only when an administrator says so. The installation is
+// the same as in the maintenance window (maintenance.go).
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/httpjson"
+	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/release"
+)
+
+// updatesFile is the choice and the latest update, in the state directory.
+const updatesFile = "updates.json"
+
+// pullTimeout is how long a host may take to fetch its new container images.
+const pullTimeout = 9 * time.Minute
+
+// updateRun is an update, ongoing or done.
+type updateRun struct {
+	Started time.Time `json:"started"`
+	// Finished is zero while it runs, also while the conductor restarts.
+	Finished time.Time `json:"finished,omitzero"`
+	// By is who started it, empty for the maintenance window.
+	By string `json:"by,omitempty"`
+	// From and To are the conductor's version before and after. To is empty if
+	// only services and machines are restarted.
+	From     string   `json:"from"`
+	To       string   `json:"to,omitempty"`
+	Steps    []string `json:"steps"`
+	Problems []string `json:"problems,omitempty"`
+	// Error is why it stopped.
+	Error string `json:"error,omitempty"`
+}
+
+// updateState is what is saved.
+type updateState struct {
+	// Ask means that new versions are only installed when an administrator
+	// says so. Approved is that they said so for the next maintenance window.
+	Ask      bool       `json:"ask"`
+	Approved bool       `json:"approved,omitempty"`
+	Last     *updateRun `json:"last,omitempty"`
+}
+
+// updater is the Updates page's choices and actions.
+type updater struct {
+	env   *Env
+	log   *slog.Logger
+	path  string
+	maint *maintenance
+
+	mu    sync.Mutex
+	state updateState
+	// run is the ongoing update, and restarting that the conductor itself is on
+	// its way down, so that the update is finished by the next start.
+	run        *updateRun
+	restarting bool
+	looking    bool
+	// notes are why a host's container images could not be looked for.
+	notes map[string]string
+	plan  func() []plan.Status
+}
+
+func newUpdater(env *Env, maint *maintenance, log *slog.Logger) *updater {
+	u := &updater{env: env, log: log, maint: maint, path: filepath.Join(env.StateDir, updatesFile), notes: map[string]string{}}
+	b, err := os.ReadFile(u.path)
+	if err == nil {
+		err = json.Unmarshal(b, &u.state)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		// Do not install anything by itself when the choice cannot be read.
+		log.Error("the choice for updates cannot be read; new versions wait for an approval", "error", err)
+		u.state = updateState{Ask: true}
+	}
+	// The conductor restarts last in an update; the new process sees how it went.
+	if r := u.state.Last; r != nil && r.Finished.IsZero() {
+		r.Finished = time.Now()
+		if r.To != "" && release.Newer(r.To, env.Programs.current) {
+			r.Error = fmt.Sprintf("The update stopped before the conductor had %s. It runs %s.", r.To, env.Programs.current)
+		}
+		u.save()
+	}
+	maint.use = &env.Programs.use
+	maint.install = u.installInWindow
+	maint.progress = u.progress
+	maint.began = func(install bool) { u.begin("", install) }
+	maint.ended = u.end
+	if f := maint.restartSelf; f != nil {
+		maint.restartSelf = func() { u.setRestarting(); f() }
+	}
+	if f := maint.rebootSelf; f != nil {
+		maint.rebootSelf = func(ctx context.Context) error { u.setRestarting(); return f(ctx) }
+	}
+	return u
+}
+
+func (u *updater) setPlan(f func() []plan.Status) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.plan = f
+}
+
+// save writes the state. The caller holds mu.
+func (u *updater) save() {
+	b, err := json.MarshalIndent(u.state, "", "  ")
+	if err == nil {
+		tmp := u.path + ".tmp"
+		if err = os.WriteFile(tmp, b, 0o600); err == nil {
+			err = os.Rename(tmp, u.path)
+		}
+	}
+	if err != nil {
+		u.log.Error("the state of the updates could not be saved", "error", err)
+	}
+}
+
+// installInWindow says whether the next maintenance window installs new versions.
+func (u *updater) installInWindow() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return !u.state.Ask || u.state.Approved
+}
+
+func (u *updater) begin(by string, install bool) {
+	to := ""
+	if _, m, ok := u.env.Programs.Staged(); ok && install {
+		to = m.Version
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.run = &updateRun{Started: time.Now(), By: by, From: u.env.Programs.current, To: to, Steps: []string{}}
+	u.restarting = false
+	if install {
+		// An approval is for one time.
+		u.state.Approved = false
+	}
+	u.save()
+}
+
+// progress records a step or a problem. Each is saved, since the conductor may
+// restart after any of them.
+func (u *updater) progress(text string, problem bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.run == nil {
+		return
+	}
+	if problem {
+		u.run.Problems = append(u.run.Problems, text)
+	} else {
+		u.run.Steps = append(u.run.Steps, text)
+	}
+	u.state.Last = u.run
+	u.save()
+}
+
+func (u *updater) setRestarting() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.restarting = true
+}
+
+func (u *updater) end(err error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	r := u.run
+	if r == nil || (err == nil && u.restarting) {
+		return
+	}
+	u.run, u.restarting = nil, false
+	if err == nil && r.By == "" && len(r.Steps) == 0 && len(r.Problems) == 0 {
+		return // a Sunday with nothing to do
+	}
+	r.Finished = time.Now()
+	if err != nil {
+		r.Error = err.Error()
+	}
+	u.state.Last = r
+	u.save()
+}
+
+var errUpdateBusy = errors.New("an update or a search for new versions is already running")
+
+// look looks for a new release and new container images in the background.
+func (u *updater) look(ctx context.Context) error {
+	if !u.env.Programs.use.TryLock() {
+		return errUpdateBusy
+	}
+	u.mu.Lock()
+	u.looking = true
+	u.mu.Unlock()
+	go func() {
+		defer u.env.Programs.use.Unlock()
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		notes := map[string]string{}
+		for _, h := range u.env.Hosts.List() {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if err := u.pull(ctx, h.Name); err != nil {
+					mu.Lock()
+					defer mu.Unlock()
+					notes[h.Name] = err.Error()
+				}
+			}()
+		}
+		u.env.Programs.check(ctx)
+		wg.Wait()
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		u.looking, u.notes = false, notes
+	}()
+	return nil
+}
+
+func (u *updater) pull(ctx context.Context, host string) error {
+	c, err := u.env.Hosts.Client(host)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, pullTimeout)
+	defer cancel()
+	res, err := c.PullImages(ctx)
+	if err == nil && res.Error != "" {
+		err = errors.New(res.Error)
+	}
+	return err
+}
+
+// now installs what is new at once, in the background.
+func (u *updater) now(ctx context.Context, by string) error {
+	u.mu.Lock()
+	steps := u.plan
+	u.mu.Unlock()
+	if steps != nil {
+		for _, s := range steps() {
+			if s.State == plan.Running {
+				return fmt.Errorf("the plan is running the step %s; wait until it is done", s.Title)
+			}
+		}
+	}
+	if err := u.backupRunning(ctx); err != nil {
+		return err
+	}
+	if !u.env.Programs.use.TryLock() {
+		return errUpdateBusy
+	}
+	u.log.Warn("new versions are installed now, at an administrator's request", "user", by)
+	u.begin(by, true)
+	go func() {
+		defer u.env.Programs.use.Unlock()
+		err := u.maint.run(ctx, true)
+		if err != nil {
+			u.log.Error("the update was stopped", "error", err)
+		}
+		u.end(err)
+	}()
+	return nil
+}
+
+// backupRunning gives an error if a backup is running anywhere: restarting the
+// services would break it. In the maintenance window it has long been done.
+func (u *updater) backupRunning(ctx context.Context) error {
+	busy := errors.New("a backup is running; wait until it is done")
+	if b := u.env.backups; b != nil {
+		if !b.mu.TryLock() {
+			return busy
+		}
+		b.mu.Unlock()
+	}
+	for _, h := range u.maint.hosts() {
+		hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		st, err := h.C.Backup(hctx)
+		cancel()
+		if err == nil && st.State == agentapi.BackupRunning {
+			return busy
+		}
+	}
+	return nil
+}
+
+// updateHost is a host on the Updates page.
+type updateHost struct {
+	Name    string `json:"name"`
+	Online  bool   `json:"online"`
+	Version string `json:"version,omitempty"`
+	// Pending are the services with a new version waiting for a restart.
+	Pending []string `json:"pending"`
+	Reboot  bool     `json:"reboot,omitempty"`
+	Note    string   `json:"note,omitempty"`
+}
+
+// updatesSummary is what every page asks for, to show that something is new.
+type updatesSummary struct {
+	Version string `json:"version"`
+	// Available is a newer version that is downloaded.
+	Available string `json:"available,omitempty"`
+	Ask       bool   `json:"ask"`
+	Approved  bool   `json:"approved"`
+	Running   bool   `json:"running"`
+}
+
+type updatesView struct {
+	updatesSummary
+	Kernel string `json:"kernel,omitempty"`
+	// Changes is what is new in Available, newest version first.
+	Changes []release.Changes `json:"changes"`
+	Checked time.Time         `json:"checked,omitzero"`
+	Error   string            `json:"error,omitempty"`
+	Looking bool              `json:"looking"`
+	// Fetching is the version being downloaded right now.
+	Fetching    string    `json:"fetching,omitempty"`
+	Maintenance time.Time `json:"maintenance"`
+	// Reboot means that the conductor's own machine waits for a restart.
+	Reboot bool         `json:"reboot,omitempty"`
+	Hosts  []updateHost `json:"hosts"`
+	Last   *updateRun   `json:"last,omitempty"`
+}
+
+func (u *updater) summary() updatesSummary {
+	available, _, _, _ := u.env.Programs.Status()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return updatesSummary{Version: u.env.Programs.current, Available: available, Ask: u.state.Ask, Approved: u.state.Approved, Running: u.run != nil}
+}
+
+func (u *updater) view(ctx context.Context) updatesView {
+	v := updatesView{updatesSummary: u.summary(), Maintenance: nextMaintenance(time.Now())}
+	_, v.Kernel, v.Checked, v.Error = u.env.Programs.Status()
+	v.Changes, v.Fetching = u.env.Programs.Changes()
+	if v.Changes == nil {
+		v.Changes = []release.Changes{}
+	}
+	if u.env.LocalUpdates != nil {
+		v.Reboot = u.env.LocalUpdates().RebootRequired
+	}
+	u.mu.Lock()
+	v.Looking = u.looking
+	last := u.state.Last
+	if u.run != nil {
+		last = u.run
+	}
+	if last != nil {
+		c := *last
+		c.Steps, c.Problems = slices.Clone(c.Steps), slices.Clone(c.Problems)
+		v.Last = &c
+	}
+	hs := u.env.Hosts.List()
+	v.Hosts = make([]updateHost, len(hs))
+	for i, h := range hs {
+		v.Hosts[i] = updateHost{Name: h.Name, Pending: []string{}, Note: u.notes[h.Name]}
+	}
+	u.mu.Unlock()
+	var wg sync.WaitGroup
+	for i := range v.Hosts {
+		wg.Add(1)
+		go func(h *updateHost) {
+			defer wg.Done()
+			c, err := u.env.Hosts.Client(h.Name)
+			if err != nil {
+				h.Note = err.Error()
+				return
+			}
+			hctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			defer cancel()
+			info, err := c.Info(hctx)
+			if err != nil {
+				return
+			}
+			h.Online, h.Version = true, info.Version
+			if info.Updates != nil {
+				h.Pending = append(h.Pending, info.Updates.PendingWorkloads...)
+				h.Reboot = info.Updates.RebootRequired
+			}
+		}(&v.Hosts[i])
+	}
+	wg.Wait()
+	return v
+}
+
+// api is the Updates page's API under /api/updates. ctx lives as long as the
+// conductor, for what goes on after the answer.
+func (u *updater) api(ctx context.Context, user func(*http.Request) string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/updates", func(w http.ResponseWriter, r *http.Request) {
+		httpjson.Write(w, http.StatusOK, u.view(r.Context()))
+	})
+	mux.HandleFunc("GET /api/updates/summary", func(w http.ResponseWriter, _ *http.Request) {
+		httpjson.Write(w, http.StatusOK, u.summary())
+	})
+	start := func(f func(*http.Request) error) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if err := f(r); err != nil {
+				httpjson.Error(w, http.StatusConflict, err)
+				return
+			}
+			w.WriteHeader(http.StatusAccepted)
+		}
+	}
+	mux.HandleFunc("POST /api/updates/look", start(func(*http.Request) error { return u.look(ctx) }))
+	mux.HandleFunc("POST /api/updates/now", start(func(r *http.Request) error { return u.now(ctx, user(r)) }))
+	mux.HandleFunc("PUT /api/updates/choice", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Ask      *bool `json:"ask"`
+			Approved *bool `json:"approved"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil {
+			httpjson.Error(w, http.StatusBadRequest, errors.New("invalid request"))
+			return
+		}
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		if body.Ask != nil {
+			u.state.Ask, u.state.Approved = *body.Ask, false
+		}
+		if body.Approved != nil {
+			u.state.Approved = *body.Approved && u.state.Ask
+		}
+		u.save()
+		u.log.Info("the choice for updates changed", "ask", u.state.Ask, "approved", u.state.Approved, "user", user(r))
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return mux
+}

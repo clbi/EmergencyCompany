@@ -68,6 +68,8 @@ type Env struct {
 	LocalUpdates func() agentapi.UpdateStatus
 	// Programs are new versions of our programs from the release (ADR 0021).
 	Programs *programUpdates
+	// Updates is the choice of when they are installed (ADR 0033). Nil in tests.
+	Updates *updater
 	// Env is the company description in the environment repo (ADR 0022). Nil in tests.
 	Env *envStore
 	// restoring is the backup disk served to the hosts while the whole company

@@ -80,6 +80,8 @@ type conductorView struct {
 	AvailableKernel string    `json:"availableKernel,omitempty"`
 	Checked         time.Time `json:"checked,omitzero"`
 	ReleaseError    string    `json:"releaseError,omitempty"`
+	// Ask means that new versions wait for an approval on the Updates page.
+	Ask bool `json:"ask,omitempty"`
 }
 
 // computersView is everything the Computers page shows.
@@ -105,6 +107,7 @@ func (env *Env) computers(ctx context.Context) computersView {
 	if env.Programs != nil {
 		v.Conductor.Available, v.Conductor.AvailableKernel, v.Conductor.Checked, v.Conductor.ReleaseError = env.Programs.Status()
 	}
+	v.Conductor.Ask = env.Updates != nil && !env.Updates.installInWindow()
 	hs := env.Hosts.List()
 	v.Hosts = make([]hostView, len(hs))
 	var wg sync.WaitGroup

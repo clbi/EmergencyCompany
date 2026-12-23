@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Updates – EmergencyCompany</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav><a href="./">Plan</a> <a href="users.html">Users</a> <a href="datorer.html">Computers</a> <a href="internet.html">Internet</a> <a href="apps.html">Apps</a> <a href="exportpaket.html">Export package</a> <a href="m365.html">Microsoft 365</a> <a href="mail.html">Email</a> <a href="backup.html">Backup</a> <a href="updates.html" aria-current="page">Updates</a> <a href="miljo.html">Environment</a> <a href="avvikelser.html">Deviations</a> <span id="me"></span></nav>
+  <h1>Updates</h1>
+</header>
+<main>
+  <section class="card">
+    <h2>New versions</h2>
+    <p class="help">The conductor looks for new versions every night: EmergencyCompany's own programs with what comes with them (the log system, the CCCP audit, the Windows deployment), and the images of the services and the company's own apps. Security updates of the machines are installed every night at 04:00 whatever you choose below.</p>
+    <p id="verdict" class="verdict" role="status">Loading…</p>
+    <dl id="facts" class="facts"></dl>
+    <div class="actions">
+      <button type="button" id="now" class="primary" hidden>Update now</button>
+      <button type="button" id="approve" hidden></button>
+      <button type="button" id="look">Look for new versions</button>
+    </div>
+    <div id="confirm" class="question" hidden>
+      <p>The services restart one at a time and are gone for a few minutes, and machines that need it are restarted. The internet and the phones' VPN are gone while the router host restarts. The conductor restarts last, so this page is away for a while.</p>
+      <div class="actions"><button type="button" id="confirm-now" class="primary">Update now</button> <button type="button" id="cancel">Cancel</button></div>
+    </div>
+    <div id="error" class="err" role="alert"></div>
+  </section>
+
+  <section class="card" id="changes-card" hidden>
+    <h2>What is new</h2>
+    <div id="changes"></div>
+  </section>
+
+  <section class="card">
+    <h2>When new versions are installed</h2>
+    <p><label class="check"><input type="radio" name="when" value="auto"> By themselves, on Sundays at 05:00</label></p>
+    <p><label class="check"><input type="radio" name="when" value="ask"> Only when I say so</label></p>
+    <p class="help">A machine that waits for a restart after security updates is restarted on Sundays at 05:00 with both choices.</p>
+  </section>
+
+  <section class="card">
+    <h2>Hosts</h2>
+    <table><thead><tr><th>Name</th><th>Version</th><th>Services with a new version</th></tr></thead><tbody id="hosts"></tbody></table>
+  </section>
+
+  <section class="card" id="last-card" hidden>
+    <h2 id="last-title">Latest update</h2>
+    <p id="last-verdict" class="verdict"></p>
+    <ol id="last-steps"></ol>
+    <ul id="last-problems" class="err"></ul>
+  </section>
+</main>
+<script src="updates.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>

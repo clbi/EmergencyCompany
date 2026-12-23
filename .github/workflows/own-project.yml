@@ -1,0 +1,90 @@
+name: Own project
+
+# Moves one of our own projects to its latest commit, runs CI on the result and
+# only then puts it on main (ADR 0033). Called by own-projects.yml.
+#
+# A version that did not pass keeps its branch, bump/<project>, and is not tried
+# again by schedule. The weekly check (versioner.yml) lists it until someone has
+# made the changes it needs.
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.bump.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Bump
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT: ${{ inputs.project }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          before=$(git rev-parse HEAD)
+          scripts/bump-own-project.sh "$PROJECT"
+          [ "$(git rev-parse HEAD)" != "$before" ] || exit 0
+          branch=bump/$PROJECT
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && git fetch -q --depth 1 origin "$branch" 2>/dev/null \
+            && [ "$(git show FETCH_HEAD:Makefile | grep -E '^(SOCD|CCCP_SERVER|CCCP_TOOL|UNATTENDED_INSTALLER)_VERSION')" = "$(grep -E '^(SOCD|CCCP_SERVER|CCCP_TOOL|UNATTENDED_INSTALLER)_VERSION' Makefile)" ]; then
+            echo "::warning::This version of $PROJECT has already failed, see the branch $branch. Run the workflow by hand to try again."
+            exit 0
+          fi
+          git push -q --force origin "HEAD:refs/heads/$branch"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: bump
+    if: needs.bump.outputs.sha != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.bump.outputs.sha }}
+
+  # What the release builds and CI does not.
+  build:
+    needs: bump
+    if: needs.bump.outputs.sha != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bump.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make windows klienter
+
+  merge:
+    needs: [bump, ci, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bump.outputs.sha }}
+          fetch-depth: 0
+      - name: Put it on main
+        env:
+          PROJECT: ${{ inputs.project }}
+        run: |
+          # Without force: if main has moved since the test it is refused, and
+          # tried again the next night.
+          git push origin HEAD:refs/heads/main || echo "::warning::main has moved since the test; trying again the next night."
+          git push -q origin --delete "bump/$PROJECT"

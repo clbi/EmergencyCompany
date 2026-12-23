@@ -1,0 +1,132 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+function el(tag, props = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+}
+
+async function call(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+const when = (t) => new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+let timer = null;
+let view = null;
+
+function verdict(v, services) {
+  if (v.running) return ["warning", "Updating. The services come back one at a time."];
+  if (v.fetching) return ["warning", `Downloading ${v.fetching}. It is about 1 GB, so it can take a while.`];
+  if (v.looking) return ["warning", "Looking for new versions…"];
+  const what = [v.available, services ? `new versions of ${services} service${services > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ");
+  const reboot = v.reboot || v.hosts.some((h) => h.reboot);
+  if (what || reboot) {
+    const text = what ? `Ready to install: ${what}.` : "No new versions, but a machine waits for a restart after security updates.";
+    const waits = what && v.ask && !v.approved;
+    return [waits ? "warning" : "ok", text + (waits ? " Nothing is installed until you say so." : ` Done ${when(v.maintenance)}, or now if you choose to.`)];
+  }
+  if (v.error) return ["failed", "Could not look for new versions of the programs."];
+  if (!v.checked) return ["", "Not looked for yet. The conductor looks a quarter of an hour after it has started."];
+  return ["ok", "Everything is up to date."];
+}
+
+function renderLast(v) {
+  const r = v.last;
+  $("last-card").hidden = !r;
+  if (!r) return;
+  const problems = r.problems || [];
+  $("last-title").textContent = v.running ? "Ongoing update" : "Latest update";
+  const who = r.by ? `by ${r.by}` : "in the maintenance window";
+  let state = "ok", text = `Done ${when(r.finished || r.started)}, started ${who}.`;
+  if (v.running) [state, text] = ["", `Started ${when(r.started)} ${who}.`];
+  else if (r.error) [state, text] = ["failed", `Stopped ${when(r.finished)}: ${r.error}`];
+  else if (problems.length) [state, text] = ["warning", `Done ${when(r.finished)}, but not everything worked.`];
+  $("last-verdict").className = "verdict " + state;
+  $("last-verdict").textContent = text;
+  $("last-steps").replaceChildren(...r.steps.map((s) => el("li", {}, s)));
+  $("last-problems").replaceChildren(...problems.map((p) => el("li", {}, p)));
+}
+
+function render(v) {
+  view = v;
+  const services = v.hosts.reduce((n, h) => n + h.pending.length, 0);
+  const [state, text] = verdict(v, services);
+  $("verdict").className = "verdict " + state;
+  $("verdict").textContent = text;
+  const facts = [["Installed", v.version]];
+  if (v.available) facts.push(["Downloaded", v.available + (v.kernel ? `, with the kernel ${v.kernel}` : "")]);
+  if (v.checked) facts.push(["Last looked", when(v.checked)]);
+  if (v.error) facts.push(["Problem", v.error]);
+  $("facts").replaceChildren(...facts.flatMap(([k, x]) => [el("dt", {}, k), el("dd", {}, x)]));
+
+  const busy = v.running || v.looking;
+  const something = !!v.available || services > 0;
+  const reboot = v.reboot || v.hosts.some((h) => h.reboot);
+  $("now").hidden = busy || !(something || reboot);
+  if ($("now").hidden) $("confirm").hidden = true;
+  $("approve").hidden = busy || !something || !v.ask;
+  $("approve").textContent = v.approved ? "Do not install on Sunday" : `Install ${when(v.maintenance)}`;
+  $("look").disabled = busy;
+
+  $("changes-card").hidden = !v.available;
+  $("changes").replaceChildren(...(v.changes.length ? v.changes.flatMap((c) => [el("h3", {}, c.version), el("ul", {}, ...c.changes.map((x) => el("li", {}, x)))])
+    : [el("p", {}, "This version does not list what is new. See ", el("a", { href: "https://github.com/clbi/EmergencyCompany/releases", target: "_blank", rel: "noreferrer" }, "the releases on GitHub"), ".")]));
+
+  for (const i of document.querySelectorAll("input[name=when]")) i.checked = (i.value === "ask") === v.ask;
+
+  $("hosts").replaceChildren(...v.hosts.map((h) => el("tr", { class: h.online ? "" : "bad" },
+    el("td", {}, h.name), el("td", {}, h.online ? h.version || "–" : "does not answer"),
+    el("td", {}, (h.pending.join(", ") || "–") + (h.reboot ? " (the host waits for a restart)" : ""),
+      h.note ? el("div", { class: "err" }, "Could not look for new images: " + h.note) : null))));
+  renderLast(v);
+}
+
+async function load() {
+  clearTimeout(timer);
+  let wait = 60000;
+  try {
+    const before = view;
+    const v = await call("GET", "api/updates");
+    // The conductor has a new version, and so has this page.
+    if (before && before.version !== v.version) return location.reload();
+    render(v);
+    if (v.running || v.looking) wait = 3000;
+  } catch (e) {
+    if (view && view.running) {
+      $("verdict").textContent = "The conductor restarts. This page comes back by itself.";
+    } else {
+      $("error").textContent = e.message;
+    }
+    wait = 5000;
+  }
+  timer = setTimeout(load, wait);
+}
+
+async function act(method, url, body) {
+  $("error").textContent = "";
+  try {
+    await call(method, url, body);
+  } catch (e) {
+    $("error").textContent = e.message;
+  }
+  await load();
+}
+
+$("look").addEventListener("click", () => act("POST", "api/updates/look"));
+$("now").addEventListener("click", () => { $("confirm").hidden = false; $("confirm-now").focus(); });
+$("cancel").addEventListener("click", () => { $("confirm").hidden = true; });
+$("confirm-now").addEventListener("click", () => { $("confirm").hidden = true; act("POST", "api/updates/now"); });
+$("approve").addEventListener("click", () => act("PUT", "api/updates/choice", { approved: !view.approved }));
+for (const i of document.querySelectorAll("input[name=when]")) {
+  i.addEventListener("change", () => act("PUT", "api/updates/choice", { ask: i.value === "ask" }));
+}
+load();

@@ -47,6 +47,16 @@ The error messages of the conductor and the installer are in English.
 | Internet doesn't work for the computers | Run the test on the **Internet** page. The most common cause is that the WAN card has no address from the internet provider. A static WAN address is not supported yet. |
 | Internet stopped working after a change of provider or to a 4G router | The company's DNS still asks the old provider's DNS servers. The **Internet** page shows it under *The company's DNS*, with the button **Set up the company's DNS again**. |
 
+## Updates
+
+| Symptom | Cause and remedy |
+|---|---|
+| The **Updates** page says that it could not look for new versions | The conductor has no internet. Run the test on the **Internet** page. |
+| "Could not look for new images" on a host | The host has no internet, a registry is down or refuses, or the host agent is older than the conductor and gets the function with the next update. The services keep running as they are. |
+| **Update now** says that the plan is running a step or that a backup is running | Wait until it is done and press again. |
+| "The update stopped before the conductor had …" | The new version didn't start on the conductor and it went back to the previous one, or the power was lost. Read the conductor's log on the Computers page and try **Update now** again. |
+| A service "did not start with the new version" | Read its log on the Computers page. |
+
 ## The company's own email
 
 | Symptom | Cause and remedy |

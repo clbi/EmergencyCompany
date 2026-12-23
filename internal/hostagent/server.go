@@ -61,6 +61,27 @@ func WithReboot(reboot func(context.Context) error) Option {
 	}
 }
 
+// WithImages accepts POST /v1/images/pull: the host looks for new versions of
+// its container images now instead of waiting for the night (ADR 0033). Nothing
+// is restarted.
+func WithImages(u *ImageUpdater) Option {
+	return func(mux *http.ServeMux, _ *slog.Logger) {
+		if u == nil {
+			return
+		}
+		mux.HandleFunc("POST /v1/images/pull", func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
+			defer cancel()
+			pending, err := u.PullOnce(ctx)
+			res := agentapi.PullResult{Pending: pending}
+			if err != nil {
+				res.Error = err.Error()
+			}
+			writeJSON(w, http.StatusOK, res)
+		})
+	}
+}
+
 // WithProgram accepts PUT /v1/program: our programs from a signed
 // release (ADR 0021). The host checks the signature and the version itself,
 // installs the programs and calls restart, so that the host agent restarts

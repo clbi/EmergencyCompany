@@ -121,7 +121,9 @@ jobs:
         env:
           EC_RELEASE_KEY: ${{ secrets.EC_RELEASE_KEY }}
         run: |
-          go run ./cmd/ec-release manifest -version ${{ steps.behov.outputs.tagg }} -commit "$GITHUB_SHA" \
+          # What is new, for the conductors' Updates page (ADR 0033).
+          scripts/changes.sh ${{ steps.behov.outputs.tagg }} > /tmp/changes.json
+          go run ./cmd/ec-release manifest -version ${{ steps.behov.outputs.tagg }} -commit "$GITHUB_SHA" -changes /tmp/changes.json \
             -raw out/emergencycompany.raw -out release \
             release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst release/ec-karna-linux-amd64.tar.zst release/ec-usb-* release/ec-export-*
           go run ./cmd/ec-release verify -key ${{ steps.pub.outputs.nyckel }} release

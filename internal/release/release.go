@@ -70,6 +70,15 @@ type Manifest struct {
 	Built   time.Time `json:"built"`
 	Files   []File    `json:"files"`
 	Image   Image     `json:"image"`
+	// Changes are what is new in this release and the ones before it, newest
+	// first, for the conductor's Updates page. Older releases have none.
+	Changes []Changes `json:"changes,omitempty"`
+}
+
+// Changes are what is new in a release compared with the one before it.
+type Changes struct {
+	Version string   `json:"version"`
+	Changes []string `json:"changes"`
 }
 
 var (

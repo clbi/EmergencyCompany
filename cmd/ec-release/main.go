@@ -82,6 +82,7 @@ func manifest(args []string) error {
 	version := fs.String("version", "", "the release's version, for example v2026.12.21")
 	commit := fs.String("commit", "", "the commit the release is built from")
 	raw := fs.String("raw", "", "the uncompressed image")
+	changes := fs.String("changes", "", "JSON file with what is new, from scripts/changes.sh")
 	out := fs.String("out", ".", "directory for manifest.json and manifest.json.sig")
 	_ = fs.Parse(args)
 	// The parts of the image come first, then "--" and other files.
@@ -103,6 +104,11 @@ func manifest(args []string) error {
 	m, err := release.BuildManifest(*version, *commit, time.Now(), *raw, parts, files)
 	if err != nil {
 		return err
+	}
+	if *changes != "" {
+		if m.Changes, err = release.ReadChanges(*changes); err != nil {
+			return err
+		}
 	}
 	b, err := m.Marshal()
 	if err != nil {

@@ -182,7 +182,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, localCode string,
 			hostagent.WithProgram(&programupdate.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
 				// systemd starts the host agent again with the new programs (Restart=always).
 				os.Exit(0)
-			}), hostagent.WithBackup(backup), hostagent.WithFirewall(hostfw.List), hostagent.WithInternetTest(nettest.New().Run), hostagent.WithLogging(func(l agentapi.Logging) error {
+			}), hostagent.WithBackup(backup), hostagent.WithImages(images), hostagent.WithFirewall(hostfw.List), hostagent.WithInternetTest(nettest.New().Run), hostagent.WithLogging(func(l agentapi.Logging) error {
 				err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 				if err == nil {
 					go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()

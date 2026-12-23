@@ -26,7 +26,7 @@ A USB stick can lie in a drawer for months before it is used. The image contains
 
 - Dependabot suggests updates of Go modules, GitHub Actions and the Samba image's base image every week. Patch and minor updates are merged automatically by *Merge Dependabot* when CI and the other checks have passed; major versions are not suggested.
 - CI checks that `go.mod` stays at `go 1.24`, so a module requiring a newer Go is stopped.
-- Components pinned to a version in the `Makefile` and `ci.yml` (socd, the CCCP server and auditing tool, restic, wimboot, golangci-lint, rest-server) and the container images' X.Y tags in `image/avbilder.txt` are checked every week by *Pinned versions* (`scripts/kolla-versioner.sh`). If something has a newer version, the issue *New versions of pinned components* is opened or updated. They are not merged automatically since a new version of, for example, socd or CCCP may need changes in the code.
+- Components pinned to a version in the `Makefile` and `ci.yml` (socd, the CCCP server and auditing tool, restic, wimboot, golangci-lint, rest-server) and the container images' X.Y tags in `image/avbilder.txt` are checked every week by *Pinned versions* (`scripts/kolla-versioner.sh`). If something has a newer version, the issue *New versions of pinned components* is opened or updated. They are not merged automatically since a new version may need changes in the code. Our own projects (socd, CCCP, unattended-installer) are since [ADR 0033](0033-choosing-when-to-update.md) brought in every night when all tests pass.
 
 ## Consequences
 

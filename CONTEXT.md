@@ -156,6 +156,9 @@ Reading back a backup: a folder on the file server, a service's data, or the who
 Sundays at 05:00, when the conductor restarts what needs restarting after updates: one machine or service at a time, the router host last among the hosts and the conductor very last (ADR 0021). Security updates are installed every night at 04:00.
 _Avoid_: service window, patch window.
 
+**Update** (_uppdatering_)
+A new version of our programs, the kernel or a service's image, installed in the maintenance window, after an approval on the conductor's Updates page, or at once with Update now (ADR 0033). Not the machines' security updates, which are always installed.
+
 **Company description** (_företagsbeskrivning_)
 The file `company.yaml` that describes the whole desired environment: the company, the network, the hosts, the services, users and groups, shares, VPN devices, M365 and backup. No secrets, only their names in the vault (ADR 0022). Version 1 of the format was called `foretaget.yaml` and had Swedish keys; the conductor still reads it and writes it back as `company.yaml` (version 2).
 _Avoid_: config file, manifest (the manifest is the release's version file).

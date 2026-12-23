@@ -29,8 +29,14 @@ type programUpdates struct {
 	client  *release.Client
 	current string
 
+	// use is held while the fetched release is being replaced or installed, so
+	// that the one does not pull the files away from the other.
+	use sync.Mutex
+
 	mu     sync.Mutex
 	staged *release.Manifest
+	// fetching is the version being fetched right now.
+	fetching string
 	// kernel is the kernel in the fetched release, if it has one.
 	kernel  string
 	checked time.Time
@@ -39,13 +45,22 @@ type programUpdates struct {
 
 func newProgramUpdates(stateDir string, log *slog.Logger) *programUpdates {
 	p := &programUpdates{log: log, dir: filepath.Join(stateDir, "program"), client: &release.Client{}, current: version.Version}
-	if b, err := programupdate.Load(p.dir); err == nil {
-		if m, err := b.Verify(""); err == nil && release.Newer(m.Version, p.current) {
-			p.staged = m
-			p.kernel = kernelOf(b)
-		}
-	}
+	p.staged, p.kernel = p.load()
 	return p
+}
+
+// load gives the fetched release and its kernel, if it is whole and newer than
+// the conductor.
+func (p *programUpdates) load() (*release.Manifest, string) {
+	b, err := programupdate.Load(p.dir)
+	if err != nil {
+		return nil, ""
+	}
+	m, err := b.Verify(p.client.Key)
+	if err != nil || !release.Newer(m.Version, p.current) {
+		return nil, ""
+	}
+	return m, kernelOf(b)
 }
 
 // Run looks for a new release a quarter of an hour after start and then every night.
@@ -69,13 +84,29 @@ func (p *programUpdates) Run(ctx context.Context) {
 	}
 }
 
-// Check fetches the latest release if it is newer than the conductor.
+// Check fetches the latest release if it is newer than the conductor. It waits
+// for an ongoing update.
 func (p *programUpdates) Check(ctx context.Context) {
+	p.use.Lock()
+	defer p.use.Unlock()
+	p.check(ctx)
+}
+
+// check is Check for the one that already holds use.
+func (p *programUpdates) check(ctx context.Context) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	m, err := programupdate.Download(cctx, p.client, p.current, p.dir)
+	m, err := programupdate.Download(cctx, p.client, p.current, p.dir, func(m *release.Manifest) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.fetching = m.Version
+		// The previous one is removed to make room.
+		p.staged, p.kernel = nil, ""
+	})
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	fetched := p.fetching
+	p.fetching = ""
 	p.checked = time.Now()
 	switch {
 	case errors.Is(err, release.ErrNoKey):
@@ -83,10 +114,11 @@ func (p *programUpdates) Check(ctx context.Context) {
 	case err != nil:
 		p.err = err.Error()
 		p.log.Warn("cannot download a new version of the programs", "error", err)
+		p.staged, p.kernel = p.load()
 	default:
 		p.err = ""
-		if m != nil && (p.staged == nil || p.staged.Version != m.Version) {
-			p.log.Info("new version of the programs downloaded, installed in the maintenance window", "version", m.Version, "now", p.current)
+		if m != nil && fetched == m.Version {
+			p.log.Info("new version of the programs downloaded", "version", m.Version, "now", p.current)
 		}
 		p.staged = m
 		p.kernel = ""
@@ -121,6 +153,21 @@ func (p *programUpdates) Staged() (programupdate.Bundle, *release.Manifest, bool
 		return programupdate.Bundle{}, nil, false
 	}
 	return b, m, true
+}
+
+// Changes is what is new in the fetched release since the conductor's version,
+// newest first, and the version being fetched right now.
+func (p *programUpdates) Changes() (changes []release.Changes, fetching string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.staged != nil {
+		for _, c := range p.staged.Changes {
+			if release.Newer(c.Version, p.current) && len(c.Changes) > 0 {
+				changes = append(changes, c)
+			}
+		}
+	}
+	return changes, p.fetching
 }
 
 // Status is what the Computers page shows: the fetched version and its kernel.

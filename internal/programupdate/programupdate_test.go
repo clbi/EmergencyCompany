@@ -82,10 +82,10 @@ func TestDownloadAndInstall(t *testing.T) {
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "hamtat")
 
-	if m, err := Download(ctx, c, "v2026.12.21", dir); err != nil || m != nil {
+	if m, err := Download(ctx, c, "v2026.12.21", dir, nil); err != nil || m != nil {
 		t.Fatalf("the same version should not be fetched: %v %v", m, err)
 	}
-	m, err := Download(ctx, c, "v2026.12.14", dir)
+	m, err := Download(ctx, c, "v2026.12.14", dir, nil)
 	if err != nil || m == nil || m.Version != "v2026.12.21" {
 		t.Fatalf("fetch: %+v %v", m, err)
 	}
@@ -303,7 +303,7 @@ func TestDownloadKernel(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	dir := filepath.Join(t.TempDir(), "hamtat")
-	if _, err := Download(context.Background(), &release.Client{BaseURL: srv.URL, Key: rel.key}, "v2026.12.14", dir); err != nil {
+	if _, err := Download(context.Background(), &release.Client{BaseURL: srv.URL, Key: rel.key}, "v2026.12.14", dir, nil); err != nil {
 		t.Fatal(err)
 	}
 	b, err := Load(dir)
