@@ -44,6 +44,9 @@ Alerts raised before the update to English keep their Swedish titles in socd.
 | medium | **{user} tried to sign in to the conductor without being an administrator** | Harmless if it was a curious user. |
 | medium | **New SSH sign-in: {user}@{host} from {src_ip}** / **Wrong password for sudo on {host}** | Check who was in. |
 | medium | **The group {group} was deleted** | Check that it was intentional; the share on the file server disappears too. |
+| high | **The web application firewall is stopping many requests from {address}** | Attacks on a web service from that address. If it is one of the company's computers, it may be infected: disconnect it. Block the address from the alert. If it is ordinary work, make an exception on socd's WAF page. |
+| high | **{address} was refused by the web application firewall's admin API** | Only socd is to talk to it. Find out what the address is; if it is socd's, run the step Web application firewall again. |
+| medium | **{app} shows something that should probably not be reachable** | A page or file in an own app that is usually not meant for everyone. Look at it, and approve the rule that the WAF page suggests. |
 | medium | **Many denied Wi-Fi sign-ins from {device}** | A device with an old password, or someone guessing. |
 | medium | **RADIUS receives packets with the wrong secret from {client}** | An access point with the wrong secret, or someone pretending to be one. Compare with the vault. |
 | medium | **DHCP has no free addresses** | More devices than .100–.249 can serve, or something asking for addresses in a loop. |

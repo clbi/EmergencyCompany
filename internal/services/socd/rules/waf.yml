@@ -1,0 +1,48 @@
+# Base rules for EmergencyCompany: the web application firewall (ADR 0035). The
+# address is called src_ip, so that the alert's card can block it.
+id: ec-waf-angrepp
+title: "The web application firewall is stopping many requests from {{src_ip}}"
+description: >-
+  Someone is trying attacks on a web service, or a program does something that
+  looks like one. If the computer is one of the company's, it may be infected.
+  See what was stopped on the WAF page. Block the address from this alert if it
+  goes on, or make an exception if it is the staff's ordinary work.
+severity: high
+tags: [waf, web]
+where:
+  app: ec-waf
+regex:
+  message: '^request blocked(?: .*)? client=(?P<src_ip>\S+)'
+threshold:
+  count: 5
+  window: 10m
+  group_by: [src_ip]
+suppress: 1h
+---
+id: ec-waf-admin-nekad
+title: "{{src_ip}} was refused by the web application firewall's admin API"
+description: >-
+  Only socd is to talk to it. If the address is socd's, run the step Web
+  application firewall again in the conductor; otherwise someone is trying to
+  get in.
+severity: high
+tags: [waf]
+where:
+  app: ec-waf
+regex:
+  message: '^admin request refused(?: .*)? remote=(?P<src_ip>[0-9.]+):'
+suppress: 1h
+---
+id: ec-waf-oppen-sida
+title: "{{app_name}} shows something that should probably not be reachable: {{path}}"
+description: >-
+  The web application firewall looks through the company's own apps every day.
+  It found a page or a file that is usually not meant for everyone. The WAF page
+  in socd suggests a rule for it.
+severity: medium
+tags: [waf, web]
+where:
+  app: ec-waf
+regex:
+  message: '^the scanner found something(?: .*)? app=(?P<app_name>\S+)(?: .*)? path=(?P<path>\S+)'
+suppress: 24h

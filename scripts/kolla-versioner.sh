@@ -47,6 +47,7 @@ kolla_commit() { # name repo pinned
 kolla_release restic restic/restic "$(make_var RESTIC_VERSION)"
 kolla_release "wimboot (also change WIMBOOT_SHA256)" ipxe/wimboot "$(make_var WIMBOOT_VERSION)"
 kolla_commit socd clbi/ProxmoxSoc "$(make_var SOCD_VERSION)"
+kolla_commit "The web application firewall" clbi/SelfImprovingWAF "$(make_var WAF_VERSION)"
 kolla_commit "The CCCP server" clbi/CCCP-Server "$(make_var CCCP_SERVER_VERSION)"
 kolla_commit "The CCCP audit" clbi/ComplianceCheckerCrossPlatform-CCCP "$(make_var CCCP_TOOL_VERSION)"
 kolla_commit "unattended-installer (also run make unattended-installer)" clbi/unattended-installer "$(make_var UNATTENDED_INSTALLER_VERSION)"

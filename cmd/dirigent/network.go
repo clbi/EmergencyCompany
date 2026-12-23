@@ -10,9 +10,11 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/dirclient"
 	"github.com/clbi/emergencycompany/internal/pki"
@@ -298,6 +300,18 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
+	return env.deployDNS(ctx, sc, s)
+}
+
+// dnsMu is held while the DNS is deployed: several steps do it, and the last
+// one has to know what the others have done.
+var dnsMu sync.Mutex
+
+// deployDNS starts the DNS on the router with the names there are now. The
+// steps for the mail server and the web application firewall call it too.
+func (env *Env) deployDNS(ctx context.Context, sc *plan.StepContext, s *conductor.Site) error {
+	dnsMu.Lock()
+	defer dnsMu.Unlock()
 	r := s.Addr.Router.String()
 	upstream := s.Info.Nameservers
 	if len(upstream) == 0 {
@@ -327,7 +341,11 @@ func (env *Env) dns(ctx context.Context, sc *plan.StepContext) error {
 		if n == conductor.SvcMail && !env.mailOn() {
 			continue
 		}
-		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(n), Type: "A", Value: s.Addr.Services[n].String()})
+		at := n
+		if slices.Contains(company.WAFServices, string(n)) && env.wafActive() {
+			at = conductor.SvcWAF
+		}
+		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(n), Type: "A", Value: s.Svc(at)})
 	}
 	// Microsoft 365 (option): the same records as in the public DNS, so that
 	// e-mail, Teams and Windows join work from inside.

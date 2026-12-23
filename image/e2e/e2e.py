@@ -78,6 +78,7 @@ SAME = "--same-machine" in sys.argv or "--samma-maskin" in sys.argv
 VARD_LAN = "10.20.0.2"
 DIRIGENT = VARD_LAN if SAME else "10.20.0.3"
 ROUTER = "10.20.0.1"
+WAF = "10.20.0.25"  # the web application firewall
 ADM = "10.20.0.4"
 ISP = "198.51.100.1"
 CAFE = "198.51.100.200"
@@ -442,7 +443,8 @@ def run_plan(code):
 # Workloads that belong to a step with another name.
 STEP_WORKLOADS = {"chatt": ["mattermost", "mattermost-db"], "router": ["brandvagg"], "socd": ["socd"],
                   "klienthantering": ["klient"], "windeploy": ["deploy"], "filserver": ["filer"],
-                  "apps": ["app-cache", "app-demo", "app-wiki", "app-wiki-db", "app-hr", "app-hr-db", "appproxy"]}
+                  "apps": ["app-cache", "app-demo", "app-wiki", "app-wiki-db", "app-hr", "app-hr-db", "appproxy"],
+                  "waf": ["waf", "socd", "dns"]}
 
 
 def service_logs(step_id=None):
@@ -514,6 +516,7 @@ def main():
     internet_test()
     client(pw)
     own_apps()
+    waf()
     secrets = browser(pw)
     wifi(pw, secrets.get("wifi-radius", ""))
     internet()
@@ -685,6 +688,37 @@ def own_apps():
         check(out == "kept data", f"the data is still there after Update now: {out[:120]!r}")
 
 
+def waf():
+    step("the web application firewall in front of the web services and the apps")
+    v = api("GET", "/api/apps").get("waf") or {}
+    check(v.get("active") and v["step"]["state"] == "done", f"it is in use: the step is {(v.get('step') or {}).get('state')}")
+    for name in ["id", "chatt", "valv", "git", "cccp", "intranet", "demo"]:
+        out = ns("ec-cli", f"busybox nslookup {name}.{DOMAIN}", check=False)
+        ips = re.findall(r"Address:\s+([0-9.]+)", out)
+        check(bool(ips) and ips[-1] == WAF, f"DNS: {name} -> {ips[-1] if ips else '?'}")
+    code = ("-o", "/dev/null", "-w", "%{http_code}")
+    attack = "/?q=%27%20OR%201%3D1%20UNION%20SELECT%20password%20FROM%20users--"
+    out = demo(*code, "/")
+    check(out == "200", f"an ordinary request to the app passes: {out}")
+    out = demo(*code, attack)
+    check(out == "403", f"an attack on the app is stopped: {out}")
+    rc, out = curl("--cacert", f"{W}/ca.crt", *code, f"https://id.{DOMAIN}{attack}", netns="ec-cli")
+    check(out == "403", f"an attack on the sign-in service is stopped: {out}")
+    out = demo("--resolve", f"demo.{DOMAIN}:443:{VARD_LAN}", *code, "/")
+    check(out == "403", f"the app refuses a request past the firewall: {out}")
+    rc, out = curl("--cacert", f"{W}/ca.crt", "--resolve", f"id.{DOMAIN}:443:10.20.0.10", *code, f"https://id.{DOMAIN}/", netns="ec-cli", timeout=5)
+    check(rc != 0 and out == "000", f"the sign-in service cannot be reached past the firewall: curl {rc}, {out}")
+
+    api("PUT", "/api/apps/waf/demo", {"mode": "off"})
+    wait_for(settled, "the app's protection is turned off", 600)
+    out = demo(*code, attack)
+    check(out != "403", f"without protection the app gets the request: {out}")
+    api("PUT", "/api/apps/waf/demo", {"mode": ""})
+    wait_for(settled, "the app's protection is back", 600)
+    out = demo(*code, attack)
+    check(out == "403", f"the attack is stopped again: {out}")
+
+
 def remove_apps():
     step("the company's own apps are removed")
     for app in api("GET", "/api/apps")["apps"]:
@@ -694,7 +728,7 @@ def remove_apps():
             if w["name"].startswith("app")]
     check(not left, f"no app is left on the host: {left}")
     out = ns("ec-adm", f"busybox nslookup demo.{DOMAIN} {ROUTER}", check=False)
-    check(VARD_LAN not in out, f"demo.{DOMAIN} is gone from the DNS")
+    check(VARD_LAN not in out and WAF not in out, f"demo.{DOMAIN} is gone from the DNS")
     no_deviations()
 
 
@@ -821,7 +855,7 @@ def internet():
         rc, out = curl("--cacert", f"{W}/ca.crt", "--resolve", f"chatt.{DOMAIN}:443:{ips[-1]}",
                        f"https://chatt.{DOMAIN}/api/v4/system/ping", netns="ec-inet", timeout=20)
         check(rc == 0 and '"OK"' in out, f"the chat through the VPN: {out[:80]}")
-    out = demo("--resolve", f"demo.{DOMAIN}:443:{VARD_LAN}", "/", netns="ec-inet")
+    out = demo("--resolve", f"demo.{DOMAIN}:443:{WAF}", "/", netns="ec-inet")
     check(APP_SECRET in out, f"the company's own app through the VPN: {out[:80]!r}")
 
 

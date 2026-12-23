@@ -71,6 +71,11 @@ func (c *Client) SetLogging(ctx context.Context, l Logging) error {
 	return c.do(ctx, http.MethodPut, "/v1/logging", l, nil)
 }
 
+// SetGuard tells the host who may pass by the web application firewall.
+func (c *Client) SetGuard(ctx context.Context, g Guard) error {
+	return c.do(ctx, http.MethodPut, "/v1/guard", g, nil)
+}
+
 // SetCCCP tells the host where to send its CCCP reports.
 func (c *Client) SetCCCP(ctx context.Context, cc CCCP) error {
 	return c.do(ctx, http.MethodPut, "/v1/cccp", cc, nil)

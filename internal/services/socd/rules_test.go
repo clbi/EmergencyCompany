@@ -137,6 +137,13 @@ func TestRulesWithRealSocd(t *testing.T) {
 	for range 3 {
 		rec("ec-backuplager", "WARN", "denied client", map[string]any{"from": "10.20.0.66:4444", "component": "backuplager"})
 	}
+	for range 5 {
+		rec("ec-waf", "WARN", "request blocked", map[string]any{"app": "wiki", "event": "abc", "client": "10.20.0.77", "method": "GET", "path": "/",
+			"score": 35, "would_block": false, "core_rules": []int{942100}, "fields": []string{"ARGS:q"}})
+	}
+	rec("ec-waf", "WARN", "request blocked", map[string]any{"app": "wiki", "client": "10.20.0.78", "path": "/"})
+	rec("ec-waf", "WARN", "admin request refused", map[string]any{"reason": "unauthorized", "remote": "10.20.0.79:4444"})
+	rec("ec-waf", "WARN", "the scanner found something that should probably not be reachable", map[string]any{"kind": "exposed_file", "app": "wiki", "path": "/.env"})
 	// socd needs a while to start.
 	for i := 0; ; i++ {
 		err := exp.Flush(context.Background())
@@ -179,6 +186,9 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"Deviation from company.yaml: brandvaggen/router",
 		"company.yaml on the USB stick could not be read in",
 		"The scheduled collection does not reach the receiver",
+		"The web application firewall is stopping many requests from 10.20.0.77",
+		"10.20.0.79 was refused by the web application firewall's admin API",
+		"wiki shows something that should probably not be reachable: /.env",
 	}
 	var alerts string
 	deadline := time.Now().Add(15 * time.Second)
@@ -199,7 +209,7 @@ func TestRulesWithRealSocd(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	for _, bad := range []string{"cecilia", "david", "gustav", "Password spray", "idp on", "The backup of idp"} {
+	for _, bad := range []string{"cecilia", "david", "gustav", "10.20.0.78", "Password spray", "idp on", "The backup of idp"} {
 		if strings.Contains(alerts, bad) {
 			t.Errorf("alerts that should not come (%s):\n%s", bad, alerts)
 		}

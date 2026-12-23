@@ -58,13 +58,16 @@ const (
 	// is only in the DNS when the company has chosen it, so that it does not
 	// hide a mail server somewhere else.
 	SvcMail ServiceName = "mail"
+	// SvcWAF is the web application firewall in front of the web services and
+	// the own apps (ADR 0035), whose names go to its address.
+	SvcWAF ServiceName = "waf"
 	// SvcRadius is a name on the router's address, not an own address.
 	SvcRadius ServiceName = "radius"
 )
 
 // ServiceNames are the services with their own address, in order from .10.
 // The order must not change: it gives the addresses.
-var ServiceNames = []ServiceName{SvcID, SvcChat, SvcVault, SvcVPN, SvcPKI, SvcSOC, SvcDeploy, SvcAD, SvcClients, SvcFiles, SvcBackup, SvcCCCP, SvcGit, SvcIntranet, SvcMail}
+var ServiceNames = []ServiceName{SvcID, SvcChat, SvcVault, SvcVPN, SvcPKI, SvcSOC, SvcDeploy, SvcAD, SvcClients, SvcFiles, SvcBackup, SvcCCCP, SvcGit, SvcIntranet, SvcMail, SvcWAF}
 
 // PlanAddresses works out the addresses in subnet. The router gets the first address.
 // DHCP hands out .100–.249 in a /24 and the equivalent in larger networks; in

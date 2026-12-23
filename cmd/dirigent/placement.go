@@ -47,6 +47,7 @@ var movables = []movable{
 	{"klienthantering", conductor.SvcClients, []string{"klient"}},
 	{"windeploy", conductor.SvcDeploy, []string{"windeploy"}},
 	{"intranet", conductor.SvcIntranet, []string{"intranet"}},
+	{wafStepID, conductor.SvcWAF, []string{wafWorkload}},
 }
 
 // followers are steps that deploy on the same host as a movable service

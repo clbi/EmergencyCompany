@@ -28,10 +28,11 @@ import (
 // server holds the environment repo (ADR 0022) and the CCCP server the
 // audit history (ADR 0017). The intranet has its settings
 // and the receiver the packages other networks have sent (ADR 0029). The mail
-// server has the mailboxes and the webmail people's settings (ADR 0032).
+// server has the mailboxes and the webmail people's settings (ADR 0032), and
+// the web application firewall what it has learned, its rules and blocks (ADR 0035).
 var backupWorkloads = []string{"ldap", "pki", "idp", "valv", "vpn", "mattermost", "mattermost-db",
 	"filserver", "sambaad", "klient", "socd", "git", "cccp", cccpDB, "intranet", intakeWorkload,
-	mail.ServerWorkload, mail.RoundcubeWorkload}
+	mail.ServerWorkload, mail.RoundcubeWorkload, wafWorkload}
 
 // conductorWorkload is the conductor's own state in the backup.
 const conductorWorkload = "dirigent"

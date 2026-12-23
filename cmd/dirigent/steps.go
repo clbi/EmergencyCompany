@@ -173,7 +173,7 @@ func Steps(env *Env) []plan.Step {
 			DependsOn: []string{"dhcp", "ldap"},
 			Run:       env.summary,
 		},
-	}, append(append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...), append(append(appsSteps(env), intakeSteps(env)...), mailSteps(env)...)...)...)
+	}, append(append(append(append(phase3Steps(env), env.M365.Steps()...), fileServerSteps(env)...), backupSteps(env)...), append(append(append(appsSteps(env), wafSteps(env)...), intakeSteps(env)...), mailSteps(env)...)...)...)
 	return addPlacementReads(withWindows(env, steps))
 }
 
@@ -185,7 +185,7 @@ func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 		ID:     conductor.QSubnet,
 		Prompt: "Which IP network should the new environment use?",
 		Help: "The suggestion is the network in which the conductor and the host got their addresses during installation; the network must contain them. " +
-			"The router gets the first address (.1), the services .10–.24 and DHCP hands out .100–.249.",
+			"The router gets the first address (.1), the services .10–.25 and DHCP hands out .100–.249.",
 		Default: suggestSubnet(dirigent, hostsAt),
 		Validate: func(v string) error {
 			// Reread the addresses: a host may have been paired since the question was asked.

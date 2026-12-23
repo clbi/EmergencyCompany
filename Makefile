@@ -10,8 +10,13 @@ export GOTOOLCHAIN := local
 
 # socd (Claes' log system, github.com/clbi/proxmoxsoc) is built from a pinned
 # version. It needs a newer Go than the rest, which is downloaded when needed.
-SOCD_VERSION ?= 43b1b610e5a5a9c4cd15ea94b1f3f477ee8b1b3e
+SOCD_VERSION ?= 3731a50ab92ed5d54eae587089b6b99aa3bbde67
 SOCD_GO ?= go1.26.0
+
+# The web application firewall (ADR 0035, github.com/clbi/SelfImprovingWAF) is
+# built from a pinned version with the Go it needs.
+WAF_VERSION ?= b1c2b87fc24a07c43c795a03d84fd148356500d1
+WAF_GO ?= go1.27.0
 
 # restic backs up the hosts' workloads (ADR 0014). It is put in the
 # services' root directory and in /usr/local/bin.
@@ -29,7 +34,7 @@ CCCP_TOOL_VERSION ?= 94d2fa5cb8f2feb29b1d44a0a668a7d0fc3a0d73
 # internal/unattended are committed; "make unattended-installer" renews them.
 UNATTENDED_INSTALLER_VERSION ?= 73722451f9279f65da9d9feb4dd8b40ad21c2cf6
 
-.PHONY: all build export usb windows klienter chattprogram socd restic cccp unattended-installer test lint fmt clean image image-test avbilder
+.PHONY: all build export usb windows klienter chattprogram socd waf restic cccp unattended-installer test lint fmt clean image image-test avbilder
 
 all: lint test build
 
@@ -120,6 +125,10 @@ socd:
 	GOTOOLCHAIN=$(SOCD_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
 		go install -ldflags "-s -w" github.com/clbi/proxmoxsoc/cmd/socd@$(SOCD_VERSION)
 
+waf:
+	GOTOOLCHAIN=$(WAF_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
+		go install -ldflags "-s -w -X main.version=$(WAF_VERSION)" github.com/clbi/SelfImprovingWAF/cmd/waf@$(WAF_VERSION)
+
 cccp:
 	GOTOOLCHAIN=$(CCCP_SERVER_GO) GOBIN=$(abspath $(BIN)) CGO_ENABLED=0 GOFLAGS=-trimpath \
 		go install -ldflags "-s -w -X main.version=$(CCCP_SERVER_VERSION)" github.com/clbi/CCCP-Server/cmd/cccp-server@$(CCCP_SERVER_VERSION)
@@ -149,7 +158,7 @@ clean:
 	rm -rf $(BIN)
 
 # Builds the bootable USB image (needs root and mkosi). See image/README.md.
-image: build socd restic cccp windows klienter chattprogram avbilder
+image: build socd waf restic cccp windows klienter chattprogram avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 

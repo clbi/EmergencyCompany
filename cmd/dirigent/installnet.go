@@ -119,7 +119,7 @@ func checkSubnet(v string, dirigent, hostsAt []machineAddr) error {
 		}
 		for name, a := range ap.Services {
 			if m.Addr == a {
-				return fmt.Errorf("%s has the address %s, which the service %s is to have (.10–.24 are reserved). Reinstall %s with another address, for example .2 or .3", m.Who, m.Addr, name, m.Who)
+				return fmt.Errorf("%s has the address %s, which the service %s is to have (.10–.25 are reserved). Reinstall %s with another address, for example .2 or .3", m.Who, m.Addr, name, m.Who)
 			}
 		}
 		if m.Addr.Compare(ap.RangeStart) >= 0 && m.Addr.Compare(ap.RangeEnd) <= 0 {

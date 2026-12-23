@@ -55,6 +55,8 @@ jobs:
           make restic
           GOBIN=$PWD/bin go install github.com/restic/rest-server/cmd/rest-server@v0.14.0
           PATH=$PWD/bin:$PATH go test -race -run TestBackupAgainstRestServer -v ./internal/hostbackup/
+      - name: The web services behind the real web application firewall
+        run: make waf && EC_WAF_BIN=$PWD/bin/waf go test -run 'TestWithRealWAF' -v ./internal/services/waf/
       - name: Log export and base rules against real socd
         run: make socd && EC_SOCD_BIN=$PWD/bin/socd go test -run 'TestRealSocd|TestRulesWithRealSocd|TestSignInWithRealSocd' -v ./internal/logging/ ./internal/services/socd/
       - name: The CCCP server and the audit of this computer for real

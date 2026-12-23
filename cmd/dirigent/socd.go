@@ -16,6 +16,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/plan"
 	socdsvc "github.com/clbi/emergencycompany/internal/services/socd"
 	"github.com/clbi/emergencycompany/internal/services/vault"
+	"github.com/clbi/emergencycompany/internal/services/waf"
 )
 
 const socdPort = "6514"
@@ -27,40 +28,11 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
+	pw, err := env.deploySocd(ctx, sc, s)
+	if err != nil {
+		return err
+	}
 	ip := s.Svc(conductor.SvcSOC)
-	pw, err := env.Secrets.get("socd.webb", conductor.RandomSecret)
-	if err != nil {
-		return err
-	}
-	hash, err := env.Secrets.get("socd.webb.hash", func() (string, error) {
-		h, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
-		return string(h), err
-	})
-	if err != nil {
-		return err
-	}
-	sec, err := env.clientSecret("socd")
-	if err != nil {
-		return err
-	}
-	cfg := socdsvc.Config{
-		Syslog: net.JoinHostPort(ip, socdPort),
-		UDP:    net.JoinHostPort(ip, "514"),
-		Web:    net.JoinHostPort(ip, "443"),
-		Origin: "https://" + s.Name(conductor.SvcSOC),
-		OIDC:   &socdsvc.OIDC{Issuer: s.Issuer(), ClientID: "socd", Groups: []string{conductor.AdminGroup}},
-	}
-	sc.Progress(0.2, "starting socd on "+ip)
-	if _, err := env.deployService(ctx, sc, s, conductor.Service{
-		Name: conductor.SvcSOC, What: "socd", CA: conductor.CompanyCA,
-		Workload: agentapi.Workload{
-			Name: "socd", Service: "socd", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
-			Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(6514, 443), agentapi.UDP(514))},
-			Files:   map[string]string{"config.json": conductor.MustJSON(cfg), "web-password": hash + "\n", "oidc-secret": sec + "\n"},
-		},
-	}); err != nil {
-		return err
-	}
 
 	sc.Progress(0.5, "connecting the conductor")
 	own, err := env.socdSettings(ctx, s, "dirigent")
@@ -68,7 +40,7 @@ func (env *Env) socdStep(ctx context.Context, sc *plan.StepContext) error {
 		return err
 	}
 	if err := waitFor(ctx, 2*time.Minute, func() error { return dialSocd(ctx, own) }); err != nil {
-		return withLog(ctx, s.Client, "socd", fmt.Errorf("socd is not responding on %s: %w", cfg.Syslog, err))
+		return withLog(ctx, s.Client, "socd", fmt.Errorf("socd is not responding on %s: %w", own.Address, err))
 	}
 	if env.Logs != nil {
 		if err := env.Logs.Configure(own); err != nil {
@@ -141,4 +113,57 @@ func dialSocd(ctx context.Context, st logging.Settings) error {
 		return err
 	}
 	return c.Close()
+}
+
+// deploySocd starts socd on the site's host and gives its fallback password.
+// The step for the web application firewall, which socd controls, calls it too.
+func (env *Env) deploySocd(ctx context.Context, sc *plan.StepContext, s *conductor.Site) (string, error) {
+	ip := s.Svc(conductor.SvcSOC)
+	pw, err := env.Secrets.get("socd.webb", conductor.RandomSecret)
+	if err != nil {
+		return "", err
+	}
+	hash, err := env.Secrets.get("socd.webb.hash", func() (string, error) {
+		h, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+		return string(h), err
+	})
+	if err != nil {
+		return "", err
+	}
+	sec, err := env.clientSecret("socd")
+	if err != nil {
+		return "", err
+	}
+	cfg := socdsvc.Config{
+		Syslog: net.JoinHostPort(ip, socdPort),
+		UDP:    net.JoinHostPort(ip, "514"),
+		Web:    net.JoinHostPort(ip, "443"),
+		Origin: "https://" + s.Name(conductor.SvcSOC),
+		OIDC:   &socdsvc.OIDC{Issuer: s.Issuer(), ClientID: "socd", Groups: []string{conductor.AdminGroup}},
+	}
+	files := map[string]string{"web-password": hash + "\n", "oidc-secret": sec + "\n"}
+	set, err := env.wafSettings(ctx)
+	if err != nil {
+		return "", err
+	}
+	if set.On() {
+		token, err := env.wafToken(wafTokenSecret)
+		if err != nil {
+			return "", err
+		}
+		cfg.WAF, files["waf-token"] = "https://"+net.JoinHostPort(s.Name(conductor.SvcWAF), waf.AdminPort), token+"\n"
+	}
+	files["config.json"] = conductor.MustJSON(cfg)
+	sc.Progress(0.2, "starting socd on "+ip)
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{
+		Name: conductor.SvcSOC, What: "socd", CA: conductor.CompanyCA,
+		Workload: agentapi.Workload{
+			Name: "socd", Service: "socd", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID, conductor.SvcWAF),
+			Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.TCP(6514, 443), agentapi.UDP(514))},
+			Files:   files,
+		},
+	}); err != nil {
+		return "", err
+	}
+	return pw, nil
 }

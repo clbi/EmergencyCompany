@@ -165,8 +165,44 @@ function removeButton(a, dis) {
   } }, sure ? "Really remove?" : "Remove");
 }
 
+const wafModes = { block: "Block attacks", detect: "Only log attacks", off: "Off" };
+
+async function setWAF(path, mode) {
+  $("waf-err").textContent = "";
+  try { await call("PUT", "/waf" + path, { mode }); } catch (e) { $("waf-err").textContent = e.message; }
+  document.activeElement.blur();
+  await load();
+}
+$("waf-mode").append(...Object.entries(wafModes).map(([k, v]) => el("option", { value: k }, v)));
+$("waf-mode").addEventListener("change", (ev) => setWAF("", ev.target.value));
+
+function wafRow(a, off) {
+  if (a.direct) return el("tr", {}, el("td", {}, a.title), el("td", {}, `Not behind the firewall: ${a.direct}.`));
+  const choice = el("select", { "aria-label": `Protection for ${a.title}`, disabled: off ? "" : null, onchange: (ev) => setWAF("/" + encodeURIComponent(a.name), ev.target.value) },
+    ...Object.entries(wafModes).map(([k, v]) => el("option", { value: k }, v)),
+    a.choice ? el("option", { value: "" }, "Use the default") : null);
+  choice.value = a.mode;
+  return el("tr", {}, el("td", {}, a.title), el("td", {}, choice));
+}
+
+function renderWAF(w) {
+  $("waf").hidden = !w;
+  // A list that someone is choosing in must not be drawn again.
+  if (!w || $("waf").contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+  const st = w.step, off = w.mode === "off";
+  $("waf-state").className = st.state === "failed" ? "err" : "help";
+  $("waf-state").replaceChildren(...(st.state === "failed" ? ["The last change failed: " + st.error]
+    : st.state === "running" ? ["Working: " + (st.message || "…")]
+    : w.active ? [el("span", { class: "live on" }, "In use"), " ", el("a", { href: w.socd, target: "_blank", rel: "noopener" }, "Open it in socd")]
+    : off ? [el("span", { class: "live off" }, "Turned off. The names go straight to the services.")]
+    : ["In use when the plan has got to the step Web application firewall."]));
+  $("waf-mode").value = w.mode;
+  $("waf-apps").tBodies[0].replaceChildren(...w.apps.map((a) => wafRow(a, off)));
+}
+
 function render() {
   drawTemplates();
+  renderWAF(view.waf);
   $("apps").hidden = !view.apps.length;
   $("none").hidden = view.apps.length > 0;
   $("apps").tBodies[0].replaceChildren(...view.apps.flatMap(appRows));

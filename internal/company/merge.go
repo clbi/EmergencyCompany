@@ -72,6 +72,12 @@ func flatten(f *Description) map[string]string {
 	if f.Backup.Time != "" {
 		m["backup.time"] = f.Backup.Time
 	}
+	if f.WAF.Mode != "" {
+		m["waf.mode"] = f.WAF.Mode
+	}
+	for n, mode := range f.WAF.Apps {
+		m["waf.apps/"+n] = mode
+	}
 	put := func(prefix, key string, v any) {
 		b, _ := json.Marshal(v)
 		m[prefix+"/"+key] = string(b)
@@ -140,6 +146,8 @@ func unflatten(m map[string]string) (*Description, error) {
 			f.Version, err = strconv.Atoi(v)
 		case k == "backup.time":
 			f.Backup.Time = v
+		case k == "waf.mode":
+			f.WAF.Mode = v
 		case k == "clients":
 			f.clients()
 		case k == "clients.updates":
@@ -166,6 +174,11 @@ func unflatten(m map[string]string) (*Description, error) {
 			var x App
 			err = json.Unmarshal([]byte(v), &x)
 			f.Apps = append(f.Apps, x)
+		case prefix == "waf.apps":
+			if f.WAF.Apps == nil {
+				f.WAF.Apps = map[string]string{}
+			}
+			f.WAF.Apps[strings.TrimPrefix(k, "waf.apps/")] = v
 		case prefix == "hosts":
 			var x Host
 			err = json.Unmarshal([]byte(v), &x)

@@ -266,6 +266,32 @@
       },
       "description": "The company's own containers (ADR 0026). They can also be added on the Apps page."
     },
+    "waf": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The web application firewall in front of the web services and the own apps (ADR 0035). It can also be changed on the Apps page.",
+      "properties": {
+        "mode": {
+          "enum": [
+            "block",
+            "detect",
+            "off"
+          ],
+          "description": "block (default) stops what looks like an attack, detect only logs it, and off takes the firewall away."
+        },
+        "apps": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "block",
+              "detect",
+              "off"
+            ]
+          },
+          "description": "Services (id, chatt, valv, git, cccp, intranet) and own apps with another mode than the rest. cccp is detect by default."
+        }
+      }
+    },
     "groups": {
       "type": "array",
       "items": {
@@ -379,7 +405,8 @@
               "sambaad",
               "klienthantering",
               "windeploy",
-              "intranet"
+              "intranet",
+              "waf"
             ]
           }
         }
