@@ -41,6 +41,7 @@ Background: [ADR 0003](../adr/0003-windows-anslutning.md) and [ADR 0008](../adr/
 - **Windows 11 (English, needs a licence)**: ordinary Windows 11 Pro in English (en-GB); keyboard, formats and time zone are still Swedish. Each computer needs a licence to activate. The link is fetched from Microsoft's download page the same way the Fido script does it, and this can stop working when Microsoft changes the page or blocks the download.
 - **Windows 11 Enterprise Evaluation (English, 90 days)**: from Microsoft's Evaluation Center, in English (en-GB). Needs no licence but stops working 90 days after installation. An emergency solution, not for production.
 - **No, I will provide the ISO myself**: see the next question.
+- **Skip, no Windows computers are installed now**: the plan goes on without Windows media.
 
 If the download fails, the next question is asked anyway so you can provide the ISO yourself.
 

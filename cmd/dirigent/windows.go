@@ -40,7 +40,8 @@ import (
 const (
 	joinSamba = "Samba AD"
 	joinEntra = "Entra ID"
-	// skipMedia means no Windows computers are installed now.
+	// skipMedia as the answer to where the ISO is means no Windows computers
+	// are installed now, like dlSkip.
 	skipMedia = "skip"
 )
 
@@ -49,6 +50,7 @@ const (
 	dlWindows11 = "Windows 11 (English, needs a licence)"
 	dlEval      = "Windows 11 Enterprise Evaluation (English, 90 days)"
 	dlOwn       = "No, I will provide the ISO myself"
+	dlSkip      = "Skip, no Windows computers are installed now"
 )
 
 // sambaImageDefault is the Samba image for sambaad and windeploy. It can be
@@ -409,6 +411,9 @@ func (env *Env) clientPolicy(ctx context.Context) (clientapi.Policy, error) {
 	return p, nil
 }
 
+// noWindowsNow is what the media step says when the technician skipped it.
+const noWindowsNow = "No Windows computers are installed now."
+
 func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
@@ -418,13 +423,17 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 		Help: "The host downloads the ISO (6–7 GB) itself, so it needs internet. " +
 			"Ordinary Windows 11 is in English (keyboard and formats become Swedish) and needs a licence per computer to activate; the link is fetched from Microsoft's download page, and that can stop working when Microsoft changes the page. " +
 			"Windows 11 Enterprise Evaluation is also in English and needs no licence but stops working after 90 days: an emergency solution, not for production. " +
-			"Choose \"" + dlOwn + "\" to paste a link or give an ISO on a USB stick.",
-		Choices: []string{dlWindows11, dlEval, dlOwn}})
+			"Choose \"" + dlOwn + "\" to paste a link or give an ISO on a USB stick, " +
+			"or \"" + dlSkip + "\" to go on without Windows media.",
+		Choices: []string{dlWindows11, dlEval, dlOwn, dlSkip}})
 	if err != nil {
 		return err
 	}
 	src, note := "", ""
 	switch dl {
+	case dlSkip:
+		sc.Progress(1, noWindowsNow)
+		return nil
 	case dlWindows11:
 		src = winmedia.SourceWindows11
 	case dlEval:
@@ -459,7 +468,7 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	src = strings.TrimSpace(src)
 	if src == skipMedia {
-		sc.Progress(1, "No Windows computers are installed now.")
+		sc.Progress(1, noWindowsNow)
 		return nil
 	}
 	st, err := prepareMedia(ctx, sc, s.Client, src, 0, 1)

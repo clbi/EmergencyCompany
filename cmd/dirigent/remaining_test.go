@@ -100,6 +100,12 @@ func TestRemainingFollowsThePlan(t *testing.T) {
 	if _, ok := got["windows-media"]; !ok {
 		t.Error("the skipped Windows media is not listed")
 	}
+	answers["windows.download"] = dlSkip
+	delete(answers, "windows.media")
+	got = getRemaining(t, h)
+	if _, ok := got["windows-media"]; !ok {
+		t.Error("the Windows media skipped in the list is not listed")
+	}
 	answers["wifi.ssid"] = "Contoso"
 	if got = getRemaining(t, h); !strings.Contains(got["wifi"].Help, "10.20.0.1,") || !strings.Contains(got["wifi"].Help, `"Contoso"`) {
 		t.Errorf("wifi = %+v", got["wifi"])
