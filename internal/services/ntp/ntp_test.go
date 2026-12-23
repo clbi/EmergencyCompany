@@ -45,6 +45,11 @@ func TestServeAnswersClient(t *testing.T) {
 	if d := got.Sub(fixed); d < -time.Millisecond || d > time.Millisecond {
 		t.Fatalf("tid %v, ville %v", got, fixed)
 	}
+	qctx, qcancel := context.WithTimeout(ctx, 2*time.Second)
+	defer qcancel()
+	if got, err := Query(qctx, pc.LocalAddr().String()); err != nil || got.Sub(fixed).Abs() > time.Millisecond {
+		t.Fatalf("Query: %v %v", got, err)
+	}
 }
 
 func TestIgnoresNonClientPackets(t *testing.T) {

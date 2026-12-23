@@ -43,6 +43,8 @@ The conductor looks for hosts on the network. The step shows "looking for hosts 
 
 The **Internet** page tests the internet connection from a card on the host, also before you have answered. Use it if you are unsure which card is WAN; a card without a cable is marked *no cable* in the question.
 
+The **Network** page shows a map of what has been built so far: the internet, the router, the hosts and every service, with the address of each and whether the conductor reaches it.
+
 If the host has only one card the step fails with "the router needs two". Plug in a USB network adapter, restart the host and press **Try again**.
 
 After that **DNS**, **Time server (NTP)**, **User directory (LDAP)** and **DHCP** start without questions. The step **The network is ready** says which addresses the computers get.

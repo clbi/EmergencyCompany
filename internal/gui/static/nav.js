@@ -8,6 +8,7 @@
     "./": ["M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10", "Follow the rebuild step by step, and answer the questions it asks."],
     "users.html": ["M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c.4-4 3-6 6.5-6s6.1 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.2M18 14.5c2 .8 3.2 2.7 3.5 5.5", "Create accounts and groups, import from CSV, and set up phones."],
     "datorer.html": ["M3 5h18v11H3zM9 20h6M12 16v4", "See the hosts and the computers, read logs, add a host and choose programs for Windows."],
+    "network.html": ["M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4", "See every part of the network, its address and whether it answers."],
     "internet.html": ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18", "Test the internet connection, and get help when it does not work."],
     "apps.html": ["M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6", "Run the company's own apps, or add a ready-made one."],
     "exportpaket.html": ["M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8", "Load what was collected from the old environment, and the crisis documents."],

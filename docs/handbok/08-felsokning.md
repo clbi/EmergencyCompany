@@ -34,6 +34,8 @@ The error messages of the conductor and the installer are in English.
 
 **Internet doesn't work?** Open the **Internet** page and press **Test the connection**. It tests from the host's WAN card and outwards (cable, address, the provider's router, the internet, DNS, web pages, certificates, the clock) and, when the router is running, also through the router as the computers do. Start with the first check that failed and follow *What to try*. The test changes nothing and works as soon as the host is paired.
 
+**Which part doesn't answer?** Open the **Network** page. The map shows the address of every part and tries it again every 15 seconds. What is wrong is listed above the map; begin with the first line, since a router or host that is down takes its services with it. Press a part to see its name in the DNS, the port that was tried and the network cards. The conductor tries from its own place in the network, so a computer behind a broken cable or switch can still have trouble when everything is green.
+
 | Symptom | Cause and remedy |
 |---|---|
 | "the router needs two" | The host has only one card. Plug in a USB network adapter, restart the host, **Try again**. |

@@ -279,7 +279,7 @@ func (env *Env) wafStep(ctx context.Context, sc *plan.StepContext) error {
 		return env.removeWAF(ctx, sc, s, router)
 	}
 	// An environment from before the WAF does not have its address yet.
-	if s.Host == s.RouterHost && !hasAddress(s.Info.Interfaces, s.Svc(conductor.SvcWAF)) {
+	if s.Host == s.RouterHost && !holdsAddress(s.Info.Interfaces, s.Svc(conductor.SvcWAF)) {
 		sc.Progress(0.05, "adding the address "+s.Svc(conductor.SvcWAF)+" to the router")
 		if err := env.deployFirewall(ctx, sc, router); err != nil {
 			return err
@@ -412,7 +412,7 @@ func (env *Env) syncGuards(ctx context.Context, s *conductor.Site) error {
 	return errors.Join(errs...)
 }
 
-func hasAddress(ifs []agentapi.Interface, ip string) bool {
+func holdsAddress(ifs []agentapi.Interface, ip string) bool {
 	return slices.ContainsFunc(ifs, func(i agentapi.Interface) bool {
 		return slices.ContainsFunc(i.Addresses, func(a string) bool { return strings.HasPrefix(a, ip+"/") })
 	})
