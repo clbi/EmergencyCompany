@@ -242,6 +242,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	internetAPI := auth.Wrap(env.internetAPI(newLANProbe()))
 	mux.Handle("/api/internet", internetAPI)
 	mux.Handle("/api/internet/", internetAPI)
+	mux.Handle("GET /api/network/map", auth.Wrap(env.networkMapAPI(newMapProbe(env))))
 	updatesAPI := auth.Wrap(env.Updates.api(ctx, auth.User))
 	mux.Handle("/api/updates", updatesAPI)
 	mux.Handle("/api/updates/", updatesAPI)

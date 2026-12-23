@@ -123,3 +123,27 @@ button.small { font-size:.8rem; padding:.1rem .5rem; white-space:nowrap; }
 nav .badge { font-size:.75rem; font-weight:600; padding:.05rem .4rem; border-radius:.6rem; background:var(--run); color:white; }
 #confirm { margin:.75rem 0 0; }
 #confirm p { margin-top:0; }
+/* The network map (ADR 0034): a line from the internet down to the company network, with its parts on branches. */
+.map { --line:color-mix(in srgb, CanvasText 30%, Canvas); margin-top:1rem; }
+.map-node { background:Canvas; border:1px solid var(--line); border-left:.3rem solid var(--muted); border-radius:.5rem; }
+.map-node.ok { border-left-color:var(--ok); } .map-node.warning { border-left-color:var(--ask); } .map-node.failed { border-left-color:var(--fail); }
+.map-node > summary { display:flex; flex-wrap:wrap; align-items:center; gap:.1rem .5rem; padding:.45rem .7rem; cursor:pointer; list-style:none; }
+.map-node > summary::-webkit-details-marker { display:none; }
+.map-node > dl { padding:.25rem .7rem .6rem; font-size:.9rem; }
+.map-name { font-weight:600; max-width:calc(100% - 1.75rem); }
+.map-addr { margin-left:auto; font-size:.9rem; }
+.map-mark { display:inline-grid; place-items:center; flex:none; width:1.25rem; height:1.25rem; border-radius:50%; font-size:.75rem; font-weight:700; color:white; background:var(--muted); }
+.map-mark.ok { background:var(--ok); } .map-mark.warning { background:var(--ask); } .map-mark.failed { background:var(--fail); }
+.map-link { margin-left:1.5rem; border-left:3px solid var(--line); padding:.5rem .8rem; min-height:2rem; font-size:.85rem; color:var(--muted); }
+.map-link.ok { border-color:var(--ok); } .map-link.warning { border-color:var(--ask); } .map-link.failed { border-color:var(--fail); border-left-style:dashed; }
+.map-bus { display:flex; flex-wrap:wrap; align-items:baseline; gap:.1rem .75rem; padding:.45rem .7rem; border-radius:.5rem; background:color-mix(in srgb, var(--run) 14%, Canvas); }
+.map-lan > .map-part { position:relative; margin-left:1.5rem; padding:.75rem 0 0 1.5rem; }
+.map-lan > .map-part::before { content:""; position:absolute; left:0; top:0; bottom:0; border-left:3px solid var(--line); }
+.map-lan > .map-part:last-child::before { bottom:auto; height:2rem; }
+.map-lan > .map-part::after { content:""; position:absolute; left:0; top:1.9rem; width:1.5rem; border-top:3px solid var(--line); }
+.map-inside { border:1px solid var(--line); border-top:0; border-radius:0 0 .5rem .5rem; margin:0 .6rem; padding:.1rem .75rem .75rem; }
+.map-inside h3 { font-size:.85rem; color:var(--muted); margin:.6rem 0 .4rem; }
+.map-services { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap:.5rem; align-items:start; }
+.map-problems { list-style:none; padding:0; margin:.5rem 0; display:grid; gap:.35rem; font-size:.9rem; }
+.map-problems li { display:flex; gap:.5rem; overflow-wrap:anywhere; }
+.map-problems li > span:last-child { min-width:0; }

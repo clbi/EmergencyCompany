@@ -514,6 +514,7 @@ def main():
     internet_test()
     client(pw)
     own_apps()
+    network_map()
     secrets = browser(pw)
     wifi(pw, secrets.get("wifi-radius", ""))
     internet()
@@ -647,6 +648,22 @@ def demo(*args, netns="ec-cli"):
     """Asks the app demo as Anna's computer does, trusting only the company's CA."""
     rc, out = curl("--cacert", f"{W}/ca.crt", *args[:-1], f"https://demo.{DOMAIN}{args[-1]}", netns=netns)
     return out if rc == 0 else f"curl {rc}: {out}"
+
+
+def network_map():
+    step("the Network page: every part has its address and is reached")
+    m = api("GET", "/api/network/map")
+    r = m.get("router") or {}
+    check(r.get("state") == "ok" and r.get("lan") == ROUTER and r.get("wan"), f"the router on the map: {r}")
+    check(not m.get("warning"), f"the map has no warning: {m.get('warning')}")
+    # Whether the internet is reached depends on the world outside the test.
+    info(f"internet on the map: {m['internet']}")
+    services = [s for h in m["hosts"] for s in h["services"]]
+    for x in m["hosts"] + services:
+        check(x["state"] == "ok", f"{x['name']} {x.get('addr', '')} is {x['state']}: {x.get('detail', '')}")
+    got = {s["workload"] for s in services}
+    want = {"dns", "dhcp", "ntp", "ldap", "idp", "valv", "vpn", "pki", "socd", "app-demo"}
+    check(want <= got, f"the map shows {', '.join(sorted(got))}")
 
 
 def own_apps():

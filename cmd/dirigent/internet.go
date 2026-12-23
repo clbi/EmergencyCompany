@@ -58,6 +58,23 @@ func newLANProbe() *lanProbe {
 	}
 }
 
+// internet tries the public addresses at once. One that answers is enough.
+func (p *lanProbe) internet(ctx context.Context) error {
+	errc := make(chan error, len(nettest.PublicAddresses))
+	ctx, cancel := context.WithTimeout(ctx, internetAttemptTimeout)
+	defer cancel()
+	for _, a := range nettest.PublicAddresses {
+		go func() { errc <- p.dial(ctx, a) }()
+	}
+	var err error
+	for range nettest.PublicAddresses {
+		if err = <-errc; err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
 type internetCard struct {
 	Name  string `json:"name"`
 	Label string `json:"label"`
@@ -234,19 +251,10 @@ func (env *Env) testThroughRouter(ctx context.Context, p *lanProbe, ch *agentapi
 			"The conductor needs the router's address (.1) as gateway and DNS for Microsoft 365 and new versions. They are entered when it is installed."}
 		return
 	}
-	// One that answers is enough.
-	errc := make(chan error, len(nettest.PublicAddresses))
-	dctx, cancel := context.WithTimeout(ctx, internetAttemptTimeout)
-	defer cancel()
-	for _, a := range nettest.PublicAddresses {
-		go func() { errc <- p.dial(dctx, a) }()
-	}
-	var err error
-	for range nettest.PublicAddresses {
-		if err = <-errc; err == nil {
-			ch.Detail = "the conductor reaches the internet through the router, as the company's computers do"
-			return
-		}
+	err := p.internet(ctx)
+	if err == nil {
+		ch.Detail = "the conductor reaches the internet through the router, as the company's computers do"
+		return
 	}
 	ch.State = agentapi.CheckFailed
 	ch.Detail = fmt.Sprintf("the host reaches the internet but the conductor does not, through the gateway %s: %v", routes[0].Gateway, err)

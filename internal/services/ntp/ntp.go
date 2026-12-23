@@ -109,3 +109,31 @@ func Response(req []byte, recv time.Time, now func() time.Time, stratum uint8) (
 	binary.BigEndian.PutUint64(resp[40:48], toNTP(now()))
 	return resp, true
 }
+
+// Query asks the time server on addr (host:port) for the time, to see that
+// it answers.
+func Query(ctx context.Context, addr string) (time.Time, error) {
+	var d net.Dialer
+	c, err := d.DialContext(ctx, "udp", addr)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer func() { _ = c.Close() }()
+	if t, ok := ctx.Deadline(); ok {
+		_ = c.SetDeadline(t)
+	}
+	req := make([]byte, 48)
+	req[0] = 4<<3 | 3 // version 4, mode client
+	if _, err := c.Write(req); err != nil {
+		return time.Time{}, err
+	}
+	buf := make([]byte, 512)
+	n, err := c.Read(buf)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if n < 48 || buf[0]&0x7 != 4 {
+		return time.Time{}, errors.New("not an NTP answer")
+	}
+	return FromNTP(binary.BigEndian.Uint64(buf[40:48])), nil
+}
