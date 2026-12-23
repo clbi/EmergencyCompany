@@ -11,6 +11,7 @@ The addresses follow from the network the technician chose (the router .1, the s
 - The conductor has a page **Network** with a map: the internet, the router with its address on both sides, the company network, and on it the conductor, the hosts with their services and own apps, hosts that are not paired, and the computers in client management.
 - The conductor makes the map when the page asks for it (`GET /api/network/map`) and saves nothing, since addresses can be changed. The page asks every 15 seconds, but not from a hidden tab.
 - A part is *reached* when the host says that its workloads run **and** the service answers the conductor on its address: a TLS handshake checked against the company CA, a DNS or NTP question, a page from an own app through its proxy, or a TCP connection. A certificate that is not accepted is a warning.
+- A service that answers on its address is still not reached if the company's DNS lacks its name or sends it to the wrong address, since people only use the names. The conductor's own machine is also tried, see [ADR 0037](0037-names-on-the-conductor.md).
 - The TLS handshake is completed and closed in order, so that the services do not log an error for each attempt.
 - DHCP, RADIUS and the receiver for collected packages are not tried over the network; the map says that they run according to the host. The computers are not tried either, only when they last checked in.
 - A service that is on no host is shown as missing only when its step has deployed it. What the company has not chosen is left out.

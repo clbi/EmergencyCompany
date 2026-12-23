@@ -27,6 +27,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/httpjson"
+	"github.com/clbi/emergencycompany/internal/nettest"
 	"github.com/clbi/emergencycompany/internal/services/mail"
 	"github.com/clbi/emergencycompany/internal/services/ntp"
 )
@@ -149,10 +150,15 @@ type mapProbe struct {
 	tls func(ctx context.Context, addr string, c *tls.Config) error
 	ntp func(ctx context.Context, addr string) error
 	app func(ctx context.Context, hostIP, domain string, a company.App) error
+	// own asks as the programs on the conductor's machine do.
+	own func(ctx context.Context, name string) ([]netip.Addr, error)
 }
 
 func newMapProbe(env *Env) *mapProbe {
 	return &mapProbe{lanProbe: newLANProbe(), tls: probeTLS, app: env.askApp,
+		own: func(ctx context.Context, name string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip4", name+".")
+		},
 		ntp: func(ctx context.Context, addr string) error { _, err := ntp.Query(ctx, addr); return err }}
 }
 
@@ -308,6 +314,7 @@ func (env *Env) mapView(ctx context.Context, p *mapProbe) networkMap {
 	if len(answers) > 0 {
 		v.Router = env.mapRouter(answers[0], plan)
 	}
+	inParallel(&wg, func() { v.Conductor.reach = env.mapOwnNames(ctx, p, plan, domain) })
 	inParallel(&wg, func() { v.Internet = env.mapInternet(ctx, p, answers, v.Router) })
 
 	v.Hosts = env.mapHosts(ctx, p, answers, v.Router, plan, domain)
@@ -514,7 +521,7 @@ func (env *Env) mapHosts(ctx context.Context, p *mapProbe, answers []hostAnswer,
 			continue // the apps step says that its host is not paired
 		}
 		known[answers[i].host.Name+"/"+appWorkload(app.Name)] = true
-		out[i].Services = append(out[i].Services, env.mapApp(ctx, p, app, answers[i], domain))
+		out[i].Services = append(out[i].Services, env.mapApp(ctx, p, app, answers[i], plan, domain))
 	}
 	for i, a := range answers {
 		var rest []mapService
@@ -653,7 +660,11 @@ func (env *Env) builtIn(ctx context.Context, p *mapProbe, sv shownService, a hos
 		var err error
 		switch sv.try {
 		case tryDNS:
-			_, err = p.lookup(ctx, s.Addr, s.DNS)
+			if _, err = p.lookup(ctx, s.Addr, s.DNS); err == nil {
+				if _, err := p.lookup(ctx, s.Addr, nettest.LookupName); err != nil {
+					return reach{reachWarning, "finds the company's names but not names on the internet: " + err.Error() + ". The Internet page tests the way out step by step"}
+				}
+			}
 		case tryNTP:
 			err = p.ntp(ctx, addr)
 		case tryTCP:
@@ -665,9 +676,49 @@ func (env *Env) builtIn(ctx context.Context, p *mapProbe, sv shownService, a hos
 			}
 			err = p.tls(ctx, addr, c)
 		}
-		return answered(a, s, err)
+		want := s.Addr
+		if plan != nil && slices.Contains(company.WAFServices, string(sv.service)) && env.wafActive() {
+			want = plan.Services[conductor.SvcWAF].String()
+		}
+		return env.named(ctx, p, plan, s, want, answered(a, s, err))
 	}
 	return s
+}
+
+// named adds to a service that answers on its address whether the company's DNS
+// has its name, which is what people use. want is the address the name goes to.
+// When the DNS does not answer at all, that shows on the DNS itself.
+func (env *Env) named(ctx context.Context, p *mapProbe, plan *conductor.AddressPlan, s mapService, want string, r reach) reach {
+	if r.State == reachFailed || plan == nil || s.DNS == "" || !env.stepDone("dns") {
+		return r
+	}
+	const again = ". Run the step DNS again on the Plan page"
+	got, err := p.lookup(ctx, plan.Router.String(), s.DNS)
+	switch {
+	case errors.Is(err, nettest.ErrNoAddress):
+		return reach{reachFailed, "answers on " + s.Addr + ", but the name " + s.DNS + " is not in the company's DNS, so nobody finds it" + again}
+	case err == nil && !slices.ContainsFunc(got, func(a netip.Addr) bool { return a.String() == want }):
+		return reach{reachFailed, fmt.Sprintf("answers on %s, but the company's DNS says that %s is %v and not %s%s", s.Addr, s.DNS, got, want, again)}
+	}
+	return r
+}
+
+// mapOwnNames is whether the conductor's own machine finds the company's
+// names, which the links on its screen need (ADR 0037).
+func (env *Env) mapOwnNames(ctx context.Context, p *mapProbe, plan *conductor.AddressPlan, domain string) reach {
+	if plan == nil || domain == "" || !env.stepDone("dns") {
+		return reach{State: reachOK}
+	}
+	ctx, cancel := context.WithTimeout(ctx, mapProbeTimeout)
+	defer cancel()
+	name := "dns." + domain
+	if got, err := p.own(ctx, name); err != nil || !slices.Contains(got, plan.Router) {
+		if _, err := p.lookup(ctx, plan.Router.String(), name); err != nil {
+			return reach{State: reachOK} // the fault is in the DNS, which says so itself
+		}
+		return reach{reachWarning, "this machine does not find the company's names, so the links to the services do not work on its own screen. They work on computers that get their address from the company network. Restart the conductor to set it up again"}
+	}
+	return reach{reachOK, "finds the company's names"}
 }
 
 // untried is for what the conductor has no way of trying.
@@ -709,7 +760,7 @@ func (env *Env) mapTLS(name string) (*tls.Config, error) {
 }
 
 // mapApp is one of the company's own apps (ADR 0026), on its host's address.
-func (env *Env) mapApp(ctx context.Context, p *mapProbe, app company.App, a hostAnswer, domain string) mapService {
+func (env *Env) mapApp(ctx context.Context, p *mapProbe, app company.App, a hostAnswer, plan *conductor.AddressPlan, domain string) mapService {
 	s := mapService{Name: app.Name, Workload: appWorkload(app.Name), App: true}
 	tcp := 0
 	if app.HasName() {
@@ -729,6 +780,10 @@ func (env *Env) mapApp(ctx context.Context, p *mapProbe, app company.App, a host
 			tcp = app.Ports[0].Port
 		}
 	}
+	want := s.Addr
+	if plan != nil && app.BehindWAF() && env.wafActive() {
+		want = plan.Services[conductor.SvcWAF].String()
+	}
 	s.try = func() reach {
 		if _, ok := a.workloads[s.Workload]; a.workloads != nil && !ok && !env.stepDone(appsStepID) {
 			return reach{reachUnknown, "not deployed yet; see the Apps page"}
@@ -740,9 +795,9 @@ func (env *Env) mapApp(ctx context.Context, p *mapProbe, app company.App, a host
 		defer cancel()
 		switch {
 		case app.Port != 0 && domain != "":
-			return answered(a, s, p.app(ctx, a.ip, domain, app))
+			return env.named(ctx, p, plan, s, want, answered(a, s, p.app(ctx, a.ip, domain, app)))
 		case tcp != 0:
-			return answered(a, s, p.dial(ctx, net.JoinHostPort(a.ip, strconv.Itoa(tcp))))
+			return env.named(ctx, p, plan, s, want, answered(a, s, p.dial(ctx, net.JoinHostPort(a.ip, strconv.Itoa(tcp)))))
 		}
 		return untried(a)
 	}
