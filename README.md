@@ -247,7 +247,7 @@ The whole restore from the USB stick is tested every night in QEMU (see [image/e
 - `cmd/ec-install`: the installer on the USB stick
 - `cmd/ec-klient`: the agent on the Windows, Mac and Linux computers
 - `cmd/ec-export`: guide that takes users, groups, DNS and DHCP out of the company's existing environment in advance and collects crisis documents, once or every day by itself (see [docs/export.md](docs/export.md))
-- `cmd/ec-release`: signed releases
+- `cmd/ec-release`: signed releases and their SBOM (`ec-sbom.cdx.json` on every release, see [ADR 0038](docs/adr/0038-sbom.md))
 - `cmd/ec-usb`: writes the latest release to a USB stick from Linux, macOS or Windows (started by the one-liners in [scripts/usb.sh](scripts/usb.sh) and [scripts/usb.ps1](scripts/usb.ps1))
 - `image/`: the USB image
 - `internal/`: shared packages

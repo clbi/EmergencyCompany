@@ -10,6 +10,9 @@ on:
     paths:
       - "image/**"
       - "scripts/hamta-avbilder.sh"
+      - "scripts/sbom.sh"
+      - "internal/sbom/**"
+      - "cmd/ec-release/**"
       - "Makefile"
       - ".github/workflows/image.yml"
 
@@ -31,6 +34,18 @@ jobs:
         run: |
           ls -lh out/
           sudo du -sh out/avbilder
+      - name: SBOM
+        # The same steps as in release.yml (ADR 0038).
+        run: |
+          make usb export BIN=release
+          sudo env "PATH=$PATH" make sbom
+          jq -r '.components[] | select(.type == "container" or .type == "application") | "\(.name) \(.version // "")"' release/ec-sbom.cdx.json
+          df -h .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: release/ec-sbom.cdx.json
+          retention-days: 14
       - name: Packa
         run: sudo zstd -T0 -10 out/emergencycompany.raw -o emergencycompany.raw.zst
       - uses: actions/upload-artifact@v4

@@ -14,7 +14,7 @@ An image built locally does not look for newer versions, since it lacks the rele
 
 ## Releases
 
-The Release workflow builds the image every night if `main` has changed, and otherwise once a week so that Ubuntu's security updates and new container images are included. Each release on the [releases page](https://github.com/clbi/EmergencyCompany/releases) has the image in parts (`emergencycompany.raw.zst.00`, `.01` …), the programs (`ec-program-linux-amd64.tar.zst`), `ec-usb` for Linux, macOS and Windows and a version file (`manifest.json`) signed with the release key. See [ADR 0019](../docs/adr/0019-uppdateringar.md).
+The Release workflow builds the image every night if `main` has changed, and otherwise once a week so that Ubuntu's security updates and new container images are included. Each release on the [releases page](https://github.com/clbi/EmergencyCompany/releases) has the image in parts (`emergencycompany.raw.zst.00`, `.01` …), the programs (`ec-program-linux-amd64.tar.zst`), `ec-usb` for Linux, macOS and Windows an SBOM (`ec-sbom.cdx.json`, see [ADR 0038](../docs/adr/0038-sbom.md)) and a version file (`manifest.json`) signed with the release key. See [ADR 0019](../docs/adr/0019-uppdateringar.md).
 
 ### The release key
 
