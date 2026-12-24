@@ -25,12 +25,13 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# scan NAME SOURCE [flags]: writes $tmp/NAME.json.
+# scan NAME SOURCE [flags]: writes $tmp/NAME.json. The kernel is covered by Ubuntu's
+# packages; Syft would otherwise also list every kernel module, most without a version.
 scan() {
 	name=$1 source=$2
 	shift 2
 	echo "scanning $name"
-	"$syft" scan "$source" -q -o "cyclonedx-json@1.6=$tmp/$name.json" "$@"
+	"$syft" scan "$source" -q --select-catalogers=-linux-kernel-cataloger -o "cyclonedx-json@1.6=$tmp/$name.json" "$@"
 }
 
 # The image: Ubuntu's packages, our programs and the services' root directory.
