@@ -116,6 +116,12 @@ jobs:
           # ec-export, which a company runs in advance (docs/export.md).
           make export BIN=release VERSION=${{ steps.behov.outputs.tagg }}
           ls -lh release
+      - name: SBOM
+        # What the image, the container images and the programs are made of (ADR 0038).
+        if: steps.behov.outputs.bygg == 'ja'
+        run: |
+          sudo env "PATH=$PATH" make sbom VERSION=${{ steps.behov.outputs.tagg }}
+          sudo chown "$(id -u):$(id -g)" release/ec-sbom.cdx.json
       - name: Sign
         if: steps.behov.outputs.bygg == 'ja'
         env:
@@ -125,7 +131,7 @@ jobs:
           scripts/changes.sh ${{ steps.behov.outputs.tagg }} > /tmp/changes.json
           go run ./cmd/ec-release manifest -version ${{ steps.behov.outputs.tagg }} -commit "$GITHUB_SHA" -changes /tmp/changes.json \
             -raw out/emergencycompany.raw -out release \
-            release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst release/ec-karna-linux-amd64.tar.zst release/ec-usb-* release/ec-export-*
+            release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst release/ec-karna-linux-amd64.tar.zst release/ec-usb-* release/ec-export-* release/ec-sbom.cdx.json
           go run ./cmd/ec-release verify -key ${{ steps.pub.outputs.nyckel }} release
           cat release/manifest.json
       - name: Publish
@@ -149,6 +155,8 @@ jobs:
           \`\`\`powershell
           irm https://raw.githubusercontent.com/clbi/EmergencyCompany/main/scripts/usb.ps1 | iex
           \`\`\`
+
+          \`ec-sbom.cdx.json\` lists everything in the release (CycloneDX): Ubuntu's packages, Go modules, container images and our own projects.
           EOF
           # The draft becomes visible only when all files are uploaded.
           gh release create "$TAGG" --target "$GITHUB_SHA" --title "EmergencyCompany $TAGG" \
