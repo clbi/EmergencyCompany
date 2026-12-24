@@ -222,6 +222,49 @@ func TestKeepsRecordsWhenSocdIsDown(t *testing.T) {
 	}
 }
 
+// The timer in Run and the step that sets up socd flush at the same time.
+func TestFlushesAtTheSameTimeSendEverythingOnce(t *testing.T) {
+	p := newPKI(t)
+	srv := startSyslogd(t, p)
+	exp, err := NewExporter(t.TempDir(), "dirigent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := exp.Configure(p.settings(srv.ln.Addr().String())); err != nil {
+		t.Fatal(err)
+	}
+	const flushers, each = 4, 50
+	var wg sync.WaitGroup
+	for i := range flushers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range each {
+				if err := exp.Write(Record{Time: time.Now(), Level: "INFO", Msg: "entry " + strconv.Itoa(i*each+j) + "."}); err != nil {
+					t.Error(err)
+				}
+				if err := exp.Flush(context.Background()); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	waitFor(t, func() bool { return len(srv.got()) >= flushers*each })
+	time.Sleep(100 * time.Millisecond)
+	seen := map[string]bool{}
+	for _, m := range srv.got() {
+		_, msg, _ := strings.Cut(m, " - - - ")
+		if seen[msg] {
+			t.Errorf("sent twice: %s", msg)
+		}
+		seen[msg] = true
+	}
+	if len(seen) != flushers*each {
+		t.Errorf("%d of %d entries arrived", len(seen), flushers*each)
+	}
+}
+
 func TestReconnectsWhenSocdDropsTheConnection(t *testing.T) {
 	p := newPKI(t)
 	srv := startSyslogd(t, p)
