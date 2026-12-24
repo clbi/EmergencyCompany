@@ -730,6 +730,29 @@ def settled():
     return a if a.get("main") and a["main"] == a.get("avstamd") and not running else None
 
 
+def wait_settled(what, timeout):
+    """Waits for settled. Says why if the reconciliation fails or takes too long."""
+    end = time.time() + timeout * SLOW
+    while time.time() < end:
+        if settled():
+            return
+        a = api("GET", "/api/miljo/avstamningar")
+        newest = (a.get("lista") or [{}])[0]
+        if newest.get("tillstand") in ("failed", "rejected") and newest.get("commit") == a.get("main"):
+            break
+        time.sleep(2)
+    a = api("GET", "/api/miljo/avstamningar")
+    info(f"main {a.get('main')}, reconciled {a.get('avstamd')}")
+    for x in (a.get("lista") or [])[:3]:
+        info(f"reconciliation {x.get('commit')} ({x.get('rubrik')}): {x.get('tillstand')} {x.get('steg')} {x.get('fel', '')}")
+    conductor_log()
+    for s in api("GET", "/api/steps"):
+        if s["state"] != "done":
+            info(f"{s['state']:10} {s['title']}: {s.get('error') or s.get('message') or ''}")
+            service_logs(s["id"])
+    fail(f"{what}: the reconciliation did not finish")
+
+
 def settled_and_quiet(quiet=10):
     """settled, with main unchanged for a while. The conductor commits what the
     plan changed shortly after a step is done, so right after the plan the last
@@ -785,7 +808,7 @@ def own_apps():
         api("PUT", f"/api/apps/app/{name}", app)
     for template, name in READY_MADE.items():
         api("POST", f"/api/apps/templates/{template}", {"name": name, "admin": ANNA_MAIL})
-    wait_for(settled, "the apps are deployed", 1200)
+    wait_settled("the apps are deployed", 1200)
     v = api("GET", "/api/apps")
     states = {a["name"]: a["state"] for a in v["apps"]}
     ok = check(v["step"]["state"] == "done" and set(states.values()) == {"running"} and
@@ -836,11 +859,11 @@ def waf():
     check(rc != 0 and out == "000", f"the sign-in service cannot be reached past the firewall: curl {rc}, {out}")
 
     api("PUT", "/api/apps/waf/demo", {"mode": "off"})
-    wait_for(settled, "the app's protection is turned off", 600)
+    wait_settled("the app's protection is turned off", 600)
     out = demo(*code, attack)
     check(out != "403", f"without protection the app gets the request: {out}")
     api("PUT", "/api/apps/waf/demo", {"mode": ""})
-    wait_for(settled, "the app's protection is back", 600)
+    wait_settled("the app's protection is back", 600)
     out = demo(*code, attack)
     check(out == "403", f"the attack is stopped again: {out}")
 
@@ -849,7 +872,7 @@ def remove_apps():
     step("the company's own apps are removed")
     for app in api("GET", "/api/apps")["apps"]:
         api("DELETE", f"/api/apps/app/{app['name']}")
-    wait_for(settled, "the apps are removed", 600)
+    wait_settled("the apps are removed", 600)
     left = [w["name"] for h in api("GET", "/api/datorer").get("hosts") or [] for w in h.get("workloads") or []
             if w["name"].startswith("app")]
     check(not left, f"no app is left on the host: {left}")
