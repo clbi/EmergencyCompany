@@ -134,6 +134,12 @@ func (c *Client) Update(ctx context.Context, name string) (WorkloadStatus, error
 	return s, err
 }
 
+// SecurityUpdates asks the host to install its security updates now (ADR 0039).
+// It goes on in the background; Info shows Upgrading until it is done.
+func (c *Client) SecurityUpdates(ctx context.Context) error {
+	return c.do(ctx, http.MethodPost, "/v1/security-updates", nil, nil)
+}
+
 // PullResult is the answer to POST /v1/images/pull.
 type PullResult struct {
 	// Pending are the workloads that have a newer version waiting for a restart.

@@ -282,3 +282,5 @@ body.login::after { background:repeating-linear-gradient(90deg, var(--panel) 0 1
   body:not(.login) { padding:0; } header, .card, #tip { display:none; } .secret { border:none; animation:none; } .secret .actions, .secret p { display:none; }
   body.m365 #users-card { display:block; } body.m365 #users-card .inline, body.m365 #users-card p { display:none; }
 }
+#schedule { align-items:center; }
+.lines { white-space:pre-line; overflow-wrap:anywhere; }

@@ -7,8 +7,9 @@ title: "{{server}} has not had security updates in three days"
 description: >-
   unattended-upgrades has not installed security updates on the machine for
   over three days. Usually it has no internet or does not reach Ubuntu's
-  archive through the router host. The state is on the conductor's Computers
-  page; on the machine, /var/log/unattended-upgrades/ shows what happened.
+  archive through the router host. Press "Look now" on the conductor's Updates
+  page: the machine tries again at once, and the page shows why if it fails.
+  On the machine, /var/log/unattended-upgrades/ shows what happened.
 severity: medium
 tags: [updates]
 where:

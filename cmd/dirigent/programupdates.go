@@ -1,7 +1,7 @@
 package main
 
 // Our programs from the signed release (ADR 0021): the conductor looks
-// for a new release every night and fetches it. In the maintenance window
+// for a new release (updates.go says when) and fetches it. In the maintenance window
 // the hosts get the programs one at a time, then the services are restarted with the new
 // ec-svc and last the conductor updates itself.
 
@@ -17,10 +17,6 @@ import (
 	"github.com/clbi/emergencycompany/internal/release"
 	"github.com/clbi/emergencycompany/internal/version"
 )
-
-// programHour is when the conductor looks for a new release, after the night's
-// security updates.
-const programHour = 4
 
 // programUpdates is the fetched release.
 type programUpdates struct {
@@ -63,36 +59,8 @@ func (p *programUpdates) load() (*release.Manifest, string) {
 	return m, kernelOf(b)
 }
 
-// Run looks for a new release a quarter of an hour after start and then every night.
-func (p *programUpdates) Run(ctx context.Context) {
-	wait := 15 * time.Minute
-	for {
-		t := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return
-		case <-t.C:
-		}
-		p.Check(ctx)
-		now := time.Now()
-		next := time.Date(now.Year(), now.Month(), now.Day(), programHour, 15, 0, 0, now.Location())
-		if !next.After(now) {
-			next = next.AddDate(0, 0, 1)
-		}
-		wait = time.Until(next)
-	}
-}
-
-// Check fetches the latest release if it is newer than the conductor. It waits
-// for an ongoing update.
-func (p *programUpdates) Check(ctx context.Context) {
-	p.use.Lock()
-	defer p.use.Unlock()
-	p.check(ctx)
-}
-
-// check is Check for the one that already holds use.
+// check fetches the latest release if it is newer than the conductor. The caller
+// holds use.
 func (p *programUpdates) check(ctx context.Context) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()

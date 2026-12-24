@@ -22,6 +22,8 @@ const (
 	refreshStamp   = "var/lib/apt/periodic/update-success-stamp"
 	rebootRequired = "run/reboot-required"
 	rebootPkgs     = "run/reboot-required.pkgs"
+	// installed is written by the installer and not changed after that.
+	installed = "etc/emergencycompany/roll"
 	// kernelRunning is the running kernel, and kernelInstalled the latest
 	// that installera-karna has put in place (issue #146).
 	kernelRunning   = "proc/sys/kernel/osrelease"
@@ -40,6 +42,9 @@ func Read(root string) agentapi.UpdateStatus {
 	}
 	if fi, err := os.Stat(p(refreshStamp)); err == nil {
 		s.LastRefresh = fi.ModTime().UTC()
+	}
+	if fi, err := os.Stat(p(installed)); err == nil {
+		s.Installed = fi.ModTime().UTC()
 	}
 	if b, err := os.ReadFile(p(kernelRunning)); err == nil {
 		s.Kernel = strings.TrimSpace(string(b))
@@ -63,12 +68,17 @@ func Read(root string) agentapi.UpdateStatus {
 
 // Stale says whether the machine should have installed security updates but
 // has not done so within max (ADR 0021: three days). A machine without apt is
-// not too old here; it is shown separately.
+// not too old here; it is shown separately. A machine that has not had its first
+// updates yet counts from when it was installed.
 func Stale(s agentapi.UpdateStatus, now time.Time, max time.Duration) bool {
 	if !s.Apt {
 		return false
 	}
-	return s.LastUpgrade.IsZero() || now.Sub(s.LastUpgrade) > max
+	last := s.LastUpgrade
+	if last.IsZero() {
+		last = s.Installed
+	}
+	return last.IsZero() || now.Sub(last) > max
 }
 
 // Reboot restarts the machine in a little while, so that whoever asked for the

@@ -95,8 +95,10 @@ function workloadRow(h, w) {
 function updatesFacts(u, maintenance, ask) {
   if (!u) return [];
   if (!u.apt) return [el("dt", {}, "Updates"), el("dd", { class: "err" }, "installed from an older USB stick without apt; reinstall to get security updates")];
-  const old = !u.lastUpgrade || Date.now() - new Date(u.lastUpgrade) > 72 * 3600000;
-  const out = [el("dt", {}, "Updates"), el("dd", { class: old ? "err" : "" }, "security updates " + (u.lastUpgrade ? when(u.lastUpgrade) : "never installed") + (old ? " (too old, test the connection on the Internet page)" : ""))];
+  // A new machine counts from when it was installed (ADR 0039).
+  const since = u.lastUpgrade || u.installed;
+  const old = !since || Date.now() - new Date(since) > 72 * 3600000;
+  const out = [el("dt", {}, "Updates"), el("dd", { class: old ? "err" : "" }, "security updates " + (u.lastUpgrade ? when(u.lastUpgrade) : "not installed yet") + (old ? " (too old, see the Updates page)" : ""))];
   if (u.pendingWorkloads && u.pendingWorkloads.length) {
     const at = maintenance ? new Date(maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
     out.push(el("dt", {}, "New version"), el("dd", {}, `${u.pendingWorkloads.join(", ")} ${ask ? "wait for your approval on the Updates page" : "restart " + at}`));

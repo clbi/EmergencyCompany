@@ -70,6 +70,11 @@ type Exporter struct {
 	settings *Settings
 	tls      *tls.Config
 
+	// flushMu lets one flush at a time use the sending file: the timer in Run
+	// and the steps that flush at once would otherwise remove it for each
+	// other, and send entries twice or lose them.
+	flushMu sync.Mutex
+
 	// send keeps the connection to socd open between rounds, so that
 	// socd does not log a new connection every ten seconds.
 	sendMu sync.Mutex
@@ -191,6 +196,8 @@ func (e *Exporter) Write(r Record) error {
 // Flush sends everything that has been buffered. On error, what did not arrive remains
 // until the next attempt. Without settings Flush does nothing.
 func (e *Exporter) Flush(ctx context.Context) error {
+	e.flushMu.Lock()
+	defer e.flushMu.Unlock()
 	for {
 		more, err := e.flushOnce(ctx)
 		if err != nil || !more {

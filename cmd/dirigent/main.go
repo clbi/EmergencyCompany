@@ -125,7 +125,12 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		env.CCCP = cccpscan.StartLocal(ctx, filepath.Join(stateDir, "cccp"), cccpTool, log)
 	}
 
-	env.LocalUpdates = func() agentapi.UpdateStatus { return osupdate.Read("/") }
+	upgrader := &osupdate.Upgrader{Log: log}
+	env.LocalUpdates = func() agentapi.UpdateStatus {
+		s := osupdate.Read("/")
+		upgrader.Status(&s)
+		return s
+	}
 	env.Restart = func() {
 		// systemd starts the conductor again (Restart=always).
 		log.Info("the conductor restarts")
@@ -138,10 +143,14 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	// New programs from the release and restarts after security updates on
 	// Sundays at 05.00 (ADR 0021).
 	env.Programs = newProgramUpdates(stateDir, log)
-	go env.Programs.Run(ctx)
 	maint := newMaintenance(env, log)
 	env.Updates = newUpdater(env, maint, log)
+	if sm == nil {
+		// Otherwise the host agent on the same machine installs them.
+		env.Updates.upgradeSelf = upgrader.Start
+	}
 	go maint.Run(ctx)
+	go env.Updates.Run(ctx)
 
 	eng, err := plan.New(Steps(env), oldAnswersStore{plan.FileStore{Path: filepath.Join(stateDir, "plan.json")}}, log)
 	if err != nil {

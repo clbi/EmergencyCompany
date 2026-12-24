@@ -2,7 +2,7 @@
 
 Status: decided. Claes: "Sen så behöver vi ju hålla allt uppdaterat när det är igång och kör både server side och på klienterna." ("Then we of course need to keep everything updated once it's up and running, both server side and on the clients.") The details below are assumptions made by Claude.
 
-When new versions are installed can be chosen since [ADR 0033](0033-choosing-when-to-update.md): in the maintenance window as below, only after an approval, or at once.
+When new versions are installed can be chosen since [ADR 0033](0033-choosing-when-to-update.md): in the maintenance window as below, only after an approval, or at once. When to look for them is set on the same page ([ADR 0039](0039-when-to-look-for-updates.md)).
 
 ## Context
 

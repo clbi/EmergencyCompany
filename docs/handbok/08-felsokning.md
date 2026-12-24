@@ -62,6 +62,7 @@ The error messages of the conductor and the installer are in English.
 | "Could not look for new images" on a host | The host has no internet, a registry is down or refuses, or the host agent is older than the conductor and gets the function with the next update. The services keep running as they are. |
 | **Update now** says that the plan is running a step or that a backup is running | Wait until it is done and press again. |
 | "The update stopped before the conductor had …" | The new version didn't start on the conductor and it went back to the previous one, or the power was lost. Read the conductor's log on the Computers page and try **Update now** again. |
+| socd says "{machine} has not had security updates in three days" | Press **Look now** on the **Updates** page. The machine tries again at once, and the reason is shown under *Machines* if it fails. If the machine is often off at 04:00, set another time under *When to look for updates*. |
 | A service "did not start with the new version" | Read its log on the Computers page. |
 
 ## The company's own email

@@ -25,6 +25,28 @@ type ImageUpdater struct {
 	mu      sync.Mutex
 	pending []string
 	checked time.Time
+	// asked is when the conductor last asked for a pull.
+	asked time.Time
+}
+
+// askedFor is how long the conductor's schedule replaces the nightly pull. It
+// asks at least once a week (ADR 0039).
+const askedFor = 8 * 24 * time.Hour
+
+// PullAsked is PullOnce at the conductor's request.
+func (u *ImageUpdater) PullAsked(ctx context.Context) ([]string, error) {
+	u.mu.Lock()
+	u.asked = time.Now()
+	u.mu.Unlock()
+	return u.PullOnce(ctx)
+}
+
+// nightly says whether the host pulls by itself at night: only when the
+// conductor does not ask, for example because it is off.
+func (u *ImageUpdater) nightly() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return time.Since(u.asked) > askedFor
 }
 
 // Run pulls the images every night until ctx is cancelled.
@@ -45,7 +67,9 @@ func (u *ImageUpdater) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		_, _ = u.PullOnce(ctx)
+		if u.nightly() {
+			_, _ = u.PullOnce(ctx)
+		}
 	}
 }
 
