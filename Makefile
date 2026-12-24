@@ -15,7 +15,7 @@ SOCD_GO ?= go1.26.0
 
 # The web application firewall (ADR 0035, github.com/clbi/SelfImprovingWAF) is
 # built from a pinned version with the Go it needs.
-WAF_VERSION ?= b1c2b87fc24a07c43c795a03d84fd148356500d1
+WAF_VERSION ?= b643a6aa0eb997f202b1fe5846c87fbe125741ce
 WAF_GO ?= go1.27.0
 
 # restic backs up the hosts' workloads (ADR 0014). It is put in the
