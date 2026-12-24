@@ -78,6 +78,14 @@ func TestStale(t *testing.T) {
 	if !Stale(Read(root), now, 72*time.Hour) {
 		t.Fatal("apt that never ran should be too old")
 	}
+	touch(t, root, installed, "vard\n", now.Add(-time.Hour))
+	if Stale(Read(root), now, 72*time.Hour) {
+		t.Fatal("a machine installed an hour ago should not be too old")
+	}
+	touch(t, root, installed, "vard\n", now.Add(-4*24*time.Hour))
+	if !Stale(Read(root), now, 72*time.Hour) {
+		t.Fatal("a machine installed four days ago without any updates should be too old")
+	}
 	touch(t, root, upgradeStamp, "", now.Add(-24*time.Hour))
 	if Stale(Read(root), now, 72*time.Hour) {
 		t.Fatal("updated yesterday should not be too old")

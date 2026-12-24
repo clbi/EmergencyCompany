@@ -20,13 +20,37 @@ async function call(method, url, body) {
 
 const when = (t) => new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
+// security says when a machine last installed its security updates.
+function security(s) {
+  if (!s) return el("td", {}, "–");
+  if (!s.apt) return el("td", { class: "err" }, "no apt; reinstall from a new USB stick");
+  const since = s.lastUpgrade || s.installed;
+  const old = !since || Date.now() - new Date(since) > 72 * 3600000;
+  const text = s.upgrading ? "installing now…" : s.lastUpgrade ? when(s.lastUpgrade) : "not yet";
+  return el("td", {}, el("span", { class: old && !s.upgrading ? "err" : "" }, text),
+    s.upgradeError && !s.upgrading ? el("div", { class: "err lines" }, "Failed: " + s.upgradeError) : null);
+}
+
+// The form is filled in once, so that a refresh does not undo what is being changed.
+let scheduleShown = false;
+function renderSchedule(v) {
+  if (!scheduleShown) {
+    scheduleShown = true;
+    $("every").value = v.schedule.every;
+    $("day").value = v.schedule.day;
+    $("at").value = v.schedule.at;
+  }
+  $("day-label").hidden = $("every").value !== "week";
+  $("next-look").textContent = new Date(v.nextLook) > new Date() ? `Next time: ${when(v.nextLook)}.` : "Next time: within a quarter of an hour.";
+}
+
 let timer = null;
 let view = null;
 
 function verdict(v, services) {
   if (v.running) return ["busy", "Updating. The services come back one at a time."];
   if (v.fetching) return ["busy", `Downloading ${v.fetching}. It is about 1 GB, so it can take a while.`];
-  if (v.looking) return ["busy", "Looking for new versions…"];
+  if (v.looking) return ["busy", "Looking for new versions and installing security updates…"];
   const what = [v.available, services ? `new versions of ${services} service${services > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ");
   const reboot = v.reboot || v.hosts.some((h) => h.reboot);
   if (what || reboot) {
@@ -35,7 +59,9 @@ function verdict(v, services) {
     return [waits ? "warning" : "ok", text + (waits ? " Nothing is installed until you say so." : ` Done ${when(v.maintenance)}, or now if you choose to.`)];
   }
   if (v.error) return ["failed", "Could not look for new versions of the programs."];
-  if (!v.checked) return ["", "Not looked for yet. The conductor looks a quarter of an hour after it has started."];
+  if (!v.checked) return ["", "Not looked for yet."];
+  const failed = v.hosts.map((h) => h.security).concat(v.self).some((s) => s && s.upgradeError);
+  if (failed) return ["failed", "No new versions, but security updates failed on a machine. See Machines below."];
   return ["ok", "Everything is up to date."];
 }
 
@@ -83,8 +109,11 @@ function render(v) {
 
   for (const i of document.querySelectorAll("input[name=when]")) i.checked = (i.value === "ask") === v.ask;
 
-  $("hosts").replaceChildren(...v.hosts.map((h) => el("tr", { class: h.online ? "" : "bad" },
+  renderSchedule(v);
+  const self = v.self ? [el("tr", {}, el("td", {}, "The conductor"), el("td", {}, v.version), security(v.self), el("td", {}, v.self.rebootRequired ? "– (waits for a restart)" : "–"))] : [];
+  $("hosts").replaceChildren(...self, ...v.hosts.map((h) => el("tr", { class: h.online ? "" : "bad" },
     el("td", {}, h.name), el("td", {}, h.online ? h.version || "–" : "does not answer"),
+    security(h.security),
     el("td", {}, (h.pending.join(", ") || "–") + (h.reboot ? " (the host waits for a restart)" : ""),
       h.note ? el("div", { class: "err" }, "Could not look for new images: " + h.note) : null))));
   renderLast(v);
@@ -126,6 +155,19 @@ $("now").addEventListener("click", () => { $("confirm").hidden = false; $("confi
 $("cancel").addEventListener("click", () => { $("confirm").hidden = true; });
 $("confirm-now").addEventListener("click", () => { $("confirm").hidden = true; act("POST", "api/updates/now"); });
 $("approve").addEventListener("click", () => act("PUT", "api/updates/choice", { approved: !view.approved }));
+$("every").addEventListener("change", () => { $("day-label").hidden = $("every").value !== "week"; });
+$("schedule").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("schedule-error").textContent = "";
+  try {
+    await call("PUT", "api/updates/schedule", { every: $("every").value, at: $("at").value, day: Number($("day").value) });
+  } catch (e) {
+    $("schedule-error").textContent = e.message;
+    return;
+  }
+  await load();
+  $("next-look").textContent = "Saved. " + $("next-look").textContent;
+});
 for (const i of document.querySelectorAll("input[name=when]")) {
   i.addEventListener("change", () => act("PUT", "api/updates/choice", { ask: i.value === "ask" }));
 }

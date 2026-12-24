@@ -40,7 +40,7 @@ Alerts raised before the update to English keep their Swedish titles in socd.
 | high | **No backup disk is inserted in the backup host** / **The backup store denied an unknown client** | Insert a backup disk. An unknown client is a misconfigured machine or someone looking for the backup. |
 | medium | **{user} changed the environment on the git server ({commit})** | Information that `main` has changed. Check that it was intentional. |
 | medium | **A change in the conductor's GUI collided with a change on the git server** | The Git server won. Redo the GUI change the alert names. |
-| medium | **{host} has not had security updates in three days** | Usually internet is missing. See the Computers page and `/var/log/unattended-upgrades/` on the machine. |
+| medium | **{host} has not had security updates in three days** | Usually internet is missing. Press **Look now** on the Updates page to try again and see why it fails. See also `/var/log/unattended-upgrades/` on the machine. |
 | medium | **{user} tried to sign in to the conductor without being an administrator** | Harmless if it was a curious user. |
 | medium | **New SSH sign-in: {user}@{host} from {src_ip}** / **Wrong password for sudo on {host}** | Check who was in. |
 | medium | **The group {group} was deleted** | Check that it was intentional; the share on the file server disappears too. |

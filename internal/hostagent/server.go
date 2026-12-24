@@ -73,12 +73,24 @@ func WithImages(u *ImageUpdater) Option {
 		mux.HandleFunc("POST /v1/images/pull", func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
 			defer cancel()
-			pending, err := u.PullOnce(ctx)
+			pending, err := u.PullAsked(ctx)
 			res := agentapi.PullResult{Pending: pending}
 			if err != nil {
 				res.Error = err.Error()
 			}
 			writeJSON(w, http.StatusOK, res)
+		})
+	}
+}
+
+// WithSecurityUpdates accepts POST /v1/security-updates: the host installs its
+// security updates now, in the background, besides the nightly ones (ADR 0039).
+func WithSecurityUpdates(start func()) Option {
+	return func(mux *http.ServeMux, log *slog.Logger) {
+		mux.HandleFunc("POST /v1/security-updates", func(w http.ResponseWriter, _ *http.Request) {
+			log.Info("installing security updates at the conductor's request")
+			start()
+			w.WriteHeader(http.StatusAccepted)
 		})
 	}
 }

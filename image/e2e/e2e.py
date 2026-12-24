@@ -619,6 +619,7 @@ def main():
     info("anna.svensson has got a password via the GUI")
 
     internet_test()
+    security_updates()
     client(pw)
     own_apps()
     waf()
@@ -867,6 +868,19 @@ def internet_test():
     for c in ["cable", "address", "gateway"]:
         check(got.get(c) == "ok", f"the internet test: {c} is {got.get(c)}")
     check("router" in got and "company-dns" in got, "the internet test includes the router and the company's DNS")
+
+
+def security_updates():
+    step("the Updates page: every machine installs its security updates")
+    api("PUT", "/api/updates/schedule", {"every": "6h", "at": "04:15"})
+    api("POST", "/api/updates/look")
+    wait_for(lambda: not api("GET", "/api/updates")["looking"], "the security updates are done", 2400)
+    v = api("GET", "/api/updates")
+    machines = {h["name"]: h.get("security") for h in v["hosts"]}
+    if v.get("self"):
+        machines["dirigent"] = v["self"]
+    for name, s in machines.items():
+        check(s and s.get("lastUpgrade") and not s.get("upgradeError"), f"security updates on {name}: {s}")
 
 
 def client(pw):

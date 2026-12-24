@@ -106,6 +106,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, rollFil, localCod
 		rt[agentapi.VM] = &runtime.VMs{}
 		kinds = append(kinds, agentapi.VM)
 	}
+	upgrader := &osupdate.Upgrader{Log: log}
 	usage := &hostusage.Sampler{}
 	go usage.Run(ctx)
 	info := func() agentapi.HostInfo {
@@ -119,6 +120,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, rollFil, localCod
 			log.Warn("cannot read the memory size", "error", err)
 		}
 		upd := osupdate.Read("/")
+		upgrader.Status(&upd)
 		if images != nil {
 			upd.PendingWorkloads = images.Pending(ctx)
 		}
@@ -215,7 +217,7 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, rollFil, localCod
 			hostagent.WithProgram(&programupdate.Installer{Current: version.Version, TempDir: filepath.Join(stateDir, "program")}, filepath.Join(stateDir, "program"), func() {
 				// systemd starts the host agent again with the new programs (Restart=always).
 				os.Exit(0)
-			}), hostagent.WithBackup(backup), hostagent.WithImages(images), hostagent.WithFirewall(hostfw.List), hostagent.WithGuard(guard.Set), hostagent.WithInternetTest(nettest.New().Run), netOpt, hostagent.WithLogging(func(l agentapi.Logging) error {
+			}), hostagent.WithBackup(backup), hostagent.WithImages(images), hostagent.WithSecurityUpdates(func() { upgrader.Start(ctx) }), hostagent.WithFirewall(hostfw.List), hostagent.WithGuard(guard.Set), hostagent.WithInternetTest(nettest.New().Run), netOpt, hostagent.WithLogging(func(l agentapi.Logging) error {
 				err := exp.Configure(logging.Settings{Address: l.Address, ServerName: l.ServerName, CA: l.CA, Cert: l.Cert, Key: l.Key})
 				if err == nil {
 					go func() { _ = exp.Flush(context.WithoutCancel(ctx)) }()

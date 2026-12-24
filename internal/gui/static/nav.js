@@ -15,7 +15,7 @@
     "m365.html": ["M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.6-1A4.5 4.5 0 0 1 17 18z", "Connect Microsoft 365: DNS records, accounts, licences and teams."],
     "mail.html": ["M3 6h18v12H3zM3 7l9 7 9-7", "Set up the company's own email: DNS records, a test email and a relay."],
     "backup.html": ["M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.5l3 1.8", "Prepare backup disks, see the latest backups and restore data."],
-    "updates.html": ["M12 3v12M7 10l5 5 5-5M4 20h16", "See new versions, and choose when they are installed."],
+    "updates.html": ["M12 3v12M7 10l5 5 5-5M4 20h16", "See new versions, and choose when to look for them and install them."],
     "miljo.html": ["M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14", "See the environment as code, with its history, and go back to an earlier version."],
     "avvikelser.html": ["M12 4L2.5 20h19zM12 10v4.5M12 17.2v.1", "See where reality differs from the environment's code, and fix it."],
     "logout": ["M10 4H5v16h5M14 8l4 4-4 4M18 12H9", "Sign out of the conductor in this browser."],

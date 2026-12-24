@@ -227,6 +227,12 @@ type UpdateStatus struct {
 	// when the package lists were last fetched.
 	LastUpgrade time.Time `json:"lastUpgrade,omitzero"`
 	LastRefresh time.Time `json:"lastRefresh,omitzero"`
+	// Installed is when the machine was installed from the USB stick.
+	Installed time.Time `json:"installed,omitzero"`
+	// Upgrading means that the conductor's request for security updates is being
+	// carried out, and UpgradeError why the latest one failed (ADR 0039).
+	Upgrading    bool   `json:"upgrading,omitempty"`
+	UpgradeError string `json:"upgradeError,omitempty"`
 	// RebootRequired means that an updated package requires a restart, which
 	// the conductor does in the maintenance window. RebootPackages are the packages.
 	RebootRequired bool     `json:"rebootRequired,omitempty"`

@@ -14,13 +14,13 @@
 <main>
   <section class="card">
     <h2>New versions</h2>
-    <p class="help">The conductor looks for new versions every night: EmergencyCompany's own programs with what comes with them (the log system, the CCCP audit, the Windows deployment), and the images of the services and the company's own apps. Security updates of the machines are installed every night at 04:00 whatever you choose below.</p>
+    <p class="help">The conductor looks for new versions by the schedule below: EmergencyCompany's own programs with what comes with them (the log system, the CCCP audit, the Windows deployment), and the images of the services and the company's own apps.</p>
     <p id="verdict" class="verdict" role="status">Loading…</p>
     <dl id="facts" class="facts"></dl>
     <div class="actions">
       <button type="button" id="now" class="primary" hidden>Update now</button>
       <button type="button" id="approve" hidden></button>
-      <button type="button" id="look">Look for new versions</button>
+      <button type="button" id="look">Look now</button>
     </div>
     <div id="confirm" class="question" hidden>
       <p>The services restart one at a time and are gone for a few minutes, and machines that need it are restarted. The internet and the phones' VPN are gone while the router host restarts. The conductor restarts last, so this page is away for a while.</p>
@@ -35,6 +35,28 @@
   </section>
 
   <section class="card">
+    <h2>When to look for updates</h2>
+    <form id="schedule" class="inline">
+      <label>How often <select id="every">
+        <option value="3h">Every 3 hours</option>
+        <option value="6h">Every 6 hours</option>
+        <option value="12h">Every 12 hours</option>
+        <option value="day">Every day</option>
+        <option value="week">Every week</option>
+      </select></label>
+      <label id="day-label">on <select id="day">
+        <option value="1">Mondays</option><option value="2">Tuesdays</option><option value="3">Wednesdays</option><option value="4">Thursdays</option>
+        <option value="5">Fridays</option><option value="6">Saturdays</option><option value="0">Sundays</option>
+      </select></label>
+      <label>at <input type="time" id="at" required></label>
+      <button type="submit" class="primary">Save</button>
+    </form>
+    <p id="next-look" role="status"></p>
+    <p class="help">Each time, the conductor looks for new versions, and all machines install their security updates at once. Choose a time when the machines are on. A time that is missed is made up for when the conductor starts. Machines that are on at 04:00 also install security updates then, so that they get them when the conductor is off.</p>
+    <div id="schedule-error" class="err" role="alert"></div>
+  </section>
+
+  <section class="card">
     <h2>When new versions are installed</h2>
     <p><label class="check"><input type="radio" name="when" value="auto"> By themselves, on Sundays at 05:00</label></p>
     <p><label class="check"><input type="radio" name="when" value="ask"> Only when I say so</label></p>
@@ -42,8 +64,8 @@
   </section>
 
   <section class="card">
-    <h2>Hosts</h2>
-    <table><thead><tr><th>Name</th><th>Version</th><th>Services with a new version</th></tr></thead><tbody id="hosts"></tbody></table>
+    <h2>Machines</h2>
+    <table><thead><tr><th>Name</th><th>Version</th><th>Security updates</th><th>Services with a new version</th></tr></thead><tbody id="hosts"></tbody></table>
   </section>
 
   <section class="card" id="last-card" hidden>

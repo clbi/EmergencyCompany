@@ -102,6 +102,7 @@ func updatesEnv(t *testing.T, dir string, c *release.Client, current string) (*E
 	m, _ := testMaintenance(nil, agentapi.UpdateStatus{Apt: true}, &order)
 	m.program = p.Staged
 	env.Updates = newUpdater(env, m, log)
+	env.Updates.poll = time.Millisecond
 	return env, m
 }
 
@@ -137,9 +138,15 @@ func TestLookForUpdates(t *testing.T) {
 		{Version: "v2026.12.21", Changes: []string{"Already installed"}}})
 	env, _ := updatesEnv(t, t.TempDir(), c, "v2026.12.21")
 	images := &hostagent.ImageUpdater{C: &fakeImages{}, Log: slog.New(slog.DiscardHandler)}
+	var asked, polls atomic.Int32
 	hoststest.Pair(t, env.Hosts, "router", &logRuntime{}, func() agentapi.HostInfo {
-		return agentapi.HostInfo{Version: "v2026.12.21", Updates: &agentapi.UpdateStatus{PendingWorkloads: images.Pending(context.Background())}}
-	}, hostagent.WithImages(images))
+		s := agentapi.UpdateStatus{PendingWorkloads: images.Pending(context.Background())}
+		if asked.Load() > 0 {
+			s.Upgrading = polls.Add(1) < 5
+			s.UpgradeError = "no space left on device"
+		}
+		return agentapi.HostInfo{Version: "v2026.12.21", Updates: &s}
+	}, hostagent.WithImages(images), hostagent.WithSecurityUpdates(func() { asked.Add(1) }))
 
 	if code, _ := callUpdates(t, env, "POST", "/api/updates/look", ""); code != http.StatusAccepted {
 		t.Fatalf("look: %d", code)
@@ -148,7 +155,8 @@ func TestLookForUpdates(t *testing.T) {
 	if v.Available != "v2026.12.23" || v.Error != "" || len(v.Changes) != 2 || v.Changes[1].Version != "v2026.12.22" {
 		t.Fatalf("found: %+v", v)
 	}
-	if h := v.Hosts[0]; !h.Online || len(h.Pending) != 1 || !strings.Contains(h.Note, "ghcr.io") {
+	if h := v.Hosts[0]; !h.Online || len(h.Pending) != 1 || !strings.Contains(h.Note, "ghcr.io") ||
+		h.Security == nil || h.Security.Upgrading || h.Security.UpgradeError == "" || asked.Load() != 1 {
 		t.Fatalf("the host: %+v", h)
 	}
 }
@@ -226,7 +234,7 @@ func TestUpdateResultAfterRestart(t *testing.T) {
 		c := fakeRelease(t, "v2026.12.23", nil)
 		dir := t.TempDir()
 		env, m := updatesEnv(t, dir, c, "v2026.12.21")
-		env.Programs.Check(context.Background())
+		env.Programs.check(context.Background())
 		m.installSelf = func(context.Context, programupdate.Bundle) error { return nil }
 		down := make(chan struct{})
 		restart := m.restartSelf
@@ -252,5 +260,32 @@ func TestUpdateResultAfterRestart(t *testing.T) {
 			(tc.want == "") != (v.Last.Error == "") || !strings.Contains(v.Last.Error, tc.want) {
 			t.Fatalf("started again with %s: %+v", tc.after, v.Last)
 		}
+	}
+}
+
+func TestLookBySchedule(t *testing.T) {
+	c := fakeRelease(t, "v2026.12.23", nil)
+	dir := t.TempDir()
+	env, _ := updatesEnv(t, dir, c, "v2026.12.21")
+	u := env.Updates
+	_, v := callUpdates(t, env, "GET", "/api/updates", "")
+	if v.Schedule != defaultSchedule || v.NextLook.After(time.Now()) {
+		t.Fatalf("never looked, so it is due: %+v %s", v.Schedule, v.NextLook)
+	}
+	u.lookNow(context.Background())
+	if next := u.nextLook(); !next.After(time.Now()) || next.After(time.Now().Add(25*time.Hour)) {
+		t.Fatalf("every day: %s", next)
+	}
+	if code, _ := callUpdates(t, env, "PUT", "/api/updates/schedule", `{"every":"minute","at":"04:15"}`); code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid schedule: %d", code)
+	}
+	if code, _ := callUpdates(t, env, "PUT", "/api/updates/schedule", `{"every":"3h","at":"10:30"}`); code != http.StatusNoContent {
+		t.Fatalf("schedule: %d", code)
+	}
+	// It survives a restart of the conductor, and so does when it last looked.
+	env, _ = updatesEnv(t, dir, c, "v2026.12.21")
+	_, v = callUpdates(t, env, "GET", "/api/updates", "")
+	if v.Schedule.Every != "3h" || v.Checked.IsZero() || !v.NextLook.After(time.Now()) || v.NextLook.After(time.Now().Add(3*time.Hour)) {
+		t.Fatalf("after a restart: %+v", v)
 	}
 }

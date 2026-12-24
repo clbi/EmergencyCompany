@@ -120,7 +120,7 @@ func newMaintenance(env *Env, log *slog.Logger) *maintenance {
 			}
 			return out
 		},
-		local:   func() agentapi.UpdateStatus { return osupdate.Read("/") },
+		local:   env.LocalUpdates,
 		program: env.Programs.Staged,
 		installSelf: func(ctx context.Context, b programupdate.Bundle) error {
 			_, err := (&programupdate.Installer{Current: version.Version, TempDir: filepath.Join(env.StateDir, "program")}).Install(ctx, b)
@@ -224,11 +224,16 @@ func (m *maintenance) CheckStale(ctx context.Context) {
 		if !osupdate.Stale(s, now, updatesStaleAfter) || !once(name) {
 			return
 		}
-		senast := "aldrig"
+		last := "never"
 		if !s.LastUpgrade.IsZero() {
-			senast = s.LastUpgrade.Local().Format("2006-01-02 15:04")
+			last = s.LastUpgrade.Local().Format("2006-01-02 15:04")
 		}
-		m.log.Warn("no security update", "host", name, "last", senast)
+		args := []any{"host", name, "last", last}
+		if s.UpgradeError != "" {
+			// The rule in socd takes the machine's name from the last host=.
+			args = append(args, "reason", strings.ReplaceAll(s.UpgradeError, "host=", "host "))
+		}
+		m.log.Warn("no security update", args...)
 	}
 	check("dirigent", m.local())
 	for _, h := range m.hosts() {
