@@ -10,7 +10,7 @@ export GOTOOLCHAIN := local
 
 # socd (Claes' log system, github.com/clbi/proxmoxsoc) is built from a pinned
 # version. It needs a newer Go than the rest, which is downloaded when needed.
-SOCD_VERSION ?= 3731a50ab92ed5d54eae587089b6b99aa3bbde67
+SOCD_VERSION ?= 19ed1a1386e96f0b9389f7583ab51e8997c6ae73
 SOCD_GO ?= go1.26.0
 
 # The web application firewall (ADR 0035, github.com/clbi/SelfImprovingWAF) is
