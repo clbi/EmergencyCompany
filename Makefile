@@ -34,7 +34,12 @@ CCCP_TOOL_VERSION ?= 94d2fa5cb8f2feb29b1d44a0a668a7d0fc3a0d73
 # internal/unattended are committed; "make unattended-installer" renews them.
 UNATTENDED_INSTALLER_VERSION ?= 73722451f9279f65da9d9feb4dd8b40ad21c2cf6
 
-.PHONY: all build export usb windows klienter chattprogram socd waf restic cccp unattended-installer test lint fmt clean image image-test avbilder
+# Syft lists what is in the image, the container images and the programs, for the
+# release's SBOM (ADR 0038). It is built with the Go it needs.
+SYFT_VERSION ?= v1.58.0
+SYFT_GO ?= go1.27.0
+
+.PHONY: all build export usb windows klienter chattprogram socd waf restic cccp unattended-installer test lint fmt clean image image-test avbilder syft sbom
 
 all: lint test build
 
@@ -165,6 +170,26 @@ image: build socd waf restic cccp windows klienter chattprogram avbilder
 # Downloads the container images that go on the USB stick (needs skopeo and zstd).
 avbilder:
 	scripts/hamta-avbilder.sh image/avbilder.txt out/avbilder
+
+syft:
+	mkdir -p out/tools
+	GOTOOLCHAIN=$(SYFT_GO) GOBIN=$(abspath out/tools) CGO_ENABLED=0 GOFLAGS=-trimpath \
+		go install -ldflags "-s -w" github.com/anchore/syft/cmd/syft@$(SYFT_VERSION)
+
+# The release's SBOM (ADR 0038), after "make image" and with ec-usb and ec-export in
+# RELEASE_DIR. Needs root, because the image is mounted. The components below are
+# downloaded or copied as they are, so Syft cannot recognise them.
+RELEASE_DIR ?= release
+sbom: syft
+	scripts/sbom.sh out/emergencycompany.raw $(RELEASE_DIR) $(RELEASE_DIR)/ec-sbom.cdx.json \
+		-version $(VERSION) -commit $$(git rev-parse HEAD) \
+		-module github.com/clbi/emergencycompany=$(VERSION) \
+		-module github.com/clbi/proxmoxsoc=$(SOCD_VERSION) \
+		-component compliancecheckercrossplatform-cccp=$(CCCP_TOOL_VERSION)=pkg:github/clbi/compliancecheckercrossplatform-cccp@$(CCCP_TOOL_VERSION) \
+		-component unattended-installer=$(UNATTENDED_INSTALLER_VERSION)=pkg:github/clbi/unattended-installer@$(UNATTENDED_INSTALLER_VERSION) \
+		-component mattermost-desktop=$(MATTERMOST_DESKTOP_VERSION)=pkg:github/mattermost/desktop@v$(MATTERMOST_DESKTOP_VERSION) \
+		-component wireguard-windows=$(WIREGUARD_VERSION)=pkg:generic/wireguard-windows@$(WIREGUARD_VERSION) \
+		-component wimboot=$(WIMBOOT_VERSION)=pkg:github/ipxe/wimboot@$(WIMBOOT_VERSION)
 
 # Boots the image in QEMU and installs it on an empty disk.
 image-test:

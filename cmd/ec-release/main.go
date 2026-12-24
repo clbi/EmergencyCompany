@@ -5,6 +5,7 @@
 //	ec-release pubkey                  public key for EC_RELEASE_KEY
 //	ec-release manifest -version v… -raw image -out directory parts… -- files…
 //	ec-release verify -key public directory
+//	ec-release sbom -version v… -out file -part name=scan…   the bill of materials, see scripts/sbom.sh
 //
 // The private key is read from the environment variable EC_RELEASE_KEY.
 package main
@@ -37,6 +38,8 @@ func main() {
 		err = manifest(os.Args[2:])
 	case "verify":
 		err = verify(os.Args[2:])
+	case "sbom":
+		err = buildSBOM(os.Args[2:])
 	default:
 		usage()
 	}
@@ -47,7 +50,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ec-release keygen|pubkey|manifest|verify")
+	fmt.Fprintln(os.Stderr, "usage: ec-release keygen|pubkey|manifest|verify|sbom")
 	os.Exit(2)
 }
 

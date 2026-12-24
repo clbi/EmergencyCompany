@@ -1,0 +1,5 @@
+#!/bin/sh
+# Saves the initrd's package list next to it, for the release's SBOM (ADR 0038).
+# mkosi removes dpkg's database from the initrd itself after this.
+set -eu
+cp "$BUILDROOT/var/lib/dpkg/status" "$OUTPUTDIR/initrd.dpkg-status"
