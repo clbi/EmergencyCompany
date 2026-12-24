@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -55,6 +56,30 @@ func TestEnv(t *testing.T) {
 		f(&c)
 		if _, err := Env(c, "/etc/ec", "/data"); err == nil {
 			t.Errorf("case %d accepted", i)
+		}
+	}
+}
+
+// TestNotAnswering checks that people get a page, not a blank one, while
+// cccp-server is not listening.
+func TestNotAnswering(t *testing.T) {
+	h := Proxy(freePort(t), slog.New(slog.DiscardHandler))
+	for _, c := range []struct {
+		method, accept, contentType string
+		refresh                     bool
+	}{
+		{http.MethodGet, "text/html,*/*;q=0.8", "text/html", true},
+		{http.MethodPost, "text/html,*/*;q=0.8", "text/html", false},
+		{http.MethodPost, "application/json", "text/plain", false},
+	} {
+		r := httptest.NewRequest(c.method, "/", nil)
+		r.Header.Set("Accept", c.accept)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		body := w.Body.String()
+		if w.Code != http.StatusBadGateway || !strings.HasPrefix(w.Header().Get("Content-Type"), c.contentType) ||
+			!strings.Contains(body, "CCCP Server") || strings.Contains(body, "http-equiv") != c.refresh || strings.Contains(body, "%!") {
+			t.Errorf("%s %s: %d %s\n%s", c.method, c.accept, w.Code, w.Header().Get("Content-Type"), body)
 		}
 	}
 }

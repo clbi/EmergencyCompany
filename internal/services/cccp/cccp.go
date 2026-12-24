@@ -14,6 +14,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -117,7 +118,7 @@ var Service = svc.Service{
 
 		srv := &http.Server{
 			Addr:              cfg.Listen,
-			Handler:           Proxy(cfg.backend()),
+			Handler:           Proxy(cfg.backend(), env.Log),
 			TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 			ReadHeaderTimeout: 10 * time.Second,
 		}
@@ -145,8 +146,21 @@ var Service = svc.Service{
 	},
 }
 
+// notAnswering is shown while cccp-server is not listening: while it opens its
+// database and looks up the sign-in service, or when it cannot. Without it the
+// browser shows a blank page.
+const notAnswering = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">%s
+<title>CCCP Server is not answering</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 1rem}</style></head>
+<body><h1>CCCP Server is not answering</h1>
+<p>It is starting, or cannot start. It needs its database and the sign-in service.%s</p>
+<p>If this page stays for more than a few minutes, open <b>Computers</b> in the conductor and press <b>Show log</b> for <b>cccp</b>.</p>
+</body></html>
+`
+
 // Proxy forwards to cccp-server on backend.
-func Proxy(backend string) http.Handler {
+func Proxy(backend string, log *slog.Logger) http.Handler {
 	u := &url.URL{Scheme: "http", Host: backend}
 	return &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
@@ -155,6 +169,24 @@ func Proxy(backend string) http.Handler {
 			r.Out.Host = r.In.Host
 		},
 		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if r.Context().Err() == nil {
+				log.Warn("cccp-server does not answer", "error", err)
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			if !strings.Contains(r.Header.Get("Accept"), "text/html") {
+				http.Error(w, "CCCP Server does not answer right now.", http.StatusBadGateway)
+				return
+			}
+			// Only a page can be asked for again, not a sent form.
+			var refresh, says string
+			if r.Method == http.MethodGet {
+				refresh, says = `<meta http-equiv="refresh" content="5">`, " This page tries again by itself."
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = fmt.Fprintf(w, notAnswering, refresh, says)
+		},
 	}
 }
 
