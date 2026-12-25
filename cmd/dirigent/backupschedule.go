@@ -25,13 +25,15 @@ import (
 
 // backupWorkloads are the workloads with data that cannot be rebuilt
 // (ADR 0014). DHCP leases and Windows media are not included. The Git
-// server holds the environment repo (ADR 0022) and the CCCP server the
-// audit history (ADR 0017). The intranet has its settings
+// server holds the environment repo (ADR 0022) and the CCCP server's database
+// the audit history (ADR 0017). The CCCP server's own directory only has the
+// vulnerability database, over 1 GB that it downloads again, and nobody can open
+// the server while that is read. The intranet has its settings
 // and the receiver the packages other networks have sent (ADR 0029). The mail
 // server has the mailboxes and the webmail people's settings (ADR 0032), and
 // the web application firewall what it has learned, its rules and blocks (ADR 0035).
 var backupWorkloads = []string{"ldap", "pki", "idp", "valv", "vpn", "mattermost", "mattermost-db",
-	"filserver", "sambaad", "klient", "socd", "git", "cccp", cccpDB, "intranet", intakeWorkload,
+	"filserver", "sambaad", "klient", "socd", "git", cccpDB, "intranet", intakeWorkload,
 	mail.ServerWorkload, mail.RoundcubeWorkload, wafWorkload}
 
 // conductorWorkload is the conductor's own state in the backup.

@@ -22,7 +22,7 @@ What can be rebuilt from the USB stick (the programs, the configuration the cond
 | Client management | `klient` `/data` | every night | The clients' keys and policies |
 | socd | `socd` `/data` | every night | The logs are needed to investigate an attack afterwards |
 | The Git server | `git` `/data` | every night | The environment repo with `company.yaml` and its history (ADR 0022) |
-| The CCCP server | Postgres via `pg_dump`, the files in `cccp` `/data` | every night | The audit history of all computers (ADR 0017) |
+| The CCCP server | Postgres via `pg_dump` | every night | The audit history of all computers (ADR 0017). Not `cccp` `/data`: it only has the vulnerability database, over 1 GB that is downloaded again, and the server was paused while it was read |
 
 DHCP leases and Windows media (`windeploy`, `/var/lib/emergencycompany/media`) are not included; they are recreated.
 

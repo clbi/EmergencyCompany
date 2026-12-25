@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -154,5 +155,13 @@ func TestScheduleAPI(t *testing.T) {
 	case <-r.rescheduled:
 	default:
 		t.Fatal("Run was not woken")
+	}
+}
+
+// The CCCP server is paused while its directory is backed up, and that is only
+// the vulnerability database. What it cannot get again is in its database.
+func TestBackupLeavesOutVulnerabilityData(t *testing.T) {
+	if slices.Contains(backupWorkloads, "cccp") || !slices.Contains(backupWorkloads, cccpDB) {
+		t.Fatalf("%v", backupWorkloads)
 	}
 }
