@@ -453,12 +453,13 @@ def screen(vm, name):
     return w, h, data
 
 
-def differ(a, b):
-    """The share of the pixels that differ between two pictures, 0 to 1."""
+def differ(a, b, width=230):
+    """The share of the pixels that differ in the left part of two pictures, 0 to 1.
+    The GUI's menu is there, while the rest of the page may scroll or change."""
     if a[:2] != b[:2]:
         return 1.0
-    n = a[0] * a[1]
-    return sum(a[2][i:i + 3] != b[2][i:i + 3] for i in range(0, 3 * n, 3)) / n
+    w, h = a[:2]
+    return sum(a[2][i:i + 3] != b[2][i:i + 3] for y in range(h) for i in range(3 * y * w, 3 * (y * w + width), 3)) / (width * h)
 
 
 def kiosk():
@@ -488,7 +489,7 @@ def kiosk():
         w, h, data = page
         lime = sum(data[3 * (y * w + x):3 * (y * w + x) + 3] == b"\xc4\xf2\x5a" for y in range(h - 70, h) for x in range(320))
         there, home = differ(gui, page), differ(gui, back)
-        info(f"{way}: the page differs from the GUI in {there:.0%} of the pixels, and {home:.0%} after going back; {lime} pixels of the button")
+        info(f"{way}: the page differs from the GUI's menu in {there:.0%} of the pixels, and {home:.0%} after going back; {lime} pixels of the button")
         check(there > 0.3, "the link opens the intranet in full screen")
         check(lime > 200, "the page has the button back to the conductor")
         check(home < 0.1, f"{way} leads back to the conductor")
