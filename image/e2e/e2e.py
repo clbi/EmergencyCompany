@@ -439,6 +439,17 @@ def network_menu():
         check(os.path.exists(f"{W}/bilder/network-menu-{name}.png"), f"{name}: a picture of the menu")
 
 
+def kiosk():
+    """The GUI on the conductor's own screen, for the screenshots. The note about
+    Alt+Home in the menu shows that the extension is loaded (ADR 0040)."""
+    step("the GUI on the conductor's screen")
+    vm = vms["dirigent"]
+    vm.monitor(f"screendump {W}/bilder/kiosk.png -f png")
+    check(os.path.exists(f"{W}/bilder/kiosk.png"), "a picture of the GUI")
+    # Ctrl+T opens an empty tab, which the extension closes again.
+    vm.monitor("sendkey ctrl-t", "sendkey alt-home", f"screendump {W}/bilder/kiosk-back.png -f png")
+
+
 def move_network():
     """Moves the machines and the plan to the right network, as a technician who
     typed the wrong one in the installation."""
@@ -612,6 +623,7 @@ def main():
     except SystemExit:
         conductor_log()
         raise
+    kiosk()
     info(f"from the USB stick to a finished environment: {int(time.time() - t0)} s")
     check_file()
     u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "mail": ANNA_MAIL, "newPassword": True})

@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "EmergencyCompany: back to the conductor",
+  "description": "A way back from the pages that open in full screen on the conductor's own screen.",
+  "version": "1.0",
+  "permissions": ["tabs", "webNavigation", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["back.js"], "run_at": "document_start" }
+  ],
+  "commands": {
+    "back": {
+      "suggested_key": { "default": "Alt+Home" },
+      "description": "Back to the conductor"
+    }
+  }
+}

@@ -77,6 +77,12 @@ Tip: watch the link lights or unplug one cable at a time to see which card is wh
 
 The GUI on the conductor's screen runs in Chromium, which can sign in with passkeys: on a security key in a USB port, or on a phone (choose "Use a phone" and scan the QR code). The phone needs Bluetooth on the conductor and internet on both.
 
+### Back from other pages
+
+On the conductor's own screen every page is shown in full screen, without tabs or an address bar. When you open a link to one of the company's services, such as the chat or socd, press **Back to the conductor** in the lower left corner of the page, or **Alt+Home**. The page you came from is as you left it, and the other pages are closed, so save what you have written there first. If a page doesn't open, the message has the same button. Alt+Home also works on a certificate warning or a PDF, where the button can't be shown.
+
+From another computer the pages open in ordinary tabs, and there is no button.
+
 The GUI runs over HTTP. Only use it from the new, clean network.
 
 ## One machine for both

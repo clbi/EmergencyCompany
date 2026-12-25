@@ -25,6 +25,8 @@ Environment=WLR_RENDERER=pixman
 # keyboard types "/" for "-" in the starting passwords. Another layout: a
 # drop-in with Environment=XKB_DEFAULT_LAYOUT=<layout>.
 Environment=XKB_DEFAULT_MODEL=pc105 XKB_DEFAULT_LAYOUT=se
+# The conductor installs the script when it starts (internal/kiosk).
+ExecStartPre=/bin/sh -c 'until [ -x /usr/lib/emergencycompany/ec-kiosk ]; do sleep 1; done'
 ExecStart=/usr/bin/cage -s -- /usr/lib/emergencycompany/ec-kiosk
 TTYPath=/dev/tty7
 TTYReset=yes

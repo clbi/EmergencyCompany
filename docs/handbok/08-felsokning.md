@@ -10,6 +10,7 @@ The error messages of the conductor and the installer are in English.
 - Once socd is running all logs are there, searchable, including those from the build (they are buffered until socd answers).
 - The conductor and hosts are hardened ([ADR 0016](../adr/0016-hardning.md)). The conductor's GUI is reached only on port 8080 and everything else into the conductor is closed. The hosts only let in the host agent (7443) and the ports the services on them need. If a service doesn't answer from the network but is running: look for lines with `ec-firewall denied` (older versions: `ec-brandvagg nekad`) in the host's log in socd, where the blocked port shows. A local account is locked for 15 minutes after five wrong passwords, and an idle shell is logged out after 15 minutes.
 - When a service doesn't start, the step's error shows the last lines of the service's log. The whole log for each service is on the **Computers** page (*Show log*), even before socd is running. You never need a shell on the host.
+- Stuck on another page on the conductor's own screen? Press **Back to the conductor** in the lower left corner, or **Alt+Home** ([chapter 2](02-installation.md#back-from-other-pages)). In versions without the button, **Alt+F4** closes the page.
 
 ## The installation
 
