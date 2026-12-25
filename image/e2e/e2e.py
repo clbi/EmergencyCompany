@@ -463,7 +463,8 @@ def differ(a, b):
 
 def kiosk():
     """The way back to the conductor on its own screen (ADR 0040), with the image's
-    own browser: opens the intranet from the Plan page and clicks the button there."""
+    own browser: opens the intranet from the Plan page, and leaves it with Alt+Home
+    and with the button."""
     step("back to the conductor on its own screen")
     vm = vms["vard1" if SAME else "dirigent"]
     keys = {" ": "spc"}
@@ -473,22 +474,29 @@ def kiosk():
     vm.monitor("sendkey ctrl-f", *(f"sendkey {keys.get(c, c)}" for c in "to the intranet as"),
                "sendkey esc", "sendkey tab")
     gui = screen(vm, "kiosk-link")
-    vm.monitor("sendkey ret")
-    time.sleep(8)
-    page = screen(vm, "kiosk-page")
-    # The mouse is relative: to the lower left corner, and then to the button.
-    vm.monitor("mouse_move -5000 5000", "mouse_move 60 -30", "mouse_button 1", "mouse_button 0")
-    time.sleep(3)
-    back = screen(vm, "kiosk-back")
-    w, h, data = page
-    lime = sum(data[3 * (y * w + x):3 * (y * w + x) + 3] == b"\xc4\xf2\x5a" for y in range(h - 70, h) for x in range(320))
-    info(f"the page differs from the GUI in {differ(gui, page):.0%} of the pixels, and {differ(gui, back):.0%} after going back; {lime} pixels of the button")
-    ok = differ(gui, page) > 0.3, lime > 200, differ(gui, back) < 0.1
-    check(ok[0], "the link opens the intranet in full screen")
-    check(ok[1], "the page has the button back to the conductor")
-    check(ok[2], "the button leads back to the conductor")
-    if not all(ok):
-        for name in ("kiosk", "kiosk-link", "kiosk-page", "kiosk-back"):
+    names = ["kiosk", "kiosk-link"]
+    failed = False
+    # The button is last on the page, so Shift+Tab from the top goes to it. Going
+    # back leaves the link selected, so Enter opens it again.
+    for way, keys in (("Alt+Home", ["alt-home"]), ("the button", ["shift-tab", "ret"])):
+        name = "kiosk-" + keys[0]
+        vm.monitor("sendkey ret")
+        time.sleep(8)
+        page = screen(vm, name)
+        vm.monitor(*(f"sendkey {k}" for k in keys))
+        time.sleep(3)
+        back = screen(vm, name + "-back")
+        names += [name, name + "-back"]
+        w, h, data = page
+        lime = sum(data[3 * (y * w + x):3 * (y * w + x) + 3] == b"\xc4\xf2\x5a" for y in range(h - 70, h) for x in range(320))
+        there, home = differ(gui, page), differ(gui, back)
+        info(f"{way}: the page differs from the GUI in {there:.0%} of the pixels, and {home:.0%} after going back; {lime} pixels of the button")
+        check(there > 0.3, "the link opens the intranet in full screen")
+        check(lime > 200, "the page has the button back to the conductor")
+        check(home < 0.1, f"{way} leads back to the conductor")
+        failed = failed or there <= 0.3 or lime <= 200 or home >= 0.1
+    if failed:
+        for name in names:
             with open(f"{W}/bilder/{name}.png", "rb") as f:
                 print(f"{name}.png: {base64.b64encode(f.read()).decode()}", flush=True)
 
