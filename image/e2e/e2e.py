@@ -59,6 +59,7 @@ With --same-machine the conductor and host are installed on one and the same
 machine (ADR 0023): vard1 with the role "Conductor and host on the same
 machine", the GUI on 10.20.0.2 and no pairing code to read.
 """
+import base64
 import codecs
 import json
 import os
@@ -439,6 +440,66 @@ def network_menu():
         check(os.path.exists(f"{W}/bilder/network-menu-{name}.png"), f"{name}: a picture of the menu")
 
 
+def screen(vm, name):
+    """A picture of the machine's screen, saved for the artifacts: (width, height, RGB bytes)."""
+    path = f"{W}/bilder/{name}"
+    vm.monitor(f"screendump {path}.png -f png", f"screendump {path}.ppm")
+    with open(path + ".ppm", "rb") as f:
+        head, size, _, data = f.read().split(b"\n", 3)
+    os.remove(path + ".ppm")
+    if head != b"P6":
+        fail(f"{name}: not a picture: {head!r}")
+    w, h = map(int, size.split())
+    return w, h, data
+
+
+def differ(a, b, width=230):
+    """The share of the pixels that differ in the left part of two pictures, 0 to 1.
+    The GUI's menu is there, while the rest of the page may scroll or change."""
+    if a[:2] != b[:2]:
+        return 1.0
+    w, h = a[:2]
+    return sum(a[2][i:i + 3] != b[2][i:i + 3] for y in range(h) for i in range(3 * y * w, 3 * (y * w + width), 3)) / (width * h)
+
+
+def kiosk():
+    """The way back to the conductor on its own screen (ADR 0040), with the image's
+    own browser: opens the intranet from the Plan page, and leaves it with Alt+Home
+    and with the button."""
+    step("back to the conductor on its own screen")
+    vm = vms["vard1" if SAME else "dirigent"]
+    names = []
+    failed = False
+    # The button is last on the page, so Shift+Tab from the top goes to it.
+    for way, keys in (("Alt+Home", ["alt-home"]), ("the button", ["shift-tab", "ret"])):
+        name = "kiosk-" + keys[0]
+        # Find the text before the link, leave the search with the text selected, and
+        # go to the link after it. The page renews the list now and then, which
+        # takes the focus from the link, so this is done each time.
+        vm.monitor("sendkey ctrl-f", *(f"sendkey {'spc' if c == ' ' else c}" for c in "to the intranet as"),
+                   "sendkey esc")
+        gui = screen(vm, name + "-link")
+        vm.monitor("sendkey tab", "sendkey ret")
+        time.sleep(8)
+        page = screen(vm, name)
+        vm.monitor(*(f"sendkey {k}" for k in keys))
+        time.sleep(3)
+        back = screen(vm, name + "-back")
+        names += [name + "-link", name, name + "-back"]
+        w, h, data = page
+        lime = sum(data[3 * (y * w + x):3 * (y * w + x) + 3] == b"\xc4\xf2\x5a" for y in range(h - 70, h) for x in range(320))
+        there, home = differ(gui, page), differ(gui, back)
+        info(f"{way}: the page differs from the GUI's menu in {there:.0%} of the pixels, and {home:.0%} after going back; {lime} pixels of the button")
+        check(there > 0.3, "the link opens the intranet in full screen")
+        check(lime > 200, "the page has the button back to the conductor")
+        check(home < 0.1, f"{way} leads back to the conductor")
+        failed = failed or there <= 0.3 or lime <= 200 or home >= 0.1
+    if failed:
+        for name in names:
+            with open(f"{W}/bilder/{name}.png", "rb") as f:
+                print(f"{name}.png: {base64.b64encode(f.read()).decode()}", flush=True)
+
+
 def move_network():
     """Moves the machines and the plan to the right network, as a technician who
     typed the wrong one in the installation."""
@@ -612,6 +673,7 @@ def main():
     except SystemExit:
         conductor_log()
         raise
+    kiosk()
     info(f"from the USB stick to a finished environment: {int(time.time() - t0)} s")
     check_file()
     u = api("PUT", "/api/katalog/users/anna.svensson", {"givenName": "Anna", "surname": "Svensson", "mail": ANNA_MAIL, "newPassword": True})

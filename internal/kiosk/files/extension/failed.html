@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>The page did not open</title>
+<style>
+  :root { color-scheme:light dark; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; font:17px/1.5 system-ui, sans-serif; background:light-dark(#f1f4ee, #0b1411); color:light-dark(#10211b, #e8f0ea); }
+  main { max-width:38rem; padding:2rem; }
+  h1 { font-size:1.8rem; line-height:1.2; margin:0 0 1rem; }
+  code { overflow-wrap:anywhere; }
+  p.error { color:light-dark(#54655d, #9db0a6); }
+  div { display:flex; flex-wrap:wrap; gap:.75rem; margin-top:1.75rem; }
+  button { font:inherit; font-weight:600; padding:.65rem 1.1rem; border-radius:.6rem; border:2px solid light-dark(#0f5a3e, #c4f25a); background:none; color:inherit; cursor:pointer; }
+  button.main { background:light-dark(#0f5a3e, #c4f25a); color:light-dark(#ffffff, #10211b); }
+</style>
+<main>
+  <h1>The page did not open</h1>
+  <p><code id="url"></code> did not answer. The service may still be starting. The conductor's Network page shows which parts answer.</p>
+  <p class="error">The browser said: <code id="error"></code></p>
+  <div>
+    <button class="main" id="back" type="button" autofocus>Back to the conductor</button>
+    <button id="again" type="button">Try again</button>
+  </div>
+</main>
+<script src="failed.js"></script>
+</html>

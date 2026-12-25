@@ -26,6 +26,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/guiauth"
 	"github.com/clbi/emergencycompany/internal/hostagent"
 	"github.com/clbi/emergencycompany/internal/hosts"
+	"github.com/clbi/emergencycompany/internal/kiosk"
 	"github.com/clbi/emergencycompany/internal/logfwd"
 	"github.com/clbi/emergencycompany/internal/logging"
 	"github.com/clbi/emergencycompany/internal/netconfig"
@@ -206,6 +207,8 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 			log.Info("the conductor's machine now looks up the company's names")
 		}
 	}
+
+	kiosk.Install(ctx, log)
 
 	// The network settings from the installation can be changed afterwards (ADR 0036).
 	var own hostagent.NetworkManager
