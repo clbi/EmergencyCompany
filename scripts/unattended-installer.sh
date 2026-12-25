@@ -8,5 +8,6 @@ cd "$(dirname "$0")/.."
 ref=$1
 base=https://raw.githubusercontent.com/clbi/unattended-installer/$ref
 for f in windows/autounattend.template.xml catalog/windows-apps.json windows/payload/Install-Apps.ps1; do
-    curl -sSfL -o "internal/unattended/$(basename "$f")" "$base/$f"
+    # GitHub now and then answers 503 to the CI's machines for a while.
+    curl -sSfL --retry 6 --retry-max-time 180 -o "internal/unattended/$(basename "$f")" "$base/$f"
 done
