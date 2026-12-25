@@ -467,26 +467,24 @@ def kiosk():
     and with the button."""
     step("back to the conductor on its own screen")
     vm = vms["vard1" if SAME else "dirigent"]
-    keys = {" ": "spc"}
-    screen(vm, "kiosk")
-    # Find the text before the link, leave the search with the text selected, and
-    # go to the link after it.
-    vm.monitor("sendkey ctrl-f", *(f"sendkey {keys.get(c, c)}" for c in "to the intranet as"),
-               "sendkey esc", "sendkey tab")
-    gui = screen(vm, "kiosk-link")
-    names = ["kiosk", "kiosk-link"]
+    names = []
     failed = False
-    # The button is last on the page, so Shift+Tab from the top goes to it. Going
-    # back leaves the link selected, so Enter opens it again.
+    # The button is last on the page, so Shift+Tab from the top goes to it.
     for way, keys in (("Alt+Home", ["alt-home"]), ("the button", ["shift-tab", "ret"])):
         name = "kiosk-" + keys[0]
-        vm.monitor("sendkey ret")
+        # Find the text before the link, leave the search with the text selected, and
+        # go to the link after it. The page renews the list now and then, which
+        # takes the focus from the link, so this is done each time.
+        vm.monitor("sendkey ctrl-f", *(f"sendkey {'spc' if c == ' ' else c}" for c in "to the intranet as"),
+                   "sendkey esc")
+        gui = screen(vm, name + "-link")
+        vm.monitor("sendkey tab", "sendkey ret")
         time.sleep(8)
         page = screen(vm, name)
         vm.monitor(*(f"sendkey {k}" for k in keys))
         time.sleep(3)
         back = screen(vm, name + "-back")
-        names += [name, name + "-back"]
+        names += [name + "-link", name, name + "-back"]
         w, h, data = page
         lime = sum(data[3 * (y * w + x):3 * (y * w + x) + 3] == b"\xc4\xf2\x5a" for y in range(h - 70, h) for x in range(320))
         there, home = differ(gui, page), differ(gui, back)
