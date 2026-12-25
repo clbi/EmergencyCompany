@@ -59,6 +59,7 @@ With --same-machine the conductor and host are installed on one and the same
 machine (ADR 0023): vard1 with the role "Conductor and host on the same
 machine", the GUI on 10.20.0.2 and no pairing code to read.
 """
+import base64
 import codecs
 import json
 import os
@@ -439,15 +440,57 @@ def network_menu():
         check(os.path.exists(f"{W}/bilder/network-menu-{name}.png"), f"{name}: a picture of the menu")
 
 
+def screen(vm, name):
+    """A picture of the machine's screen, saved for the artifacts: (width, height, RGB bytes)."""
+    path = f"{W}/bilder/{name}"
+    vm.monitor(f"screendump {path}.png -f png", f"screendump {path}.ppm")
+    with open(path + ".ppm", "rb") as f:
+        head, size, _, data = f.read().split(b"\n", 3)
+    os.remove(path + ".ppm")
+    if head != b"P6":
+        fail(f"{name}: not a picture: {head!r}")
+    w, h = map(int, size.split())
+    return w, h, data
+
+
+def differ(a, b):
+    """The share of the pixels that differ between two pictures, 0 to 1."""
+    if a[:2] != b[:2]:
+        return 1.0
+    n = a[0] * a[1]
+    return sum(a[2][i:i + 3] != b[2][i:i + 3] for i in range(0, 3 * n, 3)) / n
+
+
 def kiosk():
-    """The GUI on the conductor's own screen, for the screenshots. The note about
-    Alt+Home in the menu shows that the extension is loaded (ADR 0040)."""
-    step("the GUI on the conductor's screen")
-    vm = vms["dirigent"]
-    vm.monitor(f"screendump {W}/bilder/kiosk.png -f png")
-    check(os.path.exists(f"{W}/bilder/kiosk.png"), "a picture of the GUI")
-    # Ctrl+T opens an empty tab, which the extension closes again.
-    vm.monitor("sendkey ctrl-t", "sendkey alt-home", f"screendump {W}/bilder/kiosk-back.png -f png")
+    """The way back to the conductor on its own screen (ADR 0040), with the image's
+    own browser: opens the intranet from the Plan page and clicks the button there."""
+    step("back to the conductor on its own screen")
+    vm = vms["vard1" if SAME else "dirigent"]
+    keys = {" ": "spc"}
+    screen(vm, "kiosk")
+    # Find the text before the link, leave the search with the text selected, and
+    # go to the link after it.
+    vm.monitor("sendkey ctrl-f", *(f"sendkey {keys.get(c, c)}" for c in "to the intranet as"),
+               "sendkey esc", "sendkey tab")
+    gui = screen(vm, "kiosk-link")
+    vm.monitor("sendkey ret")
+    time.sleep(8)
+    page = screen(vm, "kiosk-page")
+    # The mouse is relative: to the lower left corner, and then to the button.
+    vm.monitor("mouse_move -5000 5000", "mouse_move 60 -30", "mouse_button 1", "mouse_button 0")
+    time.sleep(3)
+    back = screen(vm, "kiosk-back")
+    w, h, data = page
+    lime = sum(data[3 * (y * w + x):3 * (y * w + x) + 3] == b"\xc4\xf2\x5a" for y in range(h - 70, h) for x in range(320))
+    info(f"the page differs from the GUI in {differ(gui, page):.0%} of the pixels, and {differ(gui, back):.0%} after going back; {lime} pixels of the button")
+    ok = differ(gui, page) > 0.3, lime > 200, differ(gui, back) < 0.1
+    check(ok[0], "the link opens the intranet in full screen")
+    check(ok[1], "the page has the button back to the conductor")
+    check(ok[2], "the button leads back to the conductor")
+    if not all(ok):
+        for name in ("kiosk", "kiosk-link", "kiosk-page", "kiosk-back"):
+            with open(f"{W}/bilder/{name}.png", "rb") as f:
+                print(f"{name}.png: {base64.b64encode(f.read()).decode()}", flush=True)
 
 
 def move_network():
