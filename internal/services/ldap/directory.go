@@ -78,6 +78,10 @@ type Directory struct {
 	mu     sync.RWMutex
 	users  map[string]*User
 	groups map[string]*Group
+	// nextUID and nextGID are the next account's and group's numbers. They only
+	// go up: a number is never used again, because other services recognise an
+	// account by it when someone gets an earlier user's username.
+	nextUID, nextGID int
 	// pending are new passwords in plain text waiting to be fetched by a
 	// sync client (Samba AD), so that it can create AES keys. They are never
 	// saved on disk and are handed out once.
@@ -88,13 +92,15 @@ type Directory struct {
 }
 
 type stored struct {
-	Users  []*User  `json:"users"`
-	Groups []*Group `json:"groups"`
+	Users         []*User  `json:"users"`
+	Groups        []*Group `json:"groups"`
+	NextUIDNumber int      `json:"nextUidNumber"`
+	NextGIDNumber int      `json:"nextGidNumber"`
 }
 
 // OpenDirectory reads the directory from path, or creates an empty one.
 func OpenDirectory(path string) (*Directory, error) {
-	d := &Directory{path: path, users: map[string]*User{}, groups: map[string]*Group{}}
+	d := &Directory{path: path, users: map[string]*User{}, groups: map[string]*Group{}, nextUID: firstUIDNumber, nextGID: firstGIDNumber}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return d, nil
@@ -106,17 +112,20 @@ func OpenDirectory(path string) (*Directory, error) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return nil, fmt.Errorf("read the directory: %w", err)
 	}
+	d.nextUID, d.nextGID = max(d.nextUID, s.NextUIDNumber), max(d.nextGID, s.NextGIDNumber)
 	for _, u := range s.Users {
 		d.users[u.UID] = u
+		d.nextUID = max(d.nextUID, u.UIDNumber+1)
 	}
 	for _, g := range s.Groups {
 		d.groups[g.CN] = g
+		d.nextGID = max(d.nextGID, g.GIDNumber+1)
 	}
 	return d, nil
 }
 
 func (d *Directory) saveLocked() error {
-	s := stored{}
+	s := stored{NextUIDNumber: d.nextUID, NextGIDNumber: d.nextGID}
 	for _, u := range d.users {
 		s.Users = append(s.Users, u)
 	}
@@ -194,13 +203,8 @@ func (d *Directory) PutUser(u User) (User, error) {
 		u.UIDNumber = old.UIDNumber
 		u.PasswordHash, u.NTHash = old.PasswordHash, old.NTHash
 	} else {
-		u.UIDNumber = d.nextLocked(firstUIDNumber, func() []int {
-			var n []int
-			for _, x := range d.users {
-				n = append(n, x.UIDNumber)
-			}
-			return n
-		})
+		u.UIDNumber = d.nextUID
+		d.nextUID++
 		u.PasswordHash, u.NTHash = "", ""
 	}
 	d.users[u.UID] = &u
@@ -210,16 +214,6 @@ func (d *Directory) PutUser(u User) (User, error) {
 	c := u
 	c.PasswordHash, c.NTHash = "", ""
 	return c, nil
-}
-
-func (d *Directory) nextLocked(first int, used func() []int) int {
-	n := first
-	for _, x := range used() {
-		if x >= n {
-			n = x + 1
-		}
-	}
-	return n
 }
 
 // DeleteUser removes a user and their group memberships.
@@ -321,13 +315,8 @@ func (d *Directory) PutGroup(g Group) (Group, error) {
 	if old, ok := d.groups[g.CN]; ok {
 		g.GIDNumber = old.GIDNumber
 	} else {
-		g.GIDNumber = d.nextLocked(firstGIDNumber, func() []int {
-			var n []int
-			for _, x := range d.groups {
-				n = append(n, x.GIDNumber)
-			}
-			return n
-		})
+		g.GIDNumber = d.nextGID
+		d.nextGID++
 	}
 	d.groups[g.CN] = &g
 	if err := d.saveLocked(); err != nil {

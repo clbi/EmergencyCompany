@@ -20,20 +20,30 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
-type fakeDir map[string]string // uid -> password
+// fakeUser is an account in fakeDir. Without a number it is 10000.
+type fakeUser struct {
+	password string
+	number   int
+}
+
+type fakeDir map[string]fakeUser
 
 func (f fakeDir) Authenticate(uid, pw string) (Identity, error) {
-	if want, ok := f[uid]; !ok || want != pw {
+	if want, ok := f[uid]; !ok || want.password != pw {
 		return Identity{}, ErrBadCredentials
 	}
 	return f.Lookup(uid)
 }
 
 func (f fakeDir) Lookup(uid string) (Identity, error) {
-	if _, ok := f[uid]; !ok {
+	u, ok := f[uid]
+	if !ok {
 		return Identity{}, ErrNoUser
 	}
-	return Identity{UID: uid, Name: "Anna Svensson", GivenName: "Anna", Surname: "Svensson", Mail: uid + "@exempel.se", Groups: []string{"ekonomi"}}, nil
+	if u.number == 0 {
+		u.number = 10000
+	}
+	return Identity{UID: uid, Number: u.number, Name: "Anna Svensson", GivenName: "Anna", Surname: "Svensson", Mail: uid + "@exempel.se", Groups: []string{"ekonomi"}}, nil
 }
 
 const appRedirect = "https://app.exempel.se/callback"
@@ -57,7 +67,7 @@ func setup(t *testing.T, clients ...Client) *env {
 		}
 	}
 	srv, err := NewServer(Config{Issuer: ts.URL, Company: "Exempel AB", Clients: clients},
-		fakeDir{"anna": "right-password"}, t.TempDir(), nil)
+		fakeDir{"anna": {password: "right-password"}}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,6 +328,10 @@ func TestLDAPDirectory(t *testing.T) {
 	if id.UID != "anna" || id.Mail != "anna@exempel.se" || len(id.Groups) != 1 || id.Groups[0] != "ekonomi" || id.GivenName != "Anna" {
 		t.Fatalf("%+v", id)
 	}
+	dir.BindDN, dir.BindPassword = "uid=anna,ou=people,dc=exempel,dc=se", "right-password-123"
+	if found, err := dir.Lookup("anna"); err != nil || found.Number != 10000 || id.Number != 10000 {
+		t.Fatalf("the account's number: %+v %+v %v", id, found, err)
+	}
 	for _, bad := range [][2]string{{"anna", "wrong"}, {"unknown", "x"}, {"anna,ou=x", "y"}, {"anna", ""}} {
 		if _, err := dir.Authenticate(bad[0], bad[1]); err != ErrBadCredentials {
 			t.Errorf("%v: %v", bad, err)
@@ -344,7 +358,7 @@ func TestRequirePasskeysForcesEnrollment(t *testing.T) {
 		t.Fatalf("got further without a passkey: %d", r.StatusCode)
 	}
 	// With a passkey the password can no longer be used.
-	if err := e.srv.passkeys.add("anna", webauthn.Credential{ID: []byte{1, 2, 3}}, "test", time.Now()); err != nil {
+	if err := e.srv.passkeys.add(Identity{UID: "anna", Number: 10000}, webauthn.Credential{ID: []byte{1, 2, 3}}, "test", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	e.client.Jar, _ = cookiejar.New(nil)
@@ -406,22 +420,23 @@ func TestAccountPage(t *testing.T) {
 func TestPasskeyStorePersists(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "p.json")
 	s, _ := openPasskeys(p)
-	u := s.webauthnUser(Identity{UID: "anna"})
-	if err := s.add("anna", webauthn.Credential{ID: []byte("abc")}, "Telefonen", time.Now()); err != nil {
+	anna := Identity{UID: "anna", Number: 10000}
+	u := s.webauthnUser(anna)
+	if err := s.add(anna, webauthn.Credential{ID: []byte("abc")}, "Telefonen", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	s2, err := openPasskeys(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	uid, wu, ok := s2.byHandle(u.handle)
-	if !ok || uid != "anna" || len(wu.creds) != 1 || s2.list("anna")[0].Name != "Telefonen" {
-		t.Fatalf("%v %v", ok, uid)
+	wu, ok := s2.byHandle(u.handle)
+	if !ok || wu.uid != "anna" || wu.number != 10000 || len(wu.creds) != 1 || s2.list(anna)[0].Name != "Telefonen" {
+		t.Fatalf("%v %v", ok, wu)
 	}
-	if removed, err := s2.remove("anna", s2.list("anna")[0].ID()); !removed || err != nil {
+	if removed, err := s2.remove(anna, s2.list(anna)[0].ID()); !removed || err != nil {
 		t.Fatal("could not remove")
 	}
-	if _, _, ok := s2.byHandle(u.handle); ok {
+	if _, ok := s2.byHandle(u.handle); ok {
 		t.Fatal("users without passkeys should not be able to sign in")
 	}
 }

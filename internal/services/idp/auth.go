@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,7 +16,10 @@ import (
 
 // Identity is a signed-in user.
 type Identity struct {
-	UID       string   `json:"uid"`
+	UID string `json:"uid"`
+	// Number is the account's uidNumber. The directory never uses a number
+	// again, so it tells a new person from an earlier one with the same username.
+	Number    int      `json:"number"`
 	Name      string   `json:"name"`
 	GivenName string   `json:"givenName"`
 	Surname   string   `json:"surname"`
@@ -47,7 +52,7 @@ type LDAPDirectory struct {
 	BindPassword string
 }
 
-var userAttrs = []string{"uid", "cn", "givenName", "sn", "mail", "memberOf", "nsAccountLock"}
+var userAttrs = []string{"uid", "uidNumber", "cn", "givenName", "sn", "mail", "memberOf", "nsAccountLock"}
 
 // Lookup implementerar Directory.
 func (d *LDAPDirectory) Lookup(uid string) (Identity, error) {
@@ -71,11 +76,16 @@ func (d *LDAPDirectory) Lookup(uid string) (Identity, error) {
 	if len(res.Entries) != 1 || strings.EqualFold(res.Entries[0].GetAttributeValue("nsAccountLock"), "true") {
 		return Identity{}, ErrNoUser
 	}
-	return identityOf(res.Entries[0]), nil
+	return identityOf(res.Entries[0])
 }
 
-func identityOf(e *goldap.Entry) Identity {
+func identityOf(e *goldap.Entry) (Identity, error) {
+	number, err := strconv.Atoi(e.GetAttributeValue("uidNumber"))
+	if err != nil || number <= 0 {
+		return Identity{}, fmt.Errorf("the directory: %s has no uidNumber", e.DN)
+	}
 	id := Identity{
+		Number:    number,
 		UID:       e.GetAttributeValue("uid"),
 		Name:      e.GetAttributeValue("cn"),
 		GivenName: e.GetAttributeValue("givenName"),
@@ -88,7 +98,7 @@ func identityOf(e *goldap.Entry) Identity {
 			id.Groups = append(id.Groups, p.RDNs[0].Attributes[0].Value)
 		}
 	}
-	return id
+	return id, nil
 }
 
 func (d *LDAPDirectory) dial() (*goldap.Conn, error) {
@@ -120,13 +130,22 @@ func (d *LDAPDirectory) dial() (*goldap.Conn, error) {
 	return nil, fmt.Errorf("unknown scheme in %q", d.URL)
 }
 
+// usernameRE is the usernames the directory allows (internal/services/ldap).
+var usernameRE = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,31}$`)
+
+// username is the account someone means with what they typed as username, so
+// that all spellings of it are the same account. It is false if there can be no
+// such account.
+func username(typed string) (string, bool) {
+	uid, _, _ := strings.Cut(strings.ToLower(typed), "@") // anna.svensson@exempel.se works too
+	uid = strings.TrimSpace(uid)
+	return uid, usernameRE.MatchString(uid)
+}
+
 // Authenticate implementerar Directory.
 func (d *LDAPDirectory) Authenticate(uid, password string) (Identity, error) {
-	uid = strings.ToLower(strings.TrimSpace(uid))
-	if at := strings.IndexByte(uid, '@'); at > 0 {
-		uid = uid[:at] // anna.svensson@exempel.se works too
-	}
-	if uid == "" || password == "" || strings.ContainsAny(uid, ",=+<>#;\\\"") {
+	uid, ok := username(uid)
+	if !ok || password == "" {
 		return Identity{}, ErrBadCredentials
 	}
 	conn, err := d.dial()
@@ -146,5 +165,5 @@ func (d *LDAPDirectory) Authenticate(uid, password string) (Identity, error) {
 	if err != nil || len(res.Entries) != 1 {
 		return Identity{}, fmt.Errorf("the directory: cannot read %s: %v", dn, err)
 	}
-	return identityOf(res.Entries[0]), nil
+	return identityOf(res.Entries[0])
 }
