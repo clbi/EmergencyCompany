@@ -6,12 +6,11 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/jimlambrt/gldap"
 
 	"github.com/clbi/emergencycompany/internal/svc"
 )
@@ -87,7 +86,8 @@ func run(ctx context.Context, env *svc.Env) error {
 	for _, a := range cfg.ServiceAccounts {
 		ls.Services[strings.ToLower(a.Name)] = a.PasswordHash
 	}
-	var stops []func()
+	srv := ls.Server()
+	defer srv.Close()
 
 	var listeners []string
 	if cfg.Listen != "-" {
@@ -97,16 +97,14 @@ func run(ctx context.Context, env *svc.Env) error {
 	tlsListeners := strings.Split(cfg.ListenTLS, ",")
 	errc := make(chan error, len(listeners)+len(tlsListeners)+1)
 	for i, addr := range append(listeners, tlsListeners...) {
-		srv, err := ls.Server()
+		l, err := net.Listen("tcp", strings.TrimSpace(addr))
 		if err != nil {
 			return err
 		}
-		var opts []gldap.Option
 		if i >= len(listeners) {
-			opts = append(opts, gldap.WithTLSConfig(ldapsTLS))
+			l = tls.NewListener(l, ldapsTLS)
 		}
-		go func() { errc <- srv.Run(strings.TrimSpace(addr), opts...) }()
-		stops = append(stops, func() { _ = srv.Stop() })
+		go func() { errc <- srv.Serve(l) }()
 	}
 
 	admin := &http.Server{
@@ -121,16 +119,13 @@ func run(ctx context.Context, env *svc.Env) error {
 		},
 	}
 	go func() { errc <- admin.ListenAndServeTLS("", "") }()
-	stops = append(stops, func() { _ = admin.Close() })
+	defer func() { _ = admin.Close() }()
 
 	env.Log.Info("listening", "ldap", cfg.Listen, "ldaps", cfg.ListenTLS, "admin", cfg.AdminListen, "base", BaseDN(cfg.Domain))
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()
 	case err = <-errc:
-	}
-	for _, stop := range stops {
-		stop()
 	}
 	return err
 }

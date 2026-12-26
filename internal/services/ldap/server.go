@@ -6,10 +6,8 @@ package ldap
 import (
 	"log/slog"
 	"strings"
-	"sync"
 
-	"github.com/hashicorp/go-hclog"
-	"github.com/jimlambrt/gldap"
+	"github.com/clbi/emergencycompany/internal/ldapserver"
 )
 
 // LDAPServer answers LDAP requests against the directory.
@@ -23,9 +21,6 @@ type LDAPServer struct {
 	// for example the identity service, bind with to look up users.
 	// DN is cn=<name>,ou=services,<base>.
 	Services map[string]string
-
-	mu    sync.Mutex
-	bound map[int]string // connection -> signed-in user's DN
 }
 
 // NewLDAPServer creates a server for the domain.
@@ -33,61 +28,12 @@ func NewLDAPServer(dir *Directory, domain string, allowAnonymous bool, log *slog
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &LDAPServer{dir: dir, domain: domain, base: BaseDN(domain), allowAnonymous: allowAnonymous, log: log, bound: map[int]string{}}
+	return &LDAPServer{dir: dir, domain: domain, base: BaseDN(domain), allowAnonymous: allowAnonymous, log: log}
 }
 
-// Server builds a gldap server. LDAPS is had by starting it with
-// Run(addr, gldap.WithTLSConfig(...)).
-func (s *LDAPServer) Server() (*gldap.Server, error) {
-	opts := []gldap.Option{
-		gldap.WithLogger(hclog.New(&hclog.LoggerOptions{Level: hclog.Off})),
-		gldap.WithOnClose(func(id int) {
-			s.mu.Lock()
-			delete(s.bound, id)
-			s.mu.Unlock()
-		}),
-	}
-	srv, err := gldap.NewServer(opts...)
-	if err != nil {
-		return nil, err
-	}
-	mux, err := gldap.NewMux()
-	if err != nil {
-		return nil, err
-	}
-	if err := mux.Bind(s.bind); err != nil {
-		return nil, err
-	}
-	if err := mux.Search(s.search); err != nil {
-		return nil, err
-	}
-	if err := mux.Unbind(func(_ *gldap.ResponseWriter, r *gldap.Request) {
-		s.mu.Lock()
-		delete(s.bound, r.ConnectionID())
-		s.mu.Unlock()
-	}); err != nil {
-		return nil, err
-	}
-	// Who am I (RFC 4532), which for example ldapwhoami uses. gldap cannot
-	// send authzId, so the answer is just "succeeded".
-	if err := mux.ExtendedOperation(func(w *gldap.ResponseWriter, r *gldap.Request) {
-		resp := r.NewExtendedResponse(gldap.WithResponseCode(gldap.ResultSuccess))
-		resp.SetResponseName(gldap.ExtendedOperationWhoAmI)
-		_ = w.Write(resp)
-	}, gldap.ExtendedOperationWhoAmI); err != nil {
-		return nil, err
-	}
-	if err := mux.DefaultRoute(func(w *gldap.ResponseWriter, r *gldap.Request) {
-		_ = w.Write(r.NewResponse(gldap.WithResponseCode(gldap.ResultUnwillingToPerform),
-			gldap.WithDiagnosticMessage("the directory is changed via the conductor")))
-	}); err != nil {
-		return nil, err
-	}
-	if err := srv.Router(mux); err != nil {
-		return nil, err
-	}
-	return srv, nil
-}
+// Server is the server to listen with. LDAPS is had by giving its Serve a
+// listener from tls.NewListener.
+func (s *LDAPServer) Server() *ldapserver.Server { return ldapserver.New(s, s.log) }
 
 // ServiceDN is a service account's DN.
 func ServiceDN(base, name string) string { return "cn=" + name + ",ou=services," + base }
@@ -121,117 +67,87 @@ func (s *LDAPServer) uidFromBindName(name string) (string, bool) {
 	return n, n != ""
 }
 
-func (s *LDAPServer) bind(w *gldap.ResponseWriter, r *gldap.Request) {
-	resp := r.NewBindResponse(gldap.WithResponseCode(gldap.ResultInvalidCredentials))
-	defer func() { _ = w.Write(resp) }()
-	m, err := r.GetSimpleBindMessage()
-	if err != nil {
-		resp.SetResultCode(gldap.ResultAuthMethodNotSupported)
-		return
-	}
-	s.mu.Lock()
-	delete(s.bound, r.ConnectionID())
-	s.mu.Unlock()
-	if m.UserName == "" && m.Password == "" {
-		resp.SetResultCode(gldap.ResultSuccess) // anonym
-		return
-	}
-	if name, ok := s.serviceFromBindName(m.UserName); ok {
-		hash, known := s.Services[name]
-		if ok, _ := VerifyPassword(hash, string(m.Password)); !known || !ok {
-			s.log.Warn("failed sign-in for service account", "name", m.UserName)
-			return
+// Bind checks the password of a service account or a user.
+func (s *LDAPServer) Bind(name, password string) (string, bool) {
+	if service, ok := s.serviceFromBindName(name); ok {
+		hash, known := s.Services[service]
+		if ok, _ := VerifyPassword(hash, password); !known || !ok {
+			s.log.Warn("failed sign-in for service account", "name", shorten(name))
+			return "", false
 		}
-		s.mu.Lock()
-		s.bound[r.ConnectionID()] = ServiceDN(s.base, name)
-		s.mu.Unlock()
-		resp.SetResultCode(gldap.ResultSuccess)
-		return
+		return ServiceDN(s.base, service), true
 	}
-	uid, ok := s.uidFromBindName(m.UserName)
-	if !ok || m.Password == "" || !s.dir.Authenticate(uid, string(m.Password)) {
-		s.log.Warn("failed sign-in", "name", m.UserName)
-		return
+	uid, ok := s.uidFromBindName(name)
+	if !ok || !s.dir.Authenticate(uid, password) {
+		s.log.Warn("failed sign-in", "name", shorten(name))
+		return "", false
 	}
-	s.mu.Lock()
-	s.bound[r.ConnectionID()] = UserDN(s.base, uid)
-	s.mu.Unlock()
-	resp.SetResultCode(gldap.ResultSuccess)
+	return UserDN(s.base, uid), true
 }
 
-func (s *LDAPServer) search(w *gldap.ResponseWriter, r *gldap.Request) {
-	resp := r.NewSearchDoneResponse(gldap.WithResponseCode(gldap.ResultSuccess))
-	defer func() { _ = w.Write(resp) }()
-	m, err := r.GetSearchMessage()
-	if err != nil {
-		resp.SetResultCode(gldap.ResultProtocolError)
-		return
+// shorten limits what a stranger can write in the log.
+func shorten(name string) string {
+	if len(name) > 200 {
+		return strings.ToValidUTF8(name[:200], "") + "…"
 	}
+	return name
+}
+
+// Search finds the entries that the client may see and asks for.
+func (s *LDAPServer) Search(boundDN string, r *ldapserver.SearchRequest, send func(ldapserver.Entry) error) ldapserver.Code {
 	// Root DSE is always readable, so that clients can find the namespace.
-	if m.BaseDN == "" && m.Scope == gldap.BaseObject {
-		e := r.NewSearchResponseEntry("", gldap.WithAttributes(map[string][]string{
+	if r.BaseDN == "" && r.Scope == ldapserver.BaseObject {
+		_ = send(ldapserver.Entry{Attrs: map[string][]string{
 			"objectClass":          {"top"},
 			"namingContexts":       {s.base},
 			"supportedLDAPVersion": {"3"},
 			"vendorName":           {"EmergencyCompany"},
-		}))
-		_ = w.Write(e)
-		return
+		}})
+		return ldapserver.Success
 	}
-	s.mu.Lock()
-	_, authed := s.bound[r.ConnectionID()]
-	s.mu.Unlock()
-	if !authed && !s.allowAnonymous {
-		resp.SetResultCode(gldap.ResultInsufficientAccessRights)
-		return
+	if boundDN == "" && !s.allowAnonymous {
+		return ldapserver.InsufficientAccessRights
 	}
-	f, err := CompileFilter(m.Filter)
-	if err != nil {
-		resp.SetResultCode(gldap.ResultFilterError)
-		return
-	}
-	base := NormalizeDN(m.BaseDN)
+	base := NormalizeDN(r.BaseDN)
 	if base != "" && !InScope(base, s.base, 2) {
-		resp.SetResultCode(gldap.ResultNoSuchObject)
-		return
+		return ldapserver.NoSuchObject
 	}
 	want := map[string]bool{}
-	all := len(m.Attributes) == 0
-	for _, a := range m.Attributes {
+	all := len(r.Attributes) == 0
+	for _, a := range r.Attributes {
 		if a == "*" {
 			all = true
 		}
 		want[strings.ToLower(a)] = true
 	}
-	n := int64(0)
+	n := 0
 	found := false
 	for _, e := range s.dir.Entries(s.base, s.domain) {
 		if NormalizeDN(e.DN) == base {
 			found = true
 		}
-		if !InScope(e.DN, base, int(m.Scope)) || !f.Match(e.Attrs) {
+		if !InScope(e.DN, base, int(r.Scope)) || !r.Filter.Match(e.Attrs) {
 			continue
 		}
 		// The limit is exceeded only when there are more hits than it.
-		if m.SizeLimit > 0 && n >= m.SizeLimit {
-			resp.SetResultCode(gldap.ResultSizeLimitExceeded)
-			return
+		if r.SizeLimit > 0 && n >= r.SizeLimit {
+			return ldapserver.SizeLimitExceeded
 		}
 		attrs := map[string][]string{}
 		for k, v := range e.Attrs {
 			if all || want[k] {
-				if m.TypesOnly {
-					v = nil
-				}
 				attrs[canonical(k)] = v
 			}
 		}
-		_ = w.Write(r.NewSearchResponseEntry(e.DN, gldap.WithAttributes(attrs)))
+		if err := send(ldapserver.Entry{DN: e.DN, Attrs: attrs}); err != nil {
+			return ldapserver.Unavailable
+		}
 		n++
 	}
 	if base != "" && !found {
-		resp.SetResultCode(gldap.ResultNoSuchObject)
+		return ldapserver.NoSuchObject
 	}
+	return ldapserver.Success
 }
 
 // canonicalNames gives the attribute names the spelling the schema uses, so

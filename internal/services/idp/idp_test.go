@@ -310,16 +310,9 @@ func TestLDAPDirectory(t *testing.T) {
 	}
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := l.Addr().String()
-	_ = l.Close()
-	srv, err := ldap.NewLDAPServer(d, "exempel.se", false, nil).Server()
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = srv.Run(addr) }()
-	t.Cleanup(func() { _ = srv.Stop() })
-	for i := 0; i < 100 && !srv.Ready(); i++ {
-		time.Sleep(10 * time.Millisecond)
-	}
+	srv := ldap.NewLDAPServer(d, "exempel.se", false, nil).Server()
+	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(srv.Close)
 	dir := &LDAPDirectory{URL: "ldap://" + addr, BaseDN: "dc=exempel,dc=se"}
 	id, err := dir.Authenticate("Anna@exempel.se", "right-password-123")
 	if err != nil {
