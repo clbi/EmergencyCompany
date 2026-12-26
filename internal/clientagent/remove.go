@@ -23,9 +23,6 @@ type Remover interface {
 	Remove(ctx context.Context, r clientapi.Removal) (bool, error)
 }
 
-// productCode is what Windows Installer calls a program, which msiexec /x takes.
-var productCode = regexp.MustCompile(`^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$`)
-
 // removePrograms removes what client management does not want on the computer. It
 // looks at every check-in, so a failed removal is tried again and a program that
 // comes back is removed again.

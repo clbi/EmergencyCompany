@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -135,6 +136,9 @@ func (Windows) Install(ctx context.Context, file string, args []string) error {
 
 // uninstallKey is where Windows lists the installed programs.
 const uninstallKey = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`
+
+// productCode is what Windows Installer calls a program, which msiexec /x takes.
+var productCode = regexp.MustCompile(`^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$`)
 
 // msiProducts gives the product codes of the programs with exactly this name
 // that Windows Installer has installed for all users.
