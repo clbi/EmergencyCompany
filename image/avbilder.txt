@@ -5,6 +5,5 @@
 # The CCCP server's database.
 docker.io/library/postgres:16-alpine
 ghcr.io/clbi/emergencycompany/samba:latest
-# The mail server and the webmail (ADR 0032).
+# The mail server (ADR 0032).
 docker.io/stalwartlabs/stalwart:v1.3
-docker.io/roundcube/roundcubemail:1.7.x-apache

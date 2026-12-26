@@ -74,6 +74,7 @@ The error messages of the conductor and the installer are in English.
 | Email to others stays under *Waiting to be delivered* | The column *Latest problem* says why. "Blocked" under *Email out* means that the internet provider stops TCP 25: ask them to open it, or enter a relay at the bottom of the page. |
 | Email to others is refused or ends up as spam | SPF, DKIM and DMARC are to be *In place* and the reverse name (PTR) is to be `mail.<domain>`; the internet provider sets it. A new address may still be regarded as spam for the first weeks. A relay avoids it. |
 | The webmail doesn't open from home | It is only reachable on the company network and over the VPN. |
+| The webmail does not take a file | An email can have 25 MB of files. Put larger ones on the file server. |
 
 ## Microsoft 365
 

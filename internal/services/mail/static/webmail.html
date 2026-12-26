@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>{{.Company}} – email</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/webmail.css">
+<script type="module" src="/static/webmail.js"></script>
+</head>
+<body data-view="list">
+<aside id="side" aria-label="Folders">
+  <header><h1>{{.Company}}</h1></header>
+  <button id="new" type="button">New email</button>
+  <nav id="folders"></nav>
+  <footer><span id="me"></span><button id="settings-open" class="ghost" type="button">Signature</button><button id="logout" class="ghost" type="button">Sign out</button></footer>
+</aside>
+
+<section id="list" aria-label="Emails">
+  <header>
+    <button id="menu" class="ghost" type="button" aria-label="Show folders" aria-controls="side">☰</button>
+    <h2></h2>
+    <button id="new-small" type="button">New</button>
+  </header>
+  <form id="search" role="search"><input type="search" aria-label="Search in the mailbox" placeholder="Search in the mailbox" maxlength="200" autocomplete="off"></form>
+  <div class="bar">
+    <input id="all" type="checkbox" aria-label="Choose all">
+    <select id="only" aria-label="Show"><option value="">All</option><option value="unread">Unread</option><option value="flagged">Flagged</option></select>
+    <span id="count"></span>
+    <button id="empty" class="ghost" type="button" hidden>Empty the folder</button>
+    <div id="bulk" hidden>
+      <button type="button" class="ghost" data-do="read">Read</button><button type="button" class="ghost" data-do="unread">Unread</button>
+      <select data-do="move" aria-label="Move to"></select><button type="button" class="ghost" data-do="delete">Delete</button>
+    </div>
+  </div>
+  <p id="offline" role="status" hidden>No connection to the mail server. Trying again…</p>
+  <ul id="emails"></ul>
+  <button id="more" class="ghost" type="button" hidden>Show earlier emails</button>
+</section>
+
+<main id="read" aria-label="Email">
+  <p class="empty">No email is open.</p>
+  <article hidden>
+    <div class="tools">
+      <button type="button" class="ghost back" aria-label="Back to the list">←</button>
+      <button type="button" class="ghost" data-do="reply">Reply</button><button type="button" class="ghost" data-do="reply-all">Reply to all</button><button type="button" class="ghost" data-do="forward">Forward</button>
+      <span class="gap"></span>
+      <button type="button" class="ghost" data-do="flag"></button><button type="button" class="ghost" data-do="unread">Mark as unread</button><button type="button" class="ghost" data-do="junk"></button>
+      <select data-do="move" aria-label="Move to"></select><button type="button" class="ghost" data-do="delete">Delete</button>
+    </div>
+    <header>
+      <h2></h2>
+      <dl></dl>
+      <p class="pretends" role="alert" hidden></p>
+      <ul class="files" aria-label="Files"></ul>
+      <p class="remote" hidden><span>Pictures from the internet are not shown, because they can tell the sender that you have read the email.</span> <button type="button" class="ghost">Show pictures</button></p>
+    </header>
+    <iframe title="The email's text" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+  </article>
+</main>
+
+<section id="write" aria-label="Write an email" hidden><form>
+  <div class="tools"><button id="send">Send</button><button id="attach" class="ghost" type="button">Attach files</button><input id="choose" type="file" multiple hidden>
+    <span id="saved" role="status"></span><span class="gap"></span>
+    <button id="discard" class="ghost" type="button">Delete the draft</button><button id="close" class="ghost" type="button">Close</button></div>
+  <p id="write-error" class="err" role="alert"></p>
+  <label id="from"><span>From</span><select name="from"></select></label>
+  <label><span>To</span><input name="to" autocomplete="off" spellcheck="false"><button id="show-cc" class="ghost" type="button">Cc and Bcc</button></label>
+  <label class="cc"><span>Cc</span><input name="cc" autocomplete="off" spellcheck="false"></label>
+  <label class="cc"><span>Bcc</span><input name="bcc" autocomplete="off" spellcheck="false" title="The others do not see these addresses"></label>
+  <label><span>Subject</span><input name="subject" autocomplete="off" maxlength="900"></label>
+  <ul id="uploads" class="files" aria-label="Files to send"></ul>
+  <textarea name="text" aria-label="The email's text"></textarea>
+</form></section>
+
+<div id="toast" role="status" hidden><span></span><button type="button" class="ghost">Undo</button></div>
+
+<dialog id="ask"><form method="dialog">
+  <h2></h2>
+  <p></p>
+  <label hidden><span>Name</span> <input name="name" maxlength="200" autocomplete="off"></label>
+  <p class="err" role="alert"></p>
+  <div class="buttons"><button value="cancel" class="ghost" formnovalidate>Cancel</button><button value="ok"></button></div>
+</form></dialog>
+
+<dialog id="settings"><form method="dialog">
+  <h2>Signature</h2>
+  <p>It is put below new emails and answers.</p>
+  <div class="signatures"></div>
+  <p class="err" role="alert"></p>
+  <div class="buttons"><button value="cancel" class="ghost">Cancel</button><button value="ok">Save</button></div>
+</form></dialog>
+</body>
+</html>

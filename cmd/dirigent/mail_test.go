@@ -246,7 +246,7 @@ func TestMailTurnedOff(t *testing.T) {
 	if a, mx := hasMail(d); a || mx || len(f.ContainerOut) != 0 {
 		t.Fatalf("off: %v %v %v", a, mx, f.ContainerOut)
 	}
-	if !slices.Equal(rt.removed, []string{"webmail", "roundcube", "mail"}) {
+	if !slices.Equal(rt.removed, []string{"webmail", "mail"}) {
 		t.Fatalf("removed %v", rt.removed)
 	}
 }

@@ -64,7 +64,7 @@ All machines that are deployed are hardened according to [ADR 0016](adr/0016-har
 
 ## Email
 
-A company without Microsoft 365 can choose its own email server with a webmail in the plan ([ADR 0032](adr/0032-local-email.md)). It is ready when the plan is done; the Email page shows the DNS records that are left to add.
+A company without Microsoft 365 can choose its own email server with a webmail in the plan ([ADR 0032](adr/0032-local-email.md), [ADR 0046](adr/0046-our-own-webmail.md)). It is ready when the plan is done; the Email page shows the DNS records that are left to add.
 
 ## Outside the plan for now
 

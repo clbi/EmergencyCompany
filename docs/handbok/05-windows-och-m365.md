@@ -106,8 +106,8 @@ For email to and from others, open the page **Email**:
 
 What the staff get:
 
-- The **webmail** at `https://mail.<domain>`, with the same passkey as everything else. The address is the one on the Users page, and `username@<domain>` always works too.
-- Every **group** has an address, `group@<domain>`. Its members see its mailbox under *Shared Folders* in the webmail. Email to `postmaster@` and `abuse@` goes to `admins`.
+- The **webmail** at `https://mail.<domain>`, with the same passkey as everything else. The address is the one on the Users page, and `username@<domain>` always works too. Pictures from the internet are shown only when the reader asks for them, and there is a warning when a sender outside the company uses the name of someone in it.
+- Every **group** has an address, `group@<domain>`. Its members see its mailbox below their own in the webmail, and answer from the group's address there. Email to `postmaster@` and `abuse@` goes to `admins`.
 - An **email program** or phone can use IMAP (`mail.<domain>`, port 993) and SMTP (port 465) with the whole address as the username and the password from the directory.
 
-The webmail and the email programs work on the company network and over the VPN, not from the internet. The mailboxes are in the nightly backup. Old email is not brought in. The conductor sends phone profiles from `noreply@<domain>`, which cannot be answered. If the answer is changed to *No* the server is stopped but the mailboxes stay on the host. The decisions are in [ADR 0032](../adr/0032-local-email.md).
+The webmail and the email programs work on the company network and over the VPN, not from the internet. The mailboxes are in the nightly backup. Old email is not brought in. The conductor sends phone profiles from `noreply@<domain>`, which cannot be answered. If the answer is changed to *No* the server is stopped but the mailboxes stay on the host. The decisions are in [ADR 0032](../adr/0032-local-email.md) and [ADR 0046](../adr/0046-our-own-webmail.md).

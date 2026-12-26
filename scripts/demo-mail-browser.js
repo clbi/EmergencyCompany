@@ -11,7 +11,7 @@ const mail = 'https://mail.exempel.se';
 
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 1200, height: 720 }, deviceScaleFactor: 2, locale: 'en-GB' });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 800 }, deviceScaleFactor: 2, locale: 'en-GB' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(30000);
   const shot = async (name) => { await page.screenshot({ path: `${shots}/${name}.png` }); console.log(`   screenshot ${name}.png`); };
@@ -28,29 +28,29 @@ const mail = 'https://mail.exempel.se';
   await page.click('form button[type=submit]');
   await page.click('#passkey-register');
   await page.waitForURL((u) => u.hostname === 'mail.exempel.se');
-  const message = page.locator('#messagelist tbody tr', { hasText: 'Can you deliver on Monday?' });
+  const message = page.locator('#emails a', { hasText: 'Can you deliver on Monday?' });
   await message.waitFor();
   console.log('   signed in with a passkey; the email is in the inbox');
   await message.click();
-  await page.frameLocator('#messagecontframe').getByText('Are you up and running again?').waitFor();
+  await page.frameLocator('#read iframe').getByText('Are you up and running again?').waitFor();
   await page.waitForTimeout(500);
   await shot('webmail-inbox');
 
-  await page.goto(`${mail}/?_task=mail&_action=compose`);
-  await page.locator('#compose_to input, .recipient-input input').first().fill('customer@example.net');
-  await page.keyboard.press('Enter');
-  await page.fill('#compose-subject', 'Re: Can you deliver on Monday?');
-  await page.fill('#composebody', 'Hello Carla,\n\nYes, we are up again and deliver on Monday.\n\nAnna');
+  await page.click('#read [data-do=reply]');
+  await page.locator('#write textarea').press('Control+Home');
+  await page.keyboard.type('Hello Carla,\n\nYes, we are up again and deliver on Monday.\n\nAnna');
   await page.waitForTimeout(300);
   await shot('webmail-compose');
-  await page.click('button.send, a.send');
-  await page.waitForURL((u) => !/_action=compose/.test(u.search));
+  await page.click('#send');
+  await page.getByText('The email is sent.').waitFor();
 
   // The shared mailbox of the group, and signing out.
-  await page.goto(`${mail}/?_task=mail&_mbox=${encodeURIComponent('Shared Folders/orders@exempel.se/INBOX')}`);
+  await page.locator('#folders summary', { hasText: 'orders' }).click();
+  await page.locator('#folders details', { hasText: 'orders' }).getByText('Inbox').click();
+  await page.locator('#list h2', { hasText: 'orders' }).waitFor();
   await message.waitFor();
   console.log('   the group\'s mailbox has its email too');
-  await page.goto(`${mail}/?_task=logout`);
+  await page.click('#logout');
   await page.getByText('You are signed out').waitFor();
   await ctx.clearCookies();
   await page.goto(mail);

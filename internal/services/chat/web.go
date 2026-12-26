@@ -95,6 +95,17 @@ func (s *server) sync() error {
 	if err != nil {
 		return err
 	}
+	// A new company has nobody in the directory yet. Later on an empty list is
+	// a fault, and would sign everyone out.
+	if len(people) == 0 {
+		known, err := s.st.People()
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(known, func(p Person) bool { return p.Active }) {
+			return errors.New("the directory is empty")
+		}
+	}
 	changed, out, err := s.st.Sync(people, groups)
 	if err != nil {
 		return err

@@ -1,6 +1,6 @@
 # 32. The company's own email server and webmail
 
-Status: decided (Claes asked for local email that is ready from the start, with mailboxes and a simple webmail; the details are Claude's assumptions)
+Status: decided, with the webmail replaced by [ADR 0046](0046-our-own-webmail.md) (Claes asked for local email that is ready from the start, with mailboxes and a simple webmail; the details are Claude's assumptions)
 
 ## Context
 
@@ -16,13 +16,12 @@ Email only came with Microsoft 365 ([ADR 0010](0010-m365-som-tillval.md)), and t
 
 ### Parts
 
-Three containers on a network of their own, on the router host:
+Two containers on a network of their own, on the router host:
 
 - [Stalwart](https://stalw.art) (`mail`) is the mail server: SMTP, IMAP, DKIM, spam filter and storage in one program. The usual combination of Postfix, Dovecot and Rspamd would be three programs to configure and keep up to date. We do not write a mail server ourselves.
-- [Roundcube](https://roundcube.net) (`roundcube`) is the webmail. Stalwart has no finished one.
-- `ec-svc mail` (`webmail`) is ours. It sets Stalwart up over its management API, answers the conductor, and stands in front of Roundcube with the company's sign-in. Users never type a password in the webmail; it opens their mailbox on the proxy's word.
+- `ec-svc mail` (`webmail`) is ours. It sets Stalwart up over its management API, answers the conductor, and is the webmail, with the company's sign-in (ADR 0046). Users never type a password there.
 
-The images are on the USB stick like the others. The three are always placed on the router host, since port 25 on the internet address belongs there. They do not move to another host.
+The images are on the USB stick like the others. The two are always placed on the router host, since port 25 on the internet address belongs there. They do not move to another host.
 
 ### Mailboxes
 

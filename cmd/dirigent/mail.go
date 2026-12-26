@@ -222,7 +222,7 @@ func (env *Env) mailPortsOut() []firewall.Port {
 }
 
 // mailWorkloads are the workloads, in the order they start.
-var mailWorkloads = []string{mail.ServerWorkload, mail.RoundcubeWorkload, mail.WebWorkload}
+var mailWorkloads = []string{mail.ServerWorkload, mail.WebWorkload}
 
 func (env *Env) mailStep(ctx context.Context, sc *plan.StepContext) error {
 	m365, err := m365tenant.Enabled(ctx, sc)
@@ -284,10 +284,10 @@ func (env *Env) mailStep(ctx context.Context, sc *plan.StepContext) error {
 func (env *Env) deployMail(ctx context.Context, sc *plan.StepContext, s *conductor.Site, dirPassword string) error {
 	base := ldap.BaseDN(s.Domain)
 	host, ip := s.Name(conductor.SvcMail), s.Svc(conductor.SvcMail)
-	set := mail.Settings{Company: s.Company, Domain: s.Domain, Host: host, Address: ip, DirectoryPassword: dirPassword,
+	set := mail.Settings{Domain: s.Domain, Host: host, Address: ip, DirectoryPassword: dirPassword,
 		Directory:      mail.Directory{URL: "ldaps://" + net.JoinHostPort(s.Addr.Router.String(), "636"), BaseDN: base, BindDN: ldap.ServiceDN(base, "mail")},
 		DirectoryCAPEM: env.hostsCAPEM(), RelayPassword: env.Secrets.value(mailRelaySecret),
-		ServerImage: env.Images["stalwart"], WebmailImage: env.Images["roundcube"]}
+		ServerImage: env.Images["stalwart"]}
 	var err error
 	if set.AdminPassword, err = env.Secrets.get("mail.admin", conductor.RandomSecret); err != nil {
 		return err
@@ -295,34 +295,24 @@ func (env *Env) deployMail(ctx context.Context, sc *plan.StepContext, s *conduct
 	if set.DKIMKey, err = env.mailKey(); err != nil {
 		return err
 	}
-	if set.WebmailKey, err = env.Secrets.get("mail.webmail", func() (string, error) { return rand.Text()[:24], nil }); err != nil {
-		return err
-	}
 	if set.CertPEM, set.KeyPEM, err = env.companyCert(ctx, s, "mail", host, ip); err != nil {
 		return err
 	}
-	caPEM, _, err := env.companyCA()
+	w, err := mail.Workload(set)
 	if err != nil {
 		return err
 	}
-	set.CAPEM = string(caPEM)
-	ws, err := mail.Workloads(set)
-	if err != nil {
+	sc.Progress(0.3, "starting the mail server (the image is downloaded the first time, this can take a few minutes)")
+	if err := env.deployOnly(ctx, sc, s, w); err != nil {
 		return err
-	}
-	for i, w := range ws {
-		sc.Progress(0.3+0.2*float64(i), "starting "+w.Name+" (images are downloaded the first time, this can take a few minutes)")
-		if err := env.deployOnly(ctx, sc, s, w); err != nil {
-			return err
-		}
 	}
 
 	sec, err := env.clientSecret("mail")
 	if err != nil {
 		return err
 	}
-	cfg := mail.Config{Domain: s.Domain, Host: host, Directory: set.Directory,
-		Server: "http://ec-" + mail.ServerWorkload + ":8080", Webmail: "http://ec-" + mail.RoundcubeWorkload,
+	cfg := mail.Config{Company: s.Company, Domain: s.Domain, Host: host, Directory: set.Directory,
+		Server: "http://ec-" + mail.ServerWorkload + ":8080",
 		OIDC: &oidcclient.Config{Issuer: s.Issuer(), ClientID: "mail", ClientSecret: sec,
 			RedirectURL: "https://" + host + "/oidc/callback", Scopes: []string{"profile"}}}
 	relay, err := env.mailRelay()
@@ -338,7 +328,8 @@ func (env *Env) deployMail(ctx context.Context, sc *plan.StepContext, s *conduct
 		Name: conductor.SvcMail, What: "the mail server", CA: conductor.CompanyCA, CertName: "mail", Health: "/healthz", HealthWait: 5 * time.Minute,
 		Workload: agentapi.Workload{Name: mail.WebWorkload, Service: "mail", Network: mail.Network, Hosts: s.Hosts(conductor.SvcID),
 			Ports: []agentapi.Port{port(443, 8443), port(7444, 7444)},
-			Files: map[string]string{"config.json": conductor.MustJSON(cfg), "admin-ca.crt": env.hostsCAPEM(), "admin.password": set.AdminPassword}},
+			Files: map[string]string{"config.json": conductor.MustJSON(cfg), "admin-ca.crt": env.hostsCAPEM(), "admin.password": set.AdminPassword,
+				"directory.password": dirPassword}},
 	}); err != nil {
 		return err
 	}

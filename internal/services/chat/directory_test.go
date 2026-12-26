@@ -49,8 +49,8 @@ func TestReadDirectory(t *testing.T) {
 	base := ldap.BaseDN("contoso.se")
 	dir := &ldapDirectory{cfg: LDAPConfig{URL: "ldaps://" + addr, BaseDN: base, BindDN: ldap.ServiceDN(base, "chat"), BindPassword: "service-password"},
 		adminGroup: "admins", tls: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}}
-	if _, _, err := dir.Read(); err == nil {
-		t.Error("an empty directory would sign everyone out")
+	if people, _, err := dir.Read(); err != nil || len(people) != 0 {
+		t.Errorf("a new directory: %v, %v", people, err)
 	}
 	for _, u := range []ldap.User{
 		{UID: "bo", GivenName: "Bo", Surname: "Ek", Disabled: true},

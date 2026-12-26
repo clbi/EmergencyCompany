@@ -222,7 +222,7 @@ var shownServices = []shownService{
 	{name: "Certificates (PKI)", step: "pki", workloads: []string{"pki"}, service: conductor.SvcPKI, try: tryTLS, port: 443},
 	{name: "Logs and alerts (socd)", step: "socd", workloads: []string{"socd"}, service: conductor.SvcSOC, try: tryTLS, port: 443, web: true},
 	{name: "Intranet", step: "intranet", workloads: []string{"intranet"}, service: conductor.SvcIntranet, try: tryTLS, port: 443, web: true},
-	{name: "Email", step: "mail", workloads: []string{mail.WebWorkload, mail.ServerWorkload, mail.RoundcubeWorkload}, service: conductor.SvcMail, try: tryTLS, port: 443, web: true},
+	{name: "Email", step: "mail", workloads: []string{mail.WebWorkload, mail.ServerWorkload}, service: conductor.SvcMail, try: tryTLS, port: 443, web: true},
 	{name: "File server", step: "filserver", workloads: []string{"filserver"}, service: conductor.SvcFiles, try: tryTCP, port: 445},
 	{name: "Backup store", step: "backuplager", workloads: []string{"backuplager"}, service: conductor.SvcBackup, try: tryTLS, port: 443},
 	{name: "Compliance (CCCP)", step: "cccp", workloads: []string{"cccp", cccpDB}, service: conductor.SvcCCCP, try: tryTLS, port: 443, web: true},
