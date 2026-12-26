@@ -42,6 +42,11 @@ func (l Layout) samba() string     { return filepath.Join(l.Data, "samba") }
 func (l Layout) shares() string    { return filepath.Join(l.Data, sharesDirName) }
 func (l Layout) conf() string      { return filepath.Join(l.samba(), "smb.conf") }
 func (l Layout) smbpasswd() string { return filepath.Join(l.samba(), "smbpasswd") }
+
+// previous has the directories of earlier users and groups whose name has been
+// given to somebody else. It is outside the shares.
+func (l Layout) previous() string { return filepath.Join(l.Data, "previous") }
+
 func (l Layout) home(uid string) string {
 	return filepath.Join(l.shares(), "hem", uid)
 }

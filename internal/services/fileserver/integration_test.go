@@ -148,6 +148,42 @@ func TestRealSamba(t *testing.T) {
 	ok("dag", "Nytt-lösen-456", "salj", "put "+src+" offert.txt")
 	denied("dag", "Dag-lösen-123", "gemensam", "old password")
 
+	// anna leaves and somebody else gets the username. The directory gives the
+	// new account another number (ADR 0043). The new anna gets an empty home
+	// directory, and the files of the one who left remain.
+	ok("anna", "Anna-lösen-1", "hem", "mkdir privat; put "+src+" privat/lon.txt")
+	data.Users[0] = ldap.SyncUser{User: ldap.User{UID: "anna", UIDNumber: 10004, NTHash: ldap.NTHash("Nya-annas-lösen")}}
+	if err := s.syncOnce(ctx, fetch); err != nil {
+		t.Fatal(err)
+	}
+	denied("anna", "Anna-lösen-1", "hem", "the password of the one who left")
+	if out, err := smb("anna", "Nya-annas-lösen", "hem", "ls"); err != nil || strings.Contains(out, "mitt.txt") || strings.Contains(out, "privat") {
+		t.Errorf("the new anna sees the files of the one who left: %v\n%s", err, out)
+	}
+	if out, err := smb("anna", "Nya-annas-lösen", "hem", `ls ..\..\..\previous\hem\anna-10001\*`); err == nil {
+		t.Errorf("the new anna reaches the earlier directory by its path:\n%s", out)
+	}
+	ok("anna", "Nya-annas-lösen", "hem", "put "+src+" nytt.txt")
+	for _, f := range []string{"mitt.txt", "privat/lon.txt"} {
+		if _, err := os.Stat(filepath.Join(l.previous(), "hem", "anna-10001", f)); err != nil {
+			t.Errorf("the files of the one who left should remain: %v", err)
+		}
+	}
+
+	// The same for a group that is removed and a new one with the same name.
+	data.Groups[0] = ldap.Group{CN: "ekonomi", GIDNumber: 20003, Members: []string{"anna", "dag"}}
+	if err := s.syncOnce(ctx, fetch); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := smb("anna", "Nya-annas-lösen", "ekonomi", "ls"); err != nil || strings.Contains(out, "budget") {
+		t.Errorf("the new group sees the files of the earlier one: %v\n%s", err, out)
+	}
+	ok("anna", "Nya-annas-lösen", "ekonomi", "put "+src+" ny.txt")
+	ok("dag", "Nytt-lösen-456", "ekonomi", "get ny.txt -")
+	if _, err := os.Stat(filepath.Join(l.previous(), "ekonomi-20001", "budget", "a.txt")); err != nil {
+		t.Errorf("the files of the earlier group should remain: %v", err)
+	}
+
 	time.Sleep(500 * time.Millisecond)
 	out := logs.String()
 	for _, want := range []string{
