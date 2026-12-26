@@ -474,14 +474,19 @@ def kiosk():
     for way, keys in (("Alt+Home", ["alt-home"]), ("the button", ["shift-tab", "ret"])):
         name = "kiosk-" + keys[0]
         # Find the text before the link, leave the search with the text selected, and
-        # go to the link after it. The page renews the list now and then, which
-        # takes the focus from the link, so this is done each time.
-        vm.monitor("sendkey ctrl-f", *(f"sendkey {'spc' if c == ' ' else c}" for c in "on the intranet shows"),
-                   "sendkey esc")
-        gui = screen(vm, name + "-link")
-        vm.monitor("sendkey tab", "sendkey ret")
-        time.sleep(8)
-        page = screen(vm, name)
+        # go to the link after it. The page renews the list when something changes, such
+        # as a user from company.yaml, which takes the focus from the link. If that
+        # happens between the keys the page stays, so this is done again.
+        for attempt in range(1, 4):
+            vm.monitor("sendkey ctrl-f", *(f"sendkey {'spc' if c == ' ' else c}" for c in "on the intranet shows"),
+                       "sendkey esc")
+            gui = screen(vm, name + "-link")
+            vm.monitor("sendkey tab", "sendkey ret")
+            time.sleep(8)
+            page = screen(vm, name)
+            if differ(gui, page) > 0.3:
+                break
+            info(f"{way}: attempt {attempt}: the link did not open")
         vm.monitor(*(f"sendkey {k}" for k in keys))
         time.sleep(3)
         back = screen(vm, name + "-back")
