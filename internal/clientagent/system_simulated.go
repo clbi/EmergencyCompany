@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"sync"
 
 	"github.com/clbi/emergencycompany/internal/clientapi"
@@ -35,6 +36,8 @@ type simState struct {
 	BuiltinDisabled bool   `json:"builtinDisabled,omitempty"`
 	// Apps are the programs winget would have installed.
 	Apps []string `json:"apps,omitempty"`
+	// Shortcuts are the icons for web services on a simulated Windows.
+	Shortcuts []clientapi.Link `json:"shortcuts,omitempty"`
 	// Tunnel is the VPN tunnel if it would have been up (ADR 0018).
 	Tunnel *clientapi.VPN `json:"tunnel,omitempty"`
 }
@@ -64,16 +67,20 @@ func (s *Simulated) Report() clientapi.Report {
 	return clientapi.Report{Hostname: h, Platform: p, Arch: goruntime.GOARCH, OS: "Simulerad " + p + " (" + goruntime.GOOS + ")", OSVersion: "0"}
 }
 
-// Configure implements Configurer for a simulated Mac or Linux.
+// Configure implements Configurer.
 func (s *Simulated) Configure(_ context.Context, in clientapi.Instructions) []error {
-	if s.Platform == "" || s.Platform == clientapi.Windows {
-		return nil
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.state()
-	in.Registry, in.Packages, in.Socd = nil, nil, nil
-	st.Configured = &in
+	if s.Platform == "" || s.Platform == clientapi.Windows {
+		if slices.Equal(st.Shortcuts, in.Shortcuts) {
+			return nil
+		}
+		st.Shortcuts = in.Shortcuts
+	} else {
+		in.Registry, in.Packages, in.Socd = nil, nil, nil
+		st.Configured = &in
+	}
 	if err := s.save(st); err != nil {
 		return []error{err}
 	}
@@ -111,6 +118,27 @@ func (s *Simulated) Install(_ context.Context, _ string, args []string) error {
 		st.Installed = append(st.Installed, args[0])
 	}
 	return s.save(st)
+}
+
+// Remove implements Remover: the name for the platform is taken off the list of
+// what is "installed".
+func (s *Simulated) Remove(_ context.Context, r clientapi.Removal) (bool, error) {
+	name := r.MSI
+	switch s.Platform {
+	case clientapi.Darwin:
+		name = r.MacApp
+	case clientapi.Linux:
+		name = r.LinuxPackage
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.state()
+	n := len(st.Installed)
+	st.Installed = slices.DeleteFunc(st.Installed, func(k string) bool { return k == name })
+	if len(st.Installed) == n {
+		return false, nil
+	}
+	return true, s.save(st)
 }
 
 // SocdInstalled implementerar System.
