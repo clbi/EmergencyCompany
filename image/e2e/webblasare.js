@@ -44,7 +44,7 @@ async function viaIdp(page) {
 
 async function inChat(page) {
   await page.waitForURL((u) => u.hostname === `chatt.${domain}` && !/^\/(login|oidc)/.test(u.pathname), { timeout: 60000 });
-  await page.waitForSelector('#channels button, #channels a');
+  await page.waitForSelector('#channels a');
   const state = await page.evaluate(async () => (await fetch('/api/state', { headers: { 'X-Requested-With': 'chat' } })).json());
   return state.me || {};
 }

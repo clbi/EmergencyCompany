@@ -131,8 +131,8 @@ func (env *Env) remaining(ctx context.Context) []remainingItem {
 	out := append([]remainingItem{}, people...)
 	if env.stepDone("intranet") {
 		out = append(out, remainingItem{ID: "contact-list", Title: "Fill in phone numbers and roles",
-			Help:  "The contact list on the intranet shows them. Fill them in on the Users page.",
-			Links: []remainingLink{{"Users", "users.html"}, web("The intranet", conductor.SvcIntranet)}})
+			Help:  "The contact list on the intranet shows them. They are filled in on the Users page.",
+			Links: []remainingLink{web("The intranet", conductor.SvcIntranet), {"Users", "users.html"}}})
 	}
 	if env.stepDone("backuplager") {
 		n := len(env.preparedBackupDisks())

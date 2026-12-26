@@ -476,7 +476,7 @@ def kiosk():
         # Find the text before the link, leave the search with the text selected, and
         # go to the link after it. The page renews the list now and then, which
         # takes the focus from the link, so this is done each time.
-        vm.monitor("sendkey ctrl-f", *(f"sendkey {'spc' if c == ' ' else c}" for c in "to the intranet as"),
+        vm.monitor("sendkey ctrl-f", *(f"sendkey {'spc' if c == ' ' else c}" for c in "on the intranet shows"),
                    "sendkey esc")
         gui = screen(vm, name + "-link")
         vm.monitor("sendkey tab", "sendkey ret")

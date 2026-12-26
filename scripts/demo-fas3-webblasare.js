@@ -25,7 +25,7 @@ async function viaIdp(page) {
 
 async function inChat(page) {
   await page.waitForURL((u) => u.hostname === 'chatt.exempel.se' && !/^\/(login|oidc)/.test(u.pathname), { timeout: 60000 });
-  await page.waitForSelector('#channels button, #channels a');
+  await page.waitForSelector('#channels a');
   const { me } = await page.evaluate(async () => (await fetch('/api/state', { headers: { 'X-Requested-With': 'chat' } })).json());
   if (me?.uid !== user) throw new Error(`not signed in to the chat: ${page.url()} ${JSON.stringify(me)}`);
   return me;

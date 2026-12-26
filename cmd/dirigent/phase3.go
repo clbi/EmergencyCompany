@@ -258,7 +258,7 @@ func (env *Env) deployIDP(ctx context.Context, sc *plan.StepContext, s *conducto
 	// The chat, the intranet and the mail server read the directory with accounts of
 	// their own. They are added here too, so that the directory is only
 	// restarted once.
-	for _, name := range []string{"chat", "intranet", "mail"} {
+	for _, name := range directoryAccounts {
 		if _, err := env.ldapAccount(name); err != nil {
 			return err
 		}
