@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -28,55 +29,115 @@ type admin struct {
 
 type object = map[string]any
 
-// call runs one JMAP method and decodes its answer into out. as is the
-// account to act as, or empty for the administrator.
-func (a *admin) call(ctx context.Context, as, method string, args object, out any) error {
-	body, err := json.Marshal(object{
-		"using":       []string{"urn:ietf:params:jmap:core", "urn:stalwart:jmap"},
-		"methodCalls": []any{[]any{method, args, "0"}},
-	})
+// call is one JMAP method and what it is given.
+type call struct {
+	method string
+	args   object
+}
+
+// maxCalls is how many methods the mail server takes in one request.
+const maxCalls = 16
+
+// jmapError is the mail server's refusal of a method, or of one object.
+type jmapError struct {
+	Type        string   `json:"type"`
+	Description string   `json:"description"`
+	Properties  []string `json:"properties"`
+}
+
+func (e *jmapError) Error() string {
+	return strings.TrimSpace("the mail server refused: " + e.Type + " " + e.Description)
+}
+
+var (
+	adminCapabilities = []string{"urn:ietf:params:jmap:core", "urn:stalwart:jmap"}
+	mailCapabilities  = []string{"urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission"}
+)
+
+// request sends a request to the mail server. as is the address of the account
+// to act as, or empty for the administrator. The caller closes the body.
+func (a *admin) request(ctx context.Context, as, method, path, contentType string, body io.Reader, size int64) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, a.url+path, body)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.url+"/jmap", bytes.NewReader(body))
-	if err != nil {
-		return err
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.ContentLength = size
 	user := AdminUser
 	if as != "" {
 		user = as + "%" + AdminUser
 	}
 	req.SetBasicAuth(user, a.password)
-	resp, err := a.hc.Do(req)
+	return a.hc.Do(req)
+}
+
+// batch runs the methods in one request and returns their answers. A method
+// that is refused gives a *jmapError, and those after it may have been done. A
+// method that changes other objects when it succeeds has their answers too,
+// which are left out.
+func (a *admin) batch(ctx context.Context, as string, using []string, calls ...call) ([]json.RawMessage, error) {
+	methods := make([]any, len(calls))
+	for i, c := range calls {
+		methods[i] = []any{c.method, c.args, strconv.Itoa(i)}
+	}
+	body, err := json.Marshal(object{"using": using, "methodCalls": methods})
 	if err != nil {
-		return err
+		return nil, err
+	}
+	resp, err := a.request(ctx, as, http.MethodPost, "/jmap", "application/json", bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("the mail server answered %s to %s", resp.Status, method)
+		return nil, fmt.Errorf("the mail server answered %s to %s", resp.Status, calls[0].method)
 	}
 	var r struct {
 		MethodResponses [][]json.RawMessage `json:"methodResponses"`
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
+		return nil, err
+	}
+	out := make([]json.RawMessage, len(calls))
+	for _, m := range r.MethodResponses {
+		var name, id string
+		if len(m) != 3 || json.Unmarshal(m[0], &name) != nil || json.Unmarshal(m[2], &id) != nil {
+			return nil, errors.New("unexpected answer from the mail server")
+		}
+		i, err := strconv.Atoi(id)
+		if err != nil || i < 0 || i >= len(calls) {
+			return nil, errors.New("unexpected answer from the mail server")
+		}
+		if name == "error" {
+			e := &jmapError{}
+			_ = json.Unmarshal(m[1], e)
+			return nil, fmt.Errorf("%s: %w", calls[i].method, e)
+		}
+		if out[i] == nil {
+			out[i] = m[1]
+		}
+	}
+	for i, o := range out {
+		if o == nil {
+			return nil, fmt.Errorf("no answer to %s", calls[i].method)
+		}
+	}
+	return out, nil
+}
+
+// call runs one of the management API's methods and decodes its answer into out.
+func (a *admin) call(ctx context.Context, as, method string, args object, out any) error {
+	r, err := a.batch(ctx, as, adminCapabilities, call{method, args})
+	if err != nil {
 		return err
 	}
-	if len(r.MethodResponses) != 1 || len(r.MethodResponses[0]) != 3 {
-		return fmt.Errorf("unexpected answer to %s", method)
-	}
-	var name string
-	if err := json.Unmarshal(r.MethodResponses[0][0], &name); err != nil {
-		return err
-	}
-	if name == "error" {
-		return fmt.Errorf("%s: %s", method, r.MethodResponses[0][1])
-	}
-	return json.Unmarshal(r.MethodResponses[0][1], out)
+	return json.Unmarshal(r[0], out)
 }
 
 func (a *admin) list(ctx context.Context, as, typ string) ([]object, error) {

@@ -30,11 +30,11 @@ import (
 // vulnerability database, over 1 GB that it downloads again, and nobody can open
 // the server while that is read. The intranet has its settings
 // and the receiver the packages other networks have sent (ADR 0029). The mail
-// server has the mailboxes and the webmail people's settings (ADR 0032), and
+// server has the mailboxes and people's signatures (ADR 0032), and
 // the web application firewall what it has learned, its rules and blocks (ADR 0035).
 var backupWorkloads = []string{"ldap", "pki", "idp", "valv", "vpn", "chat",
 	"filserver", "sambaad", "klient", "socd", cccpDB, "intranet", intakeWorkload,
-	mail.ServerWorkload, mail.RoundcubeWorkload, wafWorkload}
+	mail.ServerWorkload, wafWorkload}
 
 // conductorWorkload is the conductor's own state in the backup.
 const conductorWorkload = "dirigent"

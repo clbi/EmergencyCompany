@@ -10,8 +10,8 @@ Runs the plan from demo-fas2.py until the mail server is done and then shows:
   * only TCP 25 is reached from the internet.
 
 Needs everything demo-fas2.py needs, and also Node with Playwright and
-certutil. The images for the mail server and the webmail
-(image/avbilder.txt) must be in Podman. The steps the mail does not need may
+certutil. The image for the mail server (image/avbilder.txt) must be in
+Podman. The steps the mail does not need may
 fail; they are ignored. Run from the repo root:
 
     sudo python3 scripts/demo-mail.py
@@ -28,7 +28,7 @@ fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, bg, step = fas2.W, fas2.sh, fas2.ns, fas2.bg, fas2.step
 fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "chat", "socd", "cccp", "cccp-db", "intranet", "intake",
-                    "klient", "windeploy", "sambaad", "filserver", "mail", "roundcube", "webmail"]
+                    "klient", "windeploy", "sambaad", "filserver", "mail", "webmail"]
 fas2.ZONES += [{"name": "example.net", "records": [{"name": "@", "type": "MX", "value": "10 mx.example.net."},
                                                     {"name": "mx", "type": "A", "value": "198.51.100.1"}]}]
 SHOTS = os.environ.get("EC_DEMO_SKARMBILDER", f"{W}/bilder")
@@ -134,7 +134,7 @@ def main():
                         f"NODE_PATH={sh('npm root -g', check=False)}", f"PLAYWRIGHT_BROWSERS_PATH={os.environ.get('PLAYWRIGHT_BROWSERS_PATH', '')}", "node",
                         os.path.join(here, "demo-mail-browser.js"), "anna.svensson", u["password"], SHOTS], text=True)
     if r.returncode != 0:
-        sys.exit("the browser part failed. " + sh("podman logs --tail 40 ec-roundcube 2>&1; podman logs --tail 20 ec-webmail 2>&1", check=False))
+        sys.exit("the browser part failed. " + sh("podman logs --tail 40 ec-webmail 2>&1", check=False))
     m = received(1)
     if "DKIM-Signature:" not in m or "anna.svensson@exempel.se" not in m:
         sys.exit(m)

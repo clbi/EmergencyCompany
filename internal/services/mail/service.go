@@ -1,8 +1,7 @@
-// Package mail is the company's own mail (ADR 0032). It runs next to two
-// finished programs on a podman network of their own: Stalwart, which is the
-// mail server, and Roundcube, which is the webmail. This service gives the
-// mail server its settings, puts HTTPS and the company's sign-in in front of
-// the webmail, and answers the conductor's questions about the mail.
+// Package mail is the company's own mail (ADR 0032). It runs next to Stalwart,
+// which is the mail server, on a podman network of their own. This service
+// gives the mail server its settings, is the webmail (ADR 0046), and answers the
+// conductor's questions about the mail.
 package mail
 
 import (
@@ -11,17 +10,14 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"io"
-	"log"
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/netip"
-	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/oidcclient"
@@ -36,6 +32,8 @@ type Config struct {
 	// Admin is the address of the API for the conductor, default ":7444". It
 	// requires a client certificate from the conductor's CA.
 	Admin string `json:"admin,omitempty"`
+	// Company is the company's name, shown on the page.
+	Company string `json:"company"`
 	// Domain is the part of the addresses after the @.
 	Domain string `json:"domain"`
 	// Host is the mail server's name, for example mail.example.com.
@@ -43,16 +41,14 @@ type Config struct {
 	// OIDC is the sign-in to the webmail. Everyone in the directory may sign in.
 	OIDC *oidcclient.Config `json:"oidc"`
 	// Server is the mail server's management API, for example http://ec-mail:8080.
-	Server string `json:"server"`
-	// Webmail is Roundcube, for example http://ec-roundcube.
-	Webmail   string    `json:"webmail"`
+	Server    string    `json:"server"`
 	Directory Directory `json:"directory"`
 	// Relay sends all mail to others through another mail server.
 	Relay *Relay `json:"relay,omitempty"`
 }
 
-// Directory is how the mail server reads the directory. The password is in
-// directory.password in the mail server's configuration directory.
+// Directory is how the mail server and the webmail read the directory. The
+// password is in directory.password in the configuration directory of each.
 type Directory struct {
 	URL    string `json:"url"`
 	BaseDN string `json:"baseDN"`
@@ -72,11 +68,12 @@ const noReplyName = "noreply"
 func (c Config) noReply() string { return noReplyName + "@" + c.Domain }
 
 // Service is the mail. It reads config.json, tls.crt and tls.key, ca.crt (the
-// company CA, for the identity service), admin-ca.crt (the conductor's CA) and
-// admin.password (the mail server's administrator).
+// company CA, for the identity service), admin-ca.crt (the conductor's CA, also
+// for the directory), admin.password (the mail server's administrator) and
+// directory.password. It stores nothing.
 var Service = svc.Service{
 	Name:        "mail",
-	Description: "the settings of the company's mail server, and sign-in to the webmail",
+	Description: "the settings of the company's mail server, and the webmail",
 	Run:         run,
 }
 
@@ -118,16 +115,18 @@ func run(ctx context.Context, env *svc.Env) error {
 	if err != nil {
 		return err
 	}
+	dirPassword, err := env.File("directory.password")
+	if err != nil {
+		return err
+	}
 	cert, err := tls.LoadX509KeyPair(filepath.Join(env.ConfigDir, "tls.crt"), filepath.Join(env.ConfigDir, "tls.key"))
 	if err != nil {
 		return err
 	}
 	oidc := oidcclient.New(*cfg.OIDC, &http.Client{Timeout: 15 * time.Second,
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: companyCA, MinVersion: tls.VersionTLS12}}})
-	s, err := newServer(cfg, strings.TrimSpace(string(pw)), weblogin.New(oidc, nil, "ec_mail", env.Log), env.Log)
-	if err != nil {
-		return err
-	}
+	dir := &ldapDirectory{cfg: cfg.Directory, password: strings.TrimSpace(string(dirPassword)), tls: &tls.Config{RootCAs: adminCA, MinVersion: tls.VersionTLS12}}
+	s := newServer(cfg, strings.TrimSpace(string(pw)), dir, oidc, env.Log)
 	servers := []*http.Server{
 		{Addr: cfg.Listen, Handler: s.web(), TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}},
 		{Addr: cfg.Admin, Handler: s.api(), TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, ClientCAs: adminCA,
@@ -135,10 +134,11 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 	errc := make(chan error, len(servers))
 	for _, hs := range servers {
-		hs.ReadHeaderTimeout = 10 * time.Second
+		hs.ReadHeaderTimeout, hs.IdleTimeout = 10*time.Second, 2*time.Minute
 		go func() { errc <- hs.ListenAndServeTLS("", "") }()
 	}
 	go s.configure(ctx, ownNetworks())
+	go s.syncLoop(ctx, syncEvery)
 	env.Log.Info("listening", "address", cfg.Listen, "admin", cfg.Admin)
 	select {
 	case <-ctx.Done():
@@ -154,7 +154,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 }
 
-// ownNetworks are the networks this container is on, where the webmail is too.
+// ownNetworks are the networks this container is on.
 func ownNetworks() []string {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
@@ -173,7 +173,7 @@ type server struct {
 	cfg   Config
 	admin *admin
 	auth  *weblogin.Auth
-	proxy *httputil.ReverseProxy
+	dir   directory
 	log   *slog.Logger
 	retry time.Duration
 
@@ -182,38 +182,22 @@ type server struct {
 	// says what is wrong.
 	ready   bool
 	problem string
+	// busy has a lock for each person, held while an email is sent.
+	busy map[string]*sync.Mutex
 
-	passwords passwords
+	sessions *sessions
+	// people is the directory as it was last read, nil before that.
+	people atomic.Pointer[staff]
 }
 
-func newServer(cfg Config, password string, auth *weblogin.Auth, log *slog.Logger) (*server, error) {
-	target, err := url.Parse(cfg.Webmail)
-	if err != nil || target.Host == "" {
-		return nil, fmt.Errorf("invalid address for the webmail: %q", cfg.Webmail)
-	}
-	s := &server{cfg: cfg, auth: auth, log: log, retry: 5 * time.Second, problem: "the mail server is starting",
-		admin: &admin{url: strings.TrimSuffix(cfg.Server, "/"), password: password, hc: &http.Client{Timeout: 30 * time.Second}}}
-	s.passwords.make = func(ctx context.Context, user string) (string, error) {
-		return s.admin.appPassword(ctx, user+"@"+cfg.Domain, "webmail", time.Now().Add(2*passwordLife))
-	}
-	s.proxy = &httputil.ReverseProxy{
-		ErrorLog: log2discard,
-		Rewrite: func(r *httputil.ProxyRequest) {
-			r.SetURL(target)
-			r.Out.Host = r.In.Host
-			r.SetXForwarded()
-		},
-		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			if r.Context().Err() == nil {
-				log.Warn("the webmail does not answer", "error", err)
-			}
-			http.Error(w, "The webmail does not answer right now. Try again in a while.", http.StatusBadGateway)
-		},
-	}
-	return s, nil
+func newServer(cfg Config, password string, dir directory, oidc *oidcclient.Client, log *slog.Logger) *server {
+	s := &server{cfg: cfg, dir: dir, log: log, retry: 5 * time.Second, problem: "the mail server is starting",
+		auth: weblogin.New(oidc, nil, cookie, log), busy: map[string]*sync.Mutex{},
+		admin: &admin{url: strings.TrimSuffix(cfg.Server, "/"), password: password, hc: &http.Client{Timeout: 10 * time.Minute}}}
+	s.sessions = &sessions{s: s, m: map[string]session{}}
+	s.auth.KeepSessions(s.sessions, sessionTTL)
+	return s
 }
-
-var log2discard = log.New(io.Discard, "", 0)
 
 // configure gives the mail server its settings, and tries until it works.
 func (s *server) configure(ctx context.Context, trusted []string) {

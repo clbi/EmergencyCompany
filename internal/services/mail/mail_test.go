@@ -1,26 +1,18 @@
 package mail
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/clbi/emergencycompany/internal/oidcclient"
-	"github.com/clbi/emergencycompany/internal/weblogin"
 )
 
 func testKey(t *testing.T) string {
@@ -76,37 +68,29 @@ func TestRecords(t *testing.T) {
 	}
 }
 
-func TestWorkloads(t *testing.T) {
-	s := Settings{Company: `O'Brien \ Co`, Domain: "contoso.se", Host: "mail.contoso.se", Address: "10.20.0.24", Directory: Directory{URL: "ldaps://10.20.0.1:636"},
-		DirectoryPassword: "d", AdminPassword: "a", DKIMKey: "k", WebmailKey: strings.Repeat("x", 24), CAPEM: "ca", DirectoryCAPEM: "dca", CertPEM: "c", KeyPEM: "k"}
-	ws, err := Workloads(s)
+func TestWorkload(t *testing.T) {
+	s := Settings{Domain: "contoso.se", Host: "mail.contoso.se", Address: "10.20.0.24", Directory: Directory{URL: "ldaps://10.20.0.1:636"},
+		DirectoryPassword: "d", AdminPassword: "a", DKIMKey: "k", DirectoryCAPEM: "dca", CertPEM: "c", KeyPEM: "k"}
+	w, err := Workload(s)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Only the mail port is reached from the internet; the management port is
 	// not reached from outside the containers' network at all.
-	for _, p := range ws[0].Ports {
+	for _, p := range w.Ports {
 		if (p.HostIP == "") != (p.Host == 25) || p.Container == 8080 {
 			t.Errorf("port %+v", p)
 		}
-	}
-	if len(ws[1].Ports) != 0 {
-		t.Errorf("Roundcube is reached without signing in: %+v", ws[1].Ports)
-	}
-	if !strings.Contains(ws[1].Files["roundcube.php"], `'O\'Brien \\ Co webmail'`) {
-		t.Error(ws[1].Files["roundcube.php"])
 	}
 	list, err := os.ReadFile("../../../image/avbilder.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range ws {
-		if !strings.Contains(string(list), w.Image+"\n") {
-			t.Errorf("%s is missing in image/avbilder.txt", w.Image)
-		}
+	if !strings.Contains(string(list), w.Image+"\n") {
+		t.Errorf("%s is missing in image/avbilder.txt", w.Image)
 	}
 	s.AdminPassword = ""
-	if _, err := Workloads(s); err == nil {
+	if _, err := Workload(s); err == nil {
 		t.Error("a missing password was accepted")
 	}
 }
@@ -235,98 +219,6 @@ func TestConfigure(t *testing.T) {
 	a.password = "wrong"
 	if err := a.configure(t.Context(), c, nil); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatal(err)
-	}
-}
-
-func TestWebmail(t *testing.T) {
-	_, a := newFakeServer(t)
-	// Roundcube says who it was signed in as and what cookies it got.
-	rc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, p, _ := r.BasicAuth()
-		http.SetCookie(w, &http.Cookie{Name: "roundcube_sessid", Value: u, Path: "/"})
-		_, _ = fmt.Fprintf(w, "%s %s %s", u, p, r.Header.Get("Cookie"))
-	}))
-	defer rc.Close()
-	auth := weblogin.New(oidcclient.New(oidcclient.Config{Issuer: "http://127.0.0.1:1"}, http.DefaultClient), nil, "ec_mail", slog.New(slog.DiscardHandler))
-	s, err := newServer(Config{Domain: "contoso.se", Server: a.url, Webmail: rc.URL}, "admin", auth, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewTLSServer(s.web())
-	defer srv.Close()
-	jar, _ := cookiejar.New(nil)
-	c := &http.Client{Jar: jar, Transport: srv.Client().Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	u, _ := url.Parse(srv.URL)
-	signIn := func(user string) {
-		jar.SetCookies(u, []*http.Cookie{{Name: weblogin.CookieName("ec_mail"), Value: auth.StartSession(user), Path: "/", Secure: true}})
-	}
-	get := func(path string) (*http.Response, string) {
-		t.Helper()
-		r, err := c.Get(srv.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = r.Body.Close() }()
-		b, _ := io.ReadAll(r.Body)
-		return r, string(b)
-	}
-
-	if r, _ := get("/?_task=mail"); r.StatusCode != http.StatusFound || r.Header.Get("Location") != "/login" {
-		t.Fatalf("not signed in: %s %v", r.Status, r.Header)
-	}
-	signIn("anna")
-	if r, _ := get("/"); r.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("before the mail server is ready: %s", r.Status)
-	}
-	if r, _ := get("/healthz"); r.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("health: %s", r.Status)
-	}
-	s.configure(t.Context(), nil)
-	if r, b := get("/healthz"); r.StatusCode != http.StatusOK {
-		t.Fatalf("health: %s %s", r.Status, b)
-	}
-	if _, b := get("/"); b != "anna@contoso.se app-password " {
-		t.Fatalf("%q", b)
-	}
-	// Roundcube gets its own cookie back, and not the sign-in's.
-	if _, b := get("/"); b != "anna@contoso.se app-password roundcube_sessid=anna@contoso.se" {
-		t.Fatalf("%q", b)
-	}
-	// The next person in the same browser does not get Anna's session, and
-	// cannot say that they are somebody else.
-	signIn("bo")
-	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/", nil)
-	req.SetBasicAuth("anna@contoso.se", "x")
-	r, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := io.ReadAll(r.Body)
-	_ = r.Body.Close()
-	if string(b) != "bo@contoso.se app-password " {
-		t.Fatalf("%q", b)
-	}
-	if r, _ := get("/?_task=logout"); r.Header.Get("Location") != "/signed-out" {
-		t.Fatalf("sign out: %v", r.Header)
-	}
-	if r, _ := get("/"); r.Header.Get("Location") != "/login" {
-		t.Fatalf("after signing out: %s", r.Status)
-	}
-}
-
-// The webmail makes one password and uses it until it is a day old.
-func TestPasswords(t *testing.T) {
-	n := 0
-	p := passwords{make: func(context.Context, string) (string, error) { n++; return fmt.Sprint(n), nil }}
-	now := time.Now()
-	for _, c := range []struct {
-		user  string
-		after time.Duration
-		want  string
-	}{{"anna", 0, "1"}, {"anna", time.Hour, "1"}, {"bo", time.Hour, "2"}, {"anna", 25 * time.Hour, "3"}} {
-		if got, err := p.get(t.Context(), c.user, now.Add(c.after)); err != nil || got != c.want {
-			t.Errorf("%+v: %s %v", c, got, err)
-		}
 	}
 }
 

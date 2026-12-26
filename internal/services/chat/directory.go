@@ -2,7 +2,6 @@ package chat
 
 import (
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"net"
 	"slices"
@@ -84,11 +83,6 @@ func (d *ldapDirectory) Read() ([]Person, []Group, error) {
 	}
 	if es, err = search("people", "(objectClass=person)", "uid", "uidNumber", "cn", "title", "nsAccountLock"); err != nil {
 		return nil, nil, err
-	}
-	// The directory always has at least one administrator. An empty list is a
-	// fault, and would sign everyone out.
-	if len(es) == 0 {
-		return nil, nil, errors.New("the directory is empty")
 	}
 	people := make([]Person, 0, len(es))
 	for _, e := range es {

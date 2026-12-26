@@ -1,25 +1,26 @@
 package mail
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/smtp"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,24 +107,31 @@ func (s *sink) serve(c net.Conn) {
 	}
 }
 
-// TestRealMail runs the real mail server and the real webmail against the
-// real directory. It takes a minute and needs root, podman and the images;
-// run with EC_MAIL_TEST=1.
-func TestRealMail(t *testing.T) {
-	if os.Getenv("EC_MAIL_TEST") == "" {
-		t.Skip("set EC_MAIL_TEST=1 (needs root, podman and the images)")
-	}
+// realMail is the real mail server with its settings, the real directory and a
+// mail server on the internet that gets everything sent to others.
+type realMail struct {
+	*server
+	ctx context.Context
+	dir *ldap.Directory
+	out *sink
+	ca  *pki.CA
+	web *httptest.Server
+}
+
+const (
+	realDomain   = "contoso.se"
+	realHost     = "mail." + realDomain
+	realPassword = "Correct-horse-12"
+)
+
+// startRealMail needs root, podman and the image.
+func startRealMail(t *testing.T) *realMail {
 	for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"} {
 		t.Setenv(k, "")
 	}
-	const (
-		domain = "contoso.se"
-		host   = "mail." + domain
-		pw     = "Correct-horse-12"
-		outer  = "host.containers.internal"
-	)
+	const domain, host, pw, outer = realDomain, realHost, realPassword, "host.containers.internal"
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	ca, err := pki.NewCA("test")
@@ -177,7 +185,7 @@ func TestRealMail(t *testing.T) {
 	go func() {
 		_ = lsrv.Serve(tls.NewListener(dirListener, &tls.Config{Certificates: []tls.Certificate{dirCert}}))
 	}()
-	defer lsrv.Close()
+	t.Cleanup(lsrv.Close)
 
 	// Everything to others goes to the sink.
 	out := newSink(t)
@@ -192,51 +200,49 @@ func TestRealMail(t *testing.T) {
 	base := ldap.BaseDN(domain)
 	_, crt, key := issue(host)
 	d := Directory{URL: "ldaps://" + outer + ":" + ldapPort, BaseDN: base, BindDN: ldap.ServiceDN(base, "mail")}
-	ws, err := Workloads(Settings{Company: "Contoso's", Domain: domain, Host: host, Address: "127.0.0.1", Directory: d,
+	w, err := Workload(Settings{Domain: domain, Host: host, Address: "127.0.0.1", Directory: d,
 		DirectoryPassword: "service-password", AdminPassword: "admin-password", DKIMKey: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
-		WebmailKey: "123456789012345678901234", CAPEM: caPEM, DirectoryCAPEM: caPEM, CertPEM: crt, KeyPEM: key})
+		DirectoryCAPEM: caPEM, CertPEM: crt, KeyPEM: key})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws[0].Ports = append(ws[0].Ports, agentapi.Port{HostIP: "127.0.0.1", Host: 18080, Container: 8080})
-	ws[0].Ports[0].Host = 10025
-	ws[1].Ports = []agentapi.Port{{HostIP: "127.0.0.1", Host: 18081, Container: 80}}
+	w.Ports = append(w.Ports, agentapi.Port{HostIP: "127.0.0.1", Host: 18080, Container: 8080})
+	w.Ports[0].Host = 10025
 	rt := &runtime.Containers{DataRoot: t.TempDir()}
-	for _, w := range ws {
-		if _, err := rt.Apply(ctx, w); err != nil {
-			t.Fatalf("%s: %v", w.Name, err)
-		}
-		defer func() { _ = rt.Remove(context.Background(), w.Name) }()
+	if _, err := rt.Apply(ctx, w); err != nil {
+		t.Fatalf("%s: %v", w.Name, err)
 	}
-	defer func() { _ = exec.Command("podman", "network", "rm", "-f", Network).Run() }()
-	defer func() {
+	t.Cleanup(func() {
 		if t.Failed() {
-			for _, w := range ws {
-				b, _ := exec.Command("podman", "logs", "--tail", "400", runtime.Prefix+w.Name).CombinedOutput()
-				t.Logf("%s:\n%s", w.Name, b)
-			}
+			b, _ := exec.Command("podman", "logs", "--tail", "400", runtime.Prefix+w.Name).CombinedOutput()
+			t.Logf("%s:\n%s", w.Name, b)
 		}
-	}()
+		_ = rt.Remove(context.Background(), w.Name)
+		_ = exec.Command("podman", "network", "rm", "-f", Network).Run()
+	})
 
 	_, sinkPort, _ := net.SplitHostPort(out.Addr().String())
 	port := 0
 	for _, c := range sinkPort {
 		port = port*10 + int(c-'0')
 	}
-	auth := weblogin.New(nil, nil, "ec_mail", log)
-	s, err := newServer(Config{Domain: domain, Host: host, Server: "http://127.0.0.1:18080", Webmail: "http://127.0.0.1:18081", Directory: d,
-		Relay: &Relay{Host: outer, Port: port}}, "admin-password", auth, log)
-	if err != nil {
-		t.Fatal(err)
-	}
+	roots := x509.NewCertPool()
+	roots.AddCert(ca.Cert)
+	reader := &ldapDirectory{cfg: d, password: "service-password", tls: &tls.Config{RootCAs: roots, ServerName: outer}}
+	reader.cfg.URL = "ldaps://127.0.0.1:" + ldapPort
+	s := newServer(Config{Company: "Contoso", Domain: domain, Host: host, Server: "http://127.0.0.1:18080", Directory: d,
+		Relay: &Relay{Host: outer, Port: port}}, "admin-password", reader, nil, log)
 	s.retry = time.Second
 	s.configure(ctx, []string{"10.0.0.0/8"})
+	if err := s.sync(); err != nil {
+		t.Fatal(err)
+	}
 	// Once more, as after a restart.
 	if err := s.admin.configure(ctx, s.cfg, []string{"10.0.0.0/8"}); err != nil {
 		t.Fatal(err)
 	}
 	web := httptest.NewTLSServer(s.web())
-	defer web.Close()
+	t.Cleanup(web.Close)
 	for {
 		r, err := web.Client().Get(web.URL + "/healthz")
 		if err != nil {
@@ -252,6 +258,16 @@ func TestRealMail(t *testing.T) {
 		}
 		time.Sleep(time.Second)
 	}
+	return &realMail{server: s, ctx: ctx, dir: dir, out: out, ca: ca, web: web}
+}
+
+// TestRealMail runs the real mail server against the real directory. It takes
+// a minute; run with EC_MAIL_TEST=1.
+func TestRealMail(t *testing.T) {
+	if os.Getenv("EC_MAIL_TEST") == "" {
+		t.Skip("set EC_MAIL_TEST=1 (needs root, podman and the image)")
+	}
+	s := startRealMail(t)
 
 	// From the internet: to a person, a known address and a group, but not
 	// to somebody else through the server.
@@ -267,101 +283,204 @@ func TestRealMail(t *testing.T) {
 	}
 
 	// Anna in the webmail.
-	browser := func(user string) *http.Client {
-		jar, _ := cookiejar.New(nil)
-		u, _ := url.Parse(web.URL)
-		jar.SetCookies(u, []*http.Cookie{{Name: weblogin.CookieName("ec_mail"), Value: auth.StartSession(user), Path: "/", Secure: true}})
-		return &http.Client{Jar: jar, Transport: web.Client().Transport, Timeout: time.Minute}
-	}
-	get := func(c *http.Client, path string) string {
-		r, err := c.Get(web.URL + path)
-		if err != nil {
-			t.Fatal(err)
+	browser := func(user string) func(method, path string, in, out any) (int, http.Header) {
+		c := &http.Cookie{Name: weblogin.CookieName(cookie), Value: s.auth.StartSession(user)}
+		return func(method, path string, in, out any) (int, http.Header) {
+			t.Helper()
+			var body io.Reader
+			if b, ok := in.([]byte); ok {
+				body = bytes.NewReader(b)
+			} else if in != nil {
+				b, err := json.Marshal(in)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body = bytes.NewReader(b)
+			}
+			req, _ := http.NewRequest(method, s.web.URL+path, body)
+			req.AddCookie(c)
+			req.Header.Set("X-Requested-With", "test")
+			r, err := s.web.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = r.Body.Close() }()
+			b, _ := io.ReadAll(r.Body)
+			if p, ok := out.(*string); ok {
+				*p = string(b)
+			} else if r.StatusCode/100 != 2 {
+				t.Logf("%s %s: %s %s", method, path, r.Status, b)
+			} else if out != nil {
+				if err := json.Unmarshal(b, out); err != nil {
+					t.Fatalf("%s: %v in %s", path, err, b)
+				}
+			}
+			return r.StatusCode, r.Header
 		}
-		defer func() { _ = r.Body.Close() }()
-		b, _ := io.ReadAll(r.Body)
-		if r.StatusCode != http.StatusOK {
-			t.Fatalf("%s: %s %s", path, r.Status, b)
+	}
+	must := func(code int, _ http.Header) {
+		t.Helper()
+		if code/100 != 2 {
+			t.Fatalf("the webmail answered %d", code)
 		}
-		return string(b)
 	}
-	token := regexp.MustCompile(`"request_token":"([^"]+)"`)
-	// inbox opens the webmail and gets the inbox as the page's script does.
-	inbox := func(c *http.Client) string {
-		m := token.FindStringSubmatch(get(c, "/?_task=mail"))
-		if m == nil {
-			t.Fatal("no token in the page")
+	role := func(b Box, r string) Folder {
+		t.Helper()
+		i := slices.IndexFunc(b.Folders, func(f Folder) bool { return f.Role == r })
+		if i < 0 {
+			t.Fatalf("no folder for %s in %+v", r, b)
 		}
-		req, _ := http.NewRequest(http.MethodGet, web.URL+"/?_task=mail&_action=list&_mbox=INBOX&_remote=1", nil)
-		req.Header.Set("X-Requested-With", "XMLHttpRequest")
-		req.Header.Set("X-Roundcube-Request", m[1])
-		r, err := c.Do(req)
-		if err != nil {
-			t.Fatal(err)
+		return b.Folders[i]
+	}
+	list := func(do func(string, string, any, any) (int, http.Header), b Box, r string) []Email {
+		t.Helper()
+		var l List
+		must(do("GET", "/api/messages?"+url.Values{"account": {b.Account}, "folder": {role(b, r).ID}}.Encode(), nil, &l))
+		if l.Total != len(l.Emails) {
+			t.Fatalf("%+v", l)
 		}
-		defer func() { _ = r.Body.Close() }()
-		b, _ := io.ReadAll(r.Body)
-		return string(b)
+		return l.Emails
 	}
-	anna := browser("anna")
-	page := get(anna, "/?_task=mail")
-	if !strings.Contains(page, "Shared Folders") || !strings.Contains(page, "ekonomi") {
-		t.Fatalf("no shared mailbox: %s", page)
+	anna, bo := browser("anna"), browser("bo")
+	var st, bos State
+	must(anna("GET", "/api/state", nil, &st))
+	must(bo("GET", "/api/state", nil, &bos))
+	if len(st.Boxes) != 3 || st.Boxes[0].Address != "anna.akesson@contoso.se" || st.Boxes[1].Name != "admins" || st.Boxes[2].Name != "ekonomi" || len(bos.Boxes) != 2 {
+		t.Fatalf("Anna: %+v\nBo: %+v", st, bos)
 	}
-	if list := inbox(anna); !strings.Contains(list, "Hello anna.akesson@contoso.se") {
-		t.Fatalf("the mail is not in the inbox: %s", list)
+	own, ekonomi := st.Boxes[0], st.Boxes[2]
+	inbox := list(anna, own, "inbox")
+	if len(inbox) != 1 || inbox[0].Subject != "Hello anna.akesson@contoso.se" || inbox[0].Keywords["$seen"] || len(list(anna, ekonomi, "inbox")) != 1 {
+		t.Fatalf("%+v", inbox)
 	}
-	// Bo in the same browser does not end up in Anna's mailbox.
-	u, _ := url.Parse(web.URL)
-	anna.Jar.SetCookies(u, []*http.Cookie{{Name: weblogin.CookieName("ec_mail"), Value: auth.StartSession("bo"), Path: "/", Secure: true}})
-	if l := inbox(anna); !strings.Contains(l, "Hello bo@contoso.se") || strings.Contains(l, "Hello anna") {
-		t.Fatalf("Bo's inbox: %s", l)
+	// Bo does not get to Anna's mailbox by asking for it.
+	for _, path := range []string{"/api/messages?account=" + own.Account, "/api/message?id=" + inbox[0].ID + "&account=" + own.Account,
+		"/body?id=" + inbox[0].ID + "&account=" + own.Account} {
+		if code, _ := bo("GET", path, nil, nil); code/100 != 4 {
+			t.Fatalf("Bo reads %s: %d", path, code)
+		}
+	}
+	if code, _ := bo("POST", "/api/change", object{"account": own.Account, "ids": []string{inbox[0].ID}, "destroy": true}, nil); code/100 != 4 {
+		t.Fatalf("Bo deletes Anna's email: %d", code)
 	}
 
-	// Anna writes to a customer. The known address is the sender and the mail is signed.
-	anna = browser("anna")
-	get(anna, "/?_task=mail")
-	compose := get(anna, "/?_task=mail&_action=compose")
-	find := func(re string) string {
-		m := regexp.MustCompile(re).FindStringSubmatch(compose)
-		if m == nil {
-			t.Fatalf("%s is missing in %s", re, compose)
-		}
-		return m[1]
+	// Anna answers a customer, with a file and a hidden copy to Bo.
+	open := "?account=" + own.Account + "&id=" + inbox[0].ID
+	var m Message
+	must(anna("GET", "/api/message"+open, nil, &m))
+	if !m.Outside || m.Pretends || m.Text == "" || len(m.MessageID) != 1 {
+		t.Fatalf("%+v", m)
 	}
-	from := find(`<option value="(\d+)"[^>]*>[^<]*anna\.akesson@contoso\.se`)
-	r, err := anna.PostForm(web.URL+"/?_task=mail&_action=send&_remote=1&_framed=1", url.Values{"_token": {find(`"request_token":"([^"]+)"`)}, "_id": {find(`"compose_id":"([^"]+)"`)},
-		"_from": {from}, "_to": {"customer@example.org"}, "_subject": {"Offer"}, "_message": {"Hi from Anna"}, "_task": {"mail"}, "_action": {"send"}})
-	if err != nil {
-		t.Fatal(err)
+	var file Attachment
+	must(anna("POST", "/api/files?"+url.Values{"account": {own.Account}, "name": {"price list.txt"}, "type": {"text/plain"}}.Encode(), []byte("100 kr"), &file))
+	draft := Draft{Account: own.Account, To: "Customer <customer@example.org>", Bcc: "bo@contoso.se", Subject: "Offer", Text: "Hi from Åsa", Files: []Attachment{file}, InReplyTo: m.MessageID}
+	var saved, again Saved
+	must(anna("POST", "/api/drafts", draft, &saved))
+	draft.ID, draft.Files, draft.Text = saved.ID, saved.Files, "Hi from Anna"
+	must(anna("POST", "/api/drafts", draft, &again))
+	if d := list(anna, own, "drafts"); len(d) != 1 || d[0].ID != again.ID {
+		t.Fatalf("the earlier version of the draft is still there: %+v", d)
 	}
-	b, _ := io.ReadAll(r.Body)
-	_ = r.Body.Close()
+	if code, _ := bo("POST", "/api/send", object{"account": own.Account, "id": again.ID}, nil); code/100 != 4 {
+		t.Fatalf("Bo sends Anna's draft: %d", code)
+	}
+	send := object{"account": own.Account, "id": again.ID, "answers": object{"account": own.Account, "id": m.ID}}
+	must(anna("POST", "/api/send", send, nil))
+	if code, _ := anna("POST", "/api/send", send, nil); code != http.StatusBadRequest {
+		t.Fatalf("the same draft was sent twice: %d", code)
+	}
 	select {
-	case m := <-out.got:
-		if !strings.Contains(m, "DKIM-Signature:") || !strings.Contains(m, "s="+DKIMSelector) || !strings.Contains(m, "anna.akesson@contoso.se") {
-			t.Fatalf("sent: %s", m)
+	case got := <-s.out.got:
+		for _, want := range []string{"DKIM-Signature:", "s=" + DKIMSelector, "anna.akesson@contoso.se", "Hi from Anna", "100 kr", "In-Reply-To: <" + m.MessageID[0]} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%q is missing in what was sent", want)
+			}
+		}
+		if strings.Contains(got, "bo@contoso.se") {
+			t.Error("the customer sees the hidden copy")
+		}
+		if t.Failed() {
+			t.Fatalf("sent: %s", got)
 		}
 	case <-time.After(30 * time.Second):
-		q, err := s.admin.queue(ctx)
-		t.Fatalf("nothing was sent: %s\nqueue: %+v %v", b, q, err)
+		q, err := s.admin.queue(s.ctx)
+		t.Fatalf("nothing was sent. Queue: %+v %v", q, err)
+	}
+	if sent := list(anna, own, "sent"); len(sent) != 1 || len(list(anna, own, "drafts")) != 0 || !list(anna, own, "inbox")[0].Keywords["$answered"] {
+		t.Fatalf("after sending: %+v", sent)
+	}
+	for end := time.Now().Add(20 * time.Second); len(list(bo, bos.Boxes[0], "inbox")) != 2; time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("Bo did not get the hidden copy")
+		}
+	}
+
+	// Bo writes from the group's address, and Anna sees that he has.
+	must(bo("POST", "/api/drafts", Draft{Account: ekonomi.Account, To: "anna@contoso.se", Subject: "From all of us"}, &saved))
+	must(bo("POST", "/api/send", object{"account": ekonomi.Account, "id": saved.ID}, nil))
+	if sent := list(anna, ekonomi, "sent"); len(sent) != 1 || sent[0].From[0].Email != "ekonomi@contoso.se" {
+		t.Fatalf("the group's sent emails: %+v", sent)
+	}
+
+	// Folders, moving, searching and signatures.
+	var made struct{ ID string }
+	must(anna("POST", "/api/folders", object{"account": own.Account, "name": "Kunder"}, &made))
+	must(anna("POST", "/api/change", object{"account": own.Account, "ids": []string{m.ID}, "folder": made.ID, "seen": true}, nil))
+	if code, _ := anna("DELETE", "/api/folders?account="+own.Account+"&id="+made.ID, nil, nil); code != http.StatusConflict {
+		t.Fatalf("a folder with an email in it was deleted: %d", code)
+	}
+	if code, _ := anna("DELETE", "/api/folders?account="+own.Account+"&id="+role(own, "inbox").ID, nil, nil); code != http.StatusBadRequest {
+		t.Fatalf("the inbox was deleted: %d", code)
+	}
+	var found List
+	for end := time.Now().Add(20 * time.Second); found.Total != 1; time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the search does not find it: %+v", found)
+		}
+		must(anna("GET", "/api/messages?search=customer%40example.org+hello&account="+own.Account, nil, &found))
+	}
+	must(anna("POST", "/api/change", object{"account": own.Account, "ids": []string{m.ID, "gone"}, "folder": role(own, "trash").ID}, nil))
+	must(anna("POST", "/api/empty", object{"account": own.Account, "folder": role(own, "trash").ID}, nil))
+	must(anna("DELETE", "/api/folders?account="+own.Account+"&id="+made.ID, nil, nil))
+	if code, _ := anna("GET", "/api/message"+open, nil, nil); code != http.StatusNotFound {
+		t.Fatalf("an email that is deleted for good: %d", code)
+	}
+	must(anna("PUT", "/api/signature", object{"account": own.Account, "text": "Anna\nContoso"}, nil))
+	must(anna("GET", "/api/state", nil, &st))
+	if st.Boxes[0].Signature != "Anna\nContoso" {
+		t.Fatalf("%+v", st.Boxes[0])
+	}
+
+	// Bo leaves the group, and is then disabled.
+	if _, err := s.dir.PutGroup(ldap.Group{CN: "ekonomi", Members: []string{"anna"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.sync(); err != nil {
+		t.Fatal(err)
+	}
+	must(bo("GET", "/api/state", nil, &bos))
+	if len(bos.Boxes) != 1 {
+		t.Fatalf("Bo still has the group's mailbox: %+v", bos)
+	}
+	if code, _ := bo("POST", "/api/drafts", Draft{Account: ekonomi.Account, To: "anna@contoso.se"}, nil); code != http.StatusBadRequest {
+		t.Fatalf("Bo writes from the group after leaving it: %d", code)
 	}
 
 	// The conductor sends from noreply, and mail programs sign in with the
 	// password from the directory. Nobody can send in somebody else's name.
 	roots := x509.NewCertPool()
-	roots.AddCert(ca.Cert)
+	roots.AddCert(s.ca.Cert)
 	sendAs := func(user, password, from string) error {
-		c, err := tls.Dial("tcp", "127.0.0.1:465", &tls.Config{RootCAs: roots, ServerName: host})
+		c, err := tls.Dial("tcp", "127.0.0.1:465", &tls.Config{RootCAs: roots, ServerName: realHost})
 		if err != nil {
 			return err
 		}
-		sc, err := smtp.NewClient(c, host)
+		sc, err := smtp.NewClient(c, realHost)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = sc.Close() }()
-		if err := sc.Auth(smtp.PlainAuth("", user, password, host)); err != nil {
+		if err := sc.Auth(smtp.PlainAuth("", user, password, realHost)); err != nil {
 			return err
 		}
 		if err := sc.Mail(from); err != nil {
@@ -379,7 +498,7 @@ func TestRealMail(t *testing.T) {
 			return err
 		}
 		select {
-		case m := <-out.got:
+		case m := <-s.out.got:
 			if !strings.Contains(m, "Subject: Hello from "+from) || !strings.Contains(m, "DKIM-Signature:") {
 				t.Errorf("sent: %s", m)
 			}
@@ -388,17 +507,17 @@ func TestRealMail(t *testing.T) {
 		}
 		return nil
 	}
-	sender, err := s.admin.appPassword(ctx, s.cfg.noReply(), "conductor", time.Time{})
+	sender, err := s.admin.appPassword(s.ctx, s.cfg.noReply(), "conductor", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := sendAs("noreply@contoso.se", sender, "noreply@contoso.se"); err != nil {
 		t.Fatal(err)
 	}
-	if err := sendAs("bo@contoso.se", pw, "bo@contoso.se"); err != nil {
+	if err := sendAs("bo@contoso.se", realPassword, "bo@contoso.se"); err != nil {
 		t.Fatal(err)
 	}
-	if sendAs("bo@contoso.se", "wrong", "bo@contoso.se") == nil || sendAs("bo@contoso.se", pw, "anna@contoso.se") == nil {
+	if sendAs("bo@contoso.se", "wrong", "bo@contoso.se") == nil || sendAs("bo@contoso.se", realPassword, "anna@contoso.se") == nil {
 		t.Fatal("wrong password or somebody else's address was accepted")
 	}
 }
