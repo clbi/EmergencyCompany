@@ -29,24 +29,16 @@ type Report struct {
 	// (agents from before Mac and Linux existed).
 	Platform string `json:"platform,omitempty"`
 	// Arch is GOARCH, for example amd64 or arm64.
-	Arch string `json:"arch,omitempty"`
-	// PackageFormat is deb or rpm on Linux: which packages the computer can
-	// install. Empty means deb.
-	PackageFormat string    `json:"packageFormat,omitempty"`
-	OS            string    `json:"os"`        // for example Windows 11 Pro
-	OSVersion     string    `json:"osVersion"` // for example 24H2 (26100.2605)
-	Domain        string    `json:"domain,omitempty"`
-	Addresses     []string  `json:"addresses,omitempty"`
-	Booted        time.Time `json:"booted,omitempty"`
+	Arch      string    `json:"arch,omitempty"`
+	OS        string    `json:"os"`        // for example Windows 11 Pro
+	OSVersion string    `json:"osVersion"` // for example 24H2 (26100.2605)
+	Domain    string    `json:"domain,omitempty"`
+	Addresses []string  `json:"addresses,omitempty"`
+	Booted    time.Time `json:"booted,omitempty"`
 	// Packages are the result for each package.
 	Packages []PackageResult `json:"packages,omitempty"`
 	// Apps are the result for each program installed with winget (ADR 0030).
 	Apps []AppResult `json:"apps,omitempty"`
-	// Removals are the result for each program in Instructions.Remove (ADR 0042).
-	Removals []RemovalResult `json:"removals,omitempty"`
-	// PackageUpgrade says that the agent can update packages (Package.Upgrade)
-	// and install .dmg on Mac. Older agents do not get such packages.
-	PackageUpgrade bool `json:"packageUpgrade,omitempty"`
 	// Socd says whether the socd agent is installed.
 	Socd bool `json:"socd"`
 	// CCCP is the latest CCCP audit, if the computer audits itself.
@@ -99,15 +91,6 @@ type PackageResult struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// RemovalResult is how it went with a program that should not be on the computer.
-type RemovalResult struct {
-	Name string `json:"name"`
-	// Gone says that the program is not on the computer, whether or not it
-	// ever was.
-	Gone  bool   `json:"gone"`
-	Error string `json:"error,omitempty"`
-}
-
 // AppResult is how it went with a program that is installed with winget.
 type AppResult struct {
 	ID        string `json:"id"`
@@ -135,9 +118,6 @@ type Instructions struct {
 	// the settings for Windows Update.
 	Registry []RegistryValue `json:"registry,omitempty"`
 	Packages []Package       `json:"packages,omitempty"`
-	// Remove are programs that should not be on the computer (ADR 0042). They
-	// are removed before Packages are installed. A program must not be in both.
-	Remove []Removal `json:"remove,omitempty"`
 	// Shortcuts are web services that get an icon of their own: on the desktop
 	// and in the Start menu on Windows, in Applications on Mac. Linux has them
 	// as bookmarks in the browsers (Links).
@@ -178,17 +158,6 @@ type Instructions struct {
 	Shares []Share `json:"shares,omitempty"`
 	// Links are the company's services, as bookmarks in the browsers.
 	Links []Link `json:"links,omitempty"`
-	// Chat is the company chat, which the chat program (Mattermost) is set up
-	// with. Windows gets the same setting as registry values.
-	Chat *Chat `json:"chat,omitempty"`
-}
-
-// Chat is the company's Mattermost server, which the chat program on the computers
-// connects to. Sign-in happens on the server, with a passkey via
-// the identity service.
-type Chat struct {
-	Name string `json:"name"`
-	URL  string `json:"url"` // for example https://chatt.exempel.se
 }
 
 // VPN is the computer's WireGuard tunnel to the router (ADR 0018).
@@ -322,8 +291,7 @@ type RegistryValue struct {
 type Package struct {
 	Name string `json:"name"`
 	// Platform is windows (default), darwin or linux. On Mac
-	// .pkg is installed with installer and .dmg by copying the program to
-	// /Applications, on Linux .deb with apt and .rpm with dnf.
+	// .pkg is installed with installer, on Linux .deb with apt and .rpm with dnf.
 	Platform string `json:"platform,omitempty"`
 	// URL is fetched with the agent's client certificate, and checked against SHA256.
 	URL    string `json:"url"`
@@ -336,24 +304,9 @@ type Package struct {
 	// DetectFile is a file that exists when the package is installed.
 	DetectFile string `json:"detectFile,omitempty"`
 	// Upgrade installs the package again when SHA256 changes, even if it already
-	// exists: that is how built-in programs like the chat program are kept updated.
+	// exists: that is how programs are kept updated.
 	// The agent remembers which file it installed last.
 	Upgrade bool `json:"upgrade,omitempty"`
-}
-
-// Removal is a program that should not be on the computer. The agent uses the
-// field for its own system and matches the whole name, never a part of it. Only
-// what is installed for all users is removed, and the users' own files are kept.
-type Removal struct {
-	// Name is what the program is called in reports and logs.
-	Name string `json:"name"`
-	// MSI is the program's name under Installed apps in Windows. Only programs
-	// that Windows Installer (.msi) installed are removed.
-	MSI string `json:"msi,omitempty"`
-	// MacApp is the program in /Applications, for example Firefox.app.
-	MacApp string `json:"macApp,omitempty"`
-	// LinuxPackage is the name of the deb or rpm package.
-	LinuxPackage string `json:"linuxPackage,omitempty"`
 }
 
 // Socd is where the computer's logs should be sent with the socd agent.

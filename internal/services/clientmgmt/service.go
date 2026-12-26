@@ -51,12 +51,8 @@ type Config struct {
 	CCCP *clientapi.CCCP `json:"cccp,omitempty"`
 	// CCCPTool is the audit tool, default /cccp/wincompliance-tool.zip.
 	CCCPTool string `json:"cccpTool,omitempty"`
-	// Chat is the company chat: the chat program is installed and set up
-	// for it on all computers.
-	Chat *clientapi.Chat `json:"chat,omitempty"`
-	// RemoveChatProgram takes the chat program off all computers instead
-	// (ADR 0042). The shortcuts to the chat stay.
-	RemoveChatProgram bool `json:"removeChatProgram,omitempty"`
+	// ChatURL is the company chat, which the computers get a shortcut to.
+	ChatURL string `json:"chatURL,omitempty"`
 }
 
 // Service is client management.
@@ -109,7 +105,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 	srv := &Server{Store: store, CA: ca, BaseURL: cfg.URL, Token: cfg.Token, CompanyCA: companyCA, IP: cfg.IP,
 		BuiltinDir: cfg.BuiltinDir, UnixDir: cfg.UnixDir, PackageDir: filepath.Join(env.DataDir, "paket"), Socd: cfg.Socd,
-		CCCP: cfg.CCCP, CCCPTool: cfg.CCCPTool, Chat: cfg.Chat, RemoveChatProgram: cfg.RemoveChatProgram, Log: env.Log}
+		CCCP: cfg.CCCP, CCCPTool: cfg.CCCPTool, ChatURL: cfg.ChatURL, Log: env.Log}
 	adminClient := func() (*http.Client, error) {
 		adminCert, err := tls.X509KeyPair(read("admin.crt"), read("admin.key"))
 		if err != nil {

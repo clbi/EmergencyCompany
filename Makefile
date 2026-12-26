@@ -39,7 +39,7 @@ UNATTENDED_INSTALLER_VERSION ?= 73722451f9279f65da9d9feb4dd8b40ad21c2cf6
 SYFT_VERSION ?= v1.58.0
 SYFT_GO ?= go1.27.0
 
-.PHONY: all build export usb windows klienter chattprogram socd waf restic cccp unattended-installer test lint fmt clean image image-test avbilder syft sbom
+.PHONY: all build export usb windows klienter socd waf restic cccp unattended-installer test lint fmt clean image image-test avbilder syft sbom
 
 all: lint test build
 
@@ -73,31 +73,6 @@ WIMBOOT_SHA256 ?= 74d4bf3d09386ccbbe907d9db59030f8cd8c88f7b4ccb799d386f31def11b3
 # Client management hands it out as a package.
 WIREGUARD_VERSION ?= 1.1.1
 WIREGUARD_SHA256 ?= 7bfed60ad61b785c914b38b61555a975488e1d3ec472dbfb2fcdf498fca75242
-
-# The chat app (Mattermost Desktop) for all computers. Client management
-# hands it out and the agent reinstalls it when the version changes. Version and
-# checksums change together; see docs/adr/0020-chattprogrammet.md.
-MATTERMOST_DESKTOP_VERSION ?= 6.4.3
-MATTERMOST_DESKTOP_URL = https://github.com/mattermost/desktop/releases/download/v$(MATTERMOST_DESKTOP_VERSION)
-# <upstream file> <name on the USB stick> <directory> <sha256>
-MATTERMOST_DESKTOP_FILES = \
-	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-win-x64.msi mattermost-windows-amd64.msi windows 58071accbfcd0a504f269b34e9adfc05243122570b4d9b44b03308010a53af1a \
-	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-mac-universal.dmg mattermost-darwin-universal.dmg klienter 4d6d7d8651072c70277b9efd7424fd03805cd003094893edef04dbe7d3193598 \
-	mattermost-desktop_$(MATTERMOST_DESKTOP_VERSION)-1_amd64.deb mattermost-linux-amd64.deb klienter 99d29665837a879df8de26017dabf5e0c35e9087bf559fb6a234272945614bc5 \
-	mattermost-desktop_$(MATTERMOST_DESKTOP_VERSION)-1_arm64.deb mattermost-linux-arm64.deb klienter 50f395dab25542b11f7ddbe95d475dc859bf725ba071de068cacf3bd4323a099 \
-	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-linux-x86_64.rpm mattermost-linux-amd64.rpm klienter 79580c064de7d1588612a66636e10cd0374d10fd9a8dc102bb0f55ffca6e3e22 \
-	mattermost-desktop-$(MATTERMOST_DESKTOP_VERSION)-linux-aarch64.rpm mattermost-linux-arm64.rpm klienter 696b7aa8df2990ebd4bebf9cce604768f34642a7cb9d89645bedb6fa9270051a
-
-chattprogram:
-	set -- $(MATTERMOST_DESKTOP_FILES); \
-	while [ $$# -gt 0 ]; do \
-		mkdir -p $(BIN)/$$3; \
-		if ! echo "$$4  $(BIN)/$$3/$$2" | sha256sum -c --status - 2>/dev/null; then \
-			curl -sSfL -o $(BIN)/$$3/$$2 $(MATTERMOST_DESKTOP_URL)/$$1 || exit 1; \
-			echo "$$4  $(BIN)/$$3/$$2" | sha256sum -c - || { rm -f $(BIN)/$$3/$$2; exit 1; }; \
-		fi; \
-		shift 4; \
-	done
 
 windows:
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/windows/ec-klient.exe ./cmd/ec-klient
@@ -163,7 +138,7 @@ clean:
 	rm -rf $(BIN)
 
 # Builds the bootable USB image (needs root and mkosi). See image/README.md.
-image: build socd waf restic cccp windows klienter chattprogram avbilder
+image: build socd waf restic cccp windows klienter avbilder
 	cd image/initrd && mkosi --force build
 	cd image && mkosi --force build
 
@@ -187,7 +162,6 @@ sbom: syft
 		-module github.com/clbi/proxmoxsoc=$(SOCD_VERSION) \
 		-component compliancecheckercrossplatform-cccp=$(CCCP_TOOL_VERSION)=pkg:github/clbi/compliancecheckercrossplatform-cccp@$(CCCP_TOOL_VERSION) \
 		-component unattended-installer=$(UNATTENDED_INSTALLER_VERSION)=pkg:github/clbi/unattended-installer@$(UNATTENDED_INSTALLER_VERSION) \
-		-component mattermost-desktop=$(MATTERMOST_DESKTOP_VERSION)=pkg:github/mattermost/desktop@v$(MATTERMOST_DESKTOP_VERSION) \
 		-component wireguard-windows=$(WIREGUARD_VERSION)=pkg:generic/wireguard-windows@$(WIREGUARD_VERSION) \
 		-component wimboot=$(WIMBOOT_VERSION)=pkg:github/ipxe/wimboot@$(WIMBOOT_VERSION)
 

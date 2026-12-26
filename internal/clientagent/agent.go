@@ -96,7 +96,6 @@ type Agent struct {
 	cccp           *cccpscan.Runner
 	errors         []string
 	packageResults []clientapi.PackageResult
-	removalResults []clientapi.RemovalResult
 	// bitlockerStatus is the system disk's encryption at the last check-in.
 	bitlockerStatus string
 	// appsBusy is set while programs are installed in the background, and
@@ -277,8 +276,6 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 	}
 	rep.Packages = a.packageResults
 	rep.Apps = a.appResults()
-	rep.Removals = a.removalResults
-	rep.PackageUpgrade = true
 	rep.Errors = a.errors
 	rep.Hardening = a.lastHardening()
 	rep.LocalAdmin = a.secretsState().AdminName
@@ -310,7 +307,6 @@ func (a *Agent) apply(ctx context.Context, in clientapi.Instructions) {
 			a.fail("register %s\\%s: %v", v.Key, v.Name, err)
 		}
 	}
-	a.removePrograms(ctx, in.Remove)
 	var results []clientapi.PackageResult
 	installed := a.installedPackages()
 	changed := false

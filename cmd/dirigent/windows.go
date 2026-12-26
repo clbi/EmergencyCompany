@@ -318,8 +318,8 @@ func (env *Env) clientMgmtStep(ctx context.Context, sc *plan.StepContext) error 
 		Policy: policy,
 		// All computers get a VPN tunnel that is always up outside the office (ADR 0018).
 		VPN: &clientmgmt.VPNConfig{API: "https://" + net.JoinHostPort(s.Name(conductor.SvcVPN), vpnComputersPort), Domain: s.Domain},
-		// All computers get the chat program, set up for the company's chat.
-		Chat: &clientapi.Chat{Name: chatName(s.Company), URL: "https://" + s.Name(conductor.SvcChat)}}
+		// The computers get a shortcut to the chat (ADR 0042).
+		ChatURL: "https://" + s.Name(conductor.SvcChat)}
 	sc.Progress(0.3, "starting client management on "+s.Name(conductor.SvcClients))
 	if _, err := env.deployService(ctx, sc, s, conductor.Service{
 		Name: conductor.SvcClients, What: "client management", CA: conductor.NoCA,
@@ -677,14 +677,6 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(1, fmt.Sprintf("Windows is being installed on %s. It takes 20–40 minutes; the computers show up in client management when they are done.", strings.Join(names, ", ")))
 	return nil
-}
-
-// chatName is the name of the company's chat in the chat program.
-func chatName(company string) string {
-	if c := strings.TrimSpace(company); c != "" {
-		return c
-	}
-	return "The company chat"
 }
 
 // sambaADPorts are the ports a domain controller needs (ADR 0016): DNS,
