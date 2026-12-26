@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jimlambrt/gldap"
-
 	"github.com/clbi/emergencycompany/internal/docstore"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
@@ -187,23 +185,16 @@ func TestContactsFromDirectory(t *testing.T) {
 	}
 	ls := ldap.NewLDAPServer(d, "contoso.se", false, nil)
 	ls.Services = map[string]string{"intranet": hash}
-	srv, err := ls.Server()
-	if err != nil {
-		t.Fatal(err)
-	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	addr := l.Addr().String()
-	_ = l.Close()
+	srv := ls.Server()
 	go func() {
-		_ = srv.Run(addr, gldap.WithTLSConfig(&tls.Config{Certificates: []tls.Certificate{crt}, MinVersion: tls.VersionTLS12}))
+		_ = srv.Serve(tls.NewListener(l, &tls.Config{Certificates: []tls.Certificate{crt}, MinVersion: tls.VersionTLS12}))
 	}()
-	t.Cleanup(func() { _ = srv.Stop() })
-	for i := 0; i < 100 && !srv.Ready(); i++ {
-		time.Sleep(10 * time.Millisecond)
-	}
+	t.Cleanup(srv.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(ca.Cert)
 	base := ldap.BaseDN("contoso.se")
