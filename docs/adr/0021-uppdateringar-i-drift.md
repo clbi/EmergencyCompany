@@ -13,7 +13,7 @@ Once the company has been built it must be kept up to date without anyone having
 | The Ubuntu packages | Conductor and hosts | The USB image; no apt ([ADR 0016](0016-hardning.md) says "new image") |
 | The kernel and initrd (a UKI on the ESP) | Conductor and hosts | The USB image (issue #146: now also the release) |
 | Our programs: `dirigent`, `vardagent`, `ec-svc`, `ec-klient` | Conductor, hosts, the services, the clients | The USB image |
-| Off-the-shelf container images (Mattermost, Postgres, Samba) | Hosts | The USB stick ([avbilder.txt](../../image/avbilder.txt)) or the registry |
+| Off-the-shelf container images (Postgres, Samba and others) | Hosts | The USB stick ([avbilder.txt](../../image/avbilder.txt)) or the registry |
 | The operating system | Clients | Windows Update, macOS and apt/dnf via client management ([ADR 0008](0008-windows-klienter.md), [ADR 0015](0015-mac-och-linux-klienter.md)) |
 | The client agent and socd agent | Clients | Installed once and never updated |
 | Programs handed out by client management | Clients | Installed once and never updated |
@@ -54,8 +54,8 @@ The nights are busy: the backup runs at 01:00 (can be changed on the Backup page
 
 ### The container images
 
-- The images have a tag that follows a version with patches (`postgres:16-alpine`, `mattermost-team-edition:10.11`). The host agent pulls the same tag again once a day if the host has internet (`podman pull`). If the image has changed, the service is restarted in the maintenance window.
-- New major versions (for example Mattermost 11) come only with a new release, since they may require migration and are tried in the repo first.
+- The images have a tag that follows a version with patches (for example `postgres:16-alpine`). The host agent pulls the same tag again once a day if the host has internet (`podman pull`). If the image has changed, the service is restarted in the maintenance window.
+- New major versions (for example Postgres 17) come only with a new release, since they may require migration and are tried in the repo first.
 
 ### The clients
 

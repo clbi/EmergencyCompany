@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/oidcclient"
@@ -52,6 +53,8 @@ type server struct {
 	limit     *limiter
 
 	syncMu sync.Mutex
+	// synced is set once the directory has been read since the start.
+	synced atomic.Bool
 }
 
 func newServer(company string, st *store, dir directory, oidc *oidcclient.Client, log *slog.Logger) *server {
@@ -96,6 +99,7 @@ func (s *server) sync() error {
 	if err != nil {
 		return err
 	}
+	s.synced.Store(true)
 	for _, uid := range out {
 		s.log.Info("signed out, the account is disabled or deleted", "user", uid)
 	}
@@ -146,7 +150,7 @@ func (s *server) sweepLoop(ctx context.Context) {
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	s.auth.Register(mux)
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
+	mux.HandleFunc("GET /healthz", s.health)
 	// The page itself finds out which channel the address is about.
 	for _, p := range []string{"GET /{$}", "GET /channels/{id}", "GET /people/{uid}"} {
 		mux.HandleFunc(p, s.auth.Page(s.start))
@@ -204,6 +208,16 @@ func (s *server) signOutEverywhere(w http.ResponseWriter, r *http.Request, uid s
 	s.auth.End(w, r)
 	s.log.Info("signed out on all devices", "user", uid)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// health tells the conductor whether the chat works. Nobody can sign in before
+// the directory has been read.
+func (s *server) health(w http.ResponseWriter, _ *http.Request) {
+	if !s.synced.Load() {
+		http.Error(w, "the directory has not been read yet, see the log", http.StatusServiceUnavailable)
+		return
+	}
+	_, _ = io.WriteString(w, "ok\n")
 }
 
 func asset(w http.ResponseWriter, r *http.Request) {

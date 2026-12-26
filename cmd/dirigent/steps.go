@@ -28,7 +28,7 @@ type Env struct {
 	StateDir  string
 	// GUIURLs gives the addresses the conductor's GUI is reached on, for OIDC returns.
 	GUIURLs func() []string
-	// Images overrides default images, for example "mattermost".
+	// Images overrides default images, for example "postgres".
 	Images map[string]string
 	// Logs is the conductor's own log export; the socd step connects it.
 	Logs *logging.Exporter

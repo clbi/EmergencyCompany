@@ -37,7 +37,7 @@ The figures apply to a company with up to about 50 users. The whole restore is t
 
 **The conductor** only runs the GUI and the plan and controls the nightly backup. An ordinary laptop is enough. If the whole company is to be restored from the cloud copy, a night's backup is first downloaded to the conductor's disk, so the disk must then hold the whole backup (roughly as much as the hosts' data).
 
-**The host** (the first one becomes the router) runs all services: DNS, DHCP, directory, sign-in, PKI, vault, RADIUS, VPN, socd, chat with Postgres, CCCP, file server and Samba AD. More hosts paired later need the same minimum but only one network card.
+**The host** (the first one becomes the router) runs all services: DNS, DHCP, directory, sign-in, PKI, vault, RADIUS, VPN, socd, chat, CCCP, file server and Samba AD. More hosts paired later need the same minimum but only one network card.
 
 #### Conductor and host on the same machine
 

@@ -129,15 +129,9 @@ func (env *Env) remaining(ctx context.Context) []remainingItem {
 	wg.Wait()
 
 	out := append([]remainingItem{}, people...)
-	if env.stepDone("chatt") {
-		out = append(out, remainingItem{ID: "chat-admin", Title: "Sign in to the chat before anyone else",
-			Help:  "Whoever signs in to the chat first becomes its administrator and creates the company's team.",
-			Links: []remainingLink{web("The chat", conductor.SvcChat)}})
-	}
 	if env.stepDone("intranet") {
-		out = append(out, remainingItem{ID: "intranet-chat-team", Title: "Tell the intranet the name of the chat team",
-			Help: "Sign in to the intranet as an administrator and enter the team under Settings. The contact list then links straight to a chat with each person. " +
-				"Fill in phone numbers and roles on the Users page.",
+		out = append(out, remainingItem{ID: "contact-list", Title: "Fill in phone numbers and roles",
+			Help:  "The contact list on the intranet shows them. They are filled in on the Users page.",
 			Links: []remainingLink{web("The intranet", conductor.SvcIntranet), {"Users", "users.html"}}})
 	}
 	if env.stepDone("backuplager") {

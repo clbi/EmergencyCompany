@@ -45,7 +45,7 @@
 <text x="652" y="402" class="s">Identity, passkeys, SSO</text>
 <rect x="940" y="362" width="285" height="50" rx="8" fill="#fff" stroke="#2f6ea8"/>
 <text x="952" y="383" class="ip">10.20.0.11</text><text x="1065" y="383" class="t">chatt</text>
-<text x="952" y="402" class="s">Mattermost</text>
+<text x="952" y="402" class="s">The chat</text>
 <rect x="640" y="422" width="285" height="50" rx="8" fill="#fff" stroke="#2f6ea8"/>
 <text x="652" y="443" class="ip">10.20.0.12</text><text x="765" y="443" class="t">valv</text>
 <text x="652" y="462" class="s">The secrets vault</text>

@@ -46,7 +46,7 @@ function render() {
     el("td", {}, c.title || ""),
     el("td", {}, c.phone ? el("a", { href: "tel:" + dial(c.phone) }, c.phone) : ""),
     el("td", {}, c.mail ? el("a", { href: "mailto:" + c.mail }, c.mail) : ""),
-    chat ? el("td", {}, c.chat ? el("a", { href: c.chat, target: "_blank", rel: "noopener" }, "@" + c.uid) : "@" + c.uid) : null)));
+    chat ? el("td", {}, el("a", { href: c.chat, target: "_blank", rel: "noopener" }, "@" + c.uid)) : null)));
   $("#list").hidden = found.length === 0;
   $("#none").hidden = found.length > 0;
 }
@@ -61,12 +61,4 @@ async function load() {
 $("#search").addEventListener("input", render);
 $("#print").addEventListener("click", () => { $("#search").value = ""; render(); window.print(); });
 $("#logout").addEventListener("click", async () => { await call("POST", "/logout"); location.href = "/login"; });
-$("#settings-form")?.addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  try {
-    await call("PUT", "/api/settings", { chatTeam: $("#team").value });
-    $("#settings-msg").textContent = "Saved.";
-    await load();
-  } catch (e) { $("#settings-msg").textContent = e.message; }
-});
 load();

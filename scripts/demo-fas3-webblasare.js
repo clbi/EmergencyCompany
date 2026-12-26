@@ -19,21 +19,15 @@ async function shot(page, name) {
 }
 
 async function viaIdp(page) {
-  await page.goto(`${chat}/login`);
-  // The first visit shows Mattermost's "open in the app" page (the browser is Swedish).
-  const browserLink = page.getByText('Visa i webbläsare');
-  const gitlab = page.locator('a[href*="/oauth/gitlab/login"]');
-  await browserLink.or(gitlab).first().waitFor();
-  if (await browserLink.isVisible()) await browserLink.click();
-  await gitlab.first().click();
+  await page.goto(`${chat}/`);
   await page.waitForURL(/id\.exempel\.se/);
 }
 
 async function inChat(page) {
-  await page.waitForURL((u) => u.hostname === 'chatt.exempel.se' && !/^\/(login|signup|oauth|error|landing)/.test(u.pathname), { timeout: 60000 });
-  await page.waitForLoadState('networkidle').catch(() => {});
-  const me = await page.evaluate(async () => (await fetch('/api/v4/users/me', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })).json());
-  if (me.username !== user) throw new Error(`not signed in to the chat: ${page.url()} ${JSON.stringify(me)}`);
+  await page.waitForURL((u) => u.hostname === 'chatt.exempel.se' && !/^\/(login|oidc)/.test(u.pathname), { timeout: 60000 });
+  await page.waitForSelector('#channels a');
+  const { me } = await page.evaluate(async () => (await fetch('/api/state', { headers: { 'X-Requested-With': 'chat' } })).json());
+  if (me?.uid !== user) throw new Error(`not signed in to the chat: ${page.url()} ${JSON.stringify(me)}`);
   return me;
 }
 
@@ -47,7 +41,7 @@ async function inChat(page) {
     options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
   });
 
-  console.log('   opening the chat and choosing to sign in via the company sign-in');
+  console.log('   opening the chat, which goes to the company sign-in');
   await viaIdp(page);
   await page.fill('input[name=username]', user);
   await page.fill('input[name=password]', password);
@@ -57,7 +51,7 @@ async function inChat(page) {
   await shot(page, 'idp-skapa-passkey');
   await page.click('#passkey-register');
   let me = await inChat(page);
-  console.log(`   signed in to the chat as ${me.username} (${me.email}), auth_service=${me.auth_service}, roles ${me.roles}`);
+  console.log(`   signed in to the chat as ${me.uid} (${me.name})${me.admin ? ", administrator" : ""}`);
   await shot(page, 'chatt-forsta-inloggning');
   const creds = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
   console.log(`   passkeys in the authenticator: ${creds.credentials.length}`);
@@ -70,7 +64,7 @@ async function inChat(page) {
   await shot(page, 'idp-passkey');
   await page.click('#passkey-login');
   me = await inChat(page);
-  console.log(`   signed in again as ${me.username} without a password`);
+  console.log(`   signed in again as ${me.uid} without a password`);
   await shot(page, 'chatt-passkey-inloggning');
 
   console.log('   opening the VPN page, which lets in with the same sign-in');

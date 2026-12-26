@@ -473,7 +473,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conduct
 	}
 	cfg := ldap.Config{Domain: s.Domain, SyncClients: env.ldapSyncClients()}
 	cfg.Listen, cfg.ListenTLS = env.ldapListen(s)
-	for _, name := range []string{"idp", "intranet", "mail"} {
+	for _, name := range directoryAccounts {
 		if h := env.Secrets.value("ldap." + name + ".hash"); h != "" {
 			cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: name, PasswordHash: h})
 		}
@@ -495,9 +495,15 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conduct
 	return env.Directory.SetAdminURL(url)
 }
 
+// directoryAccounts are the services with an account of their own in the directory.
+var directoryAccounts = []string{"idp", "chat", "intranet", "mail"}
+
 // ldapAccount gives the password of a service's account in the directory. The
 // account exists once deployLDAP has run.
 func (env *Env) ldapAccount(name string) (string, error) {
+	if !slices.Contains(directoryAccounts, name) {
+		return "", fmt.Errorf("%s has no account in the directory: it is missing in directoryAccounts", name)
+	}
 	pw, err := env.Secrets.get("ldap."+name, conductor.RandomSecret)
 	if err != nil {
 		return "", err

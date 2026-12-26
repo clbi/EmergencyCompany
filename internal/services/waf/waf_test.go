@@ -117,7 +117,7 @@ func TestWithRealWAF(t *testing.T) {
 		case "id":
 			a.FreeText, a.NoExamples = []string{"password", "json.password"}, true
 		case "chatt":
-			a.FreeText, a.MaxBodyMB, a.Uploads = []string{"json.message", "name"}, 110, []Upload{{Path: "/api/files", Types: []string{"application/octet-stream"}}}
+			a.FreeText, a.MaxBodyMB, a.Uploads = []string{"json.text", "json.endpoint", "name"}, 1, []Upload{{Path: "/api/files", Types: []string{"application/octet-stream"}}}
 		case "git":
 			a.ExceptRules, a.Uploads = []int{920450, 930130}, []Upload{{Types: []string{"application/x-git-upload-pack-request"}}}
 		case "wiki":
@@ -229,7 +229,7 @@ func TestWithRealWAF(t *testing.T) {
 	const attack = "' OR 1=1 UNION SELECT password FROM users-- <script>alert(1)</script>"
 	q := url.QueryEscape(attack)
 	form := "application/x-www-form-urlencoded"
-	js := `{"message":"' OR 1=1 UNION SELECT password FROM users-- <script>alert(1)</script>"}`
+	js := `{"text":"' OR 1=1 UNION SELECT password FROM users-- <script>alert(1)</script>"}`
 	var packed bytes.Buffer
 	zw := gzip.NewWriter(&packed)
 	_, _ = zw.Write([]byte("0032want 0123456789012345678901234567890123456789\n"))
@@ -244,10 +244,12 @@ func TestWithRealWAF(t *testing.T) {
 		{"an attack in the address", "GET", "https://id.contoso.se/?q=" + q, "", nil, nil, 403},
 		{"an attack in the user name", "POST", "https://id.contoso.se/login", form, strings.NewReader("username=" + q + "&password=x"), nil, 403},
 		{"a password that looks like one", "POST", "https://id.contoso.se/login", form, strings.NewReader("username=anna&password=" + q), nil, 200},
-		{"a chat message about SQL", "POST", "https://chatt.contoso.se/api/v4/posts", "application/json", strings.NewReader(js), nil, 200},
-		{"the same in another field", "POST", "https://chatt.contoso.se/api/v4/posts", "application/json", strings.NewReader(strings.Replace(js, "message", "channel_id", 1)), nil, 403},
-		{"a large file", "POST", "https://chatt.contoso.se/api/v4/files", "multipart/form-data; boundary=x",
-			io.MultiReader(strings.NewReader("--x\r\nContent-Disposition: form-data; name=\"files\"; filename=\"a.bin\"\r\n\r\n"), bytes.NewReader(make([]byte, 30<<20)), strings.NewReader("\r\n--x--\r\n")), nil, 200},
+		{"a chat message about SQL", "POST", "https://chatt.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(js), nil, 200},
+		{"the same in another field", "POST", "https://chatt.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(strings.Replace(js, "text", "replyTo", 1)), nil, 403},
+		{"a phone that turns on notifications", "PUT", "https://chatt.contoso.se/api/push", "application/json", strings.NewReader(`{"endpoint":"https://fcm.googleapis.com/fcm/send/dGVzdA:APA91bExample_-x","keys":{"p256dh":"BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM","auth":"tBHItJI5svbpez7KI4CCXg"}}`), nil, 200},
+		{"a reaction", "PUT", "https://chatt.contoso.se/api/messages/1/reactions", "application/json", strings.NewReader(`{"emoji":"👍🏽","on":true}`), nil, 200},
+		{"something large that is not a file", "POST", "https://chatt.contoso.se/api/files", "multipart/form-data; boundary=x",
+			io.MultiReader(strings.NewReader("--x\r\nContent-Disposition: form-data; name=\"files\"; filename=\"a.bin\"\r\n\r\n"), bytes.NewReader(make([]byte, 30<<20)), strings.NewReader("\r\n--x--\r\n")), nil, 413},
 		{"a file with a name and content that look like an attack", "POST", "https://chatt.contoso.se/api/files?channel=1&name=" + q, "application/octet-stream", io.MultiReader(strings.NewReader(attack), bytes.NewReader(make([]byte, 100<<20))), nil, 200},
 		{"an attack next to the name", "POST", "https://chatt.contoso.se/api/files?channel=" + q, "application/octet-stream", strings.NewReader("x"), nil, 403},
 		{"git with packed requests", "POST", "https://git.contoso.se/org/repo.git/git-upload-pack", "application/x-git-upload-pack-request", &packed, []string{"Content-Encoding", "gzip"}, 200},

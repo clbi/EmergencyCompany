@@ -32,7 +32,7 @@ import (
 // and the receiver the packages other networks have sent (ADR 0029). The mail
 // server has the mailboxes and the webmail people's settings (ADR 0032), and
 // the web application firewall what it has learned, its rules and blocks (ADR 0035).
-var backupWorkloads = []string{"ldap", "pki", "idp", "valv", "vpn", "mattermost", "mattermost-db",
+var backupWorkloads = []string{"ldap", "pki", "idp", "valv", "vpn", "chat",
 	"filserver", "sambaad", "klient", "socd", "git", cccpDB, "intranet", intakeWorkload,
 	mail.ServerWorkload, mail.RoundcubeWorkload, wafWorkload}
 

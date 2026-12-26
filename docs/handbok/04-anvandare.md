@@ -41,12 +41,19 @@ The computer or phone must trust the company CA, otherwise the browser shows cer
 
 The chat stays signed in for 30 days on each device, also after a new password or passkey. The person signs in on another device, presses **Sign out** in the chat and chooses **On all devices**, and removes the lost device's passkey at `https://id.<domain>/konto`. If they have no other device, disable the account on the Users page and enable it again after five minutes; that ends the chat's sessions too.
 
+## The chat
+
+`https://chatt.<domain>` opens in the web browser and needs no setup: everyone in the directory can sign in, and each group has a channel.
+
+- On a phone, turn on the VPN if you are outside the office, open the address and add the page to the home screen. On an iPhone this has to be done before notifications can be turned on.
+- The bell at the bottom of the channel list turns on notifications on that device, and has a button that sends a test.
+
 ## The intranet
 
 `https://intranet.<domain>` is the page to show the staff first. Everyone in the directory can sign in there. It explains the services and how to use them, and has a contact list with everyone's role, phone number, email and chat name.
 
 - The phone numbers and roles come from the **Users** page. Users from the export package already have them if they were in AD or Entra ID.
-- Enter the chat team's name once under **Settings** at the bottom of the page (members of `admins` see it). The contact list then links straight to a chat with each person. The name is the part after `chatt.<domain>/` in the address when the chat is open.
+- The name in the Chat column opens a chat with that person.
 - *Print the list* gives a copy on paper, for when the network is down.
 
 The documents ticked under *Crisis documents* on the Export package page are shown there too, under Documents. Take the tick away and the document disappears from the intranet within a minute.

@@ -43,7 +43,7 @@
 <rect x="800" y="264" width="150" height="44" rx="8" fill="#fff"/><text x="875" y="283" text-anchor="middle" class="chip">Samba AD</text><text x="875" y="300" text-anchor="middle" class="s">Windows domain</text>
 <!-- row 2: tjänster -->
 <text x="50" y="334" class="ws" font-weight="700">Services</text>
-<rect x="200" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="255" y="337" text-anchor="middle" class="chip">Chat</text><text x="255" y="352" text-anchor="middle" class="s">Mattermost</text>
+<rect x="200" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="255" y="337" text-anchor="middle" class="chip">Chat</text><text x="255" y="352" text-anchor="middle" class="s">own service</text>
 <rect x="320" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="375" y="337" text-anchor="middle" class="chip">File server</text><text x="375" y="352" text-anchor="middle" class="s">SMB per group</text>
 <rect x="440" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="495" y="337" text-anchor="middle" class="chip">Backup</text><text x="495" y="352" text-anchor="middle" class="s">append-only</text>
 <rect x="560" y="320" width="110" height="40" rx="8" fill="#dbeafe"/><text x="615" y="337" text-anchor="middle" class="chip">Clients</text><text x="615" y="352" text-anchor="middle" class="s">PXE, updates</text>
