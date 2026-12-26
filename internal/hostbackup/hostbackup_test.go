@@ -8,11 +8,8 @@ import (
 	"encoding/pem"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +21,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/runtime"
+	"github.com/clbi/emergencycompany/internal/services/backupstore"
 )
 
 func TestMethodFor(t *testing.T) {
@@ -108,55 +106,37 @@ func (s *syncBuf) String() string {
 	return s.b.String()
 }
 
-// TestBackupAgainstRestServer backs up with real restic against rest-server
-// in append-only mode behind a proxy that requires a client certificate, like
-// the backup store.
-func TestBackupAgainstRestServer(t *testing.T) {
-	resticBin, err1 := exec.LookPath("restic")
-	restServer, err2 := exec.LookPath("rest-server")
-	if err1 != nil || err2 != nil {
-		t.Skip("restic and rest-server are needed")
+// TestBackupAgainstBackupStore backs up with real restic against the backup
+// store, with a client certificate.
+func TestBackupAgainstBackupStore(t *testing.T) {
+	resticBin, err := exec.LookPath("restic")
+	if err != nil {
+		t.Skip("restic is needed")
 	}
 	tmp := t.TempDir()
 
-	// rest-server on a local port, behind an mTLS proxy.
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
+	disk := filepath.Join(tmp, "disk")
+	if err := os.Mkdir(disk, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	addr := l.Addr().String()
-	_ = l.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	rs := exec.CommandContext(ctx, restServer, "--listen", addr, "--path", filepath.Join(tmp, "lager"), "--no-auth", "--append-only")
-	if err := rs.Start(); err != nil {
+	marker, _ := json.Marshal(backupstore.Marker{Label: "EC-BACKUP-1", Prepared: time.Now()})
+	if err := os.WriteFile(filepath.Join(disk, backupstore.MarkerFile), marker, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { cancel(); _ = rs.Wait() }()
-	for i := 0; ; i++ {
-		if c, err := net.Dial("tcp", addr); err == nil {
-			_ = c.Close()
-			break
-		}
-		if i > 100 {
-			t.Fatal("rest-server did not start")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	store := backupstore.New(disk, []string{"vard1"}, nil)
 	ca, _ := pki.NewCA("foretag-ca")
 	srvCert, _ := ca.IssueKeyPair("backup", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	var deletes sync.Map
-	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: addr})
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodDelete {
 			deletes.Store(r.URL.Path, true)
 		}
-		proxy.ServeHTTP(w, r)
+		store.ServeHTTP(w, r)
 	}))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{srvCert}, ClientCAs: ca.Pool(), ClientAuth: tls.RequireAndVerifyClientCert}
 	srv.StartTLS()
 	defer srv.Close()
-	repo := "rest:" + srv.URL + "/foretag/"
+	repo := "rest:" + srv.URL + "/" + backupstore.RepoName + "/"
 
 	caPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Cert.Raw}))
 	cli, _ := ca.IssueKeyPair("vard1", pki.Client, nil, time.Hour)

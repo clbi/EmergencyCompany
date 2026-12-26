@@ -22,10 +22,7 @@ func newLager(t *testing.T) (*Store, string, *logBuf, *pki.CA, *httptest.Server)
 	t.Helper()
 	dir := t.TempDir()
 	lb := &logBuf{}
-	l, err := New(dir, []string{"vard1", "dirigent"}, slog.New(slog.NewTextHandler(lb, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := New(dir, []string{"vard1", "dirigent"}, slog.New(slog.NewTextHandler(lb, nil)))
 	ca, _ := pki.NewCA("foretaget.se")
 	srvCert, _ := ca.IssueKeyPair("backup", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	srv := httptest.NewUnstartedServer(l)

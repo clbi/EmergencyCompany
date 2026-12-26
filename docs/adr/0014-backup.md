@@ -1,6 +1,6 @@
 # 14. Backup that an attacker cannot delete
 
-Status: decided. Claes: backup once a day, to USB disks and optionally to S3. The details below are assumptions made by Claude.
+Status: decided, with rest-server replaced by [ADR 0047](0047-our-own-backup-store.md). Claes: backup once a day, to USB disks and optionally to S3. The details below are assumptions made by Claude.
 
 ## Context
 
@@ -29,12 +29,12 @@ DHCP leases and Windows media (`windeploy`, `/var/lib/emergencycompany/media`) a
 
 ### Tools
 
-- The backup is made with **restic** and received by **rest-server**. Both are open-source Go programs that come along on the USB stick, like Samba (ADR 0005). restic encrypts everything at the sender and deduplicates, so the daily backups only take up what has changed.
+- The backup is made with **restic**, an open-source Go program that comes along on the USB stick, like Samba (ADR 0005), and received by our own server for restic's protocol (ADR 0047). restic encrypts everything at the sender and deduplicates, so the daily backups only take up what has changed.
 
 ### Where the backup lives
 
 1. **Backup disks.** The company has at least two USB disks that take turns. One sits in the **backup host**, the other is kept off site. A disk that isn't plugged into any machine can't be reached by any attacker, and that is what makes the backup safe. The backup host is the router host, where all services run (ADR 0006); the disk is plugged into it. The host mounts a file system labelled `EC-BACKUP-<n>` at `/run/emergencycompany/backupdisk` (udev rule and `ec-backupdisk@.service` in the image), and the mount is propagated into the backup store's container. A new disk is prepared in the GUI: the conductor asks before it formats, gives the disk the label `EC-BACKUP-<n>` and creates a restic repository on it. Each disk is a repository of its own with the same recovery key.
-2. **The backup store** is `ec-svc backuplager` on the backup host: rest-server in `--append-only` mode with the repository on the disk that is plugged in. The hosts can add new backups but never change or delete old ones. It has its own address (`backup.<domain>`, next in line after `filer`) and only accepts HTTPS with client certificates from the company CA, and only from the conductor and the hosts (the same names as their certificates for socd). Attempts to delete are logged as `nekad radering av backup` (denied deletion of backup). `GET /v1/status` shows which disk is plugged in. A disk counts as prepared when `ec-backupdisk.json` (label and date) exists in its root. If no prepared disk is plugged in it answers 503, and the backup is logged as failed. Swaps are logged as `backupdisk isatt` (backup disk inserted) and `backupdisk urtagen` (backup disk removed).
+2. **The backup store** is `ec-svc backuplager` on the backup host, with the repository on the disk that is plugged in. The hosts can add new backups but never change or delete old ones. It has its own address (`backup.<domain>`, next in line after `filer`) and only accepts HTTPS with client certificates from the company CA, and only from the conductor and the hosts (the same names as their certificates for socd). Attempts to delete are logged as `nekad radering av backup` (denied deletion of backup). `GET /v1/status` shows which disk is plugged in. A disk counts as prepared when `ec-backupdisk.json` (label and date) exists in its root. If no prepared disk is plugged in it answers 503, and the backup is logged as failed. Swaps are logged as `backupdisk isatt` (backup disk inserted) and `backupdisk urtagen` (backup disk removed).
 3. **Swapping disks.** The GUI reminds once a week to swap disks. The technician or someone at the company unplugs the disk, takes it home and plugs in the other one. The backup store recognises the disk by its label and carries on. The first backup on a disk that has been away takes a little longer, since everything that changed since then is included.
 4. **Cloud copy (optional).** An S3 bucket with **Object Lock in compliance mode** and 30 days of locking. The backup store copies there every night after the backup with `restic copy`. Not even whoever holds the bucket's keys can delete locked objects before the time has expired. The technician gives the bucket's address and keys as a question; the bucket is created by a human, since Object Lock can only be turned on when the bucket is created.
 

@@ -1,5 +1,5 @@
 // Package backuplager receives the company's backups on the backup disk that
-// is in the backup host (ADR 0014). It is rest-server in append-only mode:
+// is in the backup host (ADR 0014). It speaks restic's REST protocol (ADR 0047):
 // the hosts can add backups but never change or delete old ones.
 package backupstore
 
@@ -18,8 +18,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	restserver "github.com/restic/rest-server"
 
 	"github.com/clbi/emergencycompany/internal/svc"
 )
@@ -76,7 +74,7 @@ type Store struct {
 	dir     string
 	clients []string
 	log     *slog.Logger
-	rest    http.Handler
+	repo    *repository
 	now     func() time.Time
 
 	mu          sync.Mutex
@@ -88,19 +86,12 @@ type Store struct {
 }
 
 // New creates the backup store for a backup disk mounted on dir.
-func New(dir string, clients []string, log *slog.Logger) (*Store, error) {
+func New(dir string, clients []string, log *slog.Logger) *Store {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	rest, err := restserver.NewHandler(&restserver.Server{
-		Path:       dir,
-		NoAuth:     true, // the client certificates are checked before
-		AppendOnly: true,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &Store{dir: dir, clients: clients, log: log, rest: rest, now: time.Now}, nil
+	repo := &repository{dir: filepath.Join(dir, RepoName), log: log}
+	return &Store{dir: dir, clients: clients, log: log, repo: repo, now: time.Now}
 }
 
 // marker reads which backup disk is inserted, and logs when it changes.
@@ -164,6 +155,7 @@ func (l *Store) Maintain(ctx context.Context, u *Maintenance) {
 		l.record(&l.restoreTest, err)
 		return
 	}
+	l.repo.removeStale(l.now())
 	err := u.Prune(ctx)
 	if err == nil {
 		err = u.Check(ctx)
@@ -249,7 +241,7 @@ func (l *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
-	l.rest.ServeHTTP(sw, r)
+	l.repo.ServeHTTP(sw, r)
 	if sw.code == http.StatusForbidden && (r.Method == http.MethodDelete || r.Method == http.MethodPost) {
 		// Only additions are allowed. Whoever tries to delete or overwrite
 		// a backup should show up in socd (ADR 0014).
@@ -285,10 +277,7 @@ var Service = svc.Service{
 		if err != nil {
 			return err
 		}
-		l, err := New(DiskDir, cfg.Clients, env.Log)
-		if err != nil {
-			return err
-		}
+		l := New(DiskDir, cfg.Clients, env.Log)
 		if st := l.Status(); st.Disk == "" {
 			env.Log.Warn("no backup disk is inserted; backups fail until a prepared disk is inserted")
 		}

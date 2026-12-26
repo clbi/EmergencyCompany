@@ -496,10 +496,7 @@ func (env *Env) restoreServer(s *conductor.Site) (string, error) {
 	if st, err := env.loadRestoreState(); err == nil && st != nil && st.Dir != "" {
 		dir = st.Dir
 	}
-	l, err := backupstore.New(dir, names, nil)
-	if err != nil {
-		return "", err
-	}
+	l := backupstore.New(dir, names, nil)
 	ln, err := net.Listen("tcp", net.JoinHostPort(ip, restorePort))
 	if err != nil {
 		return "", err

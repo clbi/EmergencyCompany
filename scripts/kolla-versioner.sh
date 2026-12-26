@@ -53,7 +53,6 @@ kolla_commit "The CCCP server" clbi/CCCP-Server "$(make_var CCCP_SERVER_VERSION)
 kolla_commit "The CCCP audit" clbi/ComplianceCheckerCrossPlatform-CCCP "$(make_var CCCP_TOOL_VERSION)"
 kolla_commit "unattended-installer (also run make unattended-installer)" clbi/unattended-installer "$(make_var UNATTENDED_INSTALLER_VERSION)"
 kolla_release "golangci-lint (ci.yml)" golangci/golangci-lint "$(sed -n 's/^ *version: *\(v[0-9.]*\)$/\1/p' .github/workflows/ci.yml | head -n1)"
-kolla_release "rest-server (ci.yml)" restic/rest-server "$(sed -n 's/.*rest-server@\(v[0-9.]*\).*/\1/p' .github/workflows/ci.yml | head -n1)"
 
 # Container images with version tag X.Y in image/avbilder.txt: is there a newer
 # X.Y? Patch versions come along by themselves when the image is rebuilt.

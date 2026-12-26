@@ -64,10 +64,7 @@ func TestMaintainAndCloud(t *testing.T) {
 	}
 
 	var lb bytes.Buffer
-	l, err := New(disk, []string{"vard1"}, slog.New(slog.NewTextHandler(&lb, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := New(disk, []string{"vard1"}, slog.New(slog.NewTextHandler(&lb, nil)))
 	cloud := filepath.Join(dir, "moln")
 	u := &Maintenance{Restic: bin, Repo: repo, Password: pw, Tmp: dir, ProveWorkload: "ldap",
 		Cloud: &Cloud{Repo: cloud, Bucket: "hink"}}
@@ -113,7 +110,7 @@ func TestProveFailsWithoutBackup(t *testing.T) {
 	repo := filepath.Join(dir, RepoName)
 	run(t, bin, pw, "-r", repo, "init")
 	var lb bytes.Buffer
-	l, _ := New(dir, nil, slog.New(slog.NewTextHandler(&lb, nil)))
+	l := New(dir, nil, slog.New(slog.NewTextHandler(&lb, nil)))
 	l.Maintain(context.Background(), &Maintenance{Restic: bin, Repo: repo, Password: pw, Tmp: t.TempDir(), ProveWorkload: "ldap"})
 	if st := l.Status(); st.RestoreTest == nil || st.RestoreTest.OK {
 		t.Fatalf("provet borde misslyckas: %+v", st.RestoreTest)
@@ -125,7 +122,7 @@ func TestProveFailsWithoutBackup(t *testing.T) {
 
 func TestMaintainWithoutDisk(t *testing.T) {
 	var lb bytes.Buffer
-	l, _ := New(t.TempDir(), nil, slog.New(slog.NewTextHandler(&lb, nil)))
+	l := New(t.TempDir(), nil, slog.New(slog.NewTextHandler(&lb, nil)))
 	l.Maintain(context.Background(), &Maintenance{})
 	if st := l.Status(); st.Prune == nil || st.Prune.OK {
 		t.Fatalf("%+v", st.Prune)

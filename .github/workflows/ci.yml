@@ -50,11 +50,10 @@ jobs:
         run: GOOS=windows GOARCH=amd64 go vet ./cmd/ec-klient ./internal/clientagent && GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/ec-klient
       - name: The client agent for Mac
         run: GOOS=darwin GOARCH=arm64 go vet ./cmd/ec-klient ./internal/clientagent && GOOS=darwin GOARCH=arm64 go build -o /dev/null ./cmd/ec-klient
-      - name: Host backup against real restic and rest-server
+      - name: Host backup against real restic and the backup store
         run: |
           make restic
-          GOBIN=$PWD/bin go install github.com/restic/rest-server/cmd/rest-server@v0.14.0
-          PATH=$PWD/bin:$PATH go test -race -run TestBackupAgainstRestServer -v ./internal/hostbackup/
+          PATH=$PWD/bin:$PATH go test -race -run 'TestBackupAgainstBackupStore|TestMaintain|TestProve|TestRestic' -v ./internal/hostbackup/ ./internal/services/backupstore/
       - name: The web services behind the real web application firewall
         run: make waf && EC_WAF_BIN=$PWD/bin/waf go test -run 'TestWithRealWAF' -v ./internal/services/waf/
       - name: Log export and base rules against real socd
