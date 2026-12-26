@@ -14,7 +14,7 @@ All our own services are built into one static Go binary, `ec-svc`, with one sub
 - Persistent data (for example DHCP leases and the directory) lives in `/data` if the workload asks for it (`Workload.Data`).
 - The services log to stderr; the host agent reads the container logs and sends them to socd (ADR 0009).
 
-Off-the-shelf products like Mattermost and Samba AD run as ordinary container images. They come along on the USB stick as archives (image/avbilder.txt) and are loaded into Podman without internet (#18).
+Off-the-shelf products like Postgres and Samba AD run as ordinary container images. They come along on the USB stick as archives (image/avbilder.txt) and are loaded into Podman without internet (#18).
 
 ## Consequences
 

@@ -27,7 +27,7 @@ spec = importlib.util.spec_from_file_location("fas2", os.path.join(here, "demo-f
 fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, bg, step = fas2.W, fas2.sh, fas2.ns, fas2.bg, fas2.step
-fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db", "socd", "cccp", "cccp-db", "intranet", "intake",
+fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "chat", "socd", "cccp", "cccp-db", "intranet", "intake",
                     "klient", "windeploy", "sambaad", "filserver", "git", "mail", "roundcube", "webmail"]
 fas2.ZONES += [{"name": "example.net", "records": [{"name": "@", "type": "MX", "value": "10 mx.example.net."},
                                                     {"name": "mx", "type": "A", "value": "198.51.100.1"}]}]

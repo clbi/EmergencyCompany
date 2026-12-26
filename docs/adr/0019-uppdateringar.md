@@ -4,7 +4,7 @@ Status: decided. Claes: the repo is to be kept up to date at all times so that n
 
 ## Context
 
-A USB stick can lie in a drawer for months before it is used. The image contains Ubuntu packages, container images (Mattermost, Postgres, Samba) and our own programs, and all of that goes out of date. At the same time the installation must work entirely without internet, and an attacker sitting in the affected network must not be able to trick the installation into writing anything other than our image to the disk.
+A USB stick can lie in a drawer for months before it is used. The image contains Ubuntu packages, container images (Postgres, Samba and others) and our own programs, and all of that goes out of date. At the same time the installation must work entirely without internet, and an attacker sitting in the affected network must not be able to trick the installation into writing anything other than our image to the disk.
 
 ## Decision
 

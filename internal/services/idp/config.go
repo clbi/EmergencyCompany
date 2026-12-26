@@ -24,9 +24,6 @@ type Config struct {
 	Listen string `json:"listen,omitempty"`
 	// Company is shown on the sign-in page.
 	Company string `json:"company,omitempty"`
-	// MailDomain gives users without an e-mail address in the directory the
-	// address username@MailDomain in apps that require one (the GitLab interface).
-	MailDomain string `json:"mailDomain,omitempty"`
 	// LDAP is the directory, for example ldaps://ldap.exempel.se:636. The CA for
 	// LDAPS is read from ca.crt.
 	LDAP string `json:"ldap"`
@@ -56,10 +53,6 @@ type Client struct {
 	// Groups limits which users may sign in to the app. An empty list means
 	// everyone.
 	Groups []string `json:"groups,omitempty"`
-	// GitLab lets the app sign in as against GitLab (OAuth 2 without
-	// openid, the user from /api/v4/user). Mattermost Team Edition can
-	// only sign in that way.
-	GitLab bool `json:"gitlab,omitempty"`
 }
 
 // HashSecret gives the value for Client.SecretSHA256.

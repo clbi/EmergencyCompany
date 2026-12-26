@@ -28,8 +28,6 @@
     <tbody></tbody>
   </table>
   <p id="none" class="help" hidden>No one matches the search.</p>
-  {{if .Chat}}{{if not .ChatTeam}}<p class="help noprint">To write to someone, open <a href="{{.Chat}}">the chat</a>, press Ctrl+K (Cmd+K on a Mac) and enter the name from the Chat column.</p>{{end}}
-  <p class="help noprint">A person can be found in the chat once they have signed in there the first time.</p>{{end}}
   <p class="help noprint">Is something wrong or missing? Ask IT to change it.</p>
 </section>
 
@@ -44,8 +42,8 @@
     </article>
     {{if .Chat}}<article>
       <h3>Chat</h3>
-      <p>For messages, groups and files between colleagues. Choose <b>GitLab</b> on the sign-in page; it takes you to the company's own sign-in.</p>
-      <p>The company's computers already have the Mattermost program. On a phone, install the app Mattermost and enter the address <code>{{.Chat}}</code>.</p>
+      <p>For messages and files between colleagues. You are signed in with the same account as everywhere else, and each group you are in has a channel of its own.</p>
+      <p>On a phone, open <code>{{.Chat}}</code> in the web browser and add the page to the home screen. Outside the office the VPN has to be on.</p>
       <p><a class="button" href="{{.Chat}}">Open the chat</a></p>
     </article>{{end}}
     {{if .Mail}}<article>
@@ -105,16 +103,7 @@
   </div>
 </section>
 
-{{end}}{{if .Admin}}<section id="settings" class="noprint">
-  <h2>Settings</h2>
-  <p class="help">Only administrators see this. Phone numbers and roles are changed on the conductor's Users page.</p>
-  <form id="settings-form">
-    <label for="team">The team's name in the chat</label>
-    <p class="help" id="team-help">With it the contact list links straight to a chat with each person. It is the part after {{host .Chat}}/ in the address when you have the chat open.</p>
-    <div class="bar"><input id="team" value="{{.ChatTeam}}" autocomplete="off" aria-describedby="team-help"><button type="submit">Save</button></div>
-    <p id="settings-msg" role="status"></p>
-  </form>
-</section>{{end}}
+{{end}}
 </main>
 </body>
 </html>

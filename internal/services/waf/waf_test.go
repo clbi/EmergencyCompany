@@ -117,7 +117,7 @@ func TestWithRealWAF(t *testing.T) {
 		case "id":
 			a.FreeText, a.NoExamples = []string{"password", "json.password"}, true
 		case "chatt":
-			a.FreeText, a.MaxBodyMB = []string{"json.message"}, 110
+			a.FreeText, a.MaxBodyMB = []string{"json.text"}, 110
 		case "git":
 			a.ExceptRules, a.Uploads = []int{920450, 930130}, []Upload{{Types: []string{"application/x-git-upload-pack-request"}}}
 		case "wiki":
@@ -229,7 +229,7 @@ func TestWithRealWAF(t *testing.T) {
 	const attack = "' OR 1=1 UNION SELECT password FROM users-- <script>alert(1)</script>"
 	q := url.QueryEscape(attack)
 	form := "application/x-www-form-urlencoded"
-	js := `{"message":"' OR 1=1 UNION SELECT password FROM users-- <script>alert(1)</script>"}`
+	js := `{"text":"' OR 1=1 UNION SELECT password FROM users-- <script>alert(1)</script>"}`
 	var packed bytes.Buffer
 	zw := gzip.NewWriter(&packed)
 	_, _ = zw.Write([]byte("0032want 0123456789012345678901234567890123456789\n"))
@@ -244,9 +244,9 @@ func TestWithRealWAF(t *testing.T) {
 		{"an attack in the address", "GET", "https://id.contoso.se/?q=" + q, "", nil, nil, 403},
 		{"an attack in the user name", "POST", "https://id.contoso.se/login", form, strings.NewReader("username=" + q + "&password=x"), nil, 403},
 		{"a password that looks like one", "POST", "https://id.contoso.se/login", form, strings.NewReader("username=anna&password=" + q), nil, 200},
-		{"a chat message about SQL", "POST", "https://chatt.contoso.se/api/v4/posts", "application/json", strings.NewReader(js), nil, 200},
-		{"the same in another field", "POST", "https://chatt.contoso.se/api/v4/posts", "application/json", strings.NewReader(strings.Replace(js, "message", "channel_id", 1)), nil, 403},
-		{"a large file", "POST", "https://chatt.contoso.se/api/v4/files", "multipart/form-data; boundary=x",
+		{"a chat message about SQL", "POST", "https://chatt.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(js), nil, 200},
+		{"the same in another field", "POST", "https://chatt.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(strings.Replace(js, "text", "replyTo", 1)), nil, 403},
+		{"a large file", "POST", "https://chatt.contoso.se/api/files", "multipart/form-data; boundary=x",
 			io.MultiReader(strings.NewReader("--x\r\nContent-Disposition: form-data; name=\"files\"; filename=\"a.bin\"\r\n\r\n"), bytes.NewReader(make([]byte, 30<<20)), strings.NewReader("\r\n--x--\r\n")), nil, 200},
 		{"git with packed requests", "POST", "https://git.contoso.se/org/repo.git/git-upload-pack", "application/x-git-upload-pack-request", &packed, []string{"Content-Encoding", "gzip"}, 200},
 		{"a push larger than the limit", "POST", "https://git.contoso.se/org/repo.git/git-upload-pack", "application/x-git-upload-pack-request", bytes.NewReader(make([]byte, 30<<20)), nil, 200},

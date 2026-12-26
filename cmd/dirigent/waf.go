@@ -131,9 +131,7 @@ var wafServices = map[string]wafService{
 	"id":       {"Sign-in", waf.App{FreeText: passwords, NoExamples: true}},
 	"valv":     {"Vault", waf.App{FreeText: []string{"json.value", "json.note", "json.title", "json.username", "json.url"}, NoExamples: true}},
 	"intranet": {"Intranet", waf.App{}},
-	"chatt": {"Chat", waf.App{MaxBodyMB: 110, NoExamples: true,
-		Uploads:  []waf.Upload{{Path: "/api/v4/uploads", Types: files}, {Path: "/api/v4/files", Types: files}},
-		FreeText: []string{"json.message", "json.terms", "json.header", "json.purpose", "json.description", "json.display_name", "json.text"}}},
+	"chatt":    {"Chat", waf.App{MaxBodyMB: 110, NoExamples: true, FreeText: []string{"json.text", "json.name", "json.topic"}}},
 	// Git packs its requests (920450 refuses Content-Encoding), has .git in its
 	// addresses (930130) and sends the repository's content. The Git server only
 	// takes in forms and JSON on its pages.

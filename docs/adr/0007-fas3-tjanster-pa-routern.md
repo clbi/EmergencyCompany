@@ -11,7 +11,7 @@ Phase 3 adds the company's PKI, the sign-in service with passkeys, the secrets v
 - Each web service gets its own address on the LAN bridge: id .10, chatt .11, valv .12, vpn .13 and pki .14. The firewall service sets the addresses (like the router address .1) and DNS points the names there. RADIUS and WireGuard are on the router address.
 - The company CA is created by the PKI service. The conductor fetches `/ca.crt` the first time (trust on first use), checks that the service's certificate is issued by it and that the CA is constrained to the company's domain, and saves it. After that all internal certificates are signed via `/v1/sign` with the conductor's client certificate.
 - The conductor creates all secrets, saves them in `hemligheter.json` (0600) and puts a copy in the vault under `tjanster/`. The RADIUS secret for the access points is put under `delat/` so that the staff can see it.
-- Mattermost signs in via the sign-in service's GitLab interface (Team Edition doesn't support OIDC). Users without an email address in the directory get `username@domain`.
+- The chat was Mattermost, which signed in via a GitLab interface in the sign-in service. Our own chat has replaced it, and the interface is gone ([ADR 0041](0041-our-own-chat.md)).
 - The conductor's own GUI stays on HTTP with the sign-in code from the screen; sign-in via the sign-in service is added as an alternative once it is up. The company CA can be downloaded without signing in at `/foretags-ca.crt`.
 
 ## Consequences

@@ -125,7 +125,7 @@ type Workload struct {
 	// RegistryAuth is the sign-in to the image's registry, for a private image.
 	RegistryAuth *RegistryAuth `json:"registryAuth,omitempty"`
 	// Owner is the UID that owns /etc/ec and /data, for images that do not run
-	// as root (for example Mattermost).
+	// as root (for example Postgres).
 	Owner int `json:"owner,omitempty"`
 	// Hosts are added to the container's /etc/hosts (name -> address), for names
 	// in the company's domain that the host's own DNS does not know.

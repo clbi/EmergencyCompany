@@ -27,7 +27,6 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
-	"github.com/clbi/emergencycompany/internal/apps/mattermost"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/conductor/cccp"
 	"github.com/clbi/emergencycompany/internal/dirclient"
@@ -61,7 +60,7 @@ func phase3Steps(env *Env) []plan.Step {
 		{ID: "valv", Title: "Secrets vault", DependsOn: []string{"idp"}, Run: env.vaultStep},
 		{ID: "radius", Title: "Wi-Fi sign-in (RADIUS)", DependsOn: []string{"valv"}, Run: env.radiusStep},
 		{ID: "vpn", Title: "VPN (WireGuard)", DependsOn: []string{"idp"}, Run: env.vpnStep},
-		{ID: "chatt", Title: "Chat (Mattermost)", DependsOn: []string{"valv"}, Run: env.chatStep},
+		{ID: "chatt", Title: "Chat", DependsOn: []string{"idp"}, Run: env.chatStep},
 		{ID: "socd", Title: "Logging and alerts (socd)", DependsOn: []string{"valv"}, Run: env.socdStep},
 		{ID: "cccp", Title: "Compliance and vulnerabilities (CCCP)", DependsOn: []string{"valv"}, Run: env.cccpCap().Step},
 		{ID: "git", Title: "Git server for the environment repo (Forgejo)", DependsOn: []string{"valv"}, Run: env.gitStep},
@@ -256,10 +255,10 @@ func (env *Env) deployIDP(ctx context.Context, sc *plan.StepContext, s *conducto
 	if err != nil {
 		return err
 	}
-	// The intranet and the mail server read the directory with accounts of
+	// The chat, the intranet and the mail server read the directory with accounts of
 	// their own. They are added here too, so that the directory is only
 	// restarted once.
-	for _, name := range []string{"intranet", "mail"} {
+	for _, name := range []string{"chat", "intranet", "mail"} {
 		if _, err := env.ldapAccount(name); err != nil {
 			return err
 		}
@@ -273,7 +272,7 @@ func (env *Env) deployIDP(ctx context.Context, sc *plan.StepContext, s *conducto
 	}
 
 	cfg := idp.Config{
-		Issuer: s.Issuer(), Listen: net.JoinHostPort(s.Svc(conductor.SvcID), "443"), Company: s.Company, MailDomain: s.Domain,
+		Issuer: s.Issuer(), Listen: net.JoinHostPort(s.Svc(conductor.SvcID), "443"), Company: s.Company,
 		LDAP: "ldaps://" + net.JoinHostPort(s.Addr.Router.String(), "636"), BaseDN: ldap.BaseDN(s.Domain),
 		LDAPBindDN: ldap.ServiceDN(ldap.BaseDN(s.Domain), "idp"), LDAPBindPassword: pw,
 		// Microsoft 365 is always included; it is only used once the domain is
@@ -287,18 +286,17 @@ func (env *Env) deployIDP(ctx context.Context, sc *plan.StepContext, s *conducto
 	apps := []struct {
 		id, name  string
 		redirects []string
-		gitlab    bool
 		groups    []string
 	}{
-		{"dirigent", "the conductor", dirigentRedirects, false, []string{conductor.AdminGroup}},
-		{"valv", "the vault", []string{"https://" + s.Name(conductor.SvcVault) + "/oidc/callback"}, false, nil},
-		{"vpn", "VPN", []string{"https://" + s.Name(conductor.SvcVPN) + "/oidc/callback"}, false, nil},
-		{"mattermost", "the chat", []string{mattermost.RedirectURI("https://" + s.Name(conductor.SvcChat))}, true, nil},
-		{"cccp", "CCCP (compliance and vulnerabilities)", []string{cccp.Redirect(s)}, false, []string{conductor.AdminGroup}},
-		{"socd", "socd (logs and alerts)", []string{"https://" + s.Name(conductor.SvcSOC) + socdsvc.CallbackPath}, false, []string{conductor.AdminGroup}},
-		{"git", "the git server (environment repo)", []string{gitRedirect(s)}, false, nil},
-		{"intranet", "the intranet", []string{"https://" + s.Name(conductor.SvcIntranet) + "/oidc/callback"}, false, nil},
-		{"mail", "the webmail", []string{"https://" + s.Name(conductor.SvcMail) + "/oidc/callback"}, false, nil},
+		{"dirigent", "the conductor", dirigentRedirects, []string{conductor.AdminGroup}},
+		{"valv", "the vault", []string{"https://" + s.Name(conductor.SvcVault) + "/oidc/callback"}, nil},
+		{"vpn", "VPN", []string{"https://" + s.Name(conductor.SvcVPN) + "/oidc/callback"}, nil},
+		{"chat", "the chat", []string{"https://" + s.Name(conductor.SvcChat) + "/oidc/callback"}, nil},
+		{"cccp", "CCCP (compliance and vulnerabilities)", []string{cccp.Redirect(s)}, []string{conductor.AdminGroup}},
+		{"socd", "socd (logs and alerts)", []string{"https://" + s.Name(conductor.SvcSOC) + socdsvc.CallbackPath}, []string{conductor.AdminGroup}},
+		{"git", "the git server (environment repo)", []string{gitRedirect(s)}, nil},
+		{"intranet", "the intranet", []string{"https://" + s.Name(conductor.SvcIntranet) + "/oidc/callback"}, nil},
+		{"mail", "the webmail", []string{"https://" + s.Name(conductor.SvcMail) + "/oidc/callback"}, nil},
 	}
 	for _, a := range apps {
 		if len(a.redirects) == 0 {
@@ -309,7 +307,7 @@ func (env *Env) deployIDP(ctx context.Context, sc *plan.StepContext, s *conducto
 			return err
 		}
 		cfg.Clients = append(cfg.Clients, idp.Client{ID: a.id, Name: a.name, SecretSHA256: idp.HashSecret(sec),
-			RedirectURIs: a.redirects, GitLab: a.gitlab, Groups: a.groups})
+			RedirectURIs: a.redirects, Groups: a.groups})
 	}
 	own, err := env.appClients(ctx, s.Domain)
 	if err != nil {
@@ -574,62 +572,6 @@ func (env *Env) vpnStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(1, fmt.Sprintf("the VPN is running. The company's computers get a tunnel of their own that is always up outside the office; "+
 		"users add phones and their own devices at https://%s and scan the QR code in the WireGuard app.", s.Name(conductor.SvcVPN)))
-	return nil
-}
-
-func (env *Env) chatStep(ctx context.Context, sc *plan.StepContext) error {
-	s, err := env.site(ctx, sc, true)
-	if err != nil {
-		return err
-	}
-	sec, err := env.clientSecret("mattermost")
-	if err != nil {
-		return err
-	}
-	dbpw, err := env.Secrets.get("mattermost.databas", conductor.RandomSecret)
-	if err != nil {
-		return err
-	}
-	crt, key, err := env.companyCert(ctx, s, "chatt", s.Name(conductor.SvcChat), s.Svc(conductor.SvcChat))
-	if err != nil {
-		return err
-	}
-	caPEM, _, err := env.companyCA()
-	if err != nil {
-		return err
-	}
-	ws, err := mattermost.Workloads(mattermost.Settings{SiteURL: "https://" + s.Name(conductor.SvcChat), BindIP: s.Svc(conductor.SvcChat),
-		Issuer: s.Issuer(), ClientID: "mattermost", ClientSecret: sec, DBPassword: dbpw,
-		CAPEM: string(caPEM), CertPEM: crt, KeyPEM: key, Image: env.Images["mattermost"], DBImage: env.Images["postgres"]})
-	if err != nil {
-		return err
-	}
-	for i, w := range ws {
-		w.Hosts = s.Hosts(conductor.SvcID)
-		sc.Progress(0.2+0.3*float64(i), "starting "+w.Name+" (images are downloaded the first time, this can take a few minutes)")
-		if err := env.deployOnly(ctx, sc, s, w); err != nil {
-			return err
-		}
-	}
-	hc, err := env.companyClient(s)
-	if err != nil {
-		return err
-	}
-	sc.Progress(0.8, "waiting for the chat to start")
-	if err := waitFor(ctx, 5*time.Minute, func() error {
-		resp, err := hc.Get("https://" + s.Name(conductor.SvcChat) + "/api/v4/system/ping")
-		if err != nil {
-			return err
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return errors.New(resp.Status)
-		}
-		return nil
-	}); err != nil {
-		return fmt.Errorf("the chat is not responding: %w", err)
-	}
-	sc.Progress(1, fmt.Sprintf("the chat is running at https://%s. Whoever signs in first becomes its administrator.", s.Name(conductor.SvcChat)))
 	return nil
 }
 

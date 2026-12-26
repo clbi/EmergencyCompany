@@ -33,7 +33,7 @@ func publishBody(t *testing.T, d export.Document) string {
 }
 
 func TestDocuments(t *testing.T) {
-	s, _ := newTestServer(t, testGuide, fakeDirectory{})
+	s := newTestServer(t, testGuide, fakeDirectory{})
 	anna := client{t, s.handler(), s.auth.StartSession("anna")}
 	if _, body := anna.do("GET", "/", ""); strings.Contains(body, `id="documents"`) {
 		t.Error("an empty heading for documents")
