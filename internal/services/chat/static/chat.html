@@ -9,7 +9,7 @@
 </head>
 <body>
 <aside id="side" aria-label="Channels">
-  <header><h1>{{.Company}}</h1></header>
+  <header><h1>{{.Company}}</h1><button id="find" class="ghost" type="button" aria-label="Search" title="Search">🔍</button></header>
   <nav id="channels"></nav>
   <footer><span id="me"></span><button id="logout" class="ghost" type="button">Sign out</button></footer>
 </aside>
@@ -24,7 +24,10 @@
   <p id="msg" class="err" role="alert"></p>
   <form id="compose">
     <div id="context" hidden><span></span><button type="button" class="ghost">Cancel</button></div>
+    <ul id="uploads" aria-label="Files to send" hidden></ul>
     <div class="row">
+      <input id="choose" type="file" multiple hidden>
+      <button id="attach" class="ghost" type="button" aria-label="Attach files" title="Attach files">📎</button>
       <textarea id="text" rows="1" aria-label="Message" maxlength="10000"></textarea>
       <button id="send">Send</button>
     </div>
@@ -65,6 +68,21 @@
   <div class="invite"><h3>Add people</h3><div class="people"></div><button value="add">Add</button></div>
   <p class="err" role="alert"></p>
   <div class="buttons"><button value="archive" class="danger">Archive the channel</button><button value="leave" class="ghost">Leave the channel</button><button value="cancel">Close</button></div>
+</form></dialog>
+
+<dialog id="search"><form method="dialog">
+  <h2>Search</h2>
+  <input type="search" name="text" aria-label="Search messages and files" placeholder="Search messages and files" maxlength="200" autocomplete="off">
+  <label class="here"><input type="checkbox" name="here"> <span></span></label>
+  <p class="note" role="status"></p>
+  <ol></ol>
+  <button type="button" class="ghost more" hidden>Show more</button>
+  <div class="buttons"><button value="cancel" class="ghost">Close</button></div>
+</form></dialog>
+
+<dialog id="picture"><form method="dialog">
+  <img alt="">
+  <div class="buttons"><span class="name"></span><a>Download</a><button class="ghost">Close</button></div>
 </form></dialog>
 </body>
 </html>

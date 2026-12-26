@@ -193,7 +193,7 @@ func TestPageAndAssets(t *testing.T) {
 			t.Errorf("%s: %d", p, code)
 		}
 	}
-	for p, want := range map[string]string{"/static/chat.js": "javascript", "/static/dom.js": "javascript", "/static/format.js": "javascript", "/static/chat.css": "css"} {
+	for p, want := range map[string]string{"/static/chat.js": "javascript", "/static/dom.js": "javascript", "/static/format.js": "javascript", "/static/files.js": "javascript", "/static/search.js": "javascript", "/static/chat.css": "css"} {
 		if code, ct, _ := get(p); code != 200 || !strings.Contains(ct, want) {
 			t.Errorf("%s: %d %s", p, code, ct)
 		}

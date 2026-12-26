@@ -37,6 +37,13 @@ Do it yourself first: add yourself to `admins`, sign in at `https://id.<domain>`
 
 The computer or phone must trust the company CA, otherwise the browser shows certificate warnings. The company's managed computers and phones with a phone profile already do. For other devices, open `http://klient.<domain>` (HTTP, not HTTPS) on the device while it is on the company network and follow the steps for iPhone, Android, Windows, Mac or Linux. The page shows the certificate's fingerprint; compare it with the one on the Plan page under *Install the company CA on phones and other devices*.
 
+## The chat
+
+`https://chatt.<domain>` opens in the web browser and needs no setup: everyone in the directory can sign in, and each group has a channel.
+
+- On a phone, turn on the VPN if you are outside the office, open the address and add the page to the home screen. On an iPhone this has to be done before notifications can be turned on.
+- The bell at the bottom of the channel list turns on notifications on that device, and has a button that sends a test.
+
 ## The intranet
 
 `https://intranet.<domain>` is the page to show the staff first. Everyone in the directory can sign in there. It explains the services and how to use them, and has a contact list with everyone's role, phone number, email and chat name.
