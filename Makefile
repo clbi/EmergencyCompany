@@ -25,7 +25,7 @@ RESTIC_VERSION ?= v0.18.1
 # CCCP (ADR 0017): the CCCP server is built from a pinned version with the Go it
 # needs, and the auditing tool (scripts) is downloaded as a zip from the same pinned
 # version of the client repo.
-CCCP_SERVER_VERSION ?= 596c97aae2cfcfc50ae052638df3f4939ecb5a73
+CCCP_SERVER_VERSION ?= 3b96750f5324c8323852ed61597bb465e0b9819b
 CCCP_SERVER_GO ?= go1.27.0
 CCCP_TOOL_VERSION ?= 94d2fa5cb8f2feb29b1d44a0a668a7d0fc3a0d73
 
