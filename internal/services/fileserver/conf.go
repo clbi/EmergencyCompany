@@ -43,10 +43,12 @@ func (l Layout) shares() string    { return filepath.Join(l.Data, sharesDirName)
 func (l Layout) conf() string      { return filepath.Join(l.samba(), "smb.conf") }
 func (l Layout) smbpasswd() string { return filepath.Join(l.samba(), "smbpasswd") }
 
-// home is a user's home directory. The account's number is in the name, because
-// a username can be given to somebody else but the number cannot (ADR 0043).
-func (l Layout) home(u ldap.User) string {
-	return filepath.Join(l.shares(), "hem", fmt.Sprintf("%s-%d", u.UID, u.UIDNumber))
+// previous has the directories of earlier users and groups whose name has been
+// given to somebody else. It is outside the shares.
+func (l Layout) previous() string { return filepath.Join(l.Data, "previous") }
+
+func (l Layout) home(uid string) string {
+	return filepath.Join(l.shares(), "hem", uid)
 }
 
 // Share is a share for a group in the directory.
@@ -136,7 +138,7 @@ func passwdFile(system []string, w Want, l Layout) []byte {
 	}
 	for _, u := range w.Users {
 		gecos := strings.NewReplacer(":", " ", "\n", " ", ",", " ").Replace(displayName(u.User))
-		fmt.Fprintf(&b, "%s:x:%d:%d:%s:%s:/usr/sbin/nologin\n", u.UID, u.UIDNumber, staffGID, gecos, l.home(u.User))
+		fmt.Fprintf(&b, "%s:x:%d:%d:%s:%s:/usr/sbin/nologin\n", u.UID, u.UIDNumber, staffGID, gecos, l.home(u.UID))
 	}
 	return b.Bytes()
 }
@@ -235,16 +237,15 @@ force group = %s
 read only = no
 `, filepath.Join(l.shares(), "gemensam"), staffGroup, staffGroup)
 
-	// %H is the home directory in passwd, which passwdFile writes.
-	b.WriteString(`
+	fmt.Fprintf(&b, `
 [hem]
 comment = Egna filer
-path = %H
-valid users = %U
+path = %s/%%U
+valid users = %%U
 read only = no
 create mask = 0600
 directory mask = 0700
-`)
+`, filepath.Join(l.shares(), "hem"))
 
 	for _, sh := range shares {
 		fmt.Fprintf(&b, `
