@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -77,7 +78,7 @@ func TestFiles(t *testing.T) {
 	if strings.Contains(pw, "gammal") {
 		t.Error("old directory accounts should be rewritten, not kept")
 	}
-	if !strings.Contains(pw, "nobody:x:65534") || !strings.Contains(pw, "anna:x:10001:10000:Anna Ek:/data/utdelningar/hem/anna-10001:/usr/sbin/nologin\n") ||
+	if !strings.Contains(pw, "nobody:x:65534") || !strings.Contains(pw, "anna:x:10001:10000:Anna Ek:/data/utdelningar/hem/anna:/usr/sbin/nologin\n") ||
 		!strings.Contains(pw, "bo:x:10002:10000:Bo  Berg:") {
 		t.Errorf("passwd:\n%s", pw)
 	}
@@ -105,7 +106,7 @@ func TestFiles(t *testing.T) {
 		"passdb backend = smbpasswd:/data/samba/smbpasswd",
 		"server role = standalone server",
 		"[gemensam]\ncomment = Shared files for everyone\npath = /data/utdelningar/gemensam\nvalid users = @personal",
-		"path = %H\nvalid users = %U",
+		"path = /data/utdelningar/hem/%U\nvalid users = %U",
 		"[ekonomi]\ncomment = Files for the group ekonomi\npath = /data/utdelningar/ekonomi\nvalid users = @ekonomi\nforce group = ekonomi",
 		"full_audit:prefix = %u|%I|%S",
 	} {
@@ -138,7 +139,7 @@ func TestSyncOnce(t *testing.T) {
 	if err := s.syncOnce(ctx, fetch); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{"gemensam", "ekonomi", "admins", "hem/anna-10001", "hem/cia-10003"} {
+	for _, d := range []string{"gemensam", "ekonomi", "admins", "hem/anna", "hem/cia"} {
 		if _, err := os.Stat(filepath.Join(l.shares(), d)); err != nil {
 			t.Errorf("the directory %s: %v", d, err)
 		}
@@ -180,31 +181,6 @@ func TestSyncOnce(t *testing.T) {
 	}
 	if strings.Count(logs.String(), "cannot sign in to the file server") != 1 {
 		t.Errorf("a missing hash should be logged once:\n%s", logs.String())
-	}
-
-	// Somebody else gets the username of a person who left: a new, empty home
-	// directory, and the earlier one is left as it was.
-	old := filepath.Join(l.shares(), "hem", "anna-10001")
-	if err := os.WriteFile(filepath.Join(old, "lon.txt"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	before := data.Users[0]
-	data.Users[0].UIDNumber = 10009
-	if err := s.syncOnce(ctx, fetch); err != nil {
-		t.Fatal(err)
-	}
-	if files, err := os.ReadDir(filepath.Join(l.shares(), "hem", "anna-10009")); err != nil || len(files) != 0 {
-		t.Errorf("the new home directory should be empty: %v %v", files, err)
-	}
-	if _, err := os.Stat(filepath.Join(old, "lon.txt")); err != nil {
-		t.Errorf("the files of the person who left: %v", err)
-	}
-	if pw, _ := os.ReadFile(filepath.Join(l.Etc, "passwd")); !strings.Contains(string(pw), "/hem/anna-10009:") || strings.Contains(string(pw), "anna-10001") {
-		t.Errorf("passwd after the change of person:\n%s", pw)
-	}
-	data.Users[0] = before
-	if err := s.syncOnce(ctx, fetch); err != nil {
-		t.Fatal(err)
 	}
 
 	// Restart without the directory: the latest sync is used.
@@ -261,5 +237,75 @@ func TestAuditLine(t *testing.T) {
 	}
 	if strings.Count(out, `"msg":"sign-in"`) != 1 {
 		t.Errorf("anonymous calls should not be logged as sign-ins:\n%s", out)
+	}
+}
+
+// A new user and a new group with the names of earlier ones start with empty
+// directories, and the earlier files are set aside.
+func TestReusedNames(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("requires root to change owner; TestRealSamba covers it in CI")
+	}
+	l := Layout{Data: t.TempDir(), Etc: t.TempDir()}
+	for f, b := range map[string]string{"passwd": sysPasswd, "group": sysGroup} {
+		if err := os.WriteFile(filepath.Join(l.Etc, f), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := newServer(Config{IP: "10.20.0.16", Workgroup: "X", NetBIOSName: "FILER"}, l, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := testData()
+	write := func(dir, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(l.shares(), dir, "a.txt"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	empty := func(dir string) {
+		t.Helper()
+		if files, err := os.ReadDir(filepath.Join(l.shares(), dir)); err != nil || len(files) != 0 {
+			t.Errorf("%s should be empty: %v %v", dir, files, err)
+		}
+	}
+	has := func(path, text string) {
+		t.Helper()
+		if b, err := os.ReadFile(filepath.Join(path, "a.txt")); err != nil || string(b) != text {
+			t.Errorf("%s: %q %v", path, b, err)
+		}
+	}
+	if err := s.apply(data); err != nil {
+		t.Fatal(err)
+	}
+	write("hem/anna", "first")
+	write("ekonomi", "first")
+	if err := s.apply(data); err != nil { // the same owners: nothing moves
+		t.Fatal(err)
+	}
+	has(filepath.Join(l.shares(), "ekonomi"), "first")
+
+	data.Users[0].UIDNumber, data.Groups[0].GIDNumber = 10009, 20009
+	if err := s.apply(data); err != nil {
+		t.Fatal(err)
+	}
+	empty("hem/anna")
+	empty("ekonomi")
+	has(filepath.Join(l.previous(), "hem", "anna-10001"), "first")
+	has(filepath.Join(l.previous(), "ekonomi-20001"), "first")
+
+	// If the earlier files cannot be set aside, the new group does not get them.
+	write("ekonomi", "second")
+	if err := os.Mkdir(filepath.Join(l.previous(), "ekonomi-20009"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data.Groups[0].GIDNumber = 20010
+	if err := s.apply(data); err == nil {
+		t.Error("a failed move should give an error")
+	}
+	has(filepath.Join(l.shares(), "ekonomi"), "second")
+	var st syscall.Stat_t
+	if err := syscall.Stat(filepath.Join(l.shares(), "ekonomi"), &st); err != nil || st.Gid != 20009 {
+		t.Errorf("the directory changed owner to %d: %v", st.Gid, err)
 	}
 }

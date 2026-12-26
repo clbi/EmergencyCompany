@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/services/ldap"
@@ -245,10 +246,20 @@ func (s *server) apply(data ldap.SyncData) error {
 	var errs []error
 	errs = append(errs, s.ensureDir(filepath.Join(s.layout.shares(), "gemensam"), 0, staffGID, os.ModeSetgid|0o770))
 	for _, u := range w.Users {
-		errs = append(errs, s.ensureDir(s.layout.home(u.User), u.UIDNumber, staffGID, 0o700))
+		dir := s.layout.home(u.UID)
+		if err := s.setAside(dir, u.UIDNumber, func(st *syscall.Stat_t) uint32 { return st.Uid }); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		errs = append(errs, s.ensureDir(dir, u.UIDNumber, staffGID, 0o700))
 	}
 	for _, sh := range w.Shares {
-		errs = append(errs, s.ensureDir(filepath.Join(s.layout.shares(), sh.Name), 0, sh.GID, os.ModeSetgid|0o770))
+		dir := filepath.Join(s.layout.shares(), sh.Name)
+		if err := s.setAside(dir, sh.GID, func(st *syscall.Stat_t) uint32 { return st.Gid }); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		errs = append(errs, s.ensureDir(dir, 0, sh.GID, os.ModeSetgid|0o770))
 	}
 	if err := s.writeConf(w.Shares); err != nil {
 		errs = append(errs, err)
@@ -288,6 +299,48 @@ func (s *server) writeConf(shares []Share) error {
 	if err := s.reload(ctx); err != nil {
 		s.log.Warn("smbd could not reload the configuration", "error", err)
 	}
+	return nil
+}
+
+// setAside moves a directory that belongs to an earlier user or group with the
+// same name to previous, so that the new one starts with an empty directory. A name
+// can be given to somebody else, but the directory never uses a number again
+// (ADR 0043). owner picks the number to compare. If the move fails, the directory
+// must be left as it is: its permissions still keep the new user or group out.
+func (s *server) setAside(path string, number int, owner func(*syscall.Stat_t) uint32) error {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fmt.Errorf("%s: the owner is unknown", path)
+	}
+	old := int(owner(st))
+	// Other numbers are not from the directory: ensureDir was interrupted.
+	if old == number || old < firstID || old > lastID {
+		return nil
+	}
+	rel, err := filepath.Rel(s.layout.shares(), path)
+	if err != nil {
+		return err
+	}
+	target := filepath.Join(s.layout.previous(), fmt.Sprintf("%s-%d", rel, old))
+	if _, err := os.Lstat(target); err == nil {
+		return fmt.Errorf("%s belongs to number %d and cannot be moved: %s already exists", path, old, target)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		return err
+	}
+	if err := os.Rename(path, target); err != nil {
+		return err
+	}
+	s.log.Info("the name has a new owner, the earlier files are set aside", "name", rel, "number", old, "directory", target)
 	return nil
 }
 
