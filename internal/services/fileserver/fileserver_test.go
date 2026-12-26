@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -236,5 +237,75 @@ func TestAuditLine(t *testing.T) {
 	}
 	if strings.Count(out, `"msg":"sign-in"`) != 1 {
 		t.Errorf("anonymous calls should not be logged as sign-ins:\n%s", out)
+	}
+}
+
+// A new user and a new group with the names of earlier ones start with empty
+// directories, and the earlier files are set aside.
+func TestReusedNames(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("requires root to change owner; TestRealSamba covers it in CI")
+	}
+	l := Layout{Data: t.TempDir(), Etc: t.TempDir()}
+	for f, b := range map[string]string{"passwd": sysPasswd, "group": sysGroup} {
+		if err := os.WriteFile(filepath.Join(l.Etc, f), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := newServer(Config{IP: "10.20.0.16", Workgroup: "X", NetBIOSName: "FILER"}, l, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := testData()
+	write := func(dir, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(l.shares(), dir, "a.txt"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	empty := func(dir string) {
+		t.Helper()
+		if files, err := os.ReadDir(filepath.Join(l.shares(), dir)); err != nil || len(files) != 0 {
+			t.Errorf("%s should be empty: %v %v", dir, files, err)
+		}
+	}
+	has := func(path, text string) {
+		t.Helper()
+		if b, err := os.ReadFile(filepath.Join(path, "a.txt")); err != nil || string(b) != text {
+			t.Errorf("%s: %q %v", path, b, err)
+		}
+	}
+	if err := s.apply(data); err != nil {
+		t.Fatal(err)
+	}
+	write("hem/anna", "first")
+	write("ekonomi", "first")
+	if err := s.apply(data); err != nil { // the same owners: nothing moves
+		t.Fatal(err)
+	}
+	has(filepath.Join(l.shares(), "ekonomi"), "first")
+
+	data.Users[0].UIDNumber, data.Groups[0].GIDNumber = 10009, 20009
+	if err := s.apply(data); err != nil {
+		t.Fatal(err)
+	}
+	empty("hem/anna")
+	empty("ekonomi")
+	has(filepath.Join(l.previous(), "hem", "anna-10001"), "first")
+	has(filepath.Join(l.previous(), "ekonomi-20001"), "first")
+
+	// If the earlier files cannot be set aside, the new group does not get them.
+	write("ekonomi", "second")
+	if err := os.Mkdir(filepath.Join(l.previous(), "ekonomi-20009"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	data.Groups[0].GIDNumber = 20010
+	if err := s.apply(data); err == nil {
+		t.Error("a failed move should give an error")
+	}
+	has(filepath.Join(l.shares(), "ekonomi"), "second")
+	var st syscall.Stat_t
+	if err := syscall.Stat(filepath.Join(l.shares(), "ekonomi"), &st); err != nil || st.Gid != 20009 {
+		t.Errorf("the directory changed owner to %d: %v", st.Gid, err)
 	}
 }
