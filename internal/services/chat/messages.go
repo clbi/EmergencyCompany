@@ -3,6 +3,7 @@ package chat
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
@@ -21,12 +22,13 @@ type Message struct {
 	ID      int64  `json:"id"`
 	Channel int64  `json:"channel"`
 	Author  string `json:"author"`
-	Text    string `json:"text"`    // empty when deleted
+	Text    string `json:"text"`    // empty when deleted, or when there are only files
 	Created int64  `json:"created"` // milliseconds since 1970
 	Edited  int64  `json:"edited,omitempty"`
 	Deleted bool   `json:"deleted,omitempty"`
 	// ReplyTo is the message this one answers.
 	ReplyTo *Quote `json:"replyTo,omitempty"`
+	Files   []File `json:"files,omitempty"`
 	// Mentions are the user names of those the text mentions.
 	Mentions  []string   `json:"mentions,omitempty"`
 	Reactions []Reaction `json:"reactions,omitempty"`
@@ -38,6 +40,8 @@ type Quote struct {
 	Author  string `json:"author"`
 	Text    string `json:"text"`
 	Deleted bool   `json:"deleted,omitempty"`
+	// File is the name of its first file.
+	File string `json:"file,omitempty"`
 }
 
 const messageColumns = `SELECT m.id, m.channel, m.author, m.text, m.created, m.edited, m.deleted, q.id, q.author, substr(q.text, 1, ?), q.deleted
@@ -60,11 +64,25 @@ func addDetails(q querier, ms []Message) error {
 	if err := addMentions(q, ms); err != nil {
 		return err
 	}
-	return addReactions(q, ms)
+	if err := addReactions(q, ms); err != nil {
+		return err
+	}
+	return withFiles(q, ms)
 }
 
 // message returns a message in a channel that uid may see, and the channel.
 func message(q querier, uid string, id int64) (Message, Channel, error) {
+	m, c, err := messageIn(q, uid, id)
+	if err != nil {
+		return m, c, err
+	}
+	ms := []Message{m}
+	err = addDetails(q, ms)
+	return ms[0], c, err
+}
+
+// messageIn is message without what is kept in other tables.
+func messageIn(q querier, uid string, id int64) (Message, Channel, error) {
 	m, err := scanMessage(q.QueryRow(messageColumns+"WHERE m.id = ?", quoteLen, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, Channel{}, errNotFound
@@ -76,9 +94,7 @@ func message(q querier, uid string, id int64) (Message, Channel, error) {
 	if err != nil {
 		return Message{}, Channel{}, err
 	}
-	ms := []Message{m}
-	err = addDetails(q, ms)
-	return ms[0], c, err
+	return m, c, nil
 }
 
 // Page is a part of a channel's messages, the oldest first.
@@ -121,10 +137,13 @@ func (s *store) Messages(uid string, id, before, after int64) (p Page, err error
 	return p, err
 }
 
-func checkText(text string) (string, error) {
+var errEmpty = badRequest("The message is empty.")
+
+// checkText cleans the text. It may be empty in a message with files.
+func checkText(text string, files bool) (string, error) {
 	text = strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(text, "\uFFFD"), "\x00", ""))
-	if text == "" {
-		return "", badRequest("The message is empty.")
+	if text == "" && !files {
+		return "", errEmpty
 	}
 	if utf8.RuneCountInString(text) > maxText {
 		return "", badRequest("The message is too long. Split it, or put the text in a file.")
@@ -132,11 +151,14 @@ func checkText(text string) (string, error) {
 	return text, nil
 }
 
-// Post writes a message. The same nonce again returns the message that was
+// Post writes a message, with files that uid has uploaded to the channel. The same nonce again returns the message that was
 // written the first time, and isNew is then false.
-func (s *store) Post(uid string, id int64, text string, replyTo int64, nonce string) (m Message, c Channel, isNew bool, err error) {
-	if text, err = checkText(text); err != nil {
+func (s *store) Post(uid string, id int64, text string, replyTo int64, files []string, nonce string) (m Message, c Channel, isNew bool, err error) {
+	if text, err = checkText(text, len(files) > 0); err != nil {
 		return m, c, false, err
+	}
+	if len(files) > maxFiles {
+		return m, c, false, badRequest(fmt.Sprintf("A message can have at most %d files.", maxFiles))
 	}
 	if len(nonce) > 64 {
 		return m, c, false, badRequest("The nonce is too long.")
@@ -180,6 +202,12 @@ func (s *store) Post(uid string, id int64, text string, replyTo int64, nonce str
 		if err != nil {
 			return err
 		}
+		if err := attach(tx, uid, id, mid, files); err != nil {
+			return err
+		}
+		if err := index(tx, mid); err != nil {
+			return err
+		}
 		if _, err := tx.Exec("UPDATE members SET last_read = ? WHERE channel = ? AND uid = ?", mid, id, uid); err != nil {
 			return err
 		}
@@ -195,7 +223,7 @@ func (s *store) Post(uid string, id int64, text string, replyTo int64, nonce str
 
 // Edit changes the text of one's own message.
 func (s *store) Edit(uid string, id int64, text string) (m Message, c Channel, err error) {
-	if text, err = checkText(text); err != nil {
+	if text, err = checkText(text, true); err != nil {
 		return m, c, err
 	}
 	err = s.tx(func(tx *sql.Tx) error {
@@ -205,11 +233,17 @@ func (s *store) Edit(uid string, id int64, text string) (m Message, c Channel, e
 		if m.Author != uid || m.Deleted || !c.CanWrite {
 			return errForbidden
 		}
+		if text == "" && len(m.Files) == 0 {
+			return errEmpty
+		}
 		if _, err := tx.Exec("UPDATE messages SET text = ?, edited = ? WHERE id = ?", text, s.now().UnixMilli(), id); err != nil {
 			return err
 		}
 		m.Text = text
 		if err := saveMentions(tx, m, c); err != nil {
+			return err
+		}
+		if err := index(tx, id); err != nil {
 			return err
 		}
 		m, c, err = message(tx, uid, id)
@@ -218,9 +252,10 @@ func (s *store) Edit(uid string, id int64, text string) (m Message, c Channel, e
 	return m, c, err
 }
 
-// Delete removes the text of a message for good: one's own, or anyone's in a
+// Delete removes the text and files of a message for good: one's own, or anyone's in a
 // channel for administrators. That a message has been there is still shown.
 func (s *store) Delete(uid string, id int64) (m Message, c Channel, err error) {
+	var files []string
 	err = s.tx(func(tx *sql.Tx) error {
 		if m, c, err = message(tx, uid, id); err != nil {
 			return err
@@ -240,8 +275,17 @@ func (s *store) Delete(uid string, id int64) (m Message, c Channel, err error) {
 				return err
 			}
 		}
+		if files, err = dropFiles(tx, id); err != nil {
+			return err
+		}
+		if err := index(tx, id); err != nil {
+			return err
+		}
 		m, c, err = message(tx, uid, id)
 		return err
 	})
+	if err == nil {
+		s.remove(files)
+	}
 	return m, c, err
 }

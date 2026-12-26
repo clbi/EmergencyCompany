@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -79,7 +80,26 @@ var migrations = []string{
 		endpoint TEXT NOT NULL UNIQUE,
 		p256dh   TEXT NOT NULL,
 		auth     TEXT NOT NULL
-	) STRICT, WITHOUT ROWID;`,
+	) STRICT, WITHOUT ROWID;
+	CREATE TABLE files (
+		id       TEXT PRIMARY KEY, -- random, and the name on the disk
+		channel  INTEGER NOT NULL REFERENCES channels(id),
+		uploader TEXT NOT NULL REFERENCES people(uid) ON UPDATE CASCADE,
+		message  INTEGER REFERENCES messages(id), -- null until it is sent
+		position INTEGER NOT NULL DEFAULT 0, -- in the message
+		name     TEXT NOT NULL,
+		size     INTEGER NOT NULL,
+		image    TEXT NOT NULL, -- the content type of a picture that is shown, otherwise empty
+		width    INTEGER NOT NULL,
+		height   INTEGER NOT NULL,
+		created  INTEGER NOT NULL
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX files_message ON files(message);
+	CREATE INDEX files_unsent ON files(uploader) WHERE message IS NULL;
+	-- The rowid is the message's id. Å, ä and ö are letters of their own.
+	CREATE VIRTUAL TABLE search USING fts5(text, files, tokenize = 'unicode61 remove_diacritics 0');
+	-- What is deleted is really gone from the index.
+	INSERT INTO search (search, rank) VALUES ('secure-delete', 1);`,
 }
 
 // Errors that are the caller's; anything else is a fault in the chat.
@@ -93,14 +113,19 @@ type badRequest string
 
 func (e badRequest) Error() string { return string(e) }
 
-// store is the chat's database. It uses one connection, so a method must be
+// store is the chat's database, and the files next to it. It uses one connection, so a method must be
 // done with its rows before the next question.
 type store struct {
-	db  *sql.DB
-	now func() time.Time
+	db      *sql.DB
+	now     func() time.Time
+	files   string // the directory with the files
+	minFree uint64
 }
 
 func openStore(path string) (*store, error) {
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(path), "files"), 0o700); err != nil {
+		return nil, err
+	}
 	// The file is created here so that only the service can read it; SQLite
 	// gives its other files the same permissions.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
@@ -117,7 +142,7 @@ func openStore(path string) (*store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &store{db: db, now: time.Now}
+	s := &store{db: db, now: time.Now, files: filepath.Join(filepath.Dir(path), "files"), minFree: minFree}
 	if err := s.migrate(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("the chat's database: %w", err)

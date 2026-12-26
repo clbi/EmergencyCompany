@@ -3,11 +3,13 @@ import { format } from "./format.js";
 import { complete, mentionIn } from "./mentions.js";
 import { chips, choose } from "./reactions.js";
 import * as notify from "./notify.js";
+import { attached, uploads } from "./files.js";
+import { setup as setupSearch } from "./search.js";
 
 let me = null;
 let people = new Map(); // uid -> person
 let channels = new Map(); // id -> channel
-const loaded = new Map(); // id -> { messages: Map(id -> message), more }
+const loaded = new Map(); // id -> { messages: Map(id -> message), more, newer }, where newer means that the latest are missing
 let current = 0;
 let newFrom = 0; // messages after this one are new in the open channel
 let replyTo = null; // the message being answered
@@ -17,6 +19,7 @@ let emojis = []; // the reactions there are
 let active = 0; // the message whose buttons are shown on a phone
 let picking = 0; // the message that a reaction is being chosen for
 const drafts = new Map(); // channel -> what has been written but not sent
+const files = uploads($("#uploads"), () => current, grow);
 
 // ---- names ----
 
@@ -120,6 +123,7 @@ function renderLog() {
     before = m;
   }
   if (!l.messages.size) out.push(el("p", { className: "empty" }, "Nothing has been written here yet."));
+  if (l.newer) out.push(el("button", { type: "button", className: "ghost older", onclick: later }, "Show later messages"));
   $("#log").replaceChildren(...out);
 }
 
@@ -138,10 +142,11 @@ function renderMessage(m, c, follows) {
   }
   if (m.replyTo) {
     const q = m.replyTo;
-    box.append(el("blockquote", {}, el("b", {}, name(q.author)), " ", q.deleted ? "The message has been deleted." : q.text));
+    box.append(el("blockquote", {}, el("b", {}, name(q.author)), " ", q.deleted ? "The message has been deleted." : q.text || "📎 " + q.file));
   }
   box.append(m.deleted ? el("p", { className: "deleted" }, "The message has been deleted.")
-    : el("div", { className: "text" }, ...format(m.text, mentionIn(m, me.uid, name)), m.edited ? el("small", { title: full.format(new Date(m.edited)) }, " (edited)") : null));
+    : !m.text && !m.edited ? "" : el("div", { className: "text" }, ...format(m.text, mentionIn(m, me.uid, name)), m.edited ? el("small", { title: full.format(new Date(m.edited)) }, " (edited)") : null));
+  if (m.files) box.append(attached(m.files));
   if (!m.deleted) {
     const act = (label, fn) => el("button", { type: "button", className: "ghost", onclick: fn }, label);
     const mine = m.author === me.uid, canReact = c.member && !c.archived;
@@ -184,11 +189,13 @@ async function remove(m) {
 function merge(id, messages) {
   const l = loaded.get(id);
   if (!l) return;
+  const last = l.newer ? [...l.messages.keys()].at(-1) : Infinity;
   for (const m of messages) {
+    if (m.id > last) continue; // there are others in between, see later
     l.messages.set(m.id, m);
     // Answers show the beginning of the message.
     for (const o of l.messages.values()) {
-      if (o.replyTo?.id === m.id) Object.assign(o.replyTo, { text: [...m.text].slice(0, 200).join(""), deleted: m.deleted });
+      if (o.replyTo?.id === m.id) Object.assign(o.replyTo, { text: [...m.text].slice(0, 200).join(""), deleted: m.deleted, file: m.files?.[0].name });
     }
   }
   l.messages = new Map([...l.messages].sort((a, b) => a[0] - b[0]));
@@ -198,6 +205,7 @@ async function open(id, push = true) {
   const c = channels.get(id);
   if (!c) return;
   active = picking = 0;
+  if (loaded.get(id)?.newer) loaded.delete(id);
   drafts.set(current, editing ? "" : $("#text").value);
   current = id;
   newFrom = c.unread ? c.lastRead : 0;
@@ -206,6 +214,7 @@ async function open(id, push = true) {
   $("#msg").textContent = "";
   setContext(null, null);
   $("#text").value = drafts.get(id) || "";
+  files.render();
   renderHead();
   grow(); // after the head, which shows the field: a hidden one has no height
   renderChannels();
@@ -219,8 +228,14 @@ async function open(id, push = true) {
 // meet, otherwise there would be a gap.
 async function refresh(id) {
   try {
-    const p = await call("GET", `/api/channels/${id}/messages`);
     const had = loaded.get(id);
+    if (had?.newer) {
+      // Someone is reading old messages: only bring those up to date.
+      merge(id, (await call("GET", `/api/channels/${id}/messages?after=${had.messages.keys().next().value}`)).messages);
+      if (current === id) renderLog();
+      return;
+    }
+    const p = await call("GET", `/api/channels/${id}/messages`);
     if (!had || !p.messages.some((m) => had.messages.has(m.id))) loaded.set(id, { messages: new Map(), more: p.more });
     const stay = atBottom();
     merge(id, p.messages);
@@ -245,10 +260,48 @@ async function older() {
   } catch (e) { fail(e); }
 }
 
+async function later() {
+  const id = current, l = loaded.get(id);
+  try {
+    const p = await call("GET", `/api/channels/${id}/messages?after=${[...l.messages.keys()].at(-1)}`);
+    l.newer = false;
+    merge(id, p.messages);
+    // Something may have been written since the answer was sent.
+    l.newer = p.more || [...l.messages.keys()].at(-1) < (channels.get(id)?.lastMessage || 0);
+    if (current !== id) return;
+    const log = $("#log"), at = log.scrollTop;
+    renderLog();
+    log.scrollTop = at;
+  } catch (e) { fail(e); }
+}
+
+// jump opens a channel at a message, and gets what is around it if needed.
+async function jump(id, message, push = true) {
+  if (!channels.has(id)) return fail(new Error("The channel does not exist, or you are not in it."));
+  if (id !== current) await open(id, push);
+  document.body.classList.remove("menu");
+  try {
+    if (!loaded.get(id)?.messages.has(message)) {
+      const [to, from] = await Promise.all([`before=${message + 1}`, `after=${message}`].map((q) => call("GET", `/api/channels/${id}/messages?${q}`)));
+      if (!to.messages.some((m) => m.id === message)) throw new Error("The message does not exist.");
+      if (current !== id) return;
+      loaded.set(id, { messages: new Map(), more: to.more });
+      merge(id, [...to.messages, ...from.messages]);
+      loaded.get(id).newer = from.more;
+      renderLog();
+    }
+  } catch (e) { return fail(e); }
+  if (current !== id) return;
+  const box = $("#m" + message);
+  box.scrollIntoView({ block: "center" });
+  box.classList.add("found");
+  setTimeout(() => $("#m" + message)?.classList.remove("found"), 3000);
+}
+
 // markRead says that what is shown has been read, if someone is looking.
 async function markRead() {
   const c = channels.get(current), l = loaded.get(current);
-  if (!c?.member || !l || document.hidden || !document.hasFocus() || !atBottom()) return;
+  if (!c?.member || !l || l.newer || document.hidden || !document.hasFocus() || !atBottom()) return;
   const last = [...l.messages.keys()].at(-1) || 0;
   if (last <= c.lastRead) return;
   c.lastRead = last;
@@ -266,12 +319,13 @@ function setContext(reply, edit) {
   editing = edit;
   const box = $("#context");
   box.hidden = !reply && !edit;
-  if (reply) $("span", box).textContent = "Reply to " + name(reply.author) + ": " + reply.text.slice(0, 100);
+  if (reply) $("span", box).textContent = "Reply to " + name(reply.author) + ": " + (reply.text || "📎 " + reply.files[0].name).slice(0, 100);
   if (edit) {
     $("span", box).textContent = "Change the message";
     $("#text").value = edit.text;
   }
   $("#send").textContent = edit ? "Save" : "Send";
+  $("#attach").hidden = !!edit;
   if (reply || edit) $("#text").focus();
   grow();
 }
@@ -284,7 +338,10 @@ function grow() {
 
 async function submit() {
   const id = current, text = $("#text").value.trim();
-  if (!text || $("#send").disabled) return;
+  const attach = editing ? [] : files.problem(id) ? null : files.ids(id);
+  if ($("#send").disabled) return;
+  if (!attach) return fail(new Error(files.problem(id)));
+  if (!text && !attach.length && !editing?.files) return;
   $("#send").disabled = true;
   $("#msg").textContent = "";
   try {
@@ -293,9 +350,10 @@ async function submit() {
     else {
       // The same nonce is used when a message is sent again, so that it is
       // not written twice if only the answer was lost.
-      if (unsent?.text !== text || unsent.channel !== id) unsent = { text, channel: id, nonce: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("") };
-      m = await call("POST", `/api/channels/${id}/messages`, { text, replyTo: replyTo?.id || 0, nonce: unsent.nonce });
+      if (unsent?.text !== text || unsent.channel !== id || unsent.files !== attach.join()) unsent = { text, channel: id, files: attach.join(), nonce: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("") };
+      m = await call("POST", `/api/channels/${id}/messages`, { text, replyTo: replyTo?.id || 0, files: attach, nonce: unsent.nonce });
       unsent = null;
+      files.sent(id);
       const c = channels.get(id);
       if (c) c.lastMessage = c.lastRead = Math.max(c.lastMessage, m.id);
     }
@@ -306,6 +364,7 @@ async function submit() {
     $("#text").value = "";
     setContext(null, null);
     if (!wasEdit) newFrom = 0;
+    if (!wasEdit && loaded.get(id).newer) { loaded.delete(id); await refresh(id); }
     renderLog();
     if (!wasEdit) toBottom();
   } catch (e) { fail(e); } finally { $("#send").disabled = false; }
@@ -423,7 +482,7 @@ async function loadState() {
   for (const id of loaded.keys()) if (!channels.has(id)) loaded.delete(id);
   emojis = s.reactions;
   $("#me").textContent = me.name;
-  notify.start(me.uid, (channel) => open(channel));
+  notify.start(me.uid, (channel, message) => jump(channel, message));
   notify.tidy(channels);
   if (current && !channels.has(current)) {
     current = 0;
@@ -464,7 +523,7 @@ function onEvent(e) {
     }
     // The first message of a conversation comes before the channel is known.
     if (e.notify?.includes(me.uid) && !(c?.lastRead >= m.id)) {
-      notify.tell(m.channel, m.id, name(m.author) + (!c || (c.kind === "direct" && others(c).length < 2) ? "" : " in " + title(c)), m.text);
+      notify.tell(m.channel, m.id, name(m.author) + (!c || (c.kind === "direct" && others(c).length < 2) ? "" : " in " + title(c)), m.text || "📎 " + m.files.map((f) => f.name).join(", "));
     }
     renderChannels();
   }
@@ -504,7 +563,10 @@ async function route() {
     }
   }
   const id = Number(what);
-  if (kind === "channels" && channels.has(id)) return open(id, false);
+  if (kind === "channels" && channels.has(id)) {
+    const message = Number(location.hash.match(/^#m(\d+)$/)?.[1]);
+    return message ? jump(id, message, false) : open(id, false);
+  }
   const first = [...channels.values()].find((c) => c.kind === "all") || channels.values().next().value;
   if (first) {
     await open(first.id, false);
@@ -520,6 +582,36 @@ $("#text").onkeydown = (e) => {
   if (e.key === "Escape" && (replyTo || editing)) setContext(null, null);
 };
 $("#context button").onclick = () => setContext(null, null);
+$("#attach").onclick = () => $("#choose").click();
+$("#choose").onchange = (e) => { files.add(e.target.files); e.target.value = ""; };
+$("#text").onpaste = (e) => {
+  // Spreadsheets put a picture of the text next to the text.
+  if (editing || !e.clipboardData.files.length || e.clipboardData.types.includes("text/plain")) return;
+  e.preventDefault();
+  files.add(e.clipboardData.files);
+};
+// Files can be dropped anywhere. Outside a channel where one may write they
+// are ignored, since the browser would otherwise leave the page.
+const canDrop = () => channels.get(current)?.canWrite && !editing && !$("dialog[open]");
+addEventListener("dragover", (e) => {
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = canDrop() ? "copy" : "none";
+  $("main").classList.toggle("drop", !!canDrop());
+});
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("main").classList.remove("drop"); });
+addEventListener("drop", (e) => {
+  $("main").classList.remove("drop");
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  if (canDrop()) files.add(e.dataTransfer.files);
+});
+$("#find").onclick = setupSearch({
+  current: () => current,
+  title: () => title(channels.get(current)),
+  line: (m) => [name(m.author), channels.has(m.channel) ? title(channels.get(m.channel)) : "", full.format(new Date(m.created))].filter(Boolean).join(" · "),
+  show: (m) => jump(m.channel, m.id),
+});
 $("#menu").onclick = () => document.body.classList.toggle("menu");
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#side, #menu, dialog")) document.body.classList.remove("menu");
@@ -534,17 +626,19 @@ complete($("#compose"), $("#text"), () => (channels.get(current)?.members || [])
 // The keyboard on an iPhone covers the page instead of making it smaller.
 visualViewport?.addEventListener("resize", () => {
   if (visualViewport.scale !== 1) return;
-  const stay = atBottom(), covered = innerHeight - visualViewport.height > 1;
+  const covered = innerHeight - visualViewport.height > 1;
   document.body.style.height = covered ? visualViewport.height + "px" : "";
   if (covered) scrollTo(0, 0);
-  if (stay) toBottom();
 });
 $("#info").onclick = details;
 $("#join").onclick = async () => {
   try { await call("POST", `/api/channels/${current}/members`, { members: [me.uid] }); await loadState(); } catch (e) { fail(e); }
 };
 $("#logout").onclick = async () => { await notify.turnOff().catch(() => {}); await call("POST", "/logout").catch(() => {}); location.href = "/"; };
-$("#log").onscroll = () => { if (atBottom()) markRead(); };
+// The latest message stays in view when the field below grows.
+let stuck = true;
+$("#log").onscroll = () => { stuck = atBottom(); if (stuck) markRead(); };
+new ResizeObserver(() => { if (stuck) toBottom(); }).observe($("#log"));
 addEventListener("focus", markRead);
 document.addEventListener("visibilitychange", markRead);
 addEventListener("popstate", route);

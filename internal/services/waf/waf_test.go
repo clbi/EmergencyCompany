@@ -117,7 +117,7 @@ func TestWithRealWAF(t *testing.T) {
 		case "id":
 			a.FreeText, a.NoExamples = []string{"password", "json.password"}, true
 		case "chatt":
-			a.FreeText, a.MaxBodyMB = []string{"json.message"}, 110
+			a.FreeText, a.MaxBodyMB, a.Uploads = []string{"json.message", "name"}, 110, []Upload{{Path: "/api/files", Types: []string{"application/octet-stream"}}}
 		case "git":
 			a.ExceptRules, a.Uploads = []int{920450, 930130}, []Upload{{Types: []string{"application/x-git-upload-pack-request"}}}
 		case "wiki":
@@ -248,6 +248,8 @@ func TestWithRealWAF(t *testing.T) {
 		{"the same in another field", "POST", "https://chatt.contoso.se/api/v4/posts", "application/json", strings.NewReader(strings.Replace(js, "message", "channel_id", 1)), nil, 403},
 		{"a large file", "POST", "https://chatt.contoso.se/api/v4/files", "multipart/form-data; boundary=x",
 			io.MultiReader(strings.NewReader("--x\r\nContent-Disposition: form-data; name=\"files\"; filename=\"a.bin\"\r\n\r\n"), bytes.NewReader(make([]byte, 30<<20)), strings.NewReader("\r\n--x--\r\n")), nil, 200},
+		{"a file with a name and content that look like an attack", "POST", "https://chatt.contoso.se/api/files?channel=1&name=" + q, "application/octet-stream", io.MultiReader(strings.NewReader(attack), bytes.NewReader(make([]byte, 100<<20))), nil, 200},
+		{"an attack next to the name", "POST", "https://chatt.contoso.se/api/files?channel=" + q, "application/octet-stream", strings.NewReader("x"), nil, 403},
 		{"git with packed requests", "POST", "https://git.contoso.se/org/repo.git/git-upload-pack", "application/x-git-upload-pack-request", &packed, []string{"Content-Encoding", "gzip"}, 200},
 		{"a push larger than the limit", "POST", "https://git.contoso.se/org/repo.git/git-upload-pack", "application/x-git-upload-pack-request", bytes.NewReader(make([]byte, 30<<20)), nil, 200},
 		{"an attack against git's pages", "GET", "https://git.contoso.se/?q=" + q, "", nil, nil, 403},

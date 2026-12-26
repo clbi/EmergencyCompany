@@ -128,6 +128,20 @@ func (s *server) syncLoop(ctx context.Context, every time.Duration) {
 	}
 }
 
+// sweepLoop removes files that nobody can see any more.
+func (s *server) sweepLoop(ctx context.Context) {
+	for {
+		if err := s.st.Sweep(); err != nil {
+			s.log.Error("old files could not be removed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(sweepEvery):
+		}
+	}
+}
+
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	s.auth.Register(mux)
@@ -156,6 +170,10 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("PUT /api/push", s.auth.API(s.subscribePush))
 	mux.HandleFunc("DELETE /api/push", s.auth.API(s.unsubscribePush))
 	mux.HandleFunc("POST /api/push/test", s.auth.API(s.testPush))
+	mux.HandleFunc("POST /api/files", s.auth.API(s.upload))
+	mux.HandleFunc("DELETE /api/files/{id}", s.auth.API(s.dropFile))
+	mux.HandleFunc("GET /files/{id}", s.auth.Page(s.file))
+	mux.HandleFunc("POST /api/search", s.auth.API(s.search))
 	mux.HandleFunc("POST /api/direct", s.auth.API(s.direct))
 	return mux
 }
@@ -394,12 +412,13 @@ func (s *server) post(w http.ResponseWriter, r *http.Request, uid string) {
 	var v struct {
 		Text    string
 		ReplyTo int64
+		Files   []string // the ids of uploaded files
 		Nonce   string
 	}
 	if !s.input(w, r, &v) {
 		return
 	}
-	m, c, isNew, err := s.st.Post(uid, id(r), v.Text, v.ReplyTo, v.Nonce)
+	m, c, isNew, err := s.st.Post(uid, id(r), v.Text, v.ReplyTo, v.Files, v.Nonce)
 	if err != nil {
 		s.fail(w, err)
 		return

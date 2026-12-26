@@ -97,6 +97,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go s.syncLoop(ctx, syncEvery)
+	go s.sweepLoop(ctx)
 
 	hs := &http.Server{Addr: cfg.Listen, Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}

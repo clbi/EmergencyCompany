@@ -28,7 +28,7 @@ self.addEventListener("notificationclick", (e) => {
   e.waitUntil((async () => {
     const pages = (await self.clients.matchAll({ type: "window" })).filter((c) => /^\/($|channels\/|people\/)/.test(new URL(c.url).pathname));
     const page = pages.find((c) => c.visibilityState === "visible") || pages[0];
-    if (!page) return self.clients.openWindow(channel ? "/channels/" + channel : "/");
+    if (!page) return self.clients.openWindow(channel ? `/channels/${channel}#m${message}` : "/");
     await page.focus();
     if (channel) page.postMessage({ channel, message });
   })());
