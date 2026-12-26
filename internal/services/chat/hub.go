@@ -15,6 +15,8 @@ type event struct {
 	Message  *Message `json:"message,omitempty"`
 	Channel  int64    `json:"channel,omitempty"`
 	LastRead int64    `json:"lastRead,omitempty"`
+	// Notify is who should be told about a new message.
+	Notify []string `json:"notify,omitempty"`
 }
 
 // queue is how many events may wait for a slow page. If it is full the page

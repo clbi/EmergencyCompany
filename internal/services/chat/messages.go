@@ -27,6 +27,9 @@ type Message struct {
 	Deleted bool   `json:"deleted,omitempty"`
 	// ReplyTo is the message this one answers.
 	ReplyTo *Quote `json:"replyTo,omitempty"`
+	// Mentions are the user names of those the text mentions.
+	Mentions  []string   `json:"mentions,omitempty"`
+	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
 // Quote is the beginning of the message that is answered.
@@ -52,6 +55,14 @@ func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	return m, err
 }
 
+// addDetails fills in what is kept in other tables.
+func addDetails(q querier, ms []Message) error {
+	if err := addMentions(q, ms); err != nil {
+		return err
+	}
+	return addReactions(q, ms)
+}
+
 // message returns a message in a channel that uid may see, and the channel.
 func message(q querier, uid string, id int64) (Message, Channel, error) {
 	m, err := scanMessage(q.QueryRow(messageColumns+"WHERE m.id = ?", quoteLen, id))
@@ -65,7 +76,9 @@ func message(q querier, uid string, id int64) (Message, Channel, error) {
 	if err != nil {
 		return Message{}, Channel{}, err
 	}
-	return m, c, nil
+	ms := []Message{m}
+	err = addDetails(q, ms)
+	return ms[0], c, err
 }
 
 // Page is a part of a channel's messages, the oldest first.
@@ -103,7 +116,7 @@ func (s *store) Messages(uid string, id, before, after int64) (p Page, err error
 			}
 		}
 		p.Messages = ms
-		return nil
+		return addDetails(tx, ms)
 	})
 	return p, err
 }
@@ -171,6 +184,9 @@ func (s *store) Post(uid string, id int64, text string, replyTo int64, nonce str
 			return err
 		}
 		isNew = true
+		if err := saveMentions(tx, Message{ID: mid, Author: uid, Text: text}, c); err != nil {
+			return err
+		}
 		m, _, err = message(tx, uid, mid)
 		return err
 	})
@@ -190,6 +206,10 @@ func (s *store) Edit(uid string, id int64, text string) (m Message, c Channel, e
 			return errForbidden
 		}
 		if _, err := tx.Exec("UPDATE messages SET text = ?, edited = ? WHERE id = ?", text, s.now().UnixMilli(), id); err != nil {
+			return err
+		}
+		m.Text = text
+		if err := saveMentions(tx, m, c); err != nil {
 			return err
 		}
 		m, c, err = message(tx, uid, id)
@@ -214,6 +234,11 @@ func (s *store) Delete(uid string, id int64) (m Message, c Channel, err error) {
 		}
 		if _, err := tx.Exec("UPDATE messages SET text = '', deleted = 1 WHERE id = ?", id); err != nil {
 			return err
+		}
+		for _, table := range []string{"mentions", "reactions"} {
+			if _, err := tx.Exec("DELETE FROM "+table+" WHERE message = ?", id); err != nil {
+				return err
+			}
 		}
 		m, c, err = message(tx, uid, id)
 		return err

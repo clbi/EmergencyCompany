@@ -1,5 +1,8 @@
 import { $, el, call, signIn } from "./dom.js";
 import { format } from "./format.js";
+import { complete, mentionIn } from "./mentions.js";
+import { chips, choose } from "./reactions.js";
+import * as notify from "./notify.js";
 
 let me = null;
 let people = new Map(); // uid -> person
@@ -10,6 +13,9 @@ let newFrom = 0; // messages after this one are new in the open channel
 let replyTo = null; // the message being answered
 let editing = null; // the message being changed
 let unsent = null; // { text, nonce } of a message that may not have arrived
+let emojis = []; // the reactions there are
+let active = 0; // the message whose buttons are shown on a phone
+let picking = 0; // the message that a reaction is being chosen for
 const drafts = new Map(); // channel -> what has been written but not sent
 
 // ---- names ----
@@ -54,6 +60,7 @@ function renderChannels() {
   ];
   $("#channels").replaceChildren(...nodes.filter(Boolean));
   const unread = [...channels.values()].reduce((n, c) => n + (c.member && !c.archived ? c.unread : 0), 0);
+  $("#menu .count").textContent = unread || "";
   document.title = (unread ? `(${unread}) ` : "") + (channels.has(current) ? title(channels.get(current)) : "Chat");
 }
 
@@ -64,7 +71,7 @@ function item(c) {
     open(c.id);
   } }, el("span", {}, (c.kind === "private" ? "🔒 " : "") + title(c)));
   if (c.id === current) a.setAttribute("aria-current", "page");
-  if (c.unread) a.append(el("b", { className: "count", title: c.unread + " unread" }, c.unread > 99 ? "99+" : c.unread));
+  if (c.unread) a.append(el("b", { className: "count", title: c.unread + " unread" + (c.mentions ? ", you are mentioned" : "") }, (c.mentions ? "@ " : "") + (c.unread > 99 ? "99+" : c.unread)));
   return el("li", {}, a);
 }
 
@@ -118,7 +125,13 @@ function renderLog() {
 
 function renderMessage(m, c, follows) {
   const date = new Date(m.created);
-  const box = el("article", { id: "m" + m.id, className: "message" + (follows ? " follows" : "") + (m.author === me.uid ? " mine" : "") });
+  const box = el("article", { id: "m" + m.id, className: "message" + (follows ? " follows" : "") + (m.author === me.uid ? " mine" : "") + (m.mentions?.includes(me.uid) ? " to-me" : "") + (m.id === active ? " active" : "") + (m.id === picking ? " picking" : "") });
+  box.onclick = (e) => {
+    if (matchMedia("(hover: hover)").matches || e.target.closest("a, button")) return;
+    active = active === m.id ? 0 : m.id;
+    picking = 0;
+    renderLog();
+  };
   if (!follows) {
     box.append(el("header", {}, el("b", {}, name(m.author)),
       el("time", { dateTime: date.toISOString(), title: full.format(date) }, clock.format(date))));
@@ -128,14 +141,16 @@ function renderMessage(m, c, follows) {
     box.append(el("blockquote", {}, el("b", {}, name(q.author)), " ", q.deleted ? "The message has been deleted." : q.text));
   }
   box.append(m.deleted ? el("p", { className: "deleted" }, "The message has been deleted.")
-    : el("div", { className: "text" }, ...format(m.text), m.edited ? el("small", { title: full.format(new Date(m.edited)) }, " (edited)") : null));
+    : el("div", { className: "text" }, ...format(m.text, mentionIn(m, me.uid, name)), m.edited ? el("small", { title: full.format(new Date(m.edited)) }, " (edited)") : null));
   if (!m.deleted) {
     const act = (label, fn) => el("button", { type: "button", className: "ghost", onclick: fn }, label);
-    const mine = m.author === me.uid;
-    box.append(el("div", { className: "actions" },
+    const mine = m.author === me.uid, canReact = c.member && !c.archived;
+    box.append(chips(m, me.uid, name, canReact, react) || "");
+    box.append(el("div", { className: "actions" }, ...(m.id === picking ? choose(m, me.uid, emojis, react) : [
+      canReact ? act("React", () => { picking = m.id; renderLog(); $(".picking .emoji")?.focus(); }) : null,
       c.canWrite ? act("Reply", () => setContext(m, null)) : null,
       mine && c.canWrite ? act("Edit", () => setContext(null, m)) : null,
-      mine || (me.admin && c.kind !== "direct") ? confirmed("Delete", () => remove(m)) : null));
+      mine || (me.admin && c.kind !== "direct") ? confirmed("Delete", () => remove(m)) : null])));
   }
   return box;
 }
@@ -152,6 +167,14 @@ function confirmed(label, fn) {
 }
 
 const fail = (e) => { $("#msg").textContent = e.message; };
+
+async function react(m, emoji, on) {
+  active = picking = 0;
+  try { merge(m.channel, [await call("PUT", `/api/messages/${m.id}/reactions`, { emoji, on })]); } catch (e) { fail(e); }
+  const stay = atBottom();
+  renderLog();
+  if (stay) toBottom();
+}
 
 async function remove(m) {
   try { merge(m.channel, [await call("DELETE", "/api/messages/" + m.id)]); renderLog(); } catch (e) { fail(e); }
@@ -174,6 +197,7 @@ function merge(id, messages) {
 async function open(id, push = true) {
   const c = channels.get(id);
   if (!c) return;
+  active = picking = 0;
   drafts.set(current, editing ? "" : $("#text").value);
   current = id;
   newFrom = c.unread ? c.lastRead : 0;
@@ -228,8 +252,9 @@ async function markRead() {
   const last = [...l.messages.keys()].at(-1) || 0;
   if (last <= c.lastRead) return;
   c.lastRead = last;
-  c.unread = 0;
+  c.unread = c.mentions = 0;
   renderChannels();
+  notify.tidy(channels);
   await call("POST", `/api/channels/${c.id}/read`, { message: last }).catch(() => {});
 }
 
@@ -396,7 +421,10 @@ async function loadState() {
   people = new Map(s.people.map((p) => [p.uid, p]));
   channels = new Map(s.channels.map((c) => [c.id, c]));
   for (const id of loaded.keys()) if (!channels.has(id)) loaded.delete(id);
+  emojis = s.reactions;
   $("#me").textContent = me.name;
+  notify.start(me.uid, (channel) => open(channel));
+  notify.tidy(channels);
   if (current && !channels.has(current)) {
     current = 0;
     $("#msg").textContent = "You are no longer in the channel.";
@@ -416,14 +444,16 @@ function onEvent(e) {
     const c = channels.get(e.channel);
     if (!c || e.lastRead < c.lastRead) return;
     c.lastRead = e.lastRead;
-    if (e.lastRead >= c.lastMessage) c.unread = 0;
+    if (e.lastRead >= c.lastMessage) c.unread = c.mentions = 0;
     renderChannels();
+    notify.tidy(channels);
   }
   if (e.type === "message") {
     const m = e.message, c = channels.get(m.channel);
     if (c && m.id > c.lastMessage) {
       c.lastMessage = m.id;
       if (m.author !== me.uid) c.unread++;
+      if (m.mentions?.includes(me.uid)) c.mentions++;
     }
     const stay = atBottom();
     merge(m.channel, [m]);
@@ -431,6 +461,10 @@ function onEvent(e) {
       renderLog();
       if (stay) toBottom();
       markRead();
+    }
+    // The first message of a conversation comes before the channel is known.
+    if (e.notify?.includes(me.uid) && !(c?.lastRead >= m.id)) {
+      notify.tell(m.channel, m.id, name(m.author) + (!c || (c.kind === "direct" && others(c).length < 2) ? "" : " in " + title(c)), m.text);
     }
     renderChannels();
   }
@@ -487,11 +521,29 @@ $("#text").onkeydown = (e) => {
 };
 $("#context button").onclick = () => setContext(null, null);
 $("#menu").onclick = () => document.body.classList.toggle("menu");
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#side, #menu, dialog")) document.body.classList.remove("menu");
+  if (picking && e.target.isConnected && !e.target.closest(".picking")) { picking = 0; renderLog(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  document.body.classList.remove("menu");
+  if (picking) { picking = 0; renderLog(); }
+});
+complete($("#compose"), $("#text"), () => (channels.get(current)?.members || []).filter((u) => u !== me.uid && people.get(u)?.active).map((u) => people.get(u)).sort((a, b) => a.name.localeCompare(b.name)));
+// The keyboard on an iPhone covers the page instead of making it smaller.
+visualViewport?.addEventListener("resize", () => {
+  if (visualViewport.scale !== 1) return;
+  const stay = atBottom(), covered = innerHeight - visualViewport.height > 1;
+  document.body.style.height = covered ? visualViewport.height + "px" : "";
+  if (covered) scrollTo(0, 0);
+  if (stay) toBottom();
+});
 $("#info").onclick = details;
 $("#join").onclick = async () => {
   try { await call("POST", `/api/channels/${current}/members`, { members: [me.uid] }); await loadState(); } catch (e) { fail(e); }
 };
-$("#logout").onclick = async () => { await call("POST", "/logout").catch(() => {}); location.href = "/"; };
+$("#logout").onclick = async () => { await notify.turnOff().catch(() => {}); await call("POST", "/logout").catch(() => {}); location.href = "/"; };
 $("#log").onscroll = () => { if (atBottom()) markRead(); };
 addEventListener("focus", markRead);
 document.addEventListener("visibilitychange", markRead);

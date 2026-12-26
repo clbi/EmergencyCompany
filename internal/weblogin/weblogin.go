@@ -127,6 +127,17 @@ func (a *Auth) User(r *http.Request) string {
 	return s.user
 }
 
+// SessionID returns what the request's session is called in the SessionStore,
+// for a service that ties something to the session. It is only of use after
+// User or API has accepted the request.
+func (a *Auth) SessionID(r *http.Request) string {
+	ck, err := r.Cookie(a.cookie)
+	if err != nil {
+		return ""
+	}
+	return sessionID(ck.Value)
+}
+
 // InGroup says whether the signed-in user is in any of groups, according
 // to the identity service at sign-in.
 func (a *Auth) InGroup(r *http.Request, groups ...string) bool {

@@ -46,6 +46,7 @@ type server struct {
 	dir       directory
 	hub       *hub
 	auth      *weblogin.Auth
+	push      *pusher // nil: no notifications when the page is closed
 	log       *slog.Logger
 	heartbeat time.Duration
 
@@ -136,6 +137,9 @@ func (s *server) handler() http.Handler {
 		mux.HandleFunc(p, s.auth.Page(s.start))
 	}
 	mux.HandleFunc("GET /static/{file}", asset)
+	// A service worker only looks after the addresses below its own.
+	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) { r.SetPathValue("file", "sw.js"); asset(w, r) })
+	mux.HandleFunc("GET /manifest.webmanifest", s.manifest)
 	mux.HandleFunc("GET /api/events", s.auth.API(s.events))
 	mux.HandleFunc("GET /api/state", s.auth.API(s.state))
 	mux.HandleFunc("POST /api/channels", s.auth.API(s.createChannel))
@@ -147,6 +151,11 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /api/channels/{id}/messages", s.auth.API(s.post))
 	mux.HandleFunc("PUT /api/messages/{id}", s.auth.API(s.edit))
 	mux.HandleFunc("DELETE /api/messages/{id}", s.auth.API(s.delete))
+	mux.HandleFunc("PUT /api/messages/{id}/reactions", s.auth.API(s.react))
+	mux.HandleFunc("GET /api/push", s.auth.API(s.pushKey))
+	mux.HandleFunc("PUT /api/push", s.auth.API(s.subscribePush))
+	mux.HandleFunc("DELETE /api/push", s.auth.API(s.unsubscribePush))
+	mux.HandleFunc("POST /api/push/test", s.auth.API(s.testPush))
 	mux.HandleFunc("POST /api/direct", s.auth.API(s.direct))
 	return mux
 }
@@ -211,10 +220,12 @@ type State struct {
 	Me       Person    `json:"me"`
 	People   []Person  `json:"people"`
 	Channels []Channel `json:"channels"`
+	// Reactions are the ones there are to choose among.
+	Reactions []string `json:"reactions"`
 }
 
 func (s *server) state(w http.ResponseWriter, _ *http.Request, uid string) {
-	var out State
+	out := State{Reactions: reactions}
 	var err error
 	if out.Me, err = s.st.Person(uid); err != nil {
 		s.fail(w, err)
@@ -398,7 +409,9 @@ func (s *server) post(w http.ResponseWriter, r *http.Request, uid string) {
 		if c.Kind == kindDirect && c.LastMessage == 0 {
 			s.changedFor(c)
 		}
-		s.hub.send(event{Type: "message", Message: &m}, c.Members...)
+		to := toNotify(m, c)
+		s.hub.send(event{Type: "message", Message: &m, Notify: to}, c.Members...)
+		s.push.notify(m, c, to)
 	}
 	weblogin.WriteJSON(w, http.StatusOK, m)
 }

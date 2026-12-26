@@ -89,6 +89,11 @@ func run(ctx context.Context, env *svc.Env) error {
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: companyCA, MinVersion: tls.VersionTLS12}}})
 	dir := &ldapDirectory{cfg: cfg.Directory, adminGroup: cfg.AdminGroup, tls: &tls.Config{RootCAs: directoryCA, MinVersion: tls.VersionTLS12}}
 	s := newServer(cfg.Company, st, dir, oidc, env.Log)
+	if s.push, err = openPusher(st, env.DataDir, cfg.OIDC.RedirectURL, env.Log); err != nil {
+		env.Log.Error("notifications to phones and closed pages are off", "error", err)
+	} else {
+		defer s.push.close()
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go s.syncLoop(ctx, syncEvery)

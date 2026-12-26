@@ -45,6 +45,8 @@ type Channel struct {
 	LastRead    int64 `json:"lastRead"`
 	LastMessage int64 `json:"lastMessage"`
 	Unread      int   `json:"unread"`
+	// Mentions is how many of the unread messages mention the person.
+	Mentions int `json:"mentions"`
 
 	createdBy string
 }
@@ -59,13 +61,14 @@ func members(q querier, channel int64) ([]string, error) {
 const channelColumns = `SELECT c.id, c.kind, c.name, c.topic, c.archived, coalesce(c.created_by, ''), m.uid IS NOT NULL, coalesce(m.last_read, 0),
 		coalesce((SELECT max(id) FROM messages WHERE channel = c.id), 0),
 		CASE WHEN m.uid IS NULL THEN 0 ELSE (SELECT count(*) FROM messages x WHERE x.channel = c.id AND x.id > m.last_read AND x.author <> ? AND NOT x.deleted) END,
+		(SELECT count(*) FROM mentions t JOIN messages x ON x.id = t.message WHERE t.uid = m.uid AND t.message > m.last_read AND x.channel = c.id),
 		coalesce((SELECT admin FROM people WHERE uid = ?), 0)
 	FROM channels c LEFT JOIN members m ON m.channel = c.id AND m.uid = ? `
 
 func scanChannel(row interface{ Scan(...any) error }) (Channel, error) {
 	var c Channel
 	var admin bool
-	if err := row.Scan(&c.ID, &c.Kind, &c.Name, &c.Topic, &c.Archived, &c.createdBy, &c.Member, &c.LastRead, &c.LastMessage, &c.Unread, &admin); err != nil {
+	if err := row.Scan(&c.ID, &c.Kind, &c.Name, &c.Topic, &c.Archived, &c.createdBy, &c.Member, &c.LastRead, &c.LastMessage, &c.Unread, &c.Mentions, &admin); err != nil {
 		return c, err
 	}
 	c.CanWrite = c.Member && !c.Archived && (c.Kind != kindInfo || admin)
