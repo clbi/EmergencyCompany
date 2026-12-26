@@ -182,6 +182,7 @@ function renderAnswered(list) {
 // What is left to configure by hand. The box opens by itself when the plan is
 // done; after that the technician decides whether it is open.
 let remaining = [];
+let remainingShown = "";
 let remainingTimer = null;
 let remainingOpened = false;
 function loadRemaining(delay = 300) {
@@ -208,6 +209,11 @@ function renderRemaining() {
   if (planDone && left && !remainingOpened) box.open = remainingOpened = true;
   // What is left comes first, in the order from the conductor.
   const items = [...remaining.filter((i) => !i.done), ...remaining.filter((i) => i.done)];
+  // An unchanged list is left alone: new elements would take the focus from the one
+  // a keyboard user is on, and the next Tab would lead to another item.
+  const shown = JSON.stringify(items);
+  if (shown === remainingShown) return;
+  remainingShown = shown;
   $("remaining").replaceChildren(...items.map((i) => el("li", { class: "item" + (i.done ? " done" : "") },
     el("div", { class: "row" },
       el("span", { class: "title" }, (i.done ? "✓ " : "") + i.title),

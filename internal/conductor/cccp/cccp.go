@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
-	"github.com/clbi/emergencycompany/internal/apps/mattermost"
 	"github.com/clbi/emergencycompany/internal/cccpscan"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/plan"
@@ -17,10 +16,13 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/vault"
 )
 
-// The CCCP server's database: the same PostgreSQL image as the chat, in its own
-// container on the podman network ec.
+// The CCCP server's database: PostgreSQL in a container of its own on the
+// podman network ec.
 const (
-	DBWorkload  = "cccp-db"
+	DBWorkload = "cccp-db"
+	// DefaultDBImage is on the USB stick (image/avbilder.txt).
+	DefaultDBImage = "docker.io/library/postgres:16-alpine"
+	// postgresUID is the postgres user in the alpine image.
 	postgresUID = 70
 )
 
@@ -102,7 +104,7 @@ func (c *Capability) Step(ctx context.Context, sc *plan.StepContext) error {
 	}
 	img := d.Image("postgres")
 	if img == "" {
-		img = mattermost.DefaultDBImage
+		img = DefaultDBImage
 	}
 	sc.Progress(0.1, "starting the CCCP server database")
 	if err := d.Deploy(ctx, sc, s, agentapi.Workload{

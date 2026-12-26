@@ -38,7 +38,7 @@
         publicKey.challenge = b64u.decode(publicKey.challenge);
         for (const c of publicKey.allowCredentials || []) c.id = b64u.decode(c.id);
         const cred = await navigator.credentials.get({ publicKey });
-        const res = await post("/passkey/login/finish?ceremony=" + encodeURIComponent(ceremony), {
+        const res = await post("/passkey/login/finish", { ceremony, credential: {
           id: cred.id, rawId: b64u.encode(cred.rawId), type: cred.type,
           response: {
             clientDataJSON: b64u.encode(cred.response.clientDataJSON),
@@ -46,7 +46,7 @@
             signature: b64u.encode(cred.response.signature),
             userHandle: cred.response.userHandle ? b64u.encode(cred.response.userHandle) : null,
           },
-        });
+        } });
         location.assign(res.redirect);
       } catch (e) {
         show(friendly(e));
@@ -72,14 +72,14 @@
         for (const c of publicKey.excludeCredentials || []) c.id = b64u.decode(c.id);
         const cred = await navigator.credentials.create({ publicKey });
         const name = (document.getElementById("passkey-name") || {}).value || "";
-        await post("/passkey/register/finish?ceremony=" + encodeURIComponent(ceremony) + "&name=" + encodeURIComponent(name), {
+        await post("/passkey/register/finish", { ceremony, name, credential: {
           id: cred.id, rawId: b64u.encode(cred.rawId), type: cred.type,
           response: {
             clientDataJSON: b64u.encode(cred.response.clientDataJSON),
             attestationObject: b64u.encode(cred.response.attestationObject),
             transports: cred.response.getTransports ? cred.response.getTransports() : [],
           },
-        });
+        } });
         location.assign(body.dataset.continue);
       } catch (e) {
         show(friendly(e));

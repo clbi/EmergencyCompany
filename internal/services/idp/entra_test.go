@@ -25,7 +25,7 @@ func entraSetup(t *testing.T) (*env, *m365test.Tenant) {
 	sp.ACSURLs = []string{f.SignInURL()} // instead of login.microsoftonline.com
 	e := setup(t)
 	srv, err := NewServer(Config{Issuer: e.ts.URL, Company: "Contoso AB", SAML: []SAMLServiceProvider{sp}},
-		fakeDir{"anna": "right-password"}, t.TempDir(), nil)
+		fakeDir{"anna": {password: "right-password"}}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestEntraFederatedSignIn(t *testing.T) {
 	}
 
 	// With a passkey the sign-in counts as MFA at Microsoft.
-	sid := e.srv.store.putSession(Identity{UID: "anna", Name: "Anna"}, e.srv.now(), sessionTTL, true)
+	sid := e.srv.store.putSession(Identity{UID: "anna", Number: 10000, Name: "Anna"}, e.srv.now(), sessionTTL, true)
 	e.client.Jar.SetCookies(mustURL(e.ts.URL), []*http.Cookie{{Name: sessionCookie, Value: sid, Path: "/"}})
 	code, out = entraPost(t, f, entraLogin(t, e, f))
 	if code != 200 || out["mfa"] != true {

@@ -3,7 +3,7 @@
 
 Runs the whole plan (phase 2 and phase 3) via the conductor's API and then shows:
 
-  * the client trusts the company's CA and opens the chat (Mattermost),
+  * the client trusts the company's CA and opens the chat,
     signs in with a password, creates a passkey and then signs in again
     with only the passkey (a virtual authenticator in Chromium);
   * Wi-Fi sign-in with EAP-TTLS against RADIUS, as an access point does;
@@ -12,7 +12,7 @@ Runs the whole plan (phase 2 and phase 3) via the conductor's API and then shows
   * logs from the conductor, the host and all containers end up in socd.
 
 Needs everything demo-fas2.py needs, and also Node with Playwright,
-eapol_test, wg and wireguard-go. The images for Mattermost and Postgres
+eapol_test, wg and wireguard-go. The image for Postgres
 must be in Podman, and socd must be built (`make socd`). Run from the
 repo root:
 
@@ -30,7 +30,7 @@ spec = importlib.util.spec_from_file_location("fas2", os.path.join(os.path.dirna
 fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, bg, step, answer = fas2.W, fas2.sh, fas2.ns, fas2.bg, fas2.step, fas2.answer
-fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db", "socd", "cccp", "cccp-db", "intranet"]
+fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "chat", "socd", "cccp", "cccp-db", "intranet"]
 SHOTS = os.environ.get("EC_DEMO_SKARMBILDER", f"{W}/bilder")
 
 
@@ -102,7 +102,7 @@ def main():
 
     step("VPN: Anna at a café out on the internet")
     chat_ip = re.findall(r"Address: ([0-9.]+)", ns("ec-cli", "busybox nslookup chatt.exempel.se"))[-1]
-    chat = f"curl -s -m 5 --cacert {W}/ca.crt --resolve chatt.exempel.se:443:{chat_ip} https://chatt.exempel.se/api/v4/system/ping"
+    chat = f"curl -s -m 5 --cacert {W}/ca.crt --resolve chatt.exempel.se:443:{chat_ip} https://chatt.exempel.se/healthz"
     r = subprocess.run(f"ip netns exec ec-inet {chat}", shell=True, capture_output=True, text=True)
     print(f"   the chat without VPN: {'REACHED (wrong!)' if r.returncode == 0 else 'not reached'}")
     if r.returncode == 0:
@@ -118,7 +118,7 @@ def main():
     ns("ec-inet", "ip route add 10.20.0.0/24 dev wg0")
     print(f"   the tunnel is up with address {addr}")
     out = ns("ec-inet", chat.replace("-m 5", "-m 15"))
-    print(f"   the chat through the VPN answers: {json.loads(out)['status']}")
+    print(f"   the chat through the VPN answers: {out.strip()}")
     out = ns("ec-inet", "busybox nslookup chatt.exempel.se 10.20.0.1")
     print(f"   the company's DNS through the VPN: chatt.exempel.se -> {re.findall(r'Address: ([0-9.]+)', out)[-1]}")
     step("socd: logs from all servers")
@@ -131,7 +131,7 @@ def main():
     for k in sorted(by):
         print(f"   {by[k]:5}  {k}")
     apps = {(e.get("App") or e.get("app")) for e in evs}
-    want = {"dirigent", "vardagent", "ec-dns", "ec-idp", "ec-mattermost", "ec-mattermost-db", "ec-radius"}
+    want = {"dirigent", "vardagent", "ec-dns", "ec-idp", "ec-chat", "ec-radius"}
     if not want <= apps:
         sys.exit(f"missing in socd: {sorted(want - apps)}")
     for what, q in [("sign-ins with passkey", "passkey"), ("denied Wi-Fi sign-in", "-app ec-radius denied")]:

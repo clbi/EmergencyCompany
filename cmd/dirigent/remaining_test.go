@@ -114,20 +114,20 @@ func TestRemainingFollowsThePlan(t *testing.T) {
 
 func TestRemainingMarks(t *testing.T) {
 	env, _, _, done := remainingEnv(t)
-	done["chatt"] = true
+	done["intranet"] = true
 	h := env.remainingAPI()
-	if c := putRemaining(h, "chat-admin", `{"done":true}`); c != http.StatusNoContent {
+	if c := putRemaining(h, "contact-list", `{"done":true}`); c != http.StatusNoContent {
 		t.Fatalf("mark: %d", c)
 	}
 	// The mark survives a restart of the conductor.
 	h = env.remainingAPI()
-	if it := getRemaining(t, h)["chat-admin"]; !it.Done || !it.Marked {
+	if it := getRemaining(t, h)["contact-list"]; !it.Done || !it.Marked {
 		t.Fatalf("marked: %+v", it)
 	}
-	if c := putRemaining(h, "chat-admin", `{"done":false}`); c != http.StatusNoContent {
+	if c := putRemaining(h, "contact-list", `{"done":false}`); c != http.StatusNoContent {
 		t.Fatalf("undo: %d", c)
 	}
-	if it := getRemaining(t, h)["chat-admin"]; it.Done || it.Marked {
+	if it := getRemaining(t, h)["contact-list"]; it.Done || it.Marked {
 		t.Fatalf("undone: %+v", it)
 	}
 	if c := putRemaining(h, "nothing", `{"done":true}`); c != http.StatusNotFound {
@@ -136,7 +136,7 @@ func TestRemainingMarks(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(env.StateDir, remainingFile), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if c := putRemaining(h, "chat-admin", `{"done":true}`); c != http.StatusInternalServerError {
+	if c := putRemaining(h, "contact-list", `{"done":true}`); c != http.StatusInternalServerError {
 		t.Fatalf("damaged file: %d", c)
 	}
 }

@@ -27,6 +27,9 @@ type Passkey struct {
 func (p Passkey) ID() string { return base64.RawURLEncoding.EncodeToString(p.Credential.ID) }
 
 type passkeyUser struct {
+	// Number is the account's number in the directory. The passkeys only work
+	// for that account, not for a later one with the same username.
+	Number int `json:"number"`
 	// Handle is WebAuthn's user handle: random, not the username, so that it
 	// reveals nothing about the user.
 	Handle   []byte    `json:"handle"`
@@ -64,25 +67,35 @@ func (s *passkeyStore) saveLocked() error {
 	return os.Rename(tmp, s.path)
 }
 
-// user returns the user's entry, and creates it (with a new handle) if missing.
-func (s *passkeyStore) userLocked(uid string) *passkeyUser {
-	u, ok := s.users[uid]
-	if !ok {
+// ownLocked returns the account's entry, or nil. An entry that belonged to an
+// earlier account with the same username does not count.
+func (s *passkeyStore) ownLocked(id Identity) *passkeyUser {
+	if u, ok := s.users[id.UID]; ok && u.Number == id.Number {
+		return u
+	}
+	return nil
+}
+
+// userLocked returns the account's entry, and creates it (with a new handle)
+// if missing. It then replaces that of an earlier account.
+func (s *passkeyStore) userLocked(id Identity) *passkeyUser {
+	u := s.ownLocked(id)
+	if u == nil {
 		h := make([]byte, 32)
 		if _, err := rand.Read(h); err != nil {
 			panic(err)
 		}
-		u = &passkeyUser{Handle: h}
-		s.users[uid] = u
+		u = &passkeyUser{Number: id.Number, Handle: h}
+		s.users[id.UID] = u
 	}
 	return u
 }
 
-func (s *passkeyStore) list(uid string) []Passkey {
+func (s *passkeyStore) list(id Identity) []Passkey {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	u, ok := s.users[uid]
-	if !ok {
+	u := s.ownLocked(id)
+	if u == nil {
 		return nil
 	}
 	out := append([]Passkey(nil), u.Passkeys...)
@@ -94,8 +107,8 @@ func (s *passkeyStore) list(uid string) []Passkey {
 func (s *passkeyStore) webauthnUser(id Identity) *waUser {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	u := s.userLocked(id.UID)
-	return &waUser{uid: id.UID, display: id.Name, handle: u.Handle, creds: credentials(u)}
+	u := s.userLocked(id)
+	return &waUser{uid: id.UID, number: id.Number, display: id.Name, handle: u.Handle, creds: credentials(u)}
 }
 
 func credentials(u *passkeyUser) []webauthn.Credential {
@@ -106,32 +119,33 @@ func credentials(u *passkeyUser) []webauthn.Credential {
 	return out
 }
 
-// byHandle finds the user behind a user handle at sign-in.
-func (s *passkeyStore) byHandle(handle []byte) (string, *waUser, bool) {
+// byHandle finds the user behind a user handle at sign-in. The caller must
+// check that the directory's account still has the same number.
+func (s *passkeyStore) byHandle(handle []byte) (*waUser, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for uid, u := range s.users {
 		if bytes.Equal(u.Handle, handle) && len(u.Passkeys) > 0 {
-			return uid, &waUser{uid: uid, handle: u.Handle, creds: credentials(u)}, true
+			return &waUser{uid: uid, number: u.Number, handle: u.Handle, creds: credentials(u)}, true
 		}
 	}
-	return "", nil, false
+	return nil, false
 }
 
-func (s *passkeyStore) add(uid string, c webauthn.Credential, name string, now time.Time) error {
+func (s *passkeyStore) add(id Identity, c webauthn.Credential, name string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	u := s.userLocked(uid)
+	u := s.userLocked(id)
 	u.Passkeys = append(u.Passkeys, Passkey{Credential: c, Name: name, Created: now})
 	return s.saveLocked()
 }
 
 // used updates the signature counter after a sign-in.
-func (s *passkeyStore) used(uid string, c webauthn.Credential, now time.Time) error {
+func (s *passkeyStore) used(id Identity, c webauthn.Credential, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	u, ok := s.users[uid]
-	if !ok {
+	u := s.ownLocked(id)
+	if u == nil {
 		return nil
 	}
 	for i := range u.Passkeys {
@@ -144,15 +158,15 @@ func (s *passkeyStore) used(uid string, c webauthn.Credential, now time.Time) er
 	return s.saveLocked()
 }
 
-func (s *passkeyStore) remove(uid, id string) (bool, error) {
+func (s *passkeyStore) remove(id Identity, passkey string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	u, ok := s.users[uid]
-	if !ok {
+	u := s.ownLocked(id)
+	if u == nil {
 		return false, nil
 	}
 	for i, p := range u.Passkeys {
-		if p.ID() == id {
+		if p.ID() == passkey {
 			u.Passkeys = append(u.Passkeys[:i], u.Passkeys[i+1:]...)
 			return true, s.saveLocked()
 		}
@@ -163,6 +177,7 @@ func (s *passkeyStore) remove(uid, id string) (bool, error) {
 // waUser implementerar webauthn.User.
 type waUser struct {
 	uid, display string
+	number       int
 	handle       []byte
 	creds        []webauthn.Credential
 }

@@ -216,7 +216,7 @@ var shownServices = []shownService{
 	{name: "Wi-Fi sign-in (RADIUS)", step: "radius", workloads: []string{"radius"}, dns: "radius", udp: 1812},
 	{name: "Web application firewall", step: wafStepID, workloads: []string{wafWorkload}, service: conductor.SvcWAF, try: tryTLS, port: 9180},
 	{name: "Sign-in service", step: "idp", workloads: []string{"idp"}, service: conductor.SvcID, try: tryTLS, port: 443, web: true},
-	{name: "Chat", step: "chatt", workloads: []string{"mattermost", "mattermost-db"}, service: conductor.SvcChat, try: tryTLS, port: 443, web: true},
+	{name: "Chat", step: "chatt", workloads: []string{"chat"}, service: conductor.SvcChat, try: tryTLS, port: 443, web: true},
 	{name: "Vault", step: "valv", workloads: []string{"valv"}, service: conductor.SvcVault, try: tryTLS, port: 443, web: true},
 	{name: "VPN", step: "vpn", workloads: []string{"vpn"}, service: conductor.SvcVPN, try: tryTLS, port: 443, web: true},
 	{name: "Certificates (PKI)", step: "pki", workloads: []string{"pki"}, service: conductor.SvcPKI, try: tryTLS, port: 443},
