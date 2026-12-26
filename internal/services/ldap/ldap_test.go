@@ -393,7 +393,7 @@ func TestMailAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, u := range []User{{UID: "anna", Mail: "Anna.Berg@exempel.se"}, {UID: "bo", Mail: "bo@annat.se"}, {UID: "cia", Mail: "anna@exempel.se"},
-		{UID: "dan", Mail: "anna.berg@exempel.se"}, {UID: "abuse"}, {UID: "it"}} {
+		{UID: "dan", Mail: "anna.berg@exempel.se"}, {UID: "abuse"}, {UID: "it"}, {UID: "eva", Mail: "10000.anna@exempel.se"}} {
 		u.GivenName, u.Surname = "A", "B"
 		if _, err := d.PutUser(u); err != nil {
 			t.Fatal(err)
@@ -412,8 +412,8 @@ func TestMailAddresses(t *testing.T) {
 		}
 	}
 	for k, want := range map[string]string{
-		"uid=anna": "anna@exempel.se anna.berg@exempel.se", "uid=bo": "bo@exempel.se", "uid=cia": "cia@exempel.se", "uid=dan": "dan@exempel.se",
-		"cn=admins": "admins@exempel.se postmaster@exempel.se hostmaster@exempel.se", "cn=it": "", "cn=ekonomi": "ekonomi@exempel.se"} {
+		"uid=anna": "10000.anna@exempel.se anna.berg@exempel.se anna@exempel.se", "uid=bo": "10001.bo@exempel.se bo@exempel.se", "uid=cia": "10002.cia@exempel.se cia@exempel.se", "uid=dan": "10003.dan@exempel.se dan@exempel.se",
+		"cn=admins": "20000.admins@exempel.se admins@exempel.se postmaster@exempel.se hostmaster@exempel.se", "cn=it": "", "uid=eva": "10006.eva@exempel.se eva@exempel.se", "cn=ekonomi": "20002.ekonomi@exempel.se ekonomi@exempel.se"} {
 		if got[k] != want {
 			t.Errorf("%s: %q, want %q", k, got[k], want)
 		}

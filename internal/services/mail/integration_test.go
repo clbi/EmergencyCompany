@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ecdsa"
@@ -20,7 +21,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -399,6 +402,9 @@ func TestRealMail(t *testing.T) {
 		if strings.Contains(got, "bo@contoso.se") {
 			t.Error("the customer sees the hidden copy")
 		}
+		if strings.Contains(got, ".anna@contoso.se") {
+			t.Error("the customer sees the name of the mailbox")
+		}
 		if t.Failed() {
 			t.Fatalf("sent: %s", got)
 		}
@@ -522,9 +528,148 @@ func TestRealMail(t *testing.T) {
 	}
 }
 
+// TestRealReusedNames gives the names of a person and a group that are gone to
+// new ones, which must not get the earlier emails.
+func TestRealReusedNames(t *testing.T) {
+	if os.Getenv("EC_MAIL_TEST") == "" {
+		t.Skip("set EC_MAIL_TEST=1 (needs root, podman and the image)")
+	}
+	s := startRealMail(t)
+	deliver := func(to ...string) {
+		t.Helper()
+		for _, a := range to {
+			if err := incoming(a); err != nil {
+				t.Fatalf("%s: %v", a, err)
+			}
+		}
+	}
+	// inboxes are how many emails there are in the inboxes a person sees in the webmail.
+	inboxes := func(uid string) map[string]int {
+		t.Helper()
+		if err := s.sync(); err != nil {
+			t.Fatal(err)
+		}
+		p, ok := s.person(uid)
+		if !ok {
+			t.Fatalf("%s is not in the directory", uid)
+		}
+		r := httptest.NewRequest("GET", "/", nil).WithContext(s.ctx)
+		boxes, err := s.boxes(r, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]int{}
+		for _, b := range boxes {
+			var got struct{ List []Folder }
+			if err := s.get(r, p, "Mailbox/get", object{"accountId": b.Account, "ids": nil}, &got); err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range got.List {
+				if f.Role == "inbox" {
+					out[b.Address] = f.Total
+				}
+			}
+		}
+		return out
+	}
+	want := func(what string, got, want any) {
+		t.Helper()
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v, want %v", what, got, want)
+		}
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	deliver("anna@contoso.se", "anna.akesson@contoso.se", "ekonomi@contoso.se")
+	want("the first Anna", inboxes("anna"), map[string]int{"anna.akesson@contoso.se": 2, "ekonomi@contoso.se": 1, "admins@contoso.se": 0})
+	want("the first Anna in a mail program", s.imapInbox(t, "anna@contoso.se", realPassword), 2)
+
+	// Both are removed. Nobody gets their emails.
+	must(s.dir.DeleteUser("anna"))
+	must(s.dir.DeleteGroup("ekonomi"))
+	must(s.sync())
+	for _, a := range []string{"anna@contoso.se", "anna.akesson@contoso.se", "ekonomi@contoso.se"} {
+		if incoming(a) == nil {
+			t.Errorf("email to %s is accepted when it is gone", a)
+		}
+	}
+
+	// A new person and a new group with the same names and addresses.
+	const password = "Another-horse-34"
+	_, err := s.dir.PutUser(ldap.User{UID: "anna", GivenName: "Anna", Surname: "Åkesson", Mail: "anna.akesson@contoso.se"})
+	must(err)
+	must(s.dir.SetPassword("anna", password))
+	_, err = s.dir.PutGroup(ldap.Group{CN: "ekonomi", Members: []string{"anna"}})
+	must(err)
+	want("the new Anna in a mail program", s.imapInbox(t, "anna@contoso.se", password), 0)
+	want("the new Anna", inboxes("anna"), map[string]int{"anna.akesson@contoso.se": 0, "ekonomi@contoso.se": 0})
+	deliver("anna@contoso.se", "anna.akesson@contoso.se", "ekonomi@contoso.se")
+	want("the new Anna's own emails", inboxes("anna"), map[string]int{"anna.akesson@contoso.se": 2, "ekonomi@contoso.se": 1})
+	want("the new Anna's own emails in a mail program", s.imapInbox(t, "anna.akesson@contoso.se", password), 2)
+
+	// Somebody else gets the address, but not the user name.
+	must(s.dir.DeleteUser("anna"))
+	_, err = s.dir.PutUser(ldap.User{UID: "annaa", GivenName: "Anna", Surname: "Åkesson", Mail: "anna.akesson@contoso.se"})
+	must(err)
+	must(s.dir.SetPassword("annaa", password))
+	want("another user name with the same address", inboxes("annaa"), map[string]int{"anna.akesson@contoso.se": 0})
+	deliver("annaa@contoso.se", "anna.akesson@contoso.se")
+	want("the emails to the address", inboxes("annaa"), map[string]int{"anna.akesson@contoso.se": 2})
+
+	// The emails of those who are gone are still there.
+	accounts, err := s.admin.accounts(s.ctx)
+	must(err)
+	kept := map[any]bool{}
+	for _, a := range accounts {
+		size, _ := a["usedDiskQuota"].(float64)
+		kept[a["emailAddress"]] = size > 0
+	}
+	for _, m := range []string{"10000.anna@contoso.se", "20001.ekonomi@contoso.se", "10002.anna@contoso.se"} {
+		if !kept[m] {
+			t.Errorf("the emails in %s are gone: %v", m, kept)
+		}
+	}
+}
+
+// imapInbox signs in as a mail program does and gives the number of emails in the inbox.
+func (s *realMail) imapInbox(t *testing.T, user, password string) int {
+	t.Helper()
+	roots := x509.NewCertPool()
+	roots.AddCert(s.ca.Cert)
+	c, err := tls.Dial("tcp", "127.0.0.1:993", &tls.Config{RootCAs: roots, ServerName: realHost})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+	_, _ = io.WriteString(c, "a LOGIN \""+user+"\" \""+password+"\"\r\nb SELECT INBOX\r\n")
+	n := -1
+	lines := bufio.NewScanner(c)
+	for lines.Scan() {
+		l := lines.Text()
+		if x, ok := strings.CutSuffix(strings.TrimPrefix(l, "* "), " EXISTS"); ok {
+			n, _ = strconv.Atoi(x)
+		}
+		if strings.HasPrefix(l, "a NO") || strings.HasPrefix(l, "b ") {
+			if !strings.HasPrefix(l, "b OK") {
+				t.Errorf("%s in a mail program: %s", user, l)
+			}
+			return n
+		}
+	}
+	t.Fatalf("the mail server closed the connection: %v", lines.Err())
+	return n
+}
+
 // incoming sends a mail from the internet. The certificate is not checked, as
 // between mail servers.
 func incoming(to string) error {
+	// The mail server takes five connections a second from the same place.
+	time.Sleep(250 * time.Millisecond)
 	c, err := smtp.Dial("127.0.0.1:10025")
 	if err != nil {
 		return err
@@ -546,6 +691,6 @@ func incoming(to string) error {
 	if err != nil {
 		return err
 	}
-	_, _ = io.WriteString(w, "From: Customer <customer@example.org>\r\nTo: "+to+"\r\nSubject: Hello "+to+"\r\nMessage-ID: <"+to+"-1@example.org>\r\nDate: Tue, 22 Dec 2026 10:00:00 +0000\r\n\r\nHi\r\n")
+	_, _ = io.WriteString(w, "From: Customer <customer@example.org>\r\nTo: "+to+"\r\nSubject: Hello "+to+"\r\nMessage-ID: <"+strconv.FormatInt(time.Now().UnixNano(), 36)+"@example.org>\r\nDate: Tue, 22 Dec 2026 10:00:00 +0000\r\n\r\nHi\r\n")
 	return w.Close()
 }

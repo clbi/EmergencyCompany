@@ -6,11 +6,12 @@ import (
 	"strings"
 )
 
-// Attributes for the company's own mail server (ADR 0032). AttrMailbox is the
-// address of the person's or the group's mailbox. It is made from the username
-// or the group's name, so it stays the same for as long as the account exists;
-// the address in "mail" can be changed, or belong to another domain.
-// AttrMailAlias are other addresses in the company's domain for the same mailbox.
+// Attributes for the company's own mail server (ADR 0032). AttrMailbox is what
+// the mail server knows the person's or the group's mailbox by. It is an
+// address, but not one that anybody is told. It begins with the number, which is
+// never used again, so that a new person with an earlier one's user name gets a
+// mailbox of their own. AttrMailAlias are the addresses that are used. The first
+// one is what emails are sent from.
 const (
 	AttrMailbox   = "ecMailbox"
 	AttrMailAlias = "ecMailAlias"
@@ -54,6 +55,11 @@ func NormalizeDN(dn string) string {
 	return strings.Join(parts, ",")
 }
 
+// mailbox is the name of a mailbox. No user or group can have it as its name,
+// since those begin with a letter. The name in it is for people who look at the
+// mail server, and is cut since 64 characters is the most there is room for.
+func mailbox(number int, name string) string { return fmt.Sprintf("%d.%.32s", number, name) }
+
 func peopleDN(base string) string { return "ou=people," + base }
 func groupsDN(base string) string { return "ou=groups," + base }
 
@@ -74,10 +80,13 @@ func (d *Directory) Entries(base, domain string) []Entry {
 		{DN: groupsDN(base), Attrs: map[string][]string{"objectclass": {"top", "organizationalUnit"}, "ou": {"groups"}}},
 	}
 	at := "@" + strings.ToLower(strings.Trim(domain, "."))
-	// taken are the names that are someone's mailbox.
+	// taken are the names that are someone's address.
 	taken := map[string]bool{}
-	for uid := range d.users {
-		taken[uid] = true
+	for uid, u := range d.users {
+		taken[uid], taken[mailbox(u.UIDNumber, uid)] = true, true
+	}
+	for cn, g := range d.groups {
+		taken[mailbox(g.GIDNumber, cn)] = true
 	}
 	uids := make([]string, 0, len(d.users))
 	for uid := range d.users {
@@ -101,11 +110,12 @@ func (d *Directory) Entries(base, domain string) []Entry {
 		if u.Mail != "" {
 			attrs["mail"] = []string{u.Mail}
 		}
-		attrs[lowerMailbox] = []string{uid + at}
+		attrs[lowerMailbox] = []string{mailbox(u.UIDNumber, uid) + at}
 		if local, ok := strings.CutSuffix(strings.ToLower(u.Mail), at); ok && local != uid && !taken[local] && d.groups[local] == nil {
 			attrs[lowerMailAlias] = []string{local + at}
 			taken[local] = true
 		}
+		attrs[lowerMailAlias] = append(attrs[lowerMailAlias], uid+at)
 		if u.Phone != "" {
 			attrs["telephonenumber"] = []string{u.Phone}
 		}
@@ -134,7 +144,8 @@ func (d *Directory) Entries(base, domain string) []Entry {
 		}
 		// A group with the same name as a person has no mailbox of its own.
 		if !taken[cn] {
-			attrs[lowerMailbox] = []string{cn + at}
+			attrs[lowerMailbox] = []string{mailbox(g.GIDNumber, cn) + at}
+			attrs[lowerMailAlias] = []string{cn + at}
 		}
 		if cn == adminGroup {
 			for _, a := range requiredAddresses {

@@ -20,7 +20,7 @@ export const visible = () => !$("#write").hidden;
 export const dirty = () => !!mail && mail.changed > mail.saved;
 
 const box = (account) => boxes.find((b) => b.account === account) || boxes[0];
-const mine = (a) => boxes.some((b) => [b.address, b.mailbox].some((x) => x.toLowerCase() === a.email.toLowerCase()));
+const mine = (a) => boxes.some((b) => b.addresses.some((x) => x.toLowerCase() === a.email.toLowerCase()));
 const signed = (account) => (box(account).signature ? "\n\n-- \n" + box(account).signature : "");
 const status = (text) => { $("#saved").textContent = text; };
 const problem = (text) => { $("#write-error").textContent = text; };

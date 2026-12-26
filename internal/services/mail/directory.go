@@ -22,9 +22,10 @@ const syncEvery = 2 * time.Minute
 // person is someone in the directory who has a mailbox and is not disabled.
 type person struct {
 	uid, name, title string
-	// mailbox is the address the mail server knows the account by, and address
-	// the one that others know, often the same.
-	mailbox, address string
+	// mailbox is what the mail server knows the account by. addresses are the
+	// ones that are used; emails are sent from the first.
+	mailbox   string
+	addresses []string
 	// number is the account's uidNumber, which tells a new person from an
 	// earlier one with the same user name.
 	number int
@@ -32,14 +33,16 @@ type person struct {
 
 // group is a group with a shared mailbox.
 type group struct {
-	name, mailbox string
-	members       []string
+	name, mailbox      string
+	addresses, members []string
 }
 
 // staff is everyone in the directory.
 type staff struct {
 	people map[string]person // by uid
 	groups []group
+	// addresses are those of every mailbox, also of people who are disabled.
+	addresses map[string][]string
 }
 
 // directory reads the directory.
@@ -70,28 +73,32 @@ func (d *ldapDirectory) Read() (*staff, error) {
 		}
 		return res.Entries, nil
 	}
-	out := &staff{people: map[string]person{}}
+	out := &staff{people: map[string]person{}, addresses: map[string][]string{}}
 	es, err := search("people", "(objectClass=person)", "uid", "uidNumber", "cn", "title", "nsAccountLock", "ecMailbox", "ecMailAlias")
 	if err != nil {
 		return nil, err
 	}
 	for _, e := range es {
 		p := person{uid: e.GetAttributeValue("uid"), name: e.GetAttributeValue("cn"), title: e.GetAttributeValue("title"),
-			mailbox: e.GetAttributeValue("ecMailbox"), address: e.GetAttributeValue("ecMailAlias")}
-		if p.address == "" {
-			p.address = p.mailbox
-		}
+			mailbox: e.GetAttributeValue("ecMailbox"), addresses: e.GetAttributeValues("ecMailAlias")}
 		p.number, _ = strconv.Atoi(e.GetAttributeValue("uidNumber"))
-		if p.mailbox != "" && !strings.EqualFold(e.GetAttributeValue("nsAccountLock"), "true") {
+		if p.mailbox == "" || len(p.addresses) == 0 {
+			continue
+		}
+		out.addresses[p.mailbox] = p.addresses
+		if !strings.EqualFold(e.GetAttributeValue("nsAccountLock"), "true") {
 			out.people[p.uid] = p
 		}
 	}
-	if es, err = search("groups", "(objectClass=posixGroup)", "cn", "memberUid", "ecMailbox"); err != nil {
+	if es, err = search("groups", "(objectClass=posixGroup)", "cn", "memberUid", "ecMailbox", "ecMailAlias"); err != nil {
 		return nil, err
 	}
 	for _, e := range es {
-		if m := e.GetAttributeValue("ecMailbox"); m != "" {
-			out.groups = append(out.groups, group{name: e.GetAttributeValue("cn"), mailbox: m, members: e.GetAttributeValues("memberUid")})
+		g := group{name: e.GetAttributeValue("cn"), mailbox: e.GetAttributeValue("ecMailbox"), addresses: e.GetAttributeValues("ecMailAlias"),
+			members: e.GetAttributeValues("memberUid")}
+		if g.mailbox != "" && len(g.addresses) > 0 {
+			out.groups = append(out.groups, g)
+			out.addresses[g.mailbox] = g.addresses
 		}
 	}
 	return out, nil
@@ -100,6 +107,8 @@ func (d *ldapDirectory) Read() (*staff, error) {
 // sync reads the directory. If it does not answer the webmail goes on with what
 // it knows.
 func (s *server) sync() error {
+	s.syncing.Lock()
+	defer s.syncing.Unlock()
 	st, err := s.dir.Read()
 	if err != nil {
 		return err
@@ -110,6 +119,13 @@ func (s *server) sync() error {
 		return errors.New("the directory is empty")
 	}
 	s.people.Store(st)
+	if s.status().Ready {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := s.admin.setAddresses(ctx, s.cfg.noReply(), st.addresses); err != nil {
+			s.log.Error("the addresses of the mailboxes could not be updated", "error", err)
+		}
+	}
 	return nil
 }
 

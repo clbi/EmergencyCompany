@@ -39,6 +39,8 @@ If someone leaves, disable or remove the account on the **Users** page. They can
 
 Files on the file server are never deleted when a user or group is removed. If a new user or group gets the same name, it starts with an empty folder. The earlier files are then on the file server's host, in `/var/lib/emergencycompany/vardagent/workloads/filserver/data/previous/`, in a folder named `<name>-<number>` (home directories under `hem/`). They can't be opened over the network.
 
+The same goes for email: a new user or group with an earlier one's name or address gets an empty mailbox. The earlier emails remain on the mail server and in its backup, but can't be opened in the webmail. If you remove a user and add a new one with the same username, wait two minutes in between, so that no email to the new user is lost.
+
 The computer or phone must trust the company CA, otherwise the browser shows certificate warnings. The company's managed computers and phones with a phone profile already do. For other devices, open `http://klient.<domain>` (HTTP, not HTTPS) on the device while it is on the company network and follow the steps for iPhone, Android, Windows, Mac or Linux. The page shows the certificate's fingerprint; compare it with the one on the Plan page under *Install the company CA on phones and other devices*.
 
 ### A lost phone or computer

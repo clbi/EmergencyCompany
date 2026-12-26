@@ -186,6 +186,8 @@ type server struct {
 	busy map[string]*sync.Mutex
 
 	sessions *sessions
+	// syncing is held while the directory is read.
+	syncing sync.Mutex
 	// people is the directory as it was last read, nil before that.
 	people atomic.Pointer[staff]
 }

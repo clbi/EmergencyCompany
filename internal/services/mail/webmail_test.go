@@ -19,7 +19,7 @@ type fakeDirectory struct {
 }
 
 func (d *fakeDirectory) Read() (*staff, error) {
-	st := staff{people: map[string]person{}, groups: d.groups}
+	st := staff{people: map[string]person{}, groups: d.groups, addresses: d.addresses}
 	for k, v := range d.people {
 		st.people[k] = v
 	}
@@ -30,13 +30,15 @@ func (d *fakeDirectory) Read() (*staff, error) {
 type jmapServer struct {
 	t       *testing.T
 	answers map[string]string
-	users   []string
+	users   []string // who asked, apart from the settings
+	set     []string // the changes to accounts
 	file    string
 }
 
 func (j *jmapServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	u, _, _ := r.BasicAuth()
-	j.users = append(j.users, u)
+	if u, _, _ := r.BasicAuth(); u != AdminUser {
+		j.users = append(j.users, u)
+	}
 	if strings.HasPrefix(r.URL.Path, "/jmap/download/") {
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = io.WriteString(w, j.file)
@@ -52,7 +54,14 @@ func (j *jmapServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, c := range req.MethodCalls {
 		var m string
 		_ = json.Unmarshal(c[0], &m)
-		out = append(out, []any{m, json.RawMessage(j.answers[m]), c[2]})
+		if m == "x:Account/set" {
+			j.set = append(j.set, string(c[1]))
+		}
+		a := j.answers[m]
+		if a == "" && strings.HasPrefix(m, "x:") {
+			a = `{"created": {"new": {"id": "x"}}}`
+		}
+		out = append(out, []any{m, json.RawMessage(a), c[2]})
 	}
 	_ = json.NewEncoder(w).Encode(object{"methodResponses": out})
 }
@@ -63,8 +72,8 @@ func newTestWebmail(t *testing.T) (*server, *jmapServer, *fakeDirectory, func(us
 	back := httptest.NewServer(j)
 	t.Cleanup(back.Close)
 	d := &fakeDirectory{staff: staff{people: map[string]person{
-		"anna": {uid: "anna", name: "Anna Åkesson", mailbox: "anna@contoso.se", address: "anna.akesson@contoso.se", number: 1},
-		"bo":   {uid: "bo", name: "Bo Berg", mailbox: "bo@contoso.se", address: "bo@contoso.se", number: 2},
+		"anna": {uid: "anna", name: "Anna Åkesson", mailbox: "1.anna@contoso.se", addresses: []string{"anna.akesson@contoso.se", "anna@contoso.se"}, number: 1},
+		"bo":   {uid: "bo", name: "Bo Berg", mailbox: "2.bo@contoso.se", addresses: []string{"bo@contoso.se"}, number: 2},
 	}}}
 	s := newServer(Config{Company: "Contoso", Domain: "contoso.se", Server: back.URL}, "admin", d, oidcclient.New(oidcclient.Config{Issuer: "http://127.0.0.1:1"}, http.DefaultClient), nil)
 	s.ready, s.problem = true, ""
@@ -154,7 +163,7 @@ func TestBody(t *testing.T) {
 	if r, b = do("anna", "GET", "/body?account=a&id=m&pictures", ""); !strings.Contains(b, "https://x.example/a.gif") || !strings.Contains(r.Header.Get("Content-Security-Policy"), "img-src data: http: https:;") {
 		t.Errorf("with pictures: %v %s", r.Header, b)
 	}
-	if slices.ContainsFunc(j.users, func(u string) bool { return u != "anna@contoso.se%conductor" }) {
+	if slices.ContainsFunc(j.users, func(u string) bool { return u != "1.anna@contoso.se%conductor" }) {
 		t.Errorf("asked the mail server as %v", j.users)
 	}
 
@@ -233,5 +242,35 @@ func TestNamesAndTypes(t *testing.T) {
 	}
 	if got := messageIDs([]string{"a@b", "", "a b", "x>\r\nBcc: y", "c@d"}); !slices.Equal(got, []string{"a@b", "c@d"}) {
 		t.Errorf("%q", got)
+	}
+}
+
+// Someone who is gone does not keep the address, but the mailbox is left alone.
+func TestSetAddresses(t *testing.T) {
+	s, j, d, _ := newTestWebmail(t)
+	alias := func(names ...string) string {
+		b, _ := json.Marshal(addressList(names, "d"))
+		return string(b)
+	}
+	d.addresses = map[string][]string{"3.anna@contoso.se": {"anna.berg@contoso.se", "anna@contoso.se"}, "2.bo@contoso.se": {"bo@contoso.se"}}
+	accounts := func(first, third string) string {
+		return `{"list": [
+			{"id": "n", "emailAddress": "noreply@contoso.se", "domainId": "d", "aliases": {"0": {"name": "kept"}}},
+			{"id": "a", "emailAddress": "1.anna@contoso.se", "domainId": "d", "aliases": ` + first + `},
+			{"id": "b", "emailAddress": "2.bo@contoso.se", "domainId": "d", "aliases": ` + alias("bo") + `},
+			{"id": "c", "emailAddress": "3.anna@contoso.se", "domainId": "d", "aliases": ` + third + `}]}`
+	}
+	j.answers["x:Account/get"] = accounts(alias("anna"), alias("old", "anna.berg"))
+	if err := s.sync(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`{"update":{"a":{"aliases":{}},"c":{"aliases":` + alias("anna.berg") + `}}}`,
+		`{"update":{"c":{"aliases":` + alias("anna.berg", "anna") + `}}}`}
+	if !slices.Equal(j.set, want) {
+		t.Errorf("changes:\n%s\nwant:\n%s", strings.Join(j.set, "\n"), strings.Join(want, "\n"))
+	}
+	j.set, j.answers["x:Account/get"] = nil, accounts("{}", alias("anna", "anna.berg"))
+	if err := s.sync(); err != nil || len(j.set) != 0 {
+		t.Errorf("changed what is right: %v %v", j.set, err)
 	}
 }

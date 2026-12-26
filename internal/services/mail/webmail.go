@@ -259,9 +259,9 @@ type Folder struct {
 type Box struct {
 	Account string `json:"account"`
 	Name    string `json:"name"`
-	// Address is what it sends from. Others may also use Mailbox, the user name.
+	// Address is what it sends from, the first of Addresses.
 	Address   string   `json:"address"`
-	Mailbox   string   `json:"mailbox"`
+	Addresses []string `json:"addresses"`
 	Shared    bool     `json:"shared"`
 	Signature string   `json:"signature"`
 	Folders   []Folder `json:"folders"`
@@ -304,9 +304,9 @@ func (s *server) boxes(r *http.Request, p person) ([]Box, error) {
 	var out []Box
 	for id, a := range v.Accounts {
 		if strings.EqualFold(a.Name, p.mailbox) {
-			out = append(out, Box{Account: id, Name: p.name, Address: p.address, Mailbox: p.mailbox})
+			out = append(out, Box{Account: id, Name: p.name, Address: p.addresses[0], Addresses: p.addresses})
 		} else if i := slices.IndexFunc(groups, func(g group) bool { return strings.EqualFold(g.mailbox, a.Name) }); i >= 0 {
-			out = append(out, Box{Account: id, Name: groups[i].name, Address: groups[i].mailbox, Mailbox: groups[i].mailbox, Shared: true})
+			out = append(out, Box{Account: id, Name: groups[i].name, Address: groups[i].addresses[0], Addresses: groups[i].addresses, Shared: true})
 		}
 	}
 	slices.SortFunc(out, func(a, b Box) int {
@@ -391,10 +391,10 @@ func (s *server) addressBook(w http.ResponseWriter, r *http.Request, p person) e
 		}
 	}
 	for _, x := range st.people {
-		add(Address{x.name, x.address, x.title})
+		add(Address{x.name, x.addresses[0], x.title})
 	}
 	for _, g := range st.groups {
-		add(Address{g.name, g.mailbox, "Group"})
+		add(Address{g.name, g.addresses[0], "Group"})
 	}
 	slices.SortFunc(out, func(a, b Address) int { return strings.Compare(a.Name, b.Name) })
 	account, sent := r.URL.Query().Get("account"), r.URL.Query().Get("sent")
