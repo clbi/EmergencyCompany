@@ -71,6 +71,9 @@ type Server struct {
 	// Chat is the company chat, which the chat program is installed and set up
 	// for on all computers, or nil.
 	Chat *clientapi.Chat
+	// RemoveChatProgram takes the chat program off the computers instead of
+	// installing it, for a chat that is used in the browser (ADR 0042).
+	RemoveChatProgram bool
 	// SignSocd issues a client certificate for socd from the company PKI.
 	SignSocd func(ctx context.Context, csrPEM, name string) (clientapi.SocdCertResponse, error)
 	// VPN adds the computers to the VPN, or nil (ADR 0018). VPNDomain is
@@ -385,16 +388,7 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c clientapi.Cli
 			in.Packages = append([]clientapi.Package{*p}, in.Packages...)
 		}
 	}
-	if s.Chat != nil {
-		if p := s.chatPackage(rep); p != nil {
-			in.Packages = append(in.Packages, *p)
-		}
-		if platform == clientapi.Windows {
-			in.Registry = append(in.Registry, ChatRegistry(s.Chat)...)
-		} else {
-			in.Chat = s.Chat
-		}
-	}
+	s.addChat(&in, platform, rep)
 	in.Agent = s.agentFor(platform, rep.Arch)
 	if in.Agent != nil && rep.AgentVersion != "" && rep.AgentVersion != in.Agent.Version {
 		s.log().Info("the computer gets a new client agent", "name", c.Hostname, "version", rep.AgentVersion, "new_version", in.Agent.Version)

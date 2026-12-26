@@ -96,6 +96,33 @@ func (s *Server) chatPackage(rep clientapi.Report) *clientapi.Package {
 	return p
 }
 
+// chatProgram is how the chat program is recognised when it is removed: the
+// names in its .msi, .dmg, .deb and .rpm.
+var chatProgram = clientapi.Removal{Name: "Mattermost", MSI: "Mattermost", MacApp: "Mattermost.app", LinuxPackage: "mattermost-desktop"}
+
+// addChat adds the chat to the answer to a check-in: a shortcut to it, and the
+// chat program with its settings, or its removal.
+func (s *Server) addChat(in *clientapi.Instructions, platform string, rep clientapi.Report) {
+	if s.Chat == nil {
+		return
+	}
+	if platform != clientapi.Linux {
+		in.Shortcuts = append(in.Shortcuts, clientapi.Link{Name: "Chat", URL: s.Chat.URL})
+	}
+	if s.RemoveChatProgram {
+		in.Remove = append(in.Remove, chatProgram)
+		return
+	}
+	if p := s.chatPackage(rep); p != nil {
+		in.Packages = append(in.Packages, *p)
+	}
+	if platform == clientapi.Windows {
+		in.Registry = append(in.Registry, ChatRegistry(s.Chat)...)
+	} else {
+		in.Chat = s.Chat
+	}
+}
+
 // ChatRegistry is the chat program's settings in Windows: the company's
 // server preset, and no own updates since client management
 // updates the program.

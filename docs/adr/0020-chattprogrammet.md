@@ -1,6 +1,6 @@
 # 20. The chat program on all computers
 
-Status: decided (Claes asked whether the Mattermost client is deployed on all clients; the details are Claude's assumptions)
+Status: decided (Claes asked whether the Mattermost client is deployed on all clients; the details are Claude's assumptions). The program can be removed again, see [ADR 0042](0042-removing-programs.md)
 
 ## Context
 
