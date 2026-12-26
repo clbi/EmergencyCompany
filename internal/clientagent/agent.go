@@ -59,9 +59,9 @@ type RebootChecker interface {
 	RebootRequired(ctx context.Context) bool
 }
 
-// Configurer is what Mac and Linux have beyond System: the company CA,
-// updates, Wi-Fi, shares and bookmarks (ADR 0015). It gives one
-// error per thing that failed.
+// Configurer is what the systems have beyond System: shortcuts on Windows and
+// Mac, and on Mac and Linux the company CA, updates, Wi-Fi, shares and
+// bookmarks (ADR 0015). It gives one error per thing that failed.
 type Configurer interface {
 	Configure(ctx context.Context, in clientapi.Instructions) []error
 }
@@ -96,6 +96,7 @@ type Agent struct {
 	cccp           *cccpscan.Runner
 	errors         []string
 	packageResults []clientapi.PackageResult
+	removalResults []clientapi.RemovalResult
 	// bitlockerStatus is the system disk's encryption at the last check-in.
 	bitlockerStatus string
 	// appsBusy is set while programs are installed in the background, and
@@ -276,6 +277,7 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 	}
 	rep.Packages = a.packageResults
 	rep.Apps = a.appResults()
+	rep.Removals = a.removalResults
 	rep.PackageUpgrade = true
 	rep.Errors = a.errors
 	rep.Hardening = a.lastHardening()
@@ -308,6 +310,7 @@ func (a *Agent) apply(ctx context.Context, in clientapi.Instructions) {
 			a.fail("register %s\\%s: %v", v.Key, v.Name, err)
 		}
 	}
+	a.removePrograms(ctx, in.Remove)
 	var results []clientapi.PackageResult
 	installed := a.installedPackages()
 	changed := false

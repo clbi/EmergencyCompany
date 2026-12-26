@@ -75,7 +75,10 @@ func (u *Unix) has(name string) bool {
 // writeIfChanged writes a file if the content differs, and says whether it
 // was written.
 func (u *Unix) writeIfChanged(path string, data []byte, mode os.FileMode) (bool, error) {
-	full := u.p(path)
+	return writeFileIfChanged(u.p(path), data, mode)
+}
+
+func writeFileIfChanged(full string, data []byte, mode os.FileMode) (bool, error) {
 	if old, err := os.ReadFile(full); err == nil && bytes.Equal(old, data) {
 		return false, nil
 	}
@@ -233,6 +236,7 @@ func (u *Unix) Configure(ctx context.Context, in clientapi.Instructions) []error
 	}
 	if u.OS == clientapi.Darwin {
 		add("chattprogrammet", u.chatMac(in.Chat))
+		add("shortcuts", writeShortcuts([]string{u.p("/Applications")}, ".webloc", weblocFile, in.Shortcuts))
 	}
 	add("shares and bookmarks", u.userEnv(in))
 	return errs
@@ -618,7 +622,7 @@ func (h *User) Apply(ctx context.Context) error {
 
 func unsafeFile(name string) string {
 	return strings.Map(func(r rune) rune {
-		if r == '/' || r == ':' || r < ' ' {
+		if strings.ContainsRune(`/\:*?"<>|`, r) || r < ' ' {
 			return '_'
 		}
 		return r

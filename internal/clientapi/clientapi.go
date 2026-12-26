@@ -42,6 +42,8 @@ type Report struct {
 	Packages []PackageResult `json:"packages,omitempty"`
 	// Apps are the result for each program installed with winget (ADR 0030).
 	Apps []AppResult `json:"apps,omitempty"`
+	// Removals are the result for each program in Instructions.Remove (ADR 0042).
+	Removals []RemovalResult `json:"removals,omitempty"`
 	// PackageUpgrade says that the agent can update packages (Package.Upgrade)
 	// and install .dmg on Mac. Older agents do not get such packages.
 	PackageUpgrade bool `json:"packageUpgrade,omitempty"`
@@ -97,6 +99,15 @@ type PackageResult struct {
 	Error     string `json:"error,omitempty"`
 }
 
+// RemovalResult is how it went with a program that should not be on the computer.
+type RemovalResult struct {
+	Name string `json:"name"`
+	// Gone says that the program is not on the computer, whether or not it
+	// ever was.
+	Gone  bool   `json:"gone"`
+	Error string `json:"error,omitempty"`
+}
+
 // AppResult is how it went with a program that is installed with winget.
 type AppResult struct {
 	ID        string `json:"id"`
@@ -124,6 +135,13 @@ type Instructions struct {
 	// the settings for Windows Update.
 	Registry []RegistryValue `json:"registry,omitempty"`
 	Packages []Package       `json:"packages,omitempty"`
+	// Remove are programs that should not be on the computer (ADR 0042). They
+	// are removed before Packages are installed. A program must not be in both.
+	Remove []Removal `json:"remove,omitempty"`
+	// Shortcuts are web services that get an icon of their own: on the desktop
+	// and in the Start menu on Windows, in Applications on Mac. Linux has them
+	// as bookmarks in the browsers (Links).
+	Shortcuts []Link `json:"shortcuts,omitempty"`
 	// Apps are programs that winget installs. Windows only.
 	Apps *Apps `json:"apps,omitempty"`
 	// Socd tells where the socd agent should send the logs, if socd exists.
@@ -321,6 +339,21 @@ type Package struct {
 	// exists: that is how built-in programs like the chat program are kept updated.
 	// The agent remembers which file it installed last.
 	Upgrade bool `json:"upgrade,omitempty"`
+}
+
+// Removal is a program that should not be on the computer. The agent uses the
+// field for its own system and matches the whole name, never a part of it. Only
+// what is installed for all users is removed, and the users' own files are kept.
+type Removal struct {
+	// Name is what the program is called in reports and logs.
+	Name string `json:"name"`
+	// MSI is the program's name under Installed apps in Windows. Only programs
+	// that Windows Installer (.msi) installed are removed.
+	MSI string `json:"msi,omitempty"`
+	// MacApp is the program in /Applications, for example Firefox.app.
+	MacApp string `json:"macApp,omitempty"`
+	// LinuxPackage is the name of the deb or rpm package.
+	LinuxPackage string `json:"linuxPackage,omitempty"`
 }
 
 // Socd is where the computer's logs should be sent with the socd agent.
