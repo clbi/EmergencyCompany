@@ -7,6 +7,8 @@ package weblogin
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -28,6 +30,13 @@ import (
 const (
 	sessionTTL = 8 * time.Hour
 	flowTTL    = 10 * time.Minute
+	// maxNext is the longest address to return to. The flow has to fit in a
+	// cookie, which is at most 4096 bytes.
+	maxNext = 1024
+	// hostPrefix makes the browser refuse a cookie that another site under the
+	// company's domain has set, for example one of the company's own apps.
+	// Otherwise such a site could sign people in as someone else.
+	hostPrefix = "__Host-"
 )
 
 type session struct {
@@ -36,11 +45,14 @@ type session struct {
 	expires time.Time
 }
 
+// flow is a sign-in that has been started. It is kept encrypted in the
+// browser's cookie and not here, so that nobody can fill the memory by
+// starting sign-ins.
 type flow struct {
 	oidcclient.Flow
-	expires time.Time
-	// next is the page to show after the sign-in.
-	next string
+	Expires time.Time
+	// Next is the page to show after the sign-in.
+	Next string
 }
 
 // SessionStore keeps sessions outside the memory. id is a hash of the cookie,
@@ -61,21 +73,62 @@ type Auth struct {
 	now    func() time.Time
 	store  SessionStore // nil: in memory
 	ttl    time.Duration
+	// flows encrypts the started sign-ins. The key is new at each start.
+	flows cipher.AEAD
 
 	mu       sync.Mutex
 	sessions map[string]session
-	flows    map[string]flow
 }
 
 // New creates the sign-in. oidc may be nil; then signing in is not possible.
 // groups, if set, limits which groups may sign in. cookie is the session
-// cookie's name and should be unique per service.
+// cookie's name and should be unique per service; see CookieName.
 func New(oidc *oidcclient.Client, groups []string, cookie string, log *slog.Logger) *Auth {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Auth{oidc: oidc, groups: groups, cookie: cookie, log: log, now: time.Now, ttl: sessionTTL,
-		sessions: map[string]session{}, flows: map[string]flow{}}
+	return &Auth{oidc: oidc, groups: groups, cookie: CookieName(cookie), log: log, now: time.Now, ttl: sessionTTL,
+		flows: newAEAD(), sessions: map[string]session{}}
+}
+
+// CookieName is what the session cookie of a service is called in the browser.
+func CookieName(cookie string) string { return hostPrefix + cookie }
+
+func newAEAD() cipher.AEAD {
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		panic(err)
+	}
+	b, err := aes.NewCipher(key)
+	if err != nil {
+		panic(err)
+	}
+	a, err := cipher.NewGCMWithRandomNonce(b)
+	if err != nil {
+		panic(err)
+	}
+	return a
+}
+
+func (a *Auth) sealFlow(f flow) (string, error) {
+	b, err := json.Marshal(f)
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(a.flows.Seal(nil, nil, b, nil)), nil
+}
+
+// openFlow returns the sign-in in a cookie, if it was started here and has not
+// expired.
+func (a *Auth) openFlow(cookie string) (f flow, ok bool) {
+	b, err := base64.RawURLEncoding.DecodeString(cookie)
+	if err != nil {
+		return f, false
+	}
+	if b, err = a.flows.Open(nil, nil, b, nil); err != nil || json.Unmarshal(b, &f) != nil {
+		return flow{}, false
+	}
+	return f, a.now().Before(f.Expires)
 }
 
 // KeepSessions keeps the sessions in st for ttl, instead of in memory. The
@@ -211,7 +264,7 @@ func (a *Auth) API(fn func(http.ResponseWriter, *http.Request, string)) http.Han
 // localPath returns p if it is a page on this site, otherwise the start page.
 func localPath(p string) string {
 	u, err := url.Parse(p)
-	if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n\t;") {
+	if err != nil || len(p) > maxNext || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n\t;") {
 		return "/"
 	}
 	return p
@@ -231,18 +284,14 @@ func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The identity service is not responding. Try again in a while.", http.StatusBadGateway)
 		return
 	}
-	id := randomToken()
-	a.mu.Lock()
-	now := a.now()
-	for k, v := range a.flows {
-		if now.After(v.expires) {
-			delete(a.flows, k)
-		}
+	sealed, err := a.sealFlow(flow{Flow: f, Expires: a.now().Add(flowTTL), Next: localPath(r.URL.Query().Get("next"))})
+	if err != nil {
+		a.log.Error("the sign-in could not be started", "error", err)
+		http.Error(w, "The sign-in could not be started.", http.StatusInternalServerError)
+		return
 	}
-	a.flows[id] = flow{Flow: f, expires: now.Add(flowTTL), next: localPath(r.URL.Query().Get("next"))}
-	a.mu.Unlock()
 	// Lax, because the return from the identity service comes from another site.
-	http.SetCookie(w, &http.Cookie{Name: a.cookie + "_flow", Value: id, Path: "/oidc/", HttpOnly: true, Secure: true,
+	http.SetCookie(w, &http.Cookie{Name: a.cookie + "_flow", Value: sealed, Path: "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(flowTTL.Seconds())})
 	http.Redirect(w, r, target, http.StatusFound)
 }
@@ -255,12 +304,9 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "The sign-in has expired. Go to the start page and try again.")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: a.cookie + "_flow", Value: "", Path: "/oidc/", MaxAge: -1})
-	a.mu.Lock()
-	f, ok := a.flows[ck.Value]
-	delete(a.flows, ck.Value)
-	a.mu.Unlock()
-	if !ok || a.now().After(f.expires) || a.oidc == nil {
+	http.SetCookie(w, &http.Cookie{Name: a.cookie + "_flow", Value: "", Path: "/", Secure: true, MaxAge: -1})
+	f, ok := a.openFlow(ck.Value)
+	if !ok || a.oidc == nil {
 		fail(http.StatusBadRequest, "The sign-in has expired. Go to the start page and try again.")
 		return
 	}
@@ -293,8 +339,8 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 	// A Strict cookie is not sent with a redirect that started on another
 	// site, so continue via a page on this site.
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Refresh", "0; url="+f.next)
-	_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>Signed in</title><p>Signed in. <a href="`+html.EscapeString(f.next)+`">Continue</a>.</p>`)
+	w.Header().Set("Refresh", "0; url="+f.Next)
+	_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>Signed in</title><p>Signed in. <a href="`+html.EscapeString(f.Next)+`">Continue</a>.</p>`)
 }
 
 // start creates a session and returns the cookie's value.
@@ -332,7 +378,7 @@ func (a *Auth) End(w http.ResponseWriter, r *http.Request) {
 		delete(a.sessions, ck.Value)
 		a.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: a.cookie, Value: "", Path: "/", MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: a.cookie, Value: "", Path: "/", Secure: true, MaxAge: -1})
 }
 
 // StartSession signs in user, with the groups groups, directly; for tests

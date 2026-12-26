@@ -258,7 +258,7 @@ func TestWebmail(t *testing.T) {
 	c := &http.Client{Jar: jar, Transport: srv.Client().Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	u, _ := url.Parse(srv.URL)
 	signIn := func(user string) {
-		jar.SetCookies(u, []*http.Cookie{{Name: "ec_mail", Value: auth.StartSession(user), Path: "/", Secure: true}})
+		jar.SetCookies(u, []*http.Cookie{{Name: weblogin.CookieName("ec_mail"), Value: auth.StartSession(user), Path: "/", Secure: true}})
 	}
 	get := func(path string) (*http.Response, string) {
 		t.Helper()

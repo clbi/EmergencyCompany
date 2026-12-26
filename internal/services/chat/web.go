@@ -49,6 +49,7 @@ type server struct {
 	push      *pusher // nil: no notifications when the page is closed
 	log       *slog.Logger
 	heartbeat time.Duration
+	limit     *limiter
 
 	syncMu sync.Mutex
 }
@@ -57,28 +58,28 @@ func newServer(company string, st *store, dir directory, oidc *oidcclient.Client
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	s := &server{company: company, st: st, dir: dir, hub: newHub(), auth: weblogin.New(oidc, nil, cookie, log), log: log, heartbeat: heartbeat}
+	s := &server{company: company, st: st, dir: dir, hub: newHub(), auth: weblogin.New(oidc, nil, cookie, log), log: log, heartbeat: heartbeat, limit: newLimiter()}
 	s.auth.KeepSessions(sessions{st, s}, sessionTTL)
 	return s
 }
 
-// sessions is the store's sessions. Someone who has just got an account may
-// sign in before it has been read from the directory.
+// sessions is the store's sessions. The directory is read at each sign-in:
+// the account may be new, and the user name may have been someone else's until
+// just now, whose messages the new person must not see.
 type sessions struct {
 	*store
 	s *server
 }
 
 func (x sessions) SaveSession(id, uid string, expires time.Time) error {
-	active := func() bool { p, err := x.Person(uid); return err == nil && p.Active }
-	if !active() {
-		if err := x.s.sync(); err != nil {
-			return err
+	failed := x.s.sync()
+	if p, err := x.Person(uid); err != nil || !p.Active {
+		if failed != nil {
+			return failed
 		}
-		if !active() {
-			return errors.New("the account is not in the directory, or is disabled")
-		}
+		return errors.New("the account is not in the directory, or is disabled")
 	}
+	// Someone the chat already knows can sign in while the directory is down.
 	return x.store.SaveSession(id, uid, expires)
 }
 
@@ -156,26 +157,53 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /manifest.webmanifest", s.manifest)
 	mux.HandleFunc("GET /api/events", s.auth.API(s.events))
 	mux.HandleFunc("GET /api/state", s.auth.API(s.state))
-	mux.HandleFunc("POST /api/channels", s.auth.API(s.createChannel))
-	mux.HandleFunc("PUT /api/channels/{id}", s.auth.API(s.updateChannel))
-	mux.HandleFunc("POST /api/channels/{id}/members", s.auth.API(s.addMembers))
-	mux.HandleFunc("DELETE /api/channels/{id}/members/{uid}", s.auth.API(s.removeMember))
-	mux.HandleFunc("POST /api/channels/{id}/read", s.auth.API(s.read))
+	mux.HandleFunc("POST /api/channels", s.change(s.createChannel))
+	mux.HandleFunc("PUT /api/channels/{id}", s.change(s.updateChannel))
+	mux.HandleFunc("POST /api/channels/{id}/members", s.change(s.addMembers))
+	mux.HandleFunc("DELETE /api/channels/{id}/members/{uid}", s.change(s.removeMember))
+	mux.HandleFunc("POST /api/channels/{id}/read", s.change(s.read))
 	mux.HandleFunc("GET /api/channels/{id}/messages", s.auth.API(s.messages))
-	mux.HandleFunc("POST /api/channels/{id}/messages", s.auth.API(s.post))
-	mux.HandleFunc("PUT /api/messages/{id}", s.auth.API(s.edit))
-	mux.HandleFunc("DELETE /api/messages/{id}", s.auth.API(s.delete))
-	mux.HandleFunc("PUT /api/messages/{id}/reactions", s.auth.API(s.react))
+	mux.HandleFunc("POST /api/channels/{id}/messages", s.change(s.post))
+	mux.HandleFunc("PUT /api/messages/{id}", s.change(s.edit))
+	mux.HandleFunc("DELETE /api/messages/{id}", s.change(s.delete))
+	mux.HandleFunc("PUT /api/messages/{id}/reactions", s.change(s.react))
 	mux.HandleFunc("GET /api/push", s.auth.API(s.pushKey))
-	mux.HandleFunc("PUT /api/push", s.auth.API(s.subscribePush))
-	mux.HandleFunc("DELETE /api/push", s.auth.API(s.unsubscribePush))
-	mux.HandleFunc("POST /api/push/test", s.auth.API(s.testPush))
-	mux.HandleFunc("POST /api/files", s.auth.API(s.upload))
-	mux.HandleFunc("DELETE /api/files/{id}", s.auth.API(s.dropFile))
+	mux.HandleFunc("PUT /api/push", s.change(s.subscribePush))
+	mux.HandleFunc("DELETE /api/push", s.change(s.unsubscribePush))
+	mux.HandleFunc("POST /api/push/test", s.change(s.testPush))
+	mux.HandleFunc("POST /api/files", s.change(s.upload))
+	mux.HandleFunc("DELETE /api/files/{id}", s.change(s.dropFile))
+	mux.HandleFunc("DELETE /api/sessions", s.change(s.signOutEverywhere))
 	mux.HandleFunc("GET /files/{id}", s.auth.Page(s.file))
-	mux.HandleFunc("POST /api/search", s.auth.API(s.search))
-	mux.HandleFunc("POST /api/direct", s.auth.API(s.direct))
+	mux.HandleFunc("POST /api/search", s.change(s.search))
+	mux.HandleFunc("POST /api/direct", s.change(s.direct))
 	return mux
+}
+
+// change is for the requests that change something, or are as heavy.
+func (s *server) change(fn func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return s.auth.API(func(w http.ResponseWriter, r *http.Request, uid string) {
+		if !s.limit.allow(uid) {
+			w.Header().Set("Retry-After", "5")
+			weblogin.WriteJSON(w, http.StatusTooManyRequests, map[string]string{"error": "That was too much at once. Wait a few seconds and try again."})
+			return
+		}
+		fn(w, r, uid)
+	})
+}
+
+// signOutEverywhere ends the person's sessions on all devices, for example
+// when a phone has been lost. The sessions are long, and a new passkey or
+// password does not end them.
+func (s *server) signOutEverywhere(w http.ResponseWriter, r *http.Request, uid string) {
+	if err := s.st.DeleteSessions(uid); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.hub.drop(uid)
+	s.auth.End(w, r)
+	s.log.Info("signed out on all devices", "user", uid)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func asset(w http.ResponseWriter, r *http.Request) {

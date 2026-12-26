@@ -634,7 +634,13 @@ $("#info").onclick = details;
 $("#join").onclick = async () => {
   try { await call("POST", `/api/channels/${current}/members`, { members: [me.uid] }); await loadState(); } catch (e) { fail(e); }
 };
-$("#logout").onclick = async () => { await notify.turnOff().catch(() => {}); await call("POST", "/logout").catch(() => {}); location.href = "/"; };
+$("#logout").onclick = () => show($("#signout"), async (v) => {
+  // First, since what follows ends the session that turnOff needs.
+  await notify.turnOff().catch(() => {});
+  if (v === "all") await call("DELETE", "/api/sessions");
+  else await call("POST", "/logout").catch(() => {});
+  location.href = "/";
+});
 // The latest message stays in view when the field below grows.
 let stuck = true;
 $("#log").onscroll = () => { stuck = atBottom(); if (stuck) markRead(); };

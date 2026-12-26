@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite" // the database driver
@@ -120,6 +121,10 @@ type store struct {
 	now     func() time.Time
 	files   string // the directory with the files
 	minFree uint64
+
+	mu      sync.Mutex
+	coming  map[string]int // how many files each person is uploading now
+	claimed uint64         // the room on the disk that those files need
 }
 
 func openStore(path string) (*store, error) {
@@ -142,7 +147,7 @@ func openStore(path string) (*store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &store{db: db, now: time.Now, files: filepath.Join(filepath.Dir(path), "files"), minFree: minFree}
+	s := &store{db: db, now: time.Now, files: filepath.Join(filepath.Dir(path), "files"), minFree: minFree, coming: map[string]int{}}
 	if err := s.migrate(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("the chat's database: %w", err)
@@ -346,14 +351,13 @@ func (s *store) syncChannels(tx *sql.Tx, want []managed) (changed bool, err erro
 		return err
 	}
 	type row struct {
-		id       int64
-		key      string
-		archived bool
+		id  int64
+		key string
 	}
-	rows, err := tx.Query("SELECT id, key, archived FROM channels WHERE kind IN (?, ?, ?)", kindAll, kindInfo, kindGroup)
+	rows, err := tx.Query("SELECT id, key FROM channels WHERE kind IN (?, ?, ?) AND key IS NOT NULL", kindAll, kindInfo, kindGroup)
 	have, err := collect(rows, err, func(r *sql.Rows) (row, error) {
 		var v row
-		err := r.Scan(&v.id, &v.key, &v.archived)
+		err := r.Scan(&v.id, &v.key)
 		return v, err
 	})
 	if err != nil {
@@ -364,20 +368,14 @@ func (s *store) syncChannels(tx *sql.Tx, want []managed) (changed bool, err erro
 		wanted[w.key] = true
 		i := slices.IndexFunc(have, func(r row) bool { return r.key == w.key })
 		var id int64
-		switch {
-		case i < 0:
+		if i < 0 {
 			if err := exec("INSERT INTO channels (kind, name, key, created) VALUES (?, ?, ?, ?)", w.kind, w.name, w.key, s.now().UnixMilli()); err != nil {
 				return changed, err
 			}
 			if err := tx.QueryRow("SELECT id FROM channels WHERE key = ?", w.key).Scan(&id); err != nil {
 				return changed, err
 			}
-		case have[i].archived:
-			id = have[i].id
-			if err := exec("UPDATE channels SET archived = 0 WHERE id = ?", id); err != nil {
-				return changed, err
-			}
-		default:
+		} else {
 			id = have[i].id
 		}
 		now, err := members(tx, id)
@@ -404,10 +402,12 @@ func (s *store) syncChannels(tx *sql.Tx, want []managed) (changed bool, err erro
 		}
 	}
 	// The channel of a group that is gone can still be read by those who were
-	// in it, except the ones who have left the company.
+	// in it, except the ones who have left the company. A new group with the
+	// same name gets a channel of its own: its members may be others, and must
+	// not see what was written in the earlier one.
 	for _, r := range have {
-		if !wanted[r.key] && !r.archived {
-			if err := exec("UPDATE channels SET archived = 1 WHERE id = ?", r.id); err != nil {
+		if !wanted[r.key] {
+			if err := exec("UPDATE channels SET archived = 1, key = NULL WHERE id = ?", r.id); err != nil {
 				return changed, err
 			}
 		}
@@ -436,6 +436,12 @@ func (s *store) Session(id string) (string, error) {
 		return "", nil
 	}
 	return uid, err
+}
+
+// DeleteSessions ends all of someone's sessions.
+func (s *store) DeleteSessions(uid string) error {
+	_, err := s.db.Exec("DELETE FROM sessions WHERE uid = ?", uid)
+	return err
 }
 
 // DeleteSession ends a session.

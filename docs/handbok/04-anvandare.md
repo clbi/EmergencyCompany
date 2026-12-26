@@ -37,6 +37,10 @@ Do it yourself first: add yourself to `admins`, sign in at `https://id.<domain>`
 
 The computer or phone must trust the company CA, otherwise the browser shows certificate warnings. The company's managed computers and phones with a phone profile already do. For other devices, open `http://klient.<domain>` (HTTP, not HTTPS) on the device while it is on the company network and follow the steps for iPhone, Android, Windows, Mac or Linux. The page shows the certificate's fingerprint; compare it with the one on the Plan page under *Install the company CA on phones and other devices*.
 
+### A lost phone or computer
+
+The chat stays signed in for 30 days on each device, also after a new password or passkey. The person signs in on another device, presses **Sign out** in the chat and chooses **On all devices**, and removes the lost device's passkey at `https://id.<domain>/konto`. If they have no other device, disable the account on the Users page and enable it again after five minutes; that ends the chat's sessions too.
+
 ## The intranet
 
 `https://intranet.<domain>` is the page to show the staff first. Everyone in the directory can sign in there. It explains the services and how to use them, and has a contact list with everyone's role, phone number, email and chat name.
