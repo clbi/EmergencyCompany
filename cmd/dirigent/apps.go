@@ -252,6 +252,9 @@ func (env *Env) appsStep(ctx context.Context, sc *plan.StepContext) error {
 	slices.SortStableFunc(order, func(a, b company.App) int { return cmp.Compare(min(a.Port, 1), min(b.Port, 1)) })
 	for try := range 3 {
 		if try > 0 {
+			// The others may be running without the one they need, and a new
+			// attempt can take minutes, so say what is wrong already now.
+			sc.Progress(0.2, "trying again: "+appErrors(errs).Error())
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -264,6 +267,8 @@ func (env *Env) appsStep(ctx context.Context, sc *plan.StepContext) error {
 			}
 			if errs[a.Name] = deploy(a); errs[a.Name] == nil {
 				delete(errs, a.Name)
+			} else {
+				sc.Log.Warn("own app not started", "app", a.Name, "attempt", try+1, "error", errs[a.Name])
 			}
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -292,11 +297,7 @@ func (env *Env) appsStep(ctx context.Context, sc *plan.StepContext) error {
 		}
 	}
 	if len(errs) > 0 {
-		var lines []error
-		for _, n := range slices.Sorted(maps.Keys(errs)) {
-			lines = append(lines, fmt.Errorf("%s: %w", n, errs[n]))
-		}
-		return errors.Join(lines...)
+		return appErrors(errs)
 	}
 	if len(apps) == 0 {
 		sc.Progress(1, "no own apps; add them on the Apps page")
@@ -312,6 +313,15 @@ func (env *Env) appsStep(ctx context.Context, sc *plan.StepContext) error {
 	}
 	sc.Progress(1, "running: "+strings.Join(names, ", "))
 	return nil
+}
+
+// appErrors says what is wrong with each app, one line per app.
+func appErrors(errs map[string]error) error {
+	var lines []error
+	for _, n := range slices.Sorted(maps.Keys(errs)) {
+		lines = append(lines, fmt.Errorf("%s: %w", n, errs[n]))
+	}
+	return errors.Join(lines...)
 }
 
 // removeApps removes the apps that are no longer in the file from the hosts.
