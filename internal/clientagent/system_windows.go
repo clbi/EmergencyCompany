@@ -4,14 +4,17 @@ package clientagent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/clbi/emergencycompany/internal/clientapi"
@@ -126,6 +129,88 @@ func (Windows) Install(ctx context.Context, file string, args []string) error {
 			return nil
 		}
 		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// uninstallKey is where Windows lists the installed programs.
+const uninstallKey = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`
+
+// msiProducts gives the product codes of the programs with exactly this name
+// that Windows Installer has installed for all users.
+func msiProducts(name string) ([]string, error) {
+	var codes []string
+	for _, view := range []uint32{registry.WOW64_64KEY, registry.WOW64_32KEY} {
+		root, err := registry.OpenKey(registry.LOCAL_MACHINE, uninstallKey, registry.ENUMERATE_SUB_KEYS|view)
+		if errors.Is(err, registry.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		subs, err := root.ReadSubKeyNames(-1)
+		_ = root.Close()
+		if err != nil {
+			return nil, err
+		}
+		for _, code := range subs {
+			if !productCode.MatchString(code) || slices.Contains(codes, code) {
+				continue
+			}
+			k, err := registry.OpenKey(registry.LOCAL_MACHINE, uninstallKey+`\`+code, registry.QUERY_VALUE|view)
+			if err != nil {
+				continue // removed in the meantime
+			}
+			msi, _, _ := k.GetIntegerValue("WindowsInstaller")
+			if msi == 1 && strings.EqualFold(regString(k, "DisplayName"), name) {
+				codes = append(codes, code)
+			}
+			_ = k.Close()
+		}
+	}
+	return codes, nil
+}
+
+// Remove implements Remover with msiexec.
+func (Windows) Remove(ctx context.Context, r clientapi.Removal) (bool, error) {
+	if r.MSI == "" {
+		return false, nil
+	}
+	codes, err := msiProducts(r.MSI)
+	if err != nil {
+		return false, err
+	}
+	for _, code := range codes {
+		out, err := exec.CommandContext(ctx, "msiexec.exe", "/x", code, "/qn", "/norestart").CombinedOutput()
+		if err != nil {
+			// 3010 means that it was removed but requires a restart, and 1605
+			// that it was not installed any more.
+			var ee *exec.ExitError
+			if errors.As(err, &ee) && (ee.ExitCode() == 3010 || ee.ExitCode() == 1605) {
+				continue
+			}
+			return false, fmt.Errorf("msiexec: %v: %s", err, strings.TrimSpace(string(out)))
+		}
+	}
+	return len(codes) > 0, nil
+}
+
+// Configure implements Configurer: shortcuts on everyone's desktop and in the
+// Start menu.
+func (Windows) Configure(_ context.Context, in clientapi.Instructions) []error {
+	if len(in.Shortcuts) == 0 {
+		return nil
+	}
+	var dirs []string
+	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_PublicDesktop, windows.FOLDERID_CommonPrograms} {
+		dir, err := windows.KnownFolderPath(id, 0)
+		if err != nil {
+			return []error{fmt.Errorf("shortcuts: %w", err)}
+		}
+		dirs = append(dirs, dir)
+	}
+	if err := writeShortcuts(dirs, ".url", urlFile, in.Shortcuts); err != nil {
+		return []error{fmt.Errorf("shortcuts: %w", err)}
 	}
 	return nil
 }
