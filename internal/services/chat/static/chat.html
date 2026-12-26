@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>{{.Company}} – chat</title>
+<link rel="stylesheet" href="/static/chat.css">
+<script type="module" src="/static/chat.js"></script>
+</head>
+<body>
+<aside id="side" aria-label="Channels">
+  <header><h1>{{.Company}}</h1></header>
+  <nav id="channels"></nav>
+  <footer><span id="me"></span><button id="logout" class="ghost" type="button">Sign out</button></footer>
+</aside>
+<main>
+  <header>
+    <button id="menu" class="ghost" type="button" aria-label="Show channels" aria-controls="side">☰</button>
+    <div id="title"><h2></h2><p></p></div>
+    <button id="info" class="ghost" type="button" hidden>Details</button>
+  </header>
+  <p id="offline" role="status" hidden>No connection to the chat. Trying again…</p>
+  <div id="log" role="log" aria-label="Messages" tabindex="0"></div>
+  <p id="msg" class="err" role="alert"></p>
+  <form id="compose">
+    <div id="context" hidden><span></span><button type="button" class="ghost">Cancel</button></div>
+    <div class="row">
+      <textarea id="text" rows="1" aria-label="Message" maxlength="10000"></textarea>
+      <button id="send">Send</button>
+    </div>
+  </form>
+  <div id="readonly" hidden><span></span> <button id="join" type="button">Join the channel</button></div>
+</main>
+
+<dialog id="new-channel"><form method="dialog">
+  <h2>New channel</h2>
+  <label>Name <input name="name" required maxlength="60" autocomplete="off"></label>
+  <label>What it is for <input name="topic" maxlength="250" autocomplete="off"></label>
+  <fieldset><legend>Who can see it</legend>
+    <label class="choice"><input type="radio" name="kind" value="open" checked> Everyone in the company. Anyone may join.</label>
+    <label class="choice"><input type="radio" name="kind" value="private"> Only the people who are invited.</label>
+  </fieldset>
+  <div class="people"></div>
+  <p class="err" role="alert"></p>
+  <div class="buttons"><button value="cancel" class="ghost" formnovalidate>Cancel</button><button value="ok">Create</button></div>
+</form></dialog>
+
+<dialog id="new-direct"><form method="dialog">
+  <h2>New message</h2>
+  <div class="people"></div>
+  <p class="err" role="alert"></p>
+  <div class="buttons"><button value="cancel" class="ghost" formnovalidate>Cancel</button><button value="ok">Open</button></div>
+</form></dialog>
+
+<dialog id="details"><form method="dialog">
+  <h2></h2>
+  <p class="about"></p>
+  <div class="manage">
+    <label>Name <input name="name" maxlength="60" autocomplete="off"></label>
+    <label>What it is for <input name="topic" maxlength="250" autocomplete="off"></label>
+    <button value="save">Save</button>
+  </div>
+  <h3>Members</h3>
+  <ul class="members"></ul>
+  <div class="invite"><h3>Add people</h3><div class="people"></div><button value="add">Add</button></div>
+  <p class="err" role="alert"></p>
+  <div class="buttons"><button value="archive" class="danger">Archive the channel</button><button value="leave" class="ghost">Leave the channel</button><button value="cancel">Close</button></div>
+</form></dialog>
+</body>
+</html>

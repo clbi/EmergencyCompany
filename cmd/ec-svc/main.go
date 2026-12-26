@@ -7,6 +7,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/appproxy"
 	"github.com/clbi/emergencycompany/internal/services/backupstore"
 	"github.com/clbi/emergencycompany/internal/services/cccp"
+	"github.com/clbi/emergencycompany/internal/services/chat"
 	"github.com/clbi/emergencycompany/internal/services/clientmgmt"
 	"github.com/clbi/emergencycompany/internal/services/dhcp"
 	"github.com/clbi/emergencycompany/internal/services/dns"
@@ -36,6 +37,7 @@ var services = []svc.Service{
 	appproxy.Service,
 	backupstore.Service,
 	cccp.Service,
+	chat.Service,
 	dhcp.Service,
 	dns.Service,
 	fileserver.Service,
