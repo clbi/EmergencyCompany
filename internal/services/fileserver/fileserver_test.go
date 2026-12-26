@@ -77,7 +77,7 @@ func TestFiles(t *testing.T) {
 	if strings.Contains(pw, "gammal") {
 		t.Error("old directory accounts should be rewritten, not kept")
 	}
-	if !strings.Contains(pw, "nobody:x:65534") || !strings.Contains(pw, "anna:x:10001:10000:Anna Ek:/data/utdelningar/hem/anna:/usr/sbin/nologin\n") ||
+	if !strings.Contains(pw, "nobody:x:65534") || !strings.Contains(pw, "anna:x:10001:10000:Anna Ek:/data/utdelningar/hem/anna-10001:/usr/sbin/nologin\n") ||
 		!strings.Contains(pw, "bo:x:10002:10000:Bo  Berg:") {
 		t.Errorf("passwd:\n%s", pw)
 	}
@@ -105,7 +105,7 @@ func TestFiles(t *testing.T) {
 		"passdb backend = smbpasswd:/data/samba/smbpasswd",
 		"server role = standalone server",
 		"[gemensam]\ncomment = Shared files for everyone\npath = /data/utdelningar/gemensam\nvalid users = @personal",
-		"path = /data/utdelningar/hem/%U\nvalid users = %U",
+		"path = %H\nvalid users = %U",
 		"[ekonomi]\ncomment = Files for the group ekonomi\npath = /data/utdelningar/ekonomi\nvalid users = @ekonomi\nforce group = ekonomi",
 		"full_audit:prefix = %u|%I|%S",
 	} {
@@ -138,7 +138,7 @@ func TestSyncOnce(t *testing.T) {
 	if err := s.syncOnce(ctx, fetch); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{"gemensam", "ekonomi", "admins", "hem/anna", "hem/cia"} {
+	for _, d := range []string{"gemensam", "ekonomi", "admins", "hem/anna-10001", "hem/cia-10003"} {
 		if _, err := os.Stat(filepath.Join(l.shares(), d)); err != nil {
 			t.Errorf("the directory %s: %v", d, err)
 		}
@@ -180,6 +180,31 @@ func TestSyncOnce(t *testing.T) {
 	}
 	if strings.Count(logs.String(), "cannot sign in to the file server") != 1 {
 		t.Errorf("a missing hash should be logged once:\n%s", logs.String())
+	}
+
+	// Somebody else gets the username of a person who left: a new, empty home
+	// directory, and the earlier one is left as it was.
+	old := filepath.Join(l.shares(), "hem", "anna-10001")
+	if err := os.WriteFile(filepath.Join(old, "lon.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := data.Users[0]
+	data.Users[0].UIDNumber = 10009
+	if err := s.syncOnce(ctx, fetch); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := os.ReadDir(filepath.Join(l.shares(), "hem", "anna-10009")); err != nil || len(files) != 0 {
+		t.Errorf("the new home directory should be empty: %v %v", files, err)
+	}
+	if _, err := os.Stat(filepath.Join(old, "lon.txt")); err != nil {
+		t.Errorf("the files of the person who left: %v", err)
+	}
+	if pw, _ := os.ReadFile(filepath.Join(l.Etc, "passwd")); !strings.Contains(string(pw), "/hem/anna-10009:") || strings.Contains(string(pw), "anna-10001") {
+		t.Errorf("passwd after the change of person:\n%s", pw)
+	}
+	data.Users[0] = before
+	if err := s.syncOnce(ctx, fetch); err != nil {
+		t.Fatal(err)
 	}
 
 	// Restart without the directory: the latest sync is used.
