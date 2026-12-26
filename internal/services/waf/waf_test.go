@@ -246,6 +246,8 @@ func TestWithRealWAF(t *testing.T) {
 		{"a password that looks like one", "POST", "https://id.contoso.se/login", form, strings.NewReader("username=anna&password=" + q), nil, 200},
 		{"a chat message about SQL", "POST", "https://chatt.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(js), nil, 200},
 		{"the same in another field", "POST", "https://chatt.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(strings.Replace(js, "text", "replyTo", 1)), nil, 403},
+		{"a phone that turns on notifications", "PUT", "https://chatt.contoso.se/api/push", "application/json", strings.NewReader(`{"endpoint":"https://fcm.googleapis.com/fcm/send/dGVzdA:APA91bExample_-x","keys":{"p256dh":"BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM","auth":"tBHItJI5svbpez7KI4CCXg"}}`), nil, 200},
+		{"a reaction", "PUT", "https://chatt.contoso.se/api/messages/1/reactions", "application/json", strings.NewReader(`{"emoji":"👍🏽","on":true}`), nil, 200},
 		{"a large file", "POST", "https://chatt.contoso.se/api/files", "multipart/form-data; boundary=x",
 			io.MultiReader(strings.NewReader("--x\r\nContent-Disposition: form-data; name=\"files\"; filename=\"a.bin\"\r\n\r\n"), bytes.NewReader(make([]byte, 30<<20)), strings.NewReader("\r\n--x--\r\n")), nil, 200},
 		{"git with packed requests", "POST", "https://git.contoso.se/org/repo.git/git-upload-pack", "application/x-git-upload-pack-request", &packed, []string{"Content-Encoding", "gzip"}, 200},
