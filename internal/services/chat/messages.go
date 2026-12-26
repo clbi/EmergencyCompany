@@ -29,6 +29,9 @@ type Message struct {
 	// ReplyTo is the message this one answers.
 	ReplyTo *Quote `json:"replyTo,omitempty"`
 	Files   []File `json:"files,omitempty"`
+	// Mentions are the user names of those the text mentions.
+	Mentions  []string   `json:"mentions,omitempty"`
+	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
 // Quote is the beginning of the message that is answered.
@@ -56,6 +59,17 @@ func scanMessage(row interface{ Scan(...any) error }) (Message, error) {
 	return m, err
 }
 
+// addDetails fills in what is kept in other tables.
+func addDetails(q querier, ms []Message) error {
+	if err := addMentions(q, ms); err != nil {
+		return err
+	}
+	if err := addReactions(q, ms); err != nil {
+		return err
+	}
+	return withFiles(q, ms)
+}
+
 // message returns a message in a channel that uid may see, and the channel.
 func message(q querier, uid string, id int64) (Message, Channel, error) {
 	m, c, err := messageIn(q, uid, id)
@@ -63,11 +77,11 @@ func message(q querier, uid string, id int64) (Message, Channel, error) {
 		return m, c, err
 	}
 	ms := []Message{m}
-	err = withFiles(q, ms)
+	err = addDetails(q, ms)
 	return ms[0], c, err
 }
 
-// messageIn is message without the files.
+// messageIn is message without what is kept in other tables.
 func messageIn(q querier, uid string, id int64) (Message, Channel, error) {
 	m, err := scanMessage(q.QueryRow(messageColumns+"WHERE m.id = ?", quoteLen, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -118,7 +132,7 @@ func (s *store) Messages(uid string, id, before, after int64) (p Page, err error
 			}
 		}
 		p.Messages = ms
-		return withFiles(tx, ms)
+		return addDetails(tx, ms)
 	})
 	return p, err
 }
@@ -198,6 +212,9 @@ func (s *store) Post(uid string, id int64, text string, replyTo int64, files []s
 			return err
 		}
 		isNew = true
+		if err := saveMentions(tx, Message{ID: mid, Author: uid, Text: text}, c); err != nil {
+			return err
+		}
 		m, _, err = message(tx, uid, mid)
 		return err
 	})
@@ -220,6 +237,10 @@ func (s *store) Edit(uid string, id int64, text string) (m Message, c Channel, e
 			return errEmpty
 		}
 		if _, err := tx.Exec("UPDATE messages SET text = ?, edited = ? WHERE id = ?", text, s.now().UnixMilli(), id); err != nil {
+			return err
+		}
+		m.Text = text
+		if err := saveMentions(tx, m, c); err != nil {
 			return err
 		}
 		if err := index(tx, id); err != nil {
@@ -248,6 +269,11 @@ func (s *store) Delete(uid string, id int64) (m Message, c Channel, err error) {
 		}
 		if _, err := tx.Exec("UPDATE messages SET text = '', deleted = 1 WHERE id = ?", id); err != nil {
 			return err
+		}
+		for _, table := range []string{"mentions", "reactions"} {
+			if _, err := tx.Exec("DELETE FROM "+table+" WHERE message = ?", id); err != nil {
+				return err
+			}
 		}
 		if files, err = dropFiles(tx, id); err != nil {
 			return err

@@ -25,6 +25,8 @@ input:not([type=checkbox], [type=radio]), textarea { font:inherit; width:100%; p
 #side li a:hover { background:var(--line); }
 #side li a[aria-current] { background:color-mix(in srgb, var(--accent) 18%, Canvas); }
 #side li a:has(.count) { font-weight:600; }
+#side footer #me { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.count:empty { display:none; }
 .count { background:#0969da; color:white; border-radius:1rem; padding:0 .5rem; font-size:.8rem; }
 #side footer { display:flex; justify-content:space-between; align-items:center; padding:.5rem 1rem; border-top:1px solid var(--line); font-size:.9rem; }
 
@@ -51,10 +53,23 @@ code { font:.9em ui-monospace, monospace; } .text :not(pre) > code { background:
 blockquote { margin:.2rem 0; padding:.1rem .7rem; border-left:3px solid var(--line); color:var(--muted); font-size:.9rem; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
 .actions { position:absolute; right:.5rem; top:-.9rem; display:none; background:Canvas; border:1px solid var(--line); border-radius:.4rem; }
 .actions button { padding:.15rem .6rem; font-size:.85rem; }
-.message:hover .actions, .message:focus-within .actions { display:flex; }
+.message:has(:focus-visible) .actions, .message.active .actions, .message.picking .actions { display:flex; }
+@media (hover:hover) { .message:hover .actions { display:flex; } }
+.actions .emoji { padding:.15rem .35rem; font-size:1.2rem; border-radius:.4rem; }
+.actions .emoji:hover, .emoji[aria-pressed=true] { background:var(--line); }
+.reactions { display:flex; flex-wrap:wrap; gap:.3rem; margin:.25rem 0; }
+.reactions button { padding:.05rem .5rem; font-size:.9rem; border-radius:1rem; border-color:var(--line); background:var(--soft); color:inherit; opacity:1; }
+.reactions button:disabled { cursor:default; }
+.reactions [aria-pressed=true] { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 18%, Canvas); }
+.mention { color:var(--accent); font-weight:600; } .mention.me { background:color-mix(in srgb, #bf8700 30%, Canvas); color:inherit; border-radius:.25rem; padding:0 .2rem; }
+.message.to-me { box-shadow:inset 3px 0 #bf8700; }
+#ask { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .6rem; padding:.5rem 1rem; background:var(--soft); border-bottom:1px solid var(--line); font-size:.9rem; } #ask span { flex:1 1 14rem; }
+#suggest { position:absolute; left:1rem; right:1rem; bottom:100%; max-width:26rem; max-height:min(16rem, 40dvh); overflow-y:auto; background:Canvas; border:1px solid var(--line); border-radius:.5rem; box-shadow:0 .3rem 1.2rem rgb(0 0 0 / .2); padding:.3rem; }
+#suggest div { padding:.4rem .6rem; border-radius:.35rem; cursor:pointer; } #suggest [aria-selected=true] { background:color-mix(in srgb, var(--accent) 18%, Canvas); }
 #msg { padding:.3rem 1rem; }
 #compose, #readonly { padding:.6rem 1rem 1rem; }
 #readonly { color:var(--muted); border-top:1px solid var(--line); }
+#compose { position:relative; }
 #compose .row { display:flex; gap:.6rem; align-items:flex-end; }
 textarea { resize:none; min-height:2.6rem; }
 #context { display:flex; justify-content:space-between; align-items:center; font-size:.9rem; color:var(--muted); }
@@ -91,10 +106,24 @@ fieldset { border:0; padding:0; margin:0; } legend { padding:0; }
 #picture img { max-width:100%; max-height:calc(100dvh - 8rem); justify-self:center; }
 #picture .buttons { align-items:center; } #picture .name { flex:1; min-width:0; overflow-wrap:anywhere; }
 
-@media (hover:none) { .message:focus-within .actions, .message:hover .actions { display:flex; } }
+@media (hover:none) {
+  #side li a { min-height:2.75rem; }
+  .actions button { padding:.45rem .7rem; } .actions .emoji { padding:.3rem; }
+  .reactions button { padding:.25rem .7rem; }
+  #suggest div { padding:.7rem .6rem; }
+}
+/* The parts of a phone's screen that the camera and the home bar cover. */
+body { padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+main > header, #side header { padding-top:calc(.6rem + env(safe-area-inset-top)); }
+#compose, #readonly { padding-bottom:calc(1rem + env(safe-area-inset-bottom)); }
+#side footer { padding-bottom:calc(.5rem + env(safe-area-inset-bottom)); }
 @media (max-width:48rem) {
   body { grid-template-columns:minmax(0, 1fr); }
   #menu { display:block; }
+  main > header { padding-left:.4rem; padding-right:.4rem; gap:.3rem; }
+  #log { padding:.7rem .4rem; }
+  .actions { max-width:100%; flex-wrap:wrap; }
+  #ask span { flex-basis:100%; }
   #side { display:none; position:fixed; inset:0 20% 0 0; z-index:1; box-shadow:0 0 3rem rgb(0 0 0 / .4); background:color-mix(in srgb, CanvasText 5%, Canvas); }
   .menu #side { display:flex; }
 }
