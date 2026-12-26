@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -442,5 +443,49 @@ func TestMailAddresses(t *testing.T) {
 		if got[k] != want {
 			t.Errorf("%s: %q, want %q", k, got[k], want)
 		}
+	}
+}
+
+// Other services recognise an account by its number, so a number must not come
+// back when the newest account or group has been removed, also after a restart.
+func TestNumbersAreNeverReused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "k.json")
+	d, err := OpenDirectory(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := func() int {
+		u, err := d.PutUser(User{UID: "anna", GivenName: "Anna", Surname: "S"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.UIDNumber
+	}
+	group := func() int {
+		g, err := d.PutGroup(Group{CN: "ekonomi"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g.GIDNumber
+	}
+	u, g := user(), group()
+	if u != firstUIDNumber || g != firstGIDNumber {
+		t.Fatalf("first numbers: %d %d", u, g)
+	}
+	if user() != u || group() != g {
+		t.Fatal("an update changed the number")
+	}
+	for range 2 {
+		if err := errors.Join(d.DeleteUser("anna"), d.DeleteGroup("ekonomi")); err != nil {
+			t.Fatal(err)
+		}
+		if d, err = OpenDirectory(path); err != nil {
+			t.Fatal(err)
+		}
+		nu, ng := user(), group()
+		if nu <= u || ng <= g {
+			t.Fatalf("numbers reused: %d after %d, %d after %d", nu, u, ng, g)
+		}
+		u, g = nu, ng
 	}
 }

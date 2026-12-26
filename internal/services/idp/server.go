@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-webauthn/webauthn/webauthn"
 )
@@ -83,7 +84,7 @@ func NewServer(cfg Config, dir Directory, dataDir string, log *slog.Logger) (*Se
 	if err != nil {
 		return nil, err
 	}
-	s.saml = &samlIdP{cert: cert, key: keys.key, sps: map[string]SAMLServiceProvider{}, pending: map[string]samlPending{}}
+	s.saml = &samlIdP{cert: cert, key: keys.key, sps: map[string]SAMLServiceProvider{}}
 	for _, sp := range cfg.SAML {
 		s.saml.sps[sp.EntityID] = sp
 	}
@@ -162,6 +163,10 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	if c.GitLab && !hasScope(req.Scope, "openid") {
 		req.Scope = "openid profile email groups"
 	}
+	if len(req.RedirectURI)+len(req.State)+len(req.Nonce)+len(req.Scope)+len(req.CodeChallenge) > maxRequest || !utf8.ValidString(req.State+req.Nonce) {
+		s.message(w, http.StatusBadRequest, "Invalid request", "The app sent too much, or something that is not text, with the sign-in.")
+		return
+	}
 	switch {
 	case q.Get("response_type") != "code":
 		s.redirectError(w, r, req, "unsupported_response_type", "only response_type=code is supported")
@@ -177,12 +182,20 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
-	if ck, err := r.Cookie(sessionCookie); err == nil && q.Get("prompt") != "login" {
-		if ss, ok := s.store.session(ck.Value, now); ok {
-			if s.mustEnroll(ss.Identity.UID) {
-				s.enrollPage(w, req, true)
-				return
-			}
+	if q.Get("prompt") != "login" {
+		ss, ok, err := s.currentSession(r)
+		switch {
+		case err != nil && q.Get("prompt") == "none":
+			s.log.Error("the directory is not responding", "error", err)
+			s.redirectError(w, r, req, "temporarily_unavailable", "the directory is not responding")
+			return
+		case err != nil:
+			s.directoryDown(w, err)
+			return
+		case ok && s.mustEnroll(ss.Identity):
+			s.enrollPage(w, req, true)
+			return
+		case ok:
 			s.finish(w, r, req, ss.Identity, ss.AuthTime)
 			return
 		}
@@ -191,7 +204,40 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		s.redirectError(w, r, req, "login_required", "the user is not signed in")
 		return
 	}
-	s.loginPage(w, http.StatusOK, s.store.putRequest(req, now), c, q.Get("login_hint"), "")
+	s.loginPage(w, http.StatusOK, s.store.sealRequest(req, now), c, q.Get("login_hint"), "")
+}
+
+// currentSession is the browser's session. The directory is asked each time, so
+// that a session ends when the account is removed or disabled, also if someone
+// else gets the same username, and so that the groups are the current ones. An
+// error means that the directory does not answer.
+func (s *Server) currentSession(r *http.Request) (session, bool, error) {
+	ck, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return session{}, false, nil
+	}
+	ss, ok := s.store.session(ck.Value, s.now())
+	if !ok {
+		return session{}, false, nil
+	}
+	id, err := s.dir.Lookup(ss.Identity.UID)
+	if errors.Is(err, ErrNoUser) || (err == nil && id.Number != ss.Identity.Number) {
+		s.store.deleteSession(ck.Value)
+		s.log.Warn("session ended, the account is removed or disabled", "user", ss.Identity.UID)
+		return session{}, false, nil
+	}
+	if err != nil {
+		return session{}, false, err
+	}
+	ss.Identity = id
+	return ss, true, nil
+}
+
+const directoryDownMsg = "The directory is not responding right now. Try again in a while."
+
+func (s *Server) directoryDown(w http.ResponseWriter, err error) {
+	s.log.Error("the directory is not responding", "error", err)
+	s.message(w, http.StatusServiceUnavailable, "Sign-in is not working right now", directoryDownMsg)
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, code int, reqID string, c Client, user, errMsg string) {
@@ -204,21 +250,29 @@ func (s *Server) loginPage(w http.ResponseWriter, code int, reqID string, c Clie
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
 	if err := r.ParseForm(); err != nil {
 		s.message(w, http.StatusBadRequest, "Invalid request", "Try signing in again from the app.")
 		return
 	}
 	now := s.now()
-	req, ok := s.store.takeRequest(r.PostFormValue("req"), now)
+	req, ok := s.store.openRequest(r.PostFormValue("req"), now)
 	if !ok {
 		s.message(w, http.StatusBadRequest, "The sign-in has expired", "Go back to the app and try again.")
 		return
 	}
 	c := s.appFor(req)
-	user := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
+	user, valid := username(r.PostFormValue("username"))
 	retry := func(code int, msg string) {
-		s.loginPage(w, code, s.store.putRequest(req, now), c, user, msg)
+		s.loginPage(w, code, s.store.sealRequest(req, now), c, user, msg)
+	}
+	if !valid {
+		if len(user) > 64 {
+			user = user[:64]
+		}
+		s.log.Warn("failed sign-in", "user", user, "app", c.ID)
+		retry(http.StatusUnauthorized, "Wrong username or password.")
+		return
 	}
 	if s.store.locked(user, now) {
 		retry(http.StatusTooManyRequests, "Too many failed attempts. Wait a few minutes and try again.")
@@ -233,11 +287,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.log.Error("the directory is not responding", "error", err)
-		retry(http.StatusServiceUnavailable, "The directory is not responding right now. Try again in a while.")
+		retry(http.StatusServiceUnavailable, directoryDownMsg)
 		return
 	}
 	s.store.succeed(user)
-	has := len(s.passkeys.list(id.UID)) > 0
+	has := len(s.passkeys.list(id)) > 0
 	if s.cfg.RequirePasskeys && has {
 		retry(http.StatusUnauthorized, "Sign in with your passkey instead of a password.")
 		return
@@ -258,15 +312,15 @@ func (s *Server) startSession(w http.ResponseWriter, id Identity, now time.Time,
 }
 
 // mustEnroll says whether the user must create a passkey before going on.
-func (s *Server) mustEnroll(uid string) bool {
-	return s.cfg.RequirePasskeys && len(s.passkeys.list(uid)) == 0
+func (s *Server) mustEnroll(id Identity) bool {
+	return s.cfg.RequirePasskeys && len(s.passkeys.list(id)) == 0
 }
 
 // continueURL is the address that takes the user on after registration:
 // the same request again, which now goes straight through thanks to the session.
 func (s *Server) continueURL(req authRequest) string {
-	if req.SAML != "" {
-		return s.base + "/saml/sso?pending=" + url.QueryEscape(req.SAML)
+	if req.SAML != nil {
+		return s.base + "/saml/sso?pending=" + s.store.seal("saml", req.SAML)
 	}
 	if req.ClientID == "" {
 		return s.base + "/konto"
@@ -303,11 +357,9 @@ func (s *Server) finish(w http.ResponseWriter, r *http.Request, req authRequest,
 
 // appFor gives the app the sign-in is for, also for SAML apps.
 func (s *Server) appFor(req authRequest) Client {
-	if req.SAML != "" {
-		s.saml.mu.Lock()
-		p := s.saml.pending[req.SAML]
-		s.saml.mu.Unlock()
-		return Client{ID: "saml:" + p.sp.EntityID, Name: p.sp.Name, Groups: p.sp.Groups}
+	if req.SAML != nil {
+		sp := s.saml.sps[req.SAML.SP]
+		return Client{ID: "saml:" + sp.EntityID, Name: sp.Name, Groups: sp.Groups}
 	}
 	return s.clients[req.ClientID]
 }
@@ -316,7 +368,7 @@ var errForbidden = errors.New("the user has no access to the app")
 
 // codeLocation issues a code and gives the address back to the app.
 func (s *Server) codeLocation(req authRequest, id Identity, authTime time.Time) (string, error) {
-	if req.SAML != "" {
+	if req.SAML != nil {
 		// The SAML response is created when the user comes back with the session.
 		if !s.appFor(req).allows(id.Groups) {
 			return "", errForbidden

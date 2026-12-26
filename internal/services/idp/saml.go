@@ -19,7 +19,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/beevik/etree"
@@ -82,22 +81,22 @@ const (
 	samlMaxSkew   = 2 * time.Minute
 )
 
-// samlPending is an AuthnRequest waiting for the user to sign in.
+// samlPending is an AuthnRequest waiting for the user to sign in. The browser
+// keeps it, sealed.
 type samlPending struct {
-	sp         SAMLServiceProvider
-	requestID  string
-	acs        string
-	relayState string
-	expires    time.Time
+	SP         string // the app's EntityID
+	RequestID  string
+	ACS        string
+	RelayState string
+	Expires    time.Time
 }
+
+const samlPendingTTL = 10 * time.Minute
 
 type samlIdP struct {
 	cert *x509.Certificate
 	key  *rsa.PrivateKey
 	sps  map[string]SAMLServiceProvider
-
-	mu      sync.Mutex
-	pending map[string]samlPending
 }
 
 // GetKeyPair implementerar dsig.X509KeyStore.
@@ -202,6 +201,9 @@ func decodeAuthnRequest(r *http.Request) (*authnRequest, string, error) {
 	if ar.ID == "" || ar.Issuer == "" {
 		return nil, "", errors.New("AuthnRequest has no ID or Issuer")
 	}
+	if len(ar.ID) > 256 {
+		return nil, "", errors.New("the ID in AuthnRequest is too long")
+	}
 	if len(relay) > 1024 {
 		return nil, "", errors.New("RelayState is too long")
 	}
@@ -212,9 +214,12 @@ func decodeAuthnRequest(r *http.Request) (*authnRequest, string, error) {
 // sign-in (?pending=).
 func (s *Server) samlSSO(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
-	var pid string
+	var pend samlPending
 	if p := r.URL.Query().Get("pending"); p != "" && r.Method == http.MethodGet {
-		pid = p
+		if !s.store.open("saml", p, &pend) || now.After(pend.Expires) {
+			s.message(w, http.StatusBadRequest, "The sign-in has expired", "Go back to the app and try again.")
+			return
+		}
 	} else {
 		ar, relay, err := decodeAuthnRequest(r)
 		if err != nil {
@@ -239,35 +244,20 @@ func (s *Server) samlSSO(w http.ResponseWriter, r *http.Request) {
 			s.message(w, http.StatusBadRequest, "Not supported", "The app asked for a response binding that is not supported (only HTTP-POST).")
 			return
 		}
-		pid = randomID()
-		s.saml.mu.Lock()
-		for k, v := range s.saml.pending {
-			if now.After(v.expires) {
-				delete(s.saml.pending, k)
-			}
-		}
-		s.saml.pending[pid] = samlPending{sp: sp, requestID: ar.ID, acs: acs, relayState: relay, expires: now.Add(10 * time.Minute)}
-		s.saml.mu.Unlock()
+		pend = samlPending{SP: sp.EntityID, RequestID: ar.ID, ACS: acs, RelayState: relay, Expires: now.Add(samlPendingTTL)}
 	}
-	s.saml.mu.Lock()
-	pend, ok := s.saml.pending[pid]
-	s.saml.mu.Unlock()
-	if !ok || now.After(pend.expires) {
-		s.message(w, http.StatusBadRequest, "The sign-in has expired", "Go back to the app and try again.")
-		return
+	req := authRequest{SAML: &pend}
+	ss, ok, err := s.currentSession(r)
+	switch {
+	case err != nil:
+		s.directoryDown(w, err)
+	case !ok:
+		s.loginPage(w, http.StatusOK, s.store.sealRequest(req, now), s.appFor(req), "", "")
+	case s.mustEnroll(ss.Identity):
+		s.enrollPage(w, req, true)
+	default:
+		s.samlRespond(w, pend, ss)
 	}
-	req := authRequest{SAML: pid}
-	if ck, err := r.Cookie(sessionCookie); err == nil {
-		if ss, ok := s.store.session(ck.Value, now); ok {
-			if s.mustEnroll(ss.Identity.UID) {
-				s.enrollPage(w, req, true)
-				return
-			}
-			s.samlRespond(w, pid, pend, ss)
-			return
-		}
-	}
-	s.loginPage(w, http.StatusOK, s.store.putRequest(req, now), s.appFor(req), "", "")
 }
 
 func contains(list []string, v string) bool {
@@ -281,27 +271,25 @@ func contains(list []string, v string) bool {
 
 // samlRespond sends a signed Response to the app via a form that
 // skickas automatiskt.
-func (s *Server) samlRespond(w http.ResponseWriter, pid string, p samlPending, ss session) {
+func (s *Server) samlRespond(w http.ResponseWriter, p samlPending, ss session) {
+	sp := s.saml.sps[p.SP]
 	id := ss.Identity
-	c := Client{Name: p.sp.Name, Groups: p.sp.Groups}
+	c := Client{Name: sp.Name, Groups: sp.Groups}
 	if !c.allows(id.Groups) {
-		s.message(w, http.StatusForbidden, "Access denied", "Your account does not have access to "+p.sp.Name+". Contact IT.")
+		s.message(w, http.StatusForbidden, "Access denied", "Your account does not have access to "+sp.Name+". Contact IT.")
 		return
 	}
-	s.saml.mu.Lock()
-	delete(s.saml.pending, pid)
-	s.saml.mu.Unlock()
 	resp, err := s.samlResponse(p, id, ss.AuthTime, ss.Passkey)
 	if err != nil {
 		s.log.Error("could not create SAML response", "error", err)
 		s.message(w, http.StatusInternalServerError, "Something went wrong", "The sign-in could not be completed.")
 		return
 	}
-	s.log.Info("SAML sign-in", "user", id.UID, "app", p.sp.EntityID)
+	s.log.Info("SAML sign-in", "user", id.UID, "app", sp.EntityID)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = templates.ExecuteTemplate(w, "samlpost.html", map[string]string{
-		"Base": s.base, "ACS": p.acs, "SAMLResponse": base64.StdEncoding.EncodeToString(resp), "RelayState": p.relayState,
+		"Base": s.base, "ACS": p.ACS, "SAMLResponse": base64.StdEncoding.EncodeToString(resp), "RelayState": p.RelayState,
 	})
 }
 
@@ -312,6 +300,7 @@ func samlTime(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.0
 // samlResponse builds and signs the response. The assertion is signed (enveloped,
 // exclusive canonicalisation, RSA-SHA256), which all common SAML apps accept.
 func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time, passkey bool) ([]byte, error) {
+	sp := s.saml.sps[p.SP]
 	now := s.now()
 	issuer := s.samlEntityID()
 	doc := etree.NewDocument()
@@ -321,8 +310,8 @@ func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time, pa
 	resp.CreateAttr("ID", samlID())
 	resp.CreateAttr("Version", "2.0")
 	resp.CreateAttr("IssueInstant", samlTime(now))
-	resp.CreateAttr("Destination", p.acs)
-	resp.CreateAttr("InResponseTo", p.requestID)
+	resp.CreateAttr("Destination", p.ACS)
+	resp.CreateAttr("InResponseTo", p.RequestID)
 	resp.CreateElement("saml:Issuer").SetText(issuer)
 	resp.CreateElement("samlp:Status").CreateElement("samlp:StatusCode").CreateAttr("Value", "urn:oasis:names:tc:SAML:2.0:status:Success")
 
@@ -335,10 +324,10 @@ func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time, pa
 	subj := a.CreateElement("saml:Subject")
 	nid := subj.CreateElement("saml:NameID")
 	switch {
-	case p.sp.EntraDomain != "":
+	case sp.EntraDomain != "":
 		nid.CreateAttr("Format", nameIDPersistent)
 		nid.SetText(id.UID)
-	case p.sp.NameID == "email" && id.Mail != "":
+	case sp.NameID == "email" && id.Mail != "":
 		nid.CreateAttr("Format", nameIDEmail)
 		nid.SetText(id.Mail)
 	default:
@@ -348,13 +337,13 @@ func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time, pa
 	sc := subj.CreateElement("saml:SubjectConfirmation")
 	sc.CreateAttr("Method", "urn:oasis:names:tc:SAML:2.0:cm:bearer")
 	scd := sc.CreateElement("saml:SubjectConfirmationData")
-	scd.CreateAttr("InResponseTo", p.requestID)
+	scd.CreateAttr("InResponseTo", p.RequestID)
 	scd.CreateAttr("NotOnOrAfter", samlTime(now.Add(samlTTL)))
-	scd.CreateAttr("Recipient", p.acs)
+	scd.CreateAttr("Recipient", p.ACS)
 	cond := a.CreateElement("saml:Conditions")
 	cond.CreateAttr("NotBefore", samlTime(now.Add(-samlMaxSkew)))
 	cond.CreateAttr("NotOnOrAfter", samlTime(now.Add(samlTTL)))
-	cond.CreateElement("saml:AudienceRestriction").CreateElement("saml:Audience").SetText(p.sp.EntityID)
+	cond.CreateElement("saml:AudienceRestriction").CreateElement("saml:Audience").SetText(sp.EntityID)
 	as := a.CreateElement("saml:AuthnStatement")
 	as.CreateAttr("AuthnInstant", samlTime(authTime))
 	as.CreateAttr("SessionIndex", samlID())
@@ -379,8 +368,8 @@ func (s *Server) samlResponse(p samlPending, id Identity, authTime time.Time, pa
 	attr("givenName", id.GivenName)
 	attr("sn", id.Surname)
 	attr("groups", id.Groups...)
-	if p.sp.EntraDomain != "" {
-		attr("IDPEmail", id.UID+"@"+p.sp.EntraDomain)
+	if sp.EntraDomain != "" {
+		attr("IDPEmail", id.UID+"@"+sp.EntraDomain)
 		if passkey {
 			attr(entraMFAClaim, entraMultipleAuthn)
 		}
