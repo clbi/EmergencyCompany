@@ -83,7 +83,6 @@ func (env *Env) intranetConfig(s *conductor.Site, ssid string) (intranet.Config,
 		Admin:  net.JoinHostPort(s.Svc(conductor.SvcIntranet), intranetAdminPort),
 		OIDC: &oidcclient.Config{Issuer: s.Issuer(), ClientID: "intranet", ClientSecret: sec,
 			RedirectURL: web(conductor.SvcIntranet) + "/oidc/callback", Scopes: []string{"profile", "groups"}},
-		AdminGroups: []string{conductor.AdminGroup},
 		Directory: intranet.LDAPConfig{URL: "ldaps://" + net.JoinHostPort(s.Addr.Router.String(), "636"), BaseDN: base,
 			BindDN: ldap.ServiceDN(base, "intranet"), BindPassword: pw},
 		Guide: intranet.Guide{

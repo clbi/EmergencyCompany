@@ -216,7 +216,7 @@ The host becomes the company's router and firewall and runs all services as cont
 |---|---|
 | Network | Firewall and router, DNS, DHCP, NTP, Wi-Fi with RADIUS, WireGuard VPN that is always up outside the office, a test of the internet connection with troubleshooting help, a network map with the address and state of every part, and network settings that can be corrected afterwards |
 | Identity | User directory (LDAP), sign-in with passkeys and SSO, internal PKI, secrets vault, Samba AD for Windows |
-| Collaboration | Mattermost chat, file server with one share per group, a crisis intranet with a contact list and a guide to the services, email as an option: Microsoft 365 or an own server with webmail |
+| Collaboration | Chat, file server with one share per group, a crisis intranet with a contact list and a guide to the services, email as an option: Microsoft 365 or an own server with webmail |
 | Computers and phones | Windows via network install or as a VM, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |
 | Security | Hardening according to CCCP's baseline, a web application firewall, logs and alerts in socd, compliance auditing of all machines |
 | Backup | Nightly backup to a store that cannot be deleted, rotating backup disks, locked cloud copy, restore of everything from the USB stick |

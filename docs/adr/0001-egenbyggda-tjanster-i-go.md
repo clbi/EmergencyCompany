@@ -10,7 +10,7 @@ The company is rebuilt from a blank slate and everything must fit on a USB stick
 
 The core services are built in-house in Go as small, statically linked containers: DNS, DHCP, LDAP, NTP, firewall and router, PKI, identity service with passkeys, RADIUS, secrets vault, VPN and client management. The whole project is a Go monorepo.
 
-Exceptions where off-the-shelf software is used: Mattermost and its PostgreSQL (chat), Samba AD (Windows join without Entra ID), socd (a separate project of our own), M365, and later restic and rest-server (backup, ADR 0014), the CCCP server with PostgreSQL (ADR 0017) and Forgejo (the Git server, ADR 0022).
+Exceptions where off-the-shelf software is used: Samba AD (Windows join without Entra ID), socd (a separate project of our own), M365, and later restic and rest-server (backup, ADR 0014), the CCCP server with PostgreSQL (ADR 0017) and Forgejo (the Git server, ADR 0022).
 
 ## Consequences
 

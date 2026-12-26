@@ -43,7 +43,7 @@ func unixEnvironment(s *conductor.Site, ssid string, fileServer, mail bool) clie
 	e := clientapi.Environment{Links: []clientapi.Link{
 		{Name: "Intranet", URL: "https://" + s.Name(conductor.SvcIntranet)},
 		{Name: "Sign-in and passkeys", URL: "https://" + s.Name(conductor.SvcID)},
-		{Name: "Chatt", URL: "https://" + s.Name(conductor.SvcChat)},
+		{Name: "Chat", URL: "https://" + s.Name(conductor.SvcChat)},
 		{Name: "Valv", URL: "https://" + s.Name(conductor.SvcVault)},
 		{Name: "VPN", URL: "https://" + s.Name(conductor.SvcVPN)},
 	}}

@@ -113,7 +113,7 @@ func TestNetworkMap(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(env.StateDir, companyCAFile), pki.EncodeCert(reg.CA().Cert), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.updatePlacements(func(p *placements) { p.Deployed["idp"], p.Deployed["mattermost"] = "vard2", "vard1" }); err != nil {
+	if err := env.updatePlacements(func(p *placements) { p.Deployed["idp"], p.Deployed["chat"] = "vard2", "vard1" }); err != nil {
 		t.Fatal(err)
 	}
 	commitFile(t, ms, appsFile+"apps:\n  - {name: wiki, image: 'ghcr.io/contoso/wiki:1', port: 8080}\n  - {name: wiki-db, image: 'docker.io/library/postgres:16'}\n")
@@ -124,7 +124,7 @@ func TestNetworkMap(t *testing.T) {
 		}
 		return m
 	}
-	one := &logRuntime{w: run("brandvagg", "dns", "ntp", "dhcp", "pki", "mattermost", "mattermost-db", "app-wiki", "app-wiki-db", "appproxy", "pc-vm01")}
+	one := &logRuntime{w: run("brandvagg", "dns", "ntp", "dhcp", "pki", "chat", "app-wiki", "app-wiki-db", "appproxy", "pc-vm01")}
 	two := &logRuntime{w: run("idp", "addresses")}
 	br0 := agentapi.Interface{Name: "br0", Up: true, Addresses: []string{"10.20.0.2/24", "10.20.0.1/24", "10.20.0.14/24"}}
 	wan := agentapi.Interface{Name: "enp3s0", Up: true, DefaultRoute: true, Addresses: []string{"203.0.113.7/24"}}
@@ -163,9 +163,9 @@ func TestNetworkMap(t *testing.T) {
 	}
 
 	// Runs but does not answer, a certificate that is not accepted, a stopped
-	// database and a service that is gone.
+	// service and a service that is gone.
 	delete(one.w, "ntp")
-	one.w["mattermost-db"] = agentapi.WorkloadStatus{Name: "mattermost-db", State: agentapi.Stopped}
+	one.w["chat"] = agentapi.WorkloadStatus{Name: "chat", State: agentapi.Stopped}
 	v = getMap(t, env, okProbe(map[string]error{"10.20.0.1:53": errors.New("timeout"), "wiki": errors.New("refused"),
 		"10.20.0.14:443": &tls.CertificateVerificationError{Err: errors.New("expired")}}))
 	h1 = v.Hosts[0]
@@ -174,7 +174,7 @@ func TestNetworkMap(t *testing.T) {
 		text  string
 	}{
 		"DNS": {reachFailed, "does not answer on 10.20.0.1 udp 53: timeout"}, "wiki": {reachFailed, "refused"},
-		"Certificates (PKI)": {reachWarning, "expired"}, "Chat": {reachFailed, "mattermost-db is stopped"},
+		"Certificates (PKI)": {reachWarning, "expired"}, "Chat": {reachFailed, "is stopped"},
 		"Time server (NTP)": {reachFailed, "is not on the host"}, "DHCP": {reachOK, "no way of trying"},
 	} {
 		if s := h1.service(n); s == nil || s.State != want.state || !strings.Contains(s.Detail, want.text) {
@@ -184,7 +184,7 @@ func TestNetworkMap(t *testing.T) {
 
 	// Everything answers on its address, but not by name.
 	one.w["ntp"] = agentapi.WorkloadStatus{Name: "ntp", State: agentapi.Running}
-	one.w["mattermost-db"] = agentapi.WorkloadStatus{Name: "mattermost-db", State: agentapi.Running}
+	one.w["chat"] = agentapi.WorkloadStatus{Name: "chat", State: agentapi.Running}
 	v = getMap(t, env, okProbe(map[string]error{"name chatt.contoso.se": nettest.ErrNoAddress, "name " + nettest.LookupName: errors.New("SERVFAIL"), "own": errors.New("no such host")}))
 	if s := v.Hosts[0].service("Chat"); s.State != reachFailed || !strings.Contains(s.Detail, "chatt.contoso.se is not in the company's DNS") {
 		t.Errorf("a name that is missing: %+v", s)
