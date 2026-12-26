@@ -9,7 +9,7 @@ The chat was Mattermost Team Edition 10.11 with a Postgres of its own. Version 1
 ## Decision
 
 - **A service in `ec-svc`, `chat`,** at `https://chatt.<domain>`, like the intranet and the vault. It is one container on the host's network and stores everything in an SQLite database in its `/data`, so the nightly backup of a paused directory is enough (ADR 0014). Postgres is only left for the CCCP server.
-- **People and groups come from the directory,** read every other minute with an LDAP account of its own. Each group has a channel. People can also make open and closed channels and write directly to each other. Someone who is disabled is signed out within two minutes.
+- **People and groups come from the directory,** read every other minute with an LDAP account of its own. Each group has a channel. People can also make open and closed channels and write directly to each other. Someone who is disabled is signed out within two minutes. A new group with the name of a deleted one gets a new channel, not the old one with its history.
 - **Sign-in is OIDC** through the sign-in service, like all other apps. Members of `admins` are administrators, but do not see closed channels or direct messages they are not in. The sign-in service's GitLab interface is gone.
 - **It is a web page,** also on phones, where it can be added to the home screen. There is no program to install. Messages arrive over an open stream (Server-Sent Events), which passes the web application firewall.
 - **The web application firewall leaves out the fields people write in** (`text`, `name`, `topic`), since a message about SQL looks like an attack. Everything else is inspected.

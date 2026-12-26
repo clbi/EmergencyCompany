@@ -133,6 +133,38 @@ func (s *store) remove(ids []string) {
 // errFull says that there is no room for the file.
 var errFull = badRequest("The chat's disk is almost full, so the file could not be saved. Tell an administrator.")
 
+var errManyFiles = badRequest("You have uploaded many files without sending them. Send or remove some first.")
+
+// claim keeps room on the disk for a file that uid is about to upload, until
+// release is called. Without it many uploads at the same time could together
+// fill the disk, since each of them would see the same free space.
+func (s *store) claim(uid string, size int64) (release func(), err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.coming[uid] >= maxUnsent {
+		return nil, errManyFiles
+	}
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(s.files, &st); err != nil {
+		return nil, err
+	}
+	// What has already been written of the other files is counted twice, which
+	// is on the safe side.
+	if free := st.Bavail * uint64(st.Bsize); free < s.claimed+uint64(size)+s.minFree {
+		return nil, errFull
+	}
+	s.coming[uid]++
+	s.claimed += uint64(size)
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.claimed -= uint64(size)
+		if s.coming[uid]--; s.coming[uid] == 0 {
+			delete(s.coming, uid)
+		}
+	}, nil
+}
+
 func mayUpload(q querier, uid string, channelID int64) error {
 	c, err := channel(q, uid, channelID)
 	if err != nil {
@@ -146,7 +178,7 @@ func mayUpload(q querier, uid string, channelID int64) error {
 		return err
 	}
 	if n >= maxUnsent {
-		return badRequest("You have uploaded many files without sending them. Send or remove some first.")
+		return errManyFiles
 	}
 	return nil
 }
@@ -161,13 +193,11 @@ func (s *store) SaveFile(uid string, channelID int64, name string, size int64, w
 	if err := s.tx(func(tx *sql.Tx) error { return mayUpload(tx, uid, channelID) }); err != nil {
 		return f, err
 	}
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(s.files, &st); err != nil {
+	release, err := s.claim(uid, size)
+	if err != nil {
 		return f, err
 	}
-	if free := st.Bavail * uint64(st.Bsize); free < uint64(size)+s.minFree {
-		return f, errFull
-	}
+	defer release()
 	f = File{ID: rand.Text(), Name: fileName(name), Size: size}
 	out, err := os.OpenFile(s.path(f.ID), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {

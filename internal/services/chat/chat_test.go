@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/clbi/emergencycompany/internal/weblogin"
 )
 
 type fakeDirectory struct {
@@ -94,7 +96,7 @@ func (u user) do(method, path string, in, out any) int {
 	}
 	r := httptest.NewRequest(method, path, strings.NewReader(string(b)))
 	r.Header.Set("Content-Type", "application/json")
-	r.AddCookie(&http.Cookie{Name: cookie, Value: u.cookie})
+	r.AddCookie(&http.Cookie{Name: weblogin.CookieName(cookie), Value: u.cookie})
 	w := httptest.NewRecorder()
 	u.e.h.ServeHTTP(w, r)
 	if out != nil && w.Code < 300 {
@@ -171,7 +173,7 @@ func TestNeedsSignIn(t *testing.T) {
 	r = httptest.NewRequest("POST", "/api/direct", strings.NewReader(`{"members":["bo"]}`))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Sec-Fetch-Site", "cross-site")
-	r.AddCookie(&http.Cookie{Name: cookie, Value: e.user("anna").cookie})
+	r.AddCookie(&http.Cookie{Name: weblogin.CookieName(cookie), Value: e.user("anna").cookie})
 	w = httptest.NewRecorder()
 	e.h.ServeHTTP(w, r)
 	if w.Code != http.StatusForbidden {
@@ -183,7 +185,7 @@ func TestPageAndAssets(t *testing.T) {
 	e := newEnv(t)
 	get := func(path string) (int, string, string) {
 		r := httptest.NewRequest("GET", path, nil)
-		r.AddCookie(&http.Cookie{Name: cookie, Value: e.user("anna").cookie})
+		r.AddCookie(&http.Cookie{Name: weblogin.CookieName(cookie), Value: e.user("anna").cookie})
 		w := httptest.NewRecorder()
 		e.h.ServeHTTP(w, r)
 		return w.Code, w.Header().Get("Content-Type"), w.Body.String()
@@ -244,10 +246,14 @@ func TestChannelsFollowTheDirectory(t *testing.T) {
 	}
 	e.dir.change(func(d *fakeDirectory) { d.groups = append(d.groups, Group{Name: "finance", Members: []string{"bo"}}) })
 	e.sync()
-	if c := bo.channel(kindGroup, "finance"); c == nil || c.Archived || c.ID != finance.ID {
-		t.Errorf("after the group came back: %+v", c)
+	// A new group with the same name does not see what the earlier one wrote.
+	if c := bo.channel(kindGroup, "finance"); c == nil || c.Archived || c.ID == finance.ID || c.LastMessage != 0 {
+		t.Errorf("a new group with the same name: %+v", c)
 	}
-	anna.want(404, "GET", fmt.Sprintf("/api/channels/%d/messages", finance.ID), nil, nil)
+	bo.want(404, "GET", fmt.Sprintf("/api/channels/%d/messages", finance.ID), nil, nil)
+	if got := cia.texts(finance.ID); len(got) != 1 {
+		t.Errorf("the earlier members can no longer read: %q", got)
+	}
 }
 
 func TestAnnouncements(t *testing.T) {
@@ -400,6 +406,9 @@ func TestMessages(t *testing.T) {
 
 func TestPaging(t *testing.T) {
 	e := newEnv(t)
+	// Written over several hours.
+	now := time.Now()
+	e.s.limit.now = func() time.Time { now = now.Add(time.Minute); return now }
 	anna := e.user("anna")
 	id := anna.channel(kindAll, "Everyone").ID
 	var ids []int64
@@ -462,9 +471,10 @@ func TestDisabledAccounts(t *testing.T) {
 	e.dir.change(func(d *fakeDirectory) {
 		d.err, d.people[2] = nil, Person{UID: "bo", Name: "Bo Nilsson", Active: true, Number: 9}
 	})
-	e.sync()
-	bo.want(401, "GET", "/api/state", nil, nil)
+	// The chat has not heard of it yet when the new Bo signs in.
+	first := bo
 	bo = e.user("bo")
+	first.want(401, "GET", "/api/state", nil, nil)
 	bo.want(404, "GET", fmt.Sprintf("/api/channels/%d/messages", c.ID), nil, nil)
 	if got := anna.texts(c.ID); !slices.Equal(got, []string{"bo#0: from the first Bo"}) {
 		t.Errorf("%q", got)
@@ -511,7 +521,7 @@ func TestRestart(t *testing.T) {
 func (u user) stream(srv *httptest.Server) func() string {
 	u.e.t.Helper()
 	req, _ := http.NewRequest("GET", srv.URL+"/api/events", nil)
-	req.AddCookie(&http.Cookie{Name: cookie, Value: u.cookie})
+	req.AddCookie(&http.Cookie{Name: weblogin.CookieName(cookie), Value: u.cookie})
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		u.e.t.Fatal(err)
@@ -640,5 +650,57 @@ func TestNewerDatabase(t *testing.T) {
 	_ = e.s.st.Close()
 	if _, err := openStore(e.path); err == nil || !strings.Contains(err.Error(), "newer") {
 		t.Errorf("%v", err)
+	}
+}
+
+func TestSignInWithoutDirectory(t *testing.T) {
+	e := newEnv(t)
+	e.dir.change(func(d *fakeDirectory) { d.err = errors.New("down") })
+	e.user("anna").want(200, "GET", "/api/state", nil, nil)
+	e.user("dan").want(401, "GET", "/api/state", nil, nil)
+}
+
+func TestSignOutEverywhere(t *testing.T) {
+	e := newEnv(t)
+	computer, phone, bo := e.user("anna"), e.user("anna"), e.user("bo")
+	page := e.s.hub.subscribe("anna")
+	computer.want(204, "DELETE", "/api/sessions", nil, nil)
+	computer.want(401, "GET", "/api/state", nil, nil)
+	phone.want(401, "GET", "/api/state", nil, nil)
+	bo.want(200, "GET", "/api/state", nil, nil)
+	if _, open := <-page.ch; open {
+		t.Error("an open page is still connected")
+	}
+}
+
+func TestLimits(t *testing.T) {
+	e := newEnv(t)
+	now := time.Now()
+	e.s.limit.now = func() time.Time { return now }
+	anna, bo := e.user("anna"), e.user("bo")
+	id := anna.channel(kindAll, "Everyone").ID
+	at := fmt.Sprintf("/api/channels/%d/messages", id)
+	for range burst {
+		anna.post(id, "x")
+	}
+	anna.want(429, "POST", at, obj{"text": "x"}, nil)
+	anna.want(200, "GET", at, nil, nil)
+	bo.post(id, "someone else")
+	now = now.Add(time.Second)
+	for range perSecond {
+		anna.post(id, "x")
+	}
+	anna.want(429, "POST", at, obj{"text": "x"}, nil)
+
+	for range maxPages {
+		e.s.hub.subscribe("anna")
+	}
+	if _, open := <-e.s.hub.subscribe("anna").ch; open {
+		t.Error("too many pages")
+	}
+	select {
+	case <-e.s.hub.subscribe("bo").ch:
+		t.Error("someone else's page was refused")
+	default:
 	}
 }

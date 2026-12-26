@@ -11,8 +11,11 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/clbi/emergencycompany/internal/weblogin"
 )
 
 var png = []byte("\x89PNG\r\n\x1a\nnot much of a picture")
@@ -23,7 +26,7 @@ func (u user) upload(channel int64, name string, body []byte, more string) (File
 	r := httptest.NewRequest("POST", fmt.Sprintf("/api/files?channel=%d&name=%s%s", channel, url.QueryEscape(name), more), bytes.NewReader(body))
 	r.Header.Set("Content-Type", "application/octet-stream")
 	r.Header.Set("X-Requested-With", "chat")
-	r.AddCookie(&http.Cookie{Name: cookie, Value: u.cookie})
+	r.AddCookie(&http.Cookie{Name: weblogin.CookieName(cookie), Value: u.cookie})
 	w := httptest.NewRecorder()
 	u.e.h.ServeHTTP(w, r)
 	var f File
@@ -49,7 +52,7 @@ func (u user) get(path string, header ...string) *httptest.ResponseRecorder {
 	for i := 0; i < len(header); i += 2 {
 		r.Header.Set(header[i], header[i+1])
 	}
-	r.AddCookie(&http.Cookie{Name: cookie, Value: u.cookie})
+	r.AddCookie(&http.Cookie{Name: weblogin.CookieName(cookie), Value: u.cookie})
 	w := httptest.NewRecorder()
 	u.e.h.ServeHTTP(w, r)
 	return w
@@ -169,7 +172,41 @@ func TestUploadRefused(t *testing.T) {
 	if _, err := st.SaveFile("anna", finance, "a", 1, 0, 0, strings.NewReader("a")); err != errFull {
 		t.Errorf("a full disk: %v", err)
 	}
+	// Uploads that have begun count too, both their number and their room.
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(st.files, &fs); err != nil {
+		t.Fatal(err)
+	}
+	room := fs.Bavail * uint64(fs.Bsize) / 2
+	st.minFree = room
+	release, err := st.claim("bo", int64(room/2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.claim("anna", int64(room*3/4)); err != errFull {
+		t.Errorf("two uploads that do not fit together: %v", err)
+	}
+	release()
+	if release, err = st.claim("anna", int64(room*3/4)); err != nil {
+		t.Errorf("after the first was done: %v", err)
+	} else {
+		release()
+	}
 	st.minFree = 0
+	var done []func()
+	for range maxUnsent {
+		release, err := st.claim("anna", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done = append(done, release)
+	}
+	if _, err := st.claim("anna", 0); err != errManyFiles {
+		t.Errorf("too many uploads at the same time: %v", err)
+	}
+	for _, release := range done {
+		release()
+	}
 	if e.onDisk() != 0 {
 		t.Error("refused files are left on the disk")
 	}
@@ -327,7 +364,7 @@ func TestInterruptedUpload(t *testing.T) {
 	req, _ := http.NewRequest("POST", fmt.Sprintf("%s/api/files?channel=%d&name=a", srv.URL, id), pr)
 	req.ContentLength = 1000
 	req.Header.Set("X-Requested-With", "chat")
-	req.AddCookie(&http.Cookie{Name: cookie, Value: anna.cookie})
+	req.AddCookie(&http.Cookie{Name: weblogin.CookieName(cookie), Value: anna.cookie})
 	go func() {
 		_, _ = pw.Write(png)
 		_ = pw.CloseWithError(io.ErrClosedPipe)

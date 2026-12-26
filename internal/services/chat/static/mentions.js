@@ -10,7 +10,9 @@ export function mentionIn(m, me, name) {
   // An earlier person with a reused user name is called anna#0.
   const uids = new Map(m.mentions.map((u) => [u.replace(/#\d+$/, ""), u]));
   return (written) => {
-    let w = written.toLowerCase();
+    // A user name has at most 32 characters. A long row of dots after one would
+    // otherwise take so long that the page stops for everyone in the channel.
+    let w = written.slice(0, 64).toLowerCase();
     for (;;) {
       const uid = uids.get(w);
       if (uid) return [w.length, el("span", { className: "mention" + (uid === me ? " me" : ""), title: uid }, "@" + name(uid))];
