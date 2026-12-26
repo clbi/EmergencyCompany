@@ -61,7 +61,7 @@ The nights are busy: the backup runs at 01:00 (can be changed on the Backup page
 
 - **The client agent updates itself.** The instructions get the field `agent` with version, address and SHA-256 for the computer's platform. If the agent has a different version it downloads the new one, checks the SHA-256, replaces itself and restarts. On Windows the running file is replaced by renaming (`ec-klient.exe` → `ec-klient.exe.forra`), which Windows allows.
 - **The socd agent** is reinstalled when its SHA-256 in the instructions changes. The agent remembers which one it installed.
-- **Handed-out programs** that are to be kept up to date (`Package.Upgrade`, for example the chat program) are reinstalled when the file's SHA-256 changes, that is when client management gets a new version from the release or the administrator uploads one.
+- **Handed-out programs** that are to be kept up to date (`Package.Upgrade`) are reinstalled when the file's SHA-256 changes, that is when client management gets a new version from the release or the administrator uploads one.
 - **Microsoft's other programs** (Office, .NET and more) are updated with Windows Update (`AllowMUUpdateService`). Apps from the Microsoft Store are updated automatically.
 - **The Linux clients** install all updates from the distribution's archive and from third-party archives the computer has added (`Unattended-Upgrade::Origins-Pattern` with all origins), and Flatpak apps are updated every night if Flatpak exists. On Mac, App Store apps were already updated automatically.
 - The agent reports whether the computer is waiting for a reboot. Clients are not rebooted by client management; Windows Update and macOS handle that themselves outside working hours.

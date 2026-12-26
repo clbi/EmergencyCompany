@@ -36,8 +36,6 @@ install -d -m 0755 "$r" "$r/etc/ec" "$r/etc/ssl/certs" "$r/data" "$r/proc" "$r/s
 install -d -m 0755 "$r/cccp" "$r/windows" "$r/klienter" /usr/lib/emergencycompany/cccp
 /usr/lib/emergencycompany/installera-program /usr/local/bin
 rm -rf /usr/local/bin/waf /usr/local/bin/cccp-server /usr/local/bin/cccp
-# Chattprogrammet (ADR 0020) är stort och behövs bara i rotkatalogen.
-rm -f /usr/local/bin/windows/mattermost-* /usr/local/bin/klienter/mattermost-*
 cp /etc/ssl/certs/ca-certificates.crt "$r/etc/ssl/certs/"
 echo "root:x:0:0::/:/ec-svc" > "$r/etc/passwd"
 echo "root:x:0:" > "$r/etc/group"

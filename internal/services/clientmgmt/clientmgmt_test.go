@@ -41,7 +41,7 @@ func TestAgentAgainstServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	var signedName string
-	s := &Server{Store: store, CA: agentCA, Token: "hemlig-token", CompanyCA: pki.EncodeCert(company.Cert),
+	s := &Server{ChatURL: "https://chatt.exempel.se", Store: store, CA: agentCA, Token: "hemlig-token", CompanyCA: pki.EncodeCert(company.Cert),
 		BuiltinDir: builtin, PackageDir: filepath.Join(dir, "paket"), Socd: &clientapi.Socd{Server: "soc.exempel.se:6514"},
 		SignSocd: func(_ context.Context, csrPEM, name string) (clientapi.SocdCertResponse, error) {
 			signedName = name
@@ -127,11 +127,15 @@ func TestAgentAgainstServer(t *testing.T) {
 		Hardened  string            `json:"hardened"`
 		Admin     string            `json:"localAdmin"`
 		Builtin   bool              `json:"builtinDisabled"`
+		Shortcuts []clientapi.Link  `json:"shortcuts"`
 	}
 	sb, _ := os.ReadFile(filepath.Join(adir, "simulerad.json"))
 	_ = json.Unmarshal(sb, &sim)
 	if sim.Registry[auKey+`\AUOptions`] != "4" || sim.Registry[auKey+`\ScheduledInstallTime`] != "3" || sim.Registry[wuKey+`\DeferQualityUpdatesPeriodInDays`] != "2" {
 		t.Errorf("Windows Update-policy: %v", sim.Registry)
+	}
+	if len(sim.Shortcuts) != 1 || sim.Shortcuts[0].URL != "https://chatt.exempel.se" {
+		t.Errorf("shortcuts: %+v", sim.Shortcuts)
 	}
 	if sim.Hardened != "windows.ps1" {
 		t.Errorf("the hardening script did not run: %q", sim.Hardened)

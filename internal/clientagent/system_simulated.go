@@ -120,27 +120,6 @@ func (s *Simulated) Install(_ context.Context, _ string, args []string) error {
 	return s.save(st)
 }
 
-// Remove implements Remover: the name for the platform is taken off the list of
-// what is "installed".
-func (s *Simulated) Remove(_ context.Context, r clientapi.Removal) (bool, error) {
-	name := r.MSI
-	switch s.Platform {
-	case clientapi.Darwin:
-		name = r.MacApp
-	case clientapi.Linux:
-		name = r.LinuxPackage
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st := s.state()
-	n := len(st.Installed)
-	st.Installed = slices.DeleteFunc(st.Installed, func(k string) bool { return k == name })
-	if len(st.Installed) == n {
-		return false, nil
-	}
-	return true, s.save(st)
-}
-
 // SocdInstalled implementerar System.
 func (s *Simulated) SocdInstalled() bool {
 	s.mu.Lock()

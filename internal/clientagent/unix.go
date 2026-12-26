@@ -127,7 +127,6 @@ func (u *Unix) Report() clientapi.Report {
 			r.OS = "Linux"
 		}
 		r.OSVersion = osr["VERSION_ID"]
-		r.PackageFormat = u.packageFormat()
 		if b, err := os.ReadFile(u.p("/proc/uptime")); err == nil {
 			if f := strings.Fields(string(b)); len(f) > 0 {
 				if sec, err := strconv.ParseFloat(f[0], 64); err == nil {
@@ -173,16 +172,13 @@ func (u *Unix) SetRegistry(v clientapi.RegistryValue) error {
 // KeyExists implementerar System.
 func (u *Unix) KeyExists(string) bool { return false }
 
-// Install implements System: .pkg with installer, .dmg by copying
-// the program to /Applications, .deb with apt-get and .rpm with dnf. Others
-// run as a program with the arguments.
+// Install implements System: .pkg with installer, .deb with
+// apt-get and .rpm with dnf. Others run as a program with the arguments.
 func (u *Unix) Install(ctx context.Context, file string, args []string) error {
 	var err error
 	switch strings.ToLower(filepath.Ext(file)) {
 	case ".pkg":
 		_, err = u.run(ctx, "installer", "-pkg", file, "-target", "/")
-	case ".dmg":
-		err = u.installDMG(ctx, file)
 	case ".deb":
 		_, err = u.run(ctx, "apt-get", "install", "-y", "--no-install-recommends", file)
 	case ".rpm":
@@ -235,7 +231,6 @@ func (u *Unix) Configure(ctx context.Context, in clientapi.Instructions) []error
 		add("browsers", u.browsers(in))
 	}
 	if u.OS == clientapi.Darwin {
-		add("chattprogrammet", u.chatMac(in.Chat))
 		add("shortcuts", writeShortcuts([]string{u.p("/Applications")}, ".webloc", weblocFile, in.Shortcuts))
 	}
 	add("shares and bookmarks", u.userEnv(in))
@@ -487,17 +482,12 @@ func (u *Unix) browsers(in clientapi.Instructions) error {
 type UserEnv struct {
 	Shares []clientapi.Share `json:"shares,omitempty"`
 	Links  []clientapi.Link  `json:"links,omitempty"`
-	// Chat configures the chat program on Linux, which lacks policies.
-	Chat *clientapi.Chat `json:"chat,omitempty"`
 }
 
 // userEnv writes EnvFile and starts the sign-in helper (ec-klient
 // anvandare) when someone signs in: autostart on Linux, a LaunchAgent on Mac.
 func (u *Unix) userEnv(in clientapi.Instructions) error {
 	env := UserEnv{Shares: in.Shares, Links: in.Links}
-	if u.OS == clientapi.Linux {
-		env.Chat = in.Chat
-	}
 	b, _ := json.MarshalIndent(env, "", "  ")
 	if _, err := u.writeIfChanged(EnvFile, b, 0o644); err != nil {
 		return err
@@ -610,11 +600,6 @@ func (h *User) Apply(ctx context.Context) error {
 					return err
 				}
 			}
-		}
-	}
-	if env.Chat != nil {
-		if err := chatUserConfig(filepath.Join(h.Home, ".config", "Mattermost", "config.json"), *env.Chat); err != nil {
-			return fmt.Errorf("chattprogrammet: %w", err)
 		}
 	}
 	return nil
