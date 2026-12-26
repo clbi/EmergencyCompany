@@ -68,12 +68,8 @@ type Server struct {
 	CCCP *clientapi.CCCP
 	// CCCPTool is the audit tool (zip) that the computers get.
 	CCCPTool string
-	// Chat is the company chat, which the chat program is installed and set up
-	// for on all computers, or nil.
-	Chat *clientapi.Chat
-	// RemoveChatProgram takes the chat program off the computers instead of
-	// installing it, for a chat that is used in the browser (ADR 0042).
-	RemoveChatProgram bool
+	// ChatURL is the company chat, which the computers get a shortcut to, or "".
+	ChatURL string
 	// SignSocd issues a client certificate for socd from the company PKI.
 	SignSocd func(ctx context.Context, csrPEM, name string) (clientapi.SocdCertResponse, error)
 	// VPN adds the computers to the VPN, or nil (ADR 0018). VPNDomain is
@@ -269,8 +265,6 @@ func (s *Server) Handler() http.Handler {
 			p = s.CCCPTool
 		} else if validUnixAgent.MatchString(name) && strings.HasPrefix(name, "socd-agent-") {
 			p = filepath.Join(s.UnixDir, name)
-		} else if isChatFile(name) {
-			p = s.chatPath(name)
 		}
 		http.ServeFile(w, r, p)
 	}))
@@ -388,7 +382,7 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c clientapi.Cli
 			in.Packages = append([]clientapi.Package{*p}, in.Packages...)
 		}
 	}
-	s.addChat(&in, platform, rep)
+	in.Shortcuts = s.chatShortcut(platform)
 	in.Agent = s.agentFor(platform, rep.Arch)
 	if in.Agent != nil && rep.AgentVersion != "" && rep.AgentVersion != in.Agent.Version {
 		s.log().Info("the computer gets a new client agent", "name", c.Hostname, "version", rep.AgentVersion, "new_version", in.Agent.Version)
