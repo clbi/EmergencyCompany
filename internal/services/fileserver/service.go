@@ -245,7 +245,7 @@ func (s *server) apply(data ldap.SyncData) error {
 	var errs []error
 	errs = append(errs, s.ensureDir(filepath.Join(s.layout.shares(), "gemensam"), 0, staffGID, os.ModeSetgid|0o770))
 	for _, u := range w.Users {
-		errs = append(errs, s.ensureDir(s.layout.home(u.UID), u.UIDNumber, staffGID, 0o700))
+		errs = append(errs, s.ensureDir(s.layout.home(u.User), u.UIDNumber, staffGID, 0o700))
 	}
 	for _, sh := range w.Shares {
 		errs = append(errs, s.ensureDir(filepath.Join(s.layout.shares(), sh.Name), 0, sh.GID, os.ModeSetgid|0o770))
