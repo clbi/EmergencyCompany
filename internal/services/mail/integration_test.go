@@ -24,8 +24,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jimlambrt/gldap"
-
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/runtime"
@@ -169,21 +167,17 @@ func TestRealMail(t *testing.T) {
 	}
 	ls := ldap.NewLDAPServer(dir, domain, false, log)
 	ls.Services = map[string]string{"mail": hash}
-	lsrv, err := ls.Server()
-	if err != nil {
-		t.Fatal(err)
-	}
+	lsrv := ls.Server()
 	dirCert, _, _ := issue(outer)
-	free, err := net.Listen("tcp", "0.0.0.0:0")
+	dirListener, err := net.Listen("tcp", "0.0.0.0:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, ldapPort, _ := net.SplitHostPort(free.Addr().String())
-	_ = free.Close()
+	_, ldapPort, _ := net.SplitHostPort(dirListener.Addr().String())
 	go func() {
-		_ = lsrv.Run("0.0.0.0:"+ldapPort, gldap.WithTLSConfig(&tls.Config{Certificates: []tls.Certificate{dirCert}}))
+		_ = lsrv.Serve(tls.NewListener(dirListener, &tls.Config{Certificates: []tls.Certificate{dirCert}}))
 	}()
-	defer func() { _ = lsrv.Stop() }()
+	defer lsrv.Close()
 
 	// Everything to others goes to the sink.
 	out := newSink(t)

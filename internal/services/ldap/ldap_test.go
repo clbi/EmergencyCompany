@@ -4,17 +4,18 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	goldap "github.com/go-ldap/ldap/v3"
-	"github.com/jimlambrt/gldap"
 
 	"github.com/clbi/emergencycompany/internal/pki"
 )
@@ -109,25 +110,24 @@ func TestPhoneAndRole(t *testing.T) {
 	}
 }
 
-func startLDAP(t *testing.T, d *Directory) string {
+func startLDAP(t *testing.T, ls *LDAPServer, cfg *tls.Config) string {
 	t.Helper()
-	l, _ := net.Listen("tcp", "127.0.0.1:0")
-	addr := l.Addr().String()
-	_ = l.Close()
-	srv, err := NewLDAPServer(d, "exempel.se", false, nil).Server()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = srv.Run(addr) }()
-	t.Cleanup(func() { _ = srv.Stop() })
-	for i := 0; i < 100 && !srv.Ready(); i++ {
-		time.Sleep(10 * time.Millisecond)
+	addr := l.Addr().String()
+	if cfg != nil {
+		l = tls.NewListener(l, cfg)
 	}
+	srv := ls.Server()
+	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(srv.Close)
 	return addr
 }
 
 func TestLDAPBindAndSearch(t *testing.T) {
-	addr := startLDAP(t, newDir(t))
+	addr := startLDAP(t, NewLDAPServer(newDir(t), "exempel.se", false, nil), nil)
 	c, err := goldap.DialURL("ldap://" + addr)
 	if err != nil {
 		t.Fatal(err)
@@ -271,24 +271,9 @@ func TestBaseDN(t *testing.T) {
 func TestLDAPS(t *testing.T) {
 	ca, _ := pki.NewCA("dirigent")
 	cert, _ := ca.IssueKeyPair("ldap", pki.Server, []string{"127.0.0.1"}, time.Hour)
-	srv, err := NewLDAPServer(newDir(t), "exempel.se", false, nil).Server()
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, _ := net.Listen("tcp", "127.0.0.1:0")
-	addr := l.Addr().String()
-	_ = l.Close()
-	go func() {
-		_ = srv.Run(addr, gldap.WithTLSConfig(&tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}))
-	}()
-	defer func() { _ = srv.Stop() }()
-	var c *goldap.Conn
-	for i := 0; i < 100; i++ {
-		if c, err = goldap.DialURL("ldaps://"+addr, goldap.DialWithTLSConfig(&tls.Config{RootCAs: ca.Pool()})); err == nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	addr := startLDAP(t, NewLDAPServer(newDir(t), "exempel.se", false, nil),
+		&tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+	c, err := goldap.DialURL("ldaps://"+addr, goldap.DialWithTLSConfig(&tls.Config{RootCAs: ca.Pool()}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,24 +285,13 @@ func TestLDAPS(t *testing.T) {
 
 func TestServiceAccountBind(t *testing.T) {
 	d := newDir(t)
-	l, _ := net.Listen("tcp", "127.0.0.1:0")
-	addr := l.Addr().String()
-	_ = l.Close()
 	ls := NewLDAPServer(d, "exempel.se", false, nil)
 	hash, err := HashPassword("tjänstelösenord-123")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ls.Services = map[string]string{"idp": hash}
-	srv, err := ls.Server()
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = srv.Run(addr) }()
-	t.Cleanup(func() { _ = srv.Stop() })
-	for i := 0; i < 100 && !srv.Ready(); i++ {
-		time.Sleep(10 * time.Millisecond)
-	}
+	addr := startLDAP(t, ls, nil)
 	c, err := goldap.DialURL("ldap://" + addr)
 	if err != nil {
 		t.Fatal(err)
@@ -442,5 +416,44 @@ func TestMailAddresses(t *testing.T) {
 		if got[k] != want {
 			t.Errorf("%s: %q, want %q", k, got[k], want)
 		}
+	}
+}
+
+// Checking a password takes 19 MB. A stranger who sends many sign-ins at once must
+// not make the service use that for each of them.
+func TestManySignInsDoNotFillMemory(t *testing.T) {
+	old, oldHash := argonParams, dummyHash
+	argonParams.Memory = 19 * 1024
+	var err error
+	dummyHash, err = HashPassword("no-user-has-this-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	argonParams = old
+	t.Cleanup(func() { dummyHash = oldHash })
+	addr := startLDAP(t, NewLDAPServer(newDir(t), "exempel.se", false, nil), nil)
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	const n = 60
+	bind := append([]byte{0x30, 0x15, 2, 1, 1, 0x60, 0x10, 2, 1, 3, 4, 6}, "nobody\x80\x03xxx"...)
+	if _, err := c.Write(bytes.Repeat(bind, n)); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(time.Minute))
+	var most uint64
+	answer := make([]byte, 14) // each answer is this long
+	for range n {
+		if _, err := io.ReadFull(c, answer); err != nil {
+			t.Fatal(err)
+		}
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		most = max(most, m.HeapInuse)
+	}
+	if most > 200<<20 {
+		t.Fatalf("%d MB in use", most>>20)
 	}
 }
