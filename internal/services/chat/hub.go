@@ -23,6 +23,9 @@ type event struct {
 // is disconnected; it connects again and asks for what it missed.
 const queue = 64
 
+// maxPages is how many pages someone can have open at the same time.
+const maxPages = 50
+
 // subscriber is an open page.
 type subscriber struct {
 	uid string
@@ -38,12 +41,19 @@ type hub struct {
 
 func newHub() *hub { return &hub{subs: map[*subscriber]struct{}{}} }
 
-// subscribe adds a page. Its channel is closed when the page is disconnected.
+// subscribe adds a page. Its channel is closed when the page is disconnected,
+// which it is at once if the person has too many.
 func (h *hub) subscribe(uid string) *subscriber {
 	s := &subscriber{uid: uid, ch: make(chan []byte, queue)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.closed {
+	n := 0
+	for o := range h.subs {
+		if o.uid == uid {
+			n++
+		}
+	}
+	if h.closed || n >= maxPages {
 		close(s.ch)
 		return s
 	}

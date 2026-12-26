@@ -21,6 +21,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/oidcclient"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/svc"
+	"github.com/clbi/emergencycompany/internal/weblogin"
 )
 
 func publishBody(t *testing.T, d export.Document) string {
@@ -80,7 +81,7 @@ func TestDocuments(t *testing.T) {
 		t.Errorf("document without sign-in: %d", code)
 	}
 	r := httptest.NewRequest("GET", "/documents/"+d.ID, nil)
-	r.AddCookie(&http.Cookie{Name: "ec_intranet", Value: anna.cookie})
+	r.AddCookie(&http.Cookie{Name: weblogin.CookieName("ec_intranet"), Value: anna.cookie})
 	w := httptest.NewRecorder()
 	s.handler().ServeHTTP(w, r)
 	if w.Body.String() != string(d.Data) || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") || w.Header().Get("X-Content-Type-Options") != "nosniff" {

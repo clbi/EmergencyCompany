@@ -276,7 +276,7 @@ func TestRealMail(t *testing.T) {
 	browser := func(user string) *http.Client {
 		jar, _ := cookiejar.New(nil)
 		u, _ := url.Parse(web.URL)
-		jar.SetCookies(u, []*http.Cookie{{Name: "ec_mail", Value: auth.StartSession(user), Path: "/", Secure: true}})
+		jar.SetCookies(u, []*http.Cookie{{Name: weblogin.CookieName("ec_mail"), Value: auth.StartSession(user), Path: "/", Secure: true}})
 		return &http.Client{Jar: jar, Transport: web.Client().Transport, Timeout: time.Minute}
 	}
 	get := func(c *http.Client, path string) string {
@@ -319,7 +319,7 @@ func TestRealMail(t *testing.T) {
 	}
 	// Bo in the same browser does not end up in Anna's mailbox.
 	u, _ := url.Parse(web.URL)
-	anna.Jar.SetCookies(u, []*http.Cookie{{Name: "ec_mail", Value: auth.StartSession("bo"), Path: "/", Secure: true}})
+	anna.Jar.SetCookies(u, []*http.Cookie{{Name: weblogin.CookieName("ec_mail"), Value: auth.StartSession("bo"), Path: "/", Secure: true}})
 	if l := inbox(anna); !strings.Contains(l, "Hello bo@contoso.se") || strings.Contains(l, "Hello anna") {
 		t.Fatalf("Bo's inbox: %s", l)
 	}

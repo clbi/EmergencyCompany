@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+
+	"github.com/clbi/emergencycompany/internal/weblogin"
 )
 
 func newKey(t *testing.T) wgtypes.Key {
@@ -107,7 +109,7 @@ func TestWebDevices(t *testing.T) {
 		ck := auth.StartSession(user)
 		return func(method, path, body string, hdr ...string) (int, string) {
 			req, _ := http.NewRequest(method, ts.URL+path, strings.NewReader(body))
-			req.Header.Set("Cookie", "ec_vpn="+ck)
+			req.Header.Set("Cookie", weblogin.CookieName("ec_vpn")+"="+ck)
 			req.Header.Set("Content-Type", "application/json")
 			for i := 0; i+1 < len(hdr); i += 2 {
 				req.Header.Set(hdr[i], hdr[i+1])

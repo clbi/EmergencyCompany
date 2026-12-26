@@ -19,6 +19,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/docstore"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
+	"github.com/clbi/emergencycompany/internal/weblogin"
 )
 
 type fakeDirectory struct {
@@ -44,7 +45,7 @@ func (c client) do(method, path, body string) (int, string) {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	if c.cookie != "" {
-		r.AddCookie(&http.Cookie{Name: "ec_intranet", Value: c.cookie})
+		r.AddCookie(&http.Cookie{Name: weblogin.CookieName("ec_intranet"), Value: c.cookie})
 	}
 	w := httptest.NewRecorder()
 	c.h.ServeHTTP(w, r)
