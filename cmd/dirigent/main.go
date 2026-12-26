@@ -184,7 +184,7 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 		}
 		go mstore.Watch(ctx, eng)
 		go mstore.RunReconciliation(ctx)
-		go mstore.RunRemote(ctx)
+		go mstore.serveGit(ctx)
 		go mstore.RunDeviations(ctx)
 		mstore.CheckSoon()
 	}
@@ -261,10 +261,6 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	mux.Handle("POST /api/backup/aterstall", restoreAPI)
 	mux.Handle("/api/export/", exportAPI)
 	miljoAPI := auth.Wrap(mstore.api(auth.User))
-	// The git server's webhooks are signed and require no sign-in.
-	if mstore != nil {
-		mux.Handle("POST /api/miljo/webhook", mstore.webhook())
-	}
 	mux.Handle("/api/miljo", miljoAPI)
 	mux.Handle("/api/miljo/", miljoAPI)
 	appsAPI := auth.Wrap(env.appsAPI(auth.User))

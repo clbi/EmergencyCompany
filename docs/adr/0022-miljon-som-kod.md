@@ -1,5 +1,7 @@
 # 22. The environment as code
 
+Changed by [ADR 0045](0045-the-conductor-is-the-git-server.md): the conductor itself is the Git server, and pull requests are change proposals on its Environment page. Read "The environment repo and the Git server" and the first point of "Review and reconciliation" as history.
+
 Status: decided. Claes: "för att underhålla miljön som kod, hur gör vi det på bästa sätt?" ("to maintain the environment as code, what is the best way to do it?") and "om fler ska hjälpa till efter dirigenten är i gång borde vi inte ha en enkel git server som vi kan deploya ut förändringarna med?" ("if more people are to help once the conductor is running, shouldn't we have a simple Git server we can deploy the changes with?"). Claes has chosen three things. Both the GUI and the file must be able to change the environment. We are to have our own Git server in the environment. Deviations are to raise alerts and be fixed with one click. The details below are assumptions made by Claude.
 
 ## Context

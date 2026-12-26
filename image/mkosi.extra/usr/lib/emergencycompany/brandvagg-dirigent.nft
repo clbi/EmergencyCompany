@@ -1,5 +1,5 @@
 #!/usr/sbin/nft -f
-# The conductor's own firewall (ADR 0016). Everything inbound is denied except the GUI (8080),
+# The conductor's own firewall (ADR 0016). Everything inbound is denied except the GUI (8080), Git (8443),
 # the hosts' announcements during pairing (UDP 7445), DHCP replies and ICMP. The conductor
 # connects to the hosts itself, so the replies are let in as established traffic.
 table inet ec_dirigent
@@ -14,6 +14,7 @@ table inet ec_dirigent {
 		meta l4proto { icmp, ipv6-icmp } accept
 		udp dport { 68, 546 } accept comment "DHCP-svar"
 		tcp dport 8080 accept comment "GUI:t"
+		tcp dport 8443 accept comment "Git (ADR 0045)"
 		udp dport 7445 accept comment "the hosts' pairing announcements"
 		limit rate 5/minute log prefix "ec-firewall denied: " level info
 	}

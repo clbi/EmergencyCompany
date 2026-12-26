@@ -19,7 +19,7 @@ The LAN card, address, gateway and DNS server are entered in the installer, befo
 - The IP network cannot be changed once the Windows domain (Samba AD) has been created, since its domain controller cannot change address, while computers are in client management, or while the users' own devices are in the VPN, since their settings contain the old network. Cards and addresses within the network can always be changed.
 
 - The company CA only allows addresses in the company network (name constraints). When the network changes, its certificate is issued again with the same key and name and the new network. Certificates for names stay valid, and those with an address are issued again. A computer that trusts the old CA certificate does not accept the new addresses, which is why the network is fixed once computers are in client management.
-- The conductor waits for the Git server without holding up the environment repo, since the old address does not answer until the step has run again.
+- git has no answer at the new address until the DNS step has run again. The environment repo itself is on the conductor, so nothing waits for it.
 
 ## Consequences
 

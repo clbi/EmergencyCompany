@@ -51,7 +51,6 @@ const (
 	SvcFiles   ServiceName = "filer"
 	SvcBackup  ServiceName = "backup"
 	SvcCCCP    ServiceName = "cccp"
-	SvcGit     ServiceName = "git"
 	// SvcIntranet is the staff's start page with the contact list.
 	SvcIntranet ServiceName = "intranet"
 	// SvcMail is the company's own mail server and webmail (ADR 0032). The name
@@ -61,13 +60,16 @@ const (
 	// SvcWAF is the web application firewall in front of the web services and
 	// the own apps (ADR 0035), whose names go to its address.
 	SvcWAF ServiceName = "waf"
+	// SvcGit is a name on the conductor's address, not an own address: the
+	// conductor is the environment repo's Git server (ADR 0045).
+	SvcGit ServiceName = "git"
 	// SvcRadius is a name on the router's address, not an own address.
 	SvcRadius ServiceName = "radius"
 )
 
 // ServiceNames are the services with their own address, in order from .10.
 // The order must not change: it gives the addresses.
-var ServiceNames = []ServiceName{SvcID, SvcChat, SvcVault, SvcVPN, SvcPKI, SvcSOC, SvcDeploy, SvcAD, SvcClients, SvcFiles, SvcBackup, SvcCCCP, SvcGit, SvcIntranet, SvcMail, SvcWAF}
+var ServiceNames = []ServiceName{SvcID, SvcChat, SvcVault, SvcVPN, SvcPKI, SvcSOC, SvcDeploy, SvcAD, SvcClients, SvcFiles, SvcBackup, SvcCCCP, SvcIntranet, SvcMail, SvcWAF}
 
 // PlanAddresses works out the addresses in subnet. The router gets the first address.
 // DHCP hands out .100–.249 in a /24 and the equivalent in larger networks; in

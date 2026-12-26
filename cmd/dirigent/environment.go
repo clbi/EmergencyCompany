@@ -35,10 +35,11 @@ type envStore struct {
 	repo *company.Repo
 	env  *Env
 	log  *slog.Logger
-	mu   sync.Mutex // one commit at a time
-	// fetchMu is one fetch from the git server at a time.
-	fetchMu sync.Mutex
-	now     func() time.Time
+	mu   sync.Mutex // one commit on main at a time
+	now  func() time.Time
+	// keys and proposals are for others who help with the environment (ADR 0045).
+	keys      *gitKeys
+	proposals *proposals
 	// changed wakes the background sync when the plan has finished a step.
 	changed chan struct{}
 	// eng is the plan engine the reconciliation reruns steps in. Nil in some tests.
@@ -48,11 +49,6 @@ type envStore struct {
 	// poll is how often the reconciliation checks whether the steps are done.
 	poll  time.Duration
 	recon reconciliations
-	// kickRemote wakes the sync with the git server.
-	kickRemote chan struct{}
-	remote     remoteState
-	// apiClient replaces the client for the git server's API in tests.
-	apiClient *http.Client
 	// Avvikelser (#153).
 	deviations deviationState
 	checkNow   chan struct{}
@@ -70,8 +66,16 @@ func openEnv(env *Env, log *slog.Logger) (*envStore, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &envStore{repo: repo, env: env, log: log, now: time.Now, changed: make(chan struct{}, 1),
-		kick: make(chan struct{}, 1), kickRemote: make(chan struct{}, 1), checkNow: make(chan struct{}, 1), poll: 500 * time.Millisecond}, nil
+	keys, err := openGitKeys(env.StateDir)
+	if err != nil {
+		return nil, fmt.Errorf("the access keys for git: %w", err)
+	}
+	props, err := openProposals(env.StateDir)
+	if err != nil {
+		return nil, fmt.Errorf("the change proposals: %w", err)
+	}
+	return &envStore{repo: repo, env: env, log: log, now: time.Now, keys: keys, proposals: props, changed: make(chan struct{}, 1),
+		kick: make(chan struct{}, 1), checkNow: make(chan struct{}, 1), poll: 500 * time.Millisecond}, nil
 }
 
 // current gives the file on main and its commit, or an empty file if the repo
@@ -188,8 +192,8 @@ func (env *Env) removeVPNDevices(ctx context.Context, old, cur *company.Descript
 // changed.
 //
 // The state is compared with the last reconciled version, not with main: if
-// main has changed without having been reconciled yet, for example by a pull
-// request, the conductor's change is redone on top of main (ADR 0022) so the
+// main has changed without having been reconciled yet, for example by a
+// proposal, the conductor's change is redone on top of main (ADR 0022) so the
 // other change is not overwritten. Until main is reconciled, the next change is
 // compared with what the conductor wrote last (company.Exported), so that two
 // changes of its own to the same item, such as the services on a host, do not
@@ -254,7 +258,6 @@ func (m *envStore) sync(ctx context.Context, who company.Author, katalog bool) (
 	} else if err := m.repo.SetExported(ctx, base, b, m.now()); err != nil {
 		return "", err
 	}
-	m.KickRemote()
 	m.log.Info("environment repo", "commit", c[:12], "author", who.Name, "change", strings.SplitN(msg, "\n", 2)[0])
 	return c, nil
 }
@@ -404,6 +407,7 @@ func (m *envStore) api(user func(*http.Request) string) http.Handler {
 	m.reconciliationAPI(mux, user)
 	m.deviationsAPI(mux, user)
 	m.importFileAPI(mux, user)
+	m.proposalsAPI(mux, user)
 	return mux
 }
 

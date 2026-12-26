@@ -25,7 +25,7 @@ func TestIntranetConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := cfg.Guide
-	if cfg.Listen != "10.20.0.23:443" || cfg.OIDC.RedirectURL != "https://intranet.contoso.se/oidc/callback" ||
+	if cfg.Listen != "10.20.0.22:443" || cfg.OIDC.RedirectURL != "https://intranet.contoso.se/oidc/callback" ||
 		g.Chat != "https://chatt.contoso.se" || g.FileServer != "filer.contoso.se" || g.WiFi != "Contoso" || g.Microsoft365 {
 		t.Fatalf("%+v", cfg)
 	}

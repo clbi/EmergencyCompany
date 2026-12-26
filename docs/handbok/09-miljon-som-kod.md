@@ -7,7 +7,7 @@ The company's whole desired environment is in one file, `company.yaml`, in a Git
 Changes can be made in two ways, and both end up in the same repo:
 
 - **In the conductor's GUI**, as usual. Each successful change becomes a commit with the signed-in user as author. What the plan itself changes is attributed to *Dirigenten* (the conductor).
-- **In the file**, on the Git server `https://git.<domain>`. Sign in with your ordinary account (passkey); you must be in the group `admins`. The repo is called `foretaget/miljo`.
+- **In the file**, with a [change proposal](#change-proposals) on the Environment page, or from your own computer with [git](#git-on-your-own-computer).
 
 The **Environment** page in the GUI shows the file, the history and the reconciliations. **Go back here** makes a new commit with the file as it was then.
 
@@ -50,7 +50,7 @@ hosts:
     services: [chatt, filserver, valv]
 ```
 
-The services that can be moved are `pki`, `idp`, `valv`, `chatt`, `socd`, `waf`, `cccp`, `git`, `filserver`, `sambaad`, `klienthantering` and `windeploy`. The router's own services (firewall, DNS, NTP, DHCP, the directory, RADIUS, VPN) and the backup store stay on the router. A service not listed runs on the router.
+The services that can be moved are `pki`, `idp`, `valv`, `chatt`, `socd`, `waf`, `cccp`, `filserver`, `sambaad`, `klienthantering` and `windeploy`. The router's own services (firewall, DNS, NTP, DHCP, the directory, RADIUS, VPN) and the backup store stay on the router. A service not listed runs on the router.
 
 When the change is merged the conductor backs the service up on the old host, stops it there, restores it on the new host and starts it. The service keeps its address and name, so the computers notice nothing but a short break. The old host keeps the data for 30 days and then deletes it; the backup has it as usual. If the old host does not answer, nothing moves and the step on the Plan page says why. The decisions are in [ADR 0024](../adr/0024-services-on-several-hosts.md).
 
@@ -89,7 +89,7 @@ If something is wrong, the step **Own apps** in the plan and the page Apps say w
 
 ### The web application firewall
 
-The sign-in service, the chat, the vault, the intranet, the Git server, CCCP and the own apps are behind a web application firewall, which stops requests that look like attacks. An app with other `ports` than the web is not, since its name leads to the host.
+The sign-in service, the chat, the vault, the intranet, CCCP and the own apps are behind a web application firewall, which stops requests that look like attacks. An app with other `ports` than the web is not, since its name leads to the host.
 
 - **What it stops** is in socd, on the page **WAF**. There you also approve the rules it suggests, make exceptions and block addresses. An address can be blocked straight from an alert.
 - **How strict it is** is set on the page **Apps**, or in the file:
@@ -106,18 +106,48 @@ waf:
 
 An environment from before the firewall gets it when the step **Web application firewall** is run on the Plan page. The decisions are in [ADR 0035](../adr/0035-web-application-firewall.md).
 
-## Pull requests
+## Change proposals
 
-Preferably make changes in a branch of your own and open a pull request against `main` on the Git server. The conductor reviews it right away and writes a comment with:
+A change that someone else should look at first is made as a proposal. Press **Propose a change** on the **Environment** page, edit the file and write what the change is about. **Check it** says what it would do before anyone else sees it. The proposal's page shows:
 
-- whether the file is valid (schema errors are given with their line);
-- which changes it makes, in plain language;
+- whether the file is valid (errors are given with their line);
+- which changes it makes, in plain language, and the lines that differ;
 - which steps are rerun when it is merged;
 - whether it touches a fixed field and therefore cannot be merged.
 
-The review is also a status check (*dirigenten*, the conductor) that must be green before `main` accepts the merge. If someone makes a change in the GUI meanwhile, the GUI change is redone on top of `main`. If they clash (the same field changed in both places) the Git server wins, and the alert *A change in the conductor's GUI collided with a change on the git server* says which GUI change must be redone.
+Others can comment on it and edit it. **Merge** puts it on `main`, and the conductor reconciles. If `main` has changed meanwhile the proposal's changes are put on top. If both changed the same thing the page says what, and the proposal has to be edited first. If someone changed the proposal after you opened it, you have to look at the new version before you can merge.
 
-A push directly to `main` is blocked for everyone except the conductor. Every merged change is logged, and socd shows *{user} changed the environment on the git server*.
+Anyone signed in to the conductor can merge, also their own proposal. Every merge is logged, and socd shows *{user} merged a change to the environment*.
+
+## Git on your own computer
+
+Whoever prefers their own editor fetches the repo with git. This works when the step **Git server for the environment repo** is done on the Plan page.
+
+1. Sign in to the conductor with your own account, not with the code from its screen, and make an **access key** on the Environment page, one for each computer. The key is shown once.
+2. Clone the repo with the command on the page. The user name is your own, and the password is the key:
+
+   ```
+   git clone https://anna.svensson@git.<domain>:8443/company.git
+   ```
+
+3. Commit in a branch and push it. The branch becomes a proposal on the Environment page, and git answers with the link:
+
+   ```
+   git switch -c new-printer
+   git commit -am "Add the new printer to the DNS"
+   git push -u origin new-printer
+   ```
+
+Pushing to the branch again updates the proposal. `main` cannot be pushed, and a key cannot merge, so a stolen key cannot change the environment by itself. Only `company.yaml` is merged; other files in the branch are left out, and the proposal says so.
+
+A key works for 90 days and only while its owner is in the group `admins`. Remove it on the Environment page if the computer is lost.
+
+**The certificate** is from the company CA. The company's Linux and Mac computers trust it if git uses the system's certificates. On Windows, tell git to use the certificates in Windows. The company CA has no revocation list, so that check is turned off for this address only:
+
+```
+git config --global http.sslBackend schannel
+git config --global http.https://git.<domain>:8443.schannelCheckRevoke false
+```
 
 ## Deviations
 

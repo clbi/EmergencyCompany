@@ -28,7 +28,7 @@ fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, bg, step = fas2.W, fas2.sh, fas2.ns, fas2.bg, fas2.step
 fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "chat", "socd", "cccp", "cccp-db", "intranet", "intake",
-                    "klient", "windeploy", "sambaad", "filserver", "git", "mail", "roundcube", "webmail"]
+                    "klient", "windeploy", "sambaad", "filserver", "mail", "roundcube", "webmail"]
 fas2.ZONES += [{"name": "example.net", "records": [{"name": "@", "type": "MX", "value": "10 mx.example.net."},
                                                     {"name": "mx", "type": "A", "value": "198.51.100.1"}]}]
 SHOTS = os.environ.get("EC_DEMO_SKARMBILDER", f"{W}/bilder")
@@ -119,7 +119,7 @@ def main():
         if not out.startswith(want):
             sys.exit(f"expected {want}")
     sh("ip -n ec-inet route add 10.20.0.0/24 via 198.51.100.2")
-    for what, addr in [("IMAP", "198.51.100.2/993"), ("the webmail", "10.20.0.24/443"), ("the webmail", "198.51.100.2/443"), ("IMAP", "10.20.0.24/993")]:
+    for what, addr in [("IMAP", "198.51.100.2/993"), ("the webmail", "10.20.0.23/443"), ("the webmail", "198.51.100.2/443"), ("IMAP", "10.20.0.23/993")]:
         r = subprocess.run(["ip", "netns", "exec", "ec-inet", "timeout", "3", "bash", "-c", f"echo > /dev/tcp/{addr}"], capture_output=True)
         print(f"   {what} at {addr}: {'BLOCKED' if r.returncode else 'REACHED (wrong!)'}")
         if r.returncode == 0:

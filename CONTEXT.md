@@ -180,12 +180,19 @@ The file `company.yaml` that describes the whole desired environment: the compan
 _Avoid_: config file, manifest (the manifest is the release's version file).
 
 **Environment repo** (_miljörepot_)
-The Git repo with the company description. Lives on the Git server at `git.<domain>`, and on the conductor during the build. What is on `main` applies.
+The Git repo with the company description. Lives on the conductor, which is also its Git server. What is on `main` applies.
 _Avoid_: infra repo, config repo.
 
 **Git server** (_Git-servern_)
-The Forgejo service at `git.<domain>`, with sign-in via the identity service. That is where the environment is changed with pull requests.
-_Avoid_: GitHub, Gitea.
+The conductor's own git over HTTPS at `git.<domain>:8443`, for fetching the environment repo and pushing branches with an access key.
+_Avoid_: GitHub, Forgejo.
+
+**Change proposal** (_ändringsförslag_)
+A branch in the environment repo that an administrator discusses and merges on the Environment page. The conductor says what it would change.
+_Avoid_: pull request, merge request.
+
+**Access key** (_åtkomstnyckel_)
+A person's password for git on one computer. It can push proposals but not merge them.
 
 **Reconciliation** (_avstämning_)
 When the conductor compares a new company description with the previous one and reruns the steps affected.

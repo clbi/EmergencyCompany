@@ -209,7 +209,7 @@ func (p Program) key() string {
 // the first paired host. The router's own services (firewall, DNS, NTP, DHCP,
 // the directory, RADIUS and the VPN) and the backup store, which is tied to
 // the backup disks, stay on the router and cannot be listed.
-var MovableServices = []string{"pki", "idp", "valv", "chatt", "socd", "cccp", "git",
+var MovableServices = []string{"pki", "idp", "valv", "chatt", "socd", "cccp",
 	"filserver", "sambaad", "klienthantering", "windeploy", "intranet", "waf"}
 
 // Placement gives the host for each service listed under hosts[].services.
@@ -463,7 +463,7 @@ func (f *Description) Marshal() ([]byte, error) {
 	c.normalize()
 	var buf bytes.Buffer
 	buf.WriteString("# The company's desired environment (ADR 0022). Changed in the conductor's GUI or with a\n")
-	buf.WriteString("# pull request; the conductor reconciles when main changes. No secrets here.\n")
+	buf.WriteString("# proposal; the conductor reconciles when main changes. No secrets here.\n")
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(c); err != nil {

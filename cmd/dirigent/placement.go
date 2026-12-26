@@ -41,7 +41,6 @@ var movables = []movable{
 	{"chatt", conductor.SvcChat, []string{"chat"}},
 	{"socd", conductor.SvcSOC, []string{"socd"}},
 	{"cccp", conductor.SvcCCCP, []string{cccpDB, "cccp"}},
-	{"git", conductor.SvcGit, []string{"git"}},
 	{"filserver", conductor.SvcFiles, []string{"filserver"}},
 	{"sambaad", conductor.SvcAD, []string{"sambaad"}},
 	{"klienthantering", conductor.SvcClients, []string{"klient"}},

@@ -14,6 +14,24 @@
 </header>
 <main>
   <section class="card">
+    <h2>Change proposals</h2>
+    <p class="help">Propose a change to company.yaml. The conductor checks it and shows what runs again, someone can comment on it, and nothing happens in the environment until it is merged.</p>
+    <p class="actions"><button id="propose" type="button" class="primary">Propose a change</button></p>
+    <table id="proposals"><thead><tr><th>#</th><th>Change</th><th>By</th><th>State</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section class="card" id="editor" hidden>
+    <h2 id="editor-title">Propose a change</h2>
+    <form id="editor-form" class="grid">
+      <label class="full" data-new>What is the change about? <input id="p-title" maxlength="200" autocomplete="off" required></label>
+      <label class="full" data-new>Why, if it needs explaining <textarea id="p-text" class="wide plain" rows="3" maxlength="10000"></textarea></label>
+      <label class="full">company.yaml <textarea id="p-file" class="wide" rows="22" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label>
+      <div class="full" id="p-check" aria-live="polite"></div>
+      <p class="err" id="p-err" role="alert" hidden></p>
+      <div class="actions"><button type="submit" class="primary" id="p-save">Create proposal</button> <button type="button" id="p-try">Check it</button> <button type="button" id="p-cancel">Cancel</button></div>
+    </form>
+  </section>
+  <section class="card" id="proposal" hidden tabindex="-1"></section>
+  <section class="card">
     <h2>Reconciliation</h2>
     <p id="takt" class="help"></p>
     <table id="avstamningar"><thead><tr><th>When</th><th>Version</th><th>Steps that run again</th><th>State</th></tr></thead><tbody></tbody></table>
@@ -32,8 +50,19 @@
     <h3>Load a company.yaml</h3>
     <p class="help">For example from an earlier environment. The file becomes the desired environment and is reconciled like any other change; the plan only asks about what is not in it. The domain and the network can only be set if they are not set already. A file called company.yaml on the USB stick is loaded automatically when the conductor starts for the first time.</p>
     <p><input type="file" id="lasin" accept=".yaml,.yml,text/yaml"> <button id="lasin-knapp" type="button">Load</button></p>
+  </section>
+  <section class="card">
+    <h2>Use git</h2>
+    <p class="help">Clone the environment repo to your own computer, push a branch, and it becomes a change proposal here. git asks for a password: use an access key. A key belongs to your account, works for 90 days, and can fetch and propose but not merge.</p>
+    <div id="git"></div>
+    <div id="new-key"></div>
+    <form id="key-form" class="inline" hidden><label>Name of the key, for example the computer <input id="key-name" maxlength="60" autocomplete="off"></label> <button type="submit">Create access key</button></form>
+    <p class="err" id="key-err" role="alert" hidden></p>
+    <table id="keys" hidden><thead><tr><th>Key</th><th>Belongs to</th><th>Last used</th><th>Expires</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
 </main>
 <script src="miljo.js"></script>
+<script src="proposals.js"></script>
 <script src="nav.js"></script>
 </body>
 </html>

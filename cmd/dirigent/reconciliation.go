@@ -398,7 +398,6 @@ func (m *envStore) revert(ctx context.Context, commit string, who company.Author
 		return "", err
 	}
 	m.Kick()
-	m.KickRemote()
 	return c, nil
 }
 
@@ -407,8 +406,7 @@ func (m *envStore) reconciliationAPI(mux *http.ServeMux, user func(*http.Request
 	mux.HandleFunc("GET /api/miljo/avstamningar", func(w http.ResponseWriter, r *http.Request) {
 		head, _ := m.repo.Head(r.Context(), company.Branch)
 		last, _ := m.repo.Head(r.Context(), company.Reconciled)
-		httpjson.Write(w, http.StatusOK, map[string]any{"main": head, "avstamd": last, "lista": m.recon.snapshot(),
-			"gitserver": m.remote.snapshot()})
+		httpjson.Write(w, http.StatusOK, map[string]any{"main": head, "avstamd": last, "lista": m.recon.snapshot()})
 	})
 	mux.HandleFunc("POST /api/miljo/backa", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {

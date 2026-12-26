@@ -230,7 +230,7 @@ func TestMailTurnedOff(t *testing.T) {
 	}
 	hasMail := func(d dns.Config) (a, mx bool) {
 		for _, r := range d.Zones[0].Records {
-			a = a || (r.Name == "mail" && r.Type == "A" && r.Value == "10.20.0.24")
+			a = a || (r.Name == "mail" && r.Type == "A" && r.Value == "10.20.0.23")
 			mx = mx || r.Type == "MX"
 		}
 		return a, mx

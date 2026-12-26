@@ -595,7 +595,6 @@ func (m *envStore) takeIn(ctx context.Context, id string, who company.Author) (s
 	m.deviations.mu.Lock()
 	delete(m.deviations.list, id)
 	m.deviations.mu.Unlock()
-	m.KickRemote()
 	m.log.Info("deviation taken into the repo", "id", id, "commit", c[:12])
 	return c, nil
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/dns"
 	"github.com/clbi/emergencycompany/internal/services/fileserver"
 	"github.com/clbi/emergencycompany/internal/services/firewall"
-	"github.com/clbi/emergencycompany/internal/services/gitserver"
 	"github.com/clbi/emergencycompany/internal/services/idp"
 	"github.com/clbi/emergencycompany/internal/services/intake"
 	"github.com/clbi/emergencycompany/internal/services/intranet"
@@ -42,7 +41,6 @@ var services = []svc.Service{
 	dns.Service,
 	fileserver.Service,
 	firewall.Service,
-	gitserver.Service,
 	idp.Service,
 	intranet.Service,
 	intake.Service,

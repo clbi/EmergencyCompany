@@ -137,7 +137,7 @@ async function signedIn(page, url) {
       const names = async (p) => (await (await fetch(p)).json()).map((e) => e.name);
       return { shared: await names('/api/delat'), services: await names('/api/tjanster') };
     });
-    for (const [old, name] of [['socd', 'socd-password'], ['backup', 'backup-recovery-key'], ['git', 'git-conductor-account'], ['cccp', 'cccp-fallback-account']]) {
+    for (const [old, name] of [['socd', 'socd-password'], ['backup', 'backup-recovery-key'], ['cccp', 'cccp-fallback-account']]) {
       check(!listed.shared.includes(old) && listed.services.includes(name), `vault: ${name} is only shown to the administrators`);
     }
     save();

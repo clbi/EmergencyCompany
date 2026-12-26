@@ -89,7 +89,6 @@ func (m *envStore) importFile(ctx context.Context, data []byte, kalla string, wh
 	}
 	m.log.Info("company.yaml read in", "source", kalla, "commit", c[:12], "author", who.Name)
 	m.Kick()
-	m.KickRemote()
 	return c, nil
 }
 

@@ -353,6 +353,12 @@ func (env *Env) deployDNS(ctx context.Context, sc *plan.StepContext, s *conducto
 		}
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(n), Type: "A", Value: s.Svc(at)})
 	}
+	// The conductor is the Git server (ADR 0045).
+	if a, _, err := env.conductorAddr(s); err == nil {
+		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(conductor.SvcGit), Type: "A", Value: a.String()})
+	} else {
+		sc.Log.Warn("the Git server gets no name in the DNS", "error", err)
+	}
 	// Microsoft 365 (option): the same records as in the public DNS, so that
 	// e-mail, Teams and Windows join work from inside.
 	for _, r := range env.M365.DNSRecords() {

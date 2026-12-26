@@ -38,8 +38,8 @@ Alerts raised before the update to English keep their Swedish titles in socd.
 | high | **The reconciliation against company.yaml ({commit}) failed** | A change in the file could not be carried out, or touched a fixed field. See the Environment page; go back if needed. |
 | high | **The backup of {workload} on {host} failed** / **No successful backup of {workload} on {host} in the last day** | See the Backup page: is a backup disk inserted, and does the host answer? The backup can be started from there. |
 | high | **No backup disk is inserted in the backup host** / **The backup store denied an unknown client** | Insert a backup disk. An unknown client is a misconfigured machine or someone looking for the backup. |
-| medium | **{user} changed the environment on the git server ({commit})** | Information that `main` has changed. Check that it was intentional. |
-| medium | **A change in the conductor's GUI collided with a change on the git server** | The Git server won. Redo the GUI change the alert names. |
+| medium | **{user} merged a change to the environment ({commit})** | Information that `main` has changed. Check that it was intentional: the proposal is on the Environment page. |
+| medium | **A change in the conductor's GUI is not in company.yaml** | Most often a proposal that changes the same thing was merged at the same time, and it won. Redo the GUI change the alert names. |
 | medium | **{host} has not had security updates in three days** | Usually internet is missing. Press **Look now** on the Updates page to try again and see why it fails. See also `/var/log/unattended-upgrades/` on the machine. |
 | medium | **{user} tried to sign in to the conductor without being an administrator** | Harmless if it was a curious user. |
 | medium | **New SSH sign-in: {user}@{host} from {src_ip}** / **Wrong password for sudo on {host}** | Check who was in. |
