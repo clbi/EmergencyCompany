@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -103,7 +102,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+b+"/token", s.token)
 	mux.HandleFunc("GET "+b+"/userinfo", s.userinfo)
 	mux.HandleFunc("POST "+b+"/userinfo", s.userinfo)
-	mux.HandleFunc("GET "+b+"/api/v4/user", s.gitlabUser)
 	mux.HandleFunc("GET "+b+"/logout", s.logout)
 	mux.HandleFunc("GET "+b+"/konto", s.account)
 	// The service's root goes to the account page, where the user signs in
@@ -159,9 +157,6 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	req := authRequest{ClientID: c.ID, RedirectURI: redirect, State: q.Get("state"), Nonce: q.Get("nonce"),
 		Scope: q.Get("scope"), CodeChallenge: q.Get("code_challenge")}
-	if c.GitLab && !hasScope(req.Scope, "openid") {
-		req.Scope = "openid profile email groups"
-	}
 	switch {
 	case q.Get("response_type") != "code":
 		s.redirectError(w, r, req, "unsupported_response_type", "only response_type=code is supported")
@@ -481,40 +476,6 @@ func (s *Server) accessClaims(w http.ResponseWriter, r *http.Request) (map[strin
 		return nil, false
 	}
 	return claims, true
-}
-
-// gitlabUser answers like GitLab's /api/v4/user, for apps that sign in as
-// against GitLab. id is a stable number derived from the username.
-func (s *Server) gitlabUser(w http.ResponseWriter, r *http.Request) {
-	claims, ok := s.accessClaims(w, r)
-	if !ok {
-		return
-	}
-	cid, _ := claims["client_id"].(string)
-	if c, ok := s.clients[cid]; !ok || !c.GitLab {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "the app does not use the GitLab interface"})
-		return
-	}
-	uid, _ := claims["sub"].(string)
-	sum := sha256.Sum256([]byte("gitlab-id:" + uid))
-	id := int64(binary.BigEndian.Uint64(sum[:8]) >> 16) // 48 bitar, alltid positivt
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id": id, "username": uid, "login": uid, "email": gitlabEmail(claims, s.cfg.MailDomain), "name": claims["name"], "state": "active",
-	})
-}
-
-// gitlabEmail gives the user's e-mail address. Apps that sign in as against
-// GitLab (Mattermost) refuse users without an address, so those without one
-// in the directory get username@domain.
-func gitlabEmail(claims map[string]any, domain string) string {
-	if e, _ := claims["email"].(string); e != "" {
-		return e
-	}
-	uid, _ := claims["sub"].(string)
-	if uid == "" || domain == "" {
-		return ""
-	}
-	return uid + "@" + domain
 }
 
 func (s *Server) userinfo(w http.ResponseWriter, r *http.Request) {

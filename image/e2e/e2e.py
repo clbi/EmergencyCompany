@@ -474,9 +474,8 @@ def kiosk():
     for way, keys in (("Alt+Home", ["alt-home"]), ("the button", ["shift-tab", "ret"])):
         name = "kiosk-" + keys[0]
         # Find the text before the link, leave the search with the text selected, and
-        # go to the link after it. The page renews the list now and then, which
-        # takes the focus from the link, so this is done each time.
-        vm.monitor("sendkey ctrl-f", *(f"sendkey {'spc' if c == ' ' else c}" for c in "to the intranet as"),
+        # go to the link after it.
+        vm.monitor("sendkey ctrl-f", *(f"sendkey {'spc' if c == ' ' else c}" for c in "on the intranet shows"),
                    "sendkey esc")
         gui = screen(vm, name + "-link")
         vm.monitor("sendkey tab", "sendkey ret")
@@ -600,7 +599,7 @@ def run_plan(code):
 
 
 # Workloads that belong to a step with another name.
-STEP_WORKLOADS = {"chatt": ["mattermost", "mattermost-db"], "router": ["brandvagg"], "socd": ["socd"],
+STEP_WORKLOADS = {"chatt": ["chat"], "router": ["brandvagg"], "socd": ["socd"],
                   "klienthantering": ["klient"], "windeploy": ["deploy"], "filserver": ["filer"],
                   "apps": ["app-cache", "app-demo", "app-wiki", "app-wiki-db", "app-hr", "app-hr-db", "appproxy"],
                   "waf": ["waf", "socd", "dns"]}
@@ -1081,8 +1080,8 @@ def internet():
     check(bool(ips) and ips[-1].startswith("10.20.0."), f"the company's DNS through the VPN: chatt.{DOMAIN} -> {ips[-1] if ips else '?'}")
     if ips:
         rc, out = curl("--cacert", f"{W}/ca.crt", "--resolve", f"chatt.{DOMAIN}:443:{ips[-1]}",
-                       f"https://chatt.{DOMAIN}/api/v4/system/ping", netns="ec-inet", timeout=20)
-        check(rc == 0 and '"OK"' in out, f"the chat through the VPN: {out[:80]}")
+                       f"https://chatt.{DOMAIN}/healthz", netns="ec-inet", timeout=20)
+        check(rc == 0 and out.strip() == "ok", f"the chat through the VPN: {out[:80]}")
     out = demo("--resolve", f"demo.{DOMAIN}:443:{WAF}", "/", netns="ec-inet")
     check(APP_SECRET in out, f"the company's own app through the VPN: {out[:80]!r}")
 

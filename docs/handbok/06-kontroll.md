@@ -20,7 +20,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 ## Sign-in and services
 
 - [ ] You can sign in at `https://id.<domain>` with an initial password and create a passkey.
-- [ ] `https://chatt.<domain>`: sign-in with passkey works. You are administrator there (first to sign in).
+- [ ] `https://chatt.<domain>`: sign-in with passkey works. Each group you are in has a channel, and a message shows up right away for someone else in it.
 - [ ] A computer with the client agent has got the shortcut *Chat* within a few minutes: on the desktop and in the Start menu on Windows, in Applications on a Mac. It opens `https://chatt.<domain>`. On Linux the chat is among the bookmarks in the browser.
 - [ ] `https://intranet.<domain>`: an ordinary user can sign in, the contact list has phone numbers and roles, and a name in the Chat column opens a chat with that person. The published crisis documents are under Documents and can be opened.
 - [ ] `https://valv.<domain>`: the entry for RADIUS exists, and a member of `admins` sees *The services' passwords*.

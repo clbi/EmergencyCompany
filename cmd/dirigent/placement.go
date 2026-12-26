@@ -38,7 +38,7 @@ var movables = []movable{
 	{"pki", conductor.SvcPKI, []string{"pki"}},
 	{"idp", conductor.SvcID, []string{"idp"}},
 	{"valv", conductor.SvcVault, []string{"valv"}},
-	{"chatt", conductor.SvcChat, []string{"mattermost-db", "mattermost"}},
+	{"chatt", conductor.SvcChat, []string{"chat"}},
 	{"socd", conductor.SvcSOC, []string{"socd"}},
 	{"cccp", conductor.SvcCCCP, []string{cccpDB, "cccp"}},
 	{"git", conductor.SvcGit, []string{"git"}},

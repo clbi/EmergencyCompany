@@ -72,7 +72,7 @@ sudo image/harda-test.sh /tmp/cccp
 
 ## Container images offline
 
-The images in [avbilder.txt](avbilder.txt) (Mattermost, Postgres and Samba) are fetched by `make avbilder` and put on the USB stick in `/usr/lib/emergencycompany/images` as zstd-compressed docker archives. The host agent loads an image from there with `podman load` if it is missing locally, so the services start without internet. An image that is not on the USB stick is fetched from the internet as before. Add new images to the list when a service gets a new default image.
+The images in [avbilder.txt](avbilder.txt) (for example Postgres and Samba) are fetched by `make avbilder` and put on the USB stick in `/usr/lib/emergencycompany/images` as zstd-compressed docker archives. The host agent loads an image from there with `podman load` if it is missing locally, so the services start without internet. An image that is not on the USB stick is fetched from the internet as before. Add new images to the list when a service gets a new default image.
 
 ## Testing in QEMU
 

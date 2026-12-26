@@ -53,12 +53,12 @@ type fakeImages struct{ pulled atomic.Bool }
 
 func (f *fakeImages) Pull(context.Context) ([]string, error) {
 	f.pulled.Store(true)
-	return []string{"mattermost"}, errors.New("cannot reach ghcr.io")
+	return []string{"chat"}, errors.New("cannot reach ghcr.io")
 }
 
 func (f *fakeImages) Pending(context.Context) ([]string, error) {
 	if f.pulled.Load() {
-		return []string{"mattermost"}, nil
+		return []string{"chat"}, nil
 	}
 	return nil, nil
 }
@@ -72,7 +72,7 @@ type updateHostFake struct {
 }
 
 func (f *updateHostFake) Info(context.Context) (agentapi.HostInfo, error) {
-	return agentapi.HostInfo{Version: "v2026.12.21", Updates: &agentapi.UpdateStatus{Apt: true, PendingWorkloads: []string{"mattermost"}}}, nil
+	return agentapi.HostInfo{Version: "v2026.12.21", Updates: &agentapi.UpdateStatus{Apt: true, PendingWorkloads: []string{"chat"}}}, nil
 }
 
 func (f *updateHostFake) Backup(context.Context) (agentapi.BackupStatus, error) {

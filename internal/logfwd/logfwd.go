@@ -1,7 +1,7 @@
 // Package logfwd reads the logs from the host's containers and from the system
 // journal and puts them in a logging.Exporter, which sends them to socd.
-// That way logs from programs we did not build ourselves (Mattermost,
-// Postgres, sshd, the kernel) also end up in socd (ADR 0004).
+// That way logs from programs we did not build ourselves (Postgres,
+// sshd, the kernel) also end up in socd (ADR 0004).
 package logfwd
 
 import (
@@ -185,7 +185,7 @@ func (f *Forwarder) write(name string, rec logging.Record) {
 }
 
 // ParseContainerLine parses a line from `podman logs -t`: timestamp and
-// then the line. JSON lines (our services, Mattermost) give level, message
+// then the line. JSON lines (our services) give level, message
 // and fields; other text becomes the message, with the level guessed from the text.
 func ParseContainerLine(line string) (logging.Record, bool) {
 	ts, rest, ok := strings.Cut(line, " ")

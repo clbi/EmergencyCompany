@@ -18,9 +18,9 @@ Our own Go services for firewall and router, DNS, DHCP and NTP. LDAP directory w
 
 ## Phase 3: Identity and security
 
-Internal PKI (certificate authority), identity service with passkeys (OIDC and SAML), RADIUS for Wi-Fi, secrets vault, VPN based on WireGuard, deployment of socd and Mattermost with sign-in via the identity service, and the CCCP server that receives audit reports from all machines ([ADR 0017](adr/0017-cccp.md)).
+Internal PKI (certificate authority), identity service with passkeys (OIDC and SAML), RADIUS for Wi-Fi, secrets vault, VPN based on WireGuard, the chat, deployment of socd with sign-in via the identity service, and the CCCP server that receives audit reports from all machines ([ADR 0017](adr/0017-cccp.md)).
 
-**Demo:** a user registers a passkey, signs in to Mattermost with it, connects to Wi-Fi with their account and connects via VPN.
+**Demo:** a user registers a passkey, signs in to the chat with it, connects to Wi-Fi with their account and connects via VPN.
 
 ## Phase 4: Clients and collaboration
 

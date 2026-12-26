@@ -25,7 +25,7 @@ Needs everything demo-fas3.py needs except the browser part, and also
 (ghcr.io/clbi/emergencycompany/samba:latest, build it with
 `podman build -t ghcr.io/clbi/emergencycompany/samba:latest images/samba`).
 wimboot is downloaded with `make windows`. Podman needs netavark and aardvark-dns
-so that Mattermost finds its database. Takes about 8 minutes. Run from the repo root:
+so that the CCCP server finds its database. Takes about 8 minutes. Run from the repo root:
 
     sudo -E python3 scripts/demo-fas4.py
 """
@@ -42,7 +42,7 @@ spec = importlib.util.spec_from_file_location("fas2", os.path.join(os.path.dirna
 fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, step, answer, api = fas2.W, fas2.sh, fas2.ns, fas2.step, fas2.answer, fas2.api
-fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "mattermost", "mattermost-db", "socd",
+fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "chat", "socd",
                     "sambaad", "klient", "windeploy", "filserver", "intranet"]
 
 WIMBOOT = "/usr/lib/emergencycompany/wimboot"

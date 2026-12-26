@@ -16,7 +16,7 @@ What can be rebuilt from the USB stick (the programs, the configuration the cond
 | The identity service | `idp` `/data` | every night | Passkeys and signing keys. Without it everyone must re-register their passkeys |
 | The vault | `valv` `/data` | every night | Already encrypted by the vault |
 | VPN | `vpn` `/data` | every night | The server's key and the devices' public keys |
-| Mattermost | Postgres via `pg_dump`, the files in `mattermost` `/data` | every night | The dump is taken instead of the database files so that it is always consistent |
+| The chat | `chat` `/data` | every night | Everything it stores (ADR 0041) |
 | The file server | `filserver` `/data` | every night | Most data. Changes most during an attack |
 | Samba AD | `sambaad` `/data` via `samba-tool domain backup offline` | every night | Computer accounts and GPOs. The users come from the directory anyway |
 | Client management | `klient` `/data` | every night | The clients' keys and policies |
@@ -30,7 +30,7 @@ DHCP leases and Windows media (`windeploy`, `/var/lib/emergencycompany/media`) a
 
 ### Tools
 
-- The backup is made with **restic** and received by **rest-server**. Both are open-source Go programs that come along on the USB stick, like Mattermost and Samba (ADR 0005). restic encrypts everything at the sender and deduplicates, so the daily backups only take up what has changed.
+- The backup is made with **restic** and received by **rest-server**. Both are open-source Go programs that come along on the USB stick, like Samba (ADR 0005). restic encrypts everything at the sender and deduplicates, so the daily backups only take up what has changed.
 
 ### Where the backup lives
 
