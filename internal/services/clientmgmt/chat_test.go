@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -105,6 +106,35 @@ func TestChatOnAllComputers(t *testing.T) {
 		t.Errorf("paketen: %+v", r)
 	}
 
+	// When the chat is used in the browser the program is removed instead. The
+	// shortcut is there both before and after.
+	s.RemoveChatProgram = true
+	state := func() (installed []string, shortcuts []clientapi.Link) {
+		var st struct {
+			Installed []string         `json:"installed"`
+			Shortcuts []clientapi.Link `json:"shortcuts"`
+		}
+		b, _ := os.ReadFile(filepath.Join(adir, "simulerad.json"))
+		_ = json.Unmarshal(b, &st)
+		return st.Installed, st.Shortcuts
+	}
+	link := []clientapi.Link{{Name: "Chat", URL: chat.URL}}
+	if _, got := state(); !slices.Equal(got, link) {
+		t.Errorf("shortcuts before: %v", got)
+	}
+	_ = (&clientagent.Simulated{Dir: adir}).Install(context.Background(), "", []string{"Mattermost"})
+	for range 2 {
+		if _, err := a.Checkin(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if installed, got := state(); len(installed) != 0 || !slices.Equal(got, link) {
+		t.Errorf("after the removal: %v %v", installed, got)
+	}
+	if r := store.Clients()[0].Report; len(r.Packages) != 0 || !slices.Equal(r.Removals, []clientapi.RemovalResult{{Name: "Mattermost", Gone: true}}) {
+		t.Errorf("the report after the removal: %+v", r)
+	}
+
 	// The files are only handed out to computers with certificates.
 	resp, err := ts.Client().Get(ts.URL + "/v1/paket/" + ChatDMG)
 	if err != nil {
@@ -114,5 +144,35 @@ func TestChatOnAllComputers(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != 401 {
 		t.Errorf("without certificate: %s", resp.Status)
+	}
+}
+
+// What the computers are told about the chat, with the program and without it.
+func TestAddChat(t *testing.T) {
+	unix := t.TempDir()
+	_ = os.WriteFile(filepath.Join(unix, "mattermost-linux-amd64.deb"), []byte("deb"), 0o644)
+	for _, platform := range []string{clientapi.Windows, clientapi.Darwin, clientapi.Linux} {
+		s := &Server{UnixDir: unix, BuiltinDir: unix, Chat: &clientapi.Chat{Name: "Ltd", URL: "https://chatt.exempel.se"}}
+		rep := clientapi.Report{Platform: platform, Arch: "amd64"}
+		var with, without clientapi.Instructions
+		s.addChat(&with, platform, rep)
+		s.RemoveChatProgram = true
+		s.addChat(&without, platform, rep)
+		if len(with.Remove) != 0 || (platform == clientapi.Windows) != (len(with.Registry) > 0) || (platform == clientapi.Windows) != (with.Chat == nil) ||
+			(platform == clientapi.Linux) != (len(with.Packages) == 1) {
+			t.Errorf("%s with the program: %+v", platform, with)
+		}
+		if len(without.Remove) != 1 || len(without.Registry)+len(without.Packages) != 0 || without.Chat != nil {
+			t.Errorf("%s without the program: %+v", platform, without)
+		}
+		for _, in := range []clientapi.Instructions{with, without} {
+			if (platform == clientapi.Linux) != (len(in.Shortcuts) == 0) {
+				t.Errorf("%s: shortcuts %v", platform, in.Shortcuts)
+			}
+		}
+	}
+	var in clientapi.Instructions
+	if (&Server{RemoveChatProgram: true}).addChat(&in, clientapi.Windows, clientapi.Report{}); in.Remove != nil || in.Shortcuts != nil {
+		t.Errorf("without a chat: %+v", in)
 	}
 }
