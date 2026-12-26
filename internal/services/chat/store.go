@@ -61,6 +61,26 @@ var migrations = []string{
 		expires INTEGER NOT NULL
 	) STRICT, WITHOUT ROWID;
 	CREATE INDEX sessions_uid ON sessions(uid);
+	CREATE TABLE mentions (
+		uid     TEXT NOT NULL REFERENCES people(uid) ON UPDATE CASCADE,
+		message INTEGER NOT NULL REFERENCES messages(id),
+		PRIMARY KEY (uid, message)
+	) STRICT, WITHOUT ROWID;
+	CREATE INDEX mentions_message ON mentions(message);
+	CREATE TABLE reactions (
+		id      INTEGER PRIMARY KEY, -- the order they came in
+		message INTEGER NOT NULL REFERENCES messages(id),
+		uid     TEXT NOT NULL REFERENCES people(uid) ON UPDATE CASCADE,
+		emoji   TEXT NOT NULL,
+		UNIQUE (message, uid, emoji)
+	) STRICT;
+	CREATE INDEX reactions_uid ON reactions(uid);
+	CREATE TABLE push ( -- the browsers that want notifications
+		session  TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+		endpoint TEXT NOT NULL UNIQUE,
+		p256dh   TEXT NOT NULL,
+		auth     TEXT NOT NULL
+	) STRICT, WITHOUT ROWID;
 	CREATE TABLE files (
 		id       TEXT PRIMARY KEY, -- random, and the name on the disk
 		channel  INTEGER NOT NULL REFERENCES channels(id),

@@ -2,8 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>{{.Company}} – chat</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme:dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
 <link rel="stylesheet" href="/static/chat.css">
 <script type="module" src="/static/chat.js"></script>
 </head>
@@ -11,15 +16,17 @@
 <aside id="side" aria-label="Channels">
   <header><h1>{{.Company}}</h1><button id="find" class="ghost" type="button" aria-label="Search" title="Search">🔍</button></header>
   <nav id="channels"></nav>
-  <footer><span id="me"></span><button id="logout" class="ghost" type="button">Sign out</button></footer>
+  <footer><span id="me"></span><button id="notify" class="ghost" type="button" title="Notifications" aria-label="Notifications">🔔</button><button id="logout" class="ghost" type="button">Sign out</button></footer>
 </aside>
 <main>
   <header>
-    <button id="menu" class="ghost" type="button" aria-label="Show channels" aria-controls="side">☰</button>
+    <button id="menu" class="ghost" type="button" aria-label="Show channels" aria-controls="side">☰ <b class="count"></b></button>
     <div id="title"><h2></h2><p></p></div>
     <button id="info" class="ghost" type="button" hidden>Details</button>
   </header>
   <p id="offline" role="status" hidden>No connection to the chat. Trying again…</p>
+  <div id="ask" hidden><span>Get a notification when someone writes to you or mentions you.</span>
+    <button id="ask-on" type="button">Turn on</button><button id="ask-no" class="ghost" type="button">Not now</button></div>
   <div id="log" role="log" aria-label="Messages" tabindex="0"></div>
   <p id="msg" class="err" role="alert"></p>
   <form id="compose">
@@ -53,6 +60,15 @@
   <div class="people"></div>
   <p class="err" role="alert"></p>
   <div class="buttons"><button value="cancel" class="ghost" formnovalidate>Cancel</button><button value="ok">Open</button></div>
+</form></dialog>
+
+<dialog id="notifications"><form method="dialog">
+  <h2>Notifications</h2>
+  <p>You are told about direct messages and announcements, and when someone mentions or answers you.</p>
+  <p class="state"></p>
+  <p class="done" role="status"></p>
+  <p class="err" role="alert"></p>
+  <div class="buttons"><button value="off" class="ghost">Turn off</button><button value="test" class="ghost">Send a test</button><button value="on">Turn on</button><button value="cancel" class="ghost">Close</button></div>
 </form></dialog>
 
 <dialog id="details"><form method="dialog">
