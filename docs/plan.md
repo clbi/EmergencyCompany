@@ -34,7 +34,7 @@ The decisions for Windows are in [ADR 0008](adr/0008-windows-klienter.md) and fo
 
 Backup that an attacker cannot delete ([ADR 0014](adr/0014-backup.md)): USB disks that take turns and a backup store that only accepts new backups, an optional locked copy in S3, daily backups of everything that cannot be rebuilt, alerts in socd, and restore of a file, a service or the whole company from the USB stick.
 
-1. Backup store: `ec-svc backuplager` (rest-server, append-only) on the backup host with the repository on the USB disk that is plugged in, with certificate, firewall and DNS.
+1. Backup store: `ec-svc backuplager` (append-only) on the backup host with the repository on the USB disk that is plugged in, with certificate, firewall and DNS.
 2. The host agent backs up its workloads with restic on behalf of the conductor, with pause, `pg_dump` and `samba-tool`.
 3. The conductor schedules, creates the recovery key and backs up its own state.
 4. Pruning and a weekly restore test on the backup store.
