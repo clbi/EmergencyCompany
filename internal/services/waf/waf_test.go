@@ -97,6 +97,13 @@ func TestWithRealWAF(t *testing.T) {
 			}
 			return
 		}
+		if r.URL.Path == "/api/events" { // an open stream, like the chat's
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: first\n\n")
+			_ = http.NewResponseController(w).Flush()
+			<-r.Context().Done()
+			return
+		}
 		n, _ := io.Copy(io.Discard, r.Body)
 		_, _ = fmt.Fprintf(w, "%s|%s|%s|%d", r.Host, r.Header.Get("X-Forwarded-For"), r.Header.Get(Header), n)
 	}))
@@ -207,6 +214,17 @@ func TestWithRealWAF(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+
+	// Events reach the page when they happen, although the answer goes on.
+	resp, err := users.Get("https://chatt.contoso.se/api/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := make([]byte, len("data: first"))
+	if _, err := io.ReadFull(resp.Body, first); err != nil || string(first) != "data: first" {
+		t.Errorf("the open stream: %q %v", first, err)
+	}
+	_ = resp.Body.Close()
 
 	const attack = "' OR 1=1 UNION SELECT password FROM users-- <script>alert(1)</script>"
 	q := url.QueryEscape(attack)

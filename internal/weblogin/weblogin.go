@@ -1,17 +1,22 @@
 // Package weblogin is sign-in via the identity service (OpenID Connect)
 // for the services' own web pages, e.g. the vault and the VPN page. The
 // sessions are kept in memory; after a restart you sign in again, which with
-// the identity service's own session happens without questions.
+// the identity service's own session happens without questions. A service that
+// is used all day can keep them in a store of its own (KeepSessions).
 package weblogin
 
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +39,17 @@ type session struct {
 type flow struct {
 	oidcclient.Flow
 	expires time.Time
+	// next is the page to show after the sign-in.
+	next string
+}
+
+// SessionStore keeps sessions outside the memory. id is a hash of the cookie,
+// so the store does not contain anything that can be used to sign in.
+type SessionStore interface {
+	SaveSession(id, user string, expires time.Time) error
+	// Session returns the user, or "" if there is no such session any more.
+	Session(id string) (user string, err error)
+	DeleteSession(id string) error
 }
 
 // Auth handles the sign-in for a web page.
@@ -43,6 +59,8 @@ type Auth struct {
 	cookie string
 	log    *slog.Logger
 	now    func() time.Time
+	store  SessionStore // nil: in memory
+	ttl    time.Duration
 
 	mu       sync.Mutex
 	sessions map[string]session
@@ -56,8 +74,18 @@ func New(oidc *oidcclient.Client, groups []string, cookie string, log *slog.Logg
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Auth{oidc: oidc, groups: groups, cookie: cookie, log: log, now: time.Now,
+	return &Auth{oidc: oidc, groups: groups, cookie: cookie, log: log, now: time.Now, ttl: sessionTTL,
 		sessions: map[string]session{}, flows: map[string]flow{}}
+}
+
+// KeepSessions keeps the sessions in st for ttl, instead of in memory. The
+// groups from the sign-in are not kept, so InGroup is always false: the service
+// looks them up itself. Call it before the first request.
+func (a *Auth) KeepSessions(st SessionStore, ttl time.Duration) { a.store, a.ttl = st, ttl }
+
+func sessionID(cookie string) string {
+	h := sha256.Sum256([]byte(cookie))
+	return hex.EncodeToString(h[:])
 }
 
 func randomToken() string {
@@ -111,6 +139,13 @@ func (a *Auth) current(r *http.Request) (session, bool) {
 	if err != nil {
 		return session{}, false
 	}
+	if a.store != nil {
+		user, err := a.store.Session(sessionID(ck.Value))
+		if err != nil {
+			a.log.Error("the session could not be read", "error", err)
+		}
+		return session{user: user}, err == nil && user != ""
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s, ok := a.sessions[ck.Value]
@@ -126,7 +161,11 @@ func (a *Auth) Page(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		SecurityHeaders(w.Header())
 		if a.User(r) == "" {
-			http.Redirect(w, r, "/login", http.StatusFound)
+			to := "/login"
+			if r.URL.RequestURI() != "/" {
+				to += "?next=" + url.QueryEscape(r.URL.RequestURI())
+			}
+			http.Redirect(w, r, to, http.StatusFound)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
@@ -158,6 +197,15 @@ func (a *Auth) API(fn func(http.ResponseWriter, *http.Request, string)) http.Han
 	}
 }
 
+// localPath returns p if it is a page on this site, otherwise the start page.
+func localPath(p string) string {
+	u, err := url.Parse(p)
+	if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n\t;") {
+		return "/"
+	}
+	return p
+}
+
 func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 	SecurityHeaders(w.Header())
 	if a.oidc == nil {
@@ -180,7 +228,7 @@ func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 			delete(a.flows, k)
 		}
 	}
-	a.flows[id] = flow{Flow: f, expires: now.Add(flowTTL)}
+	a.flows[id] = flow{Flow: f, expires: now.Add(flowTTL), next: localPath(r.URL.Query().Get("next"))}
 	a.mu.Unlock()
 	// Lax, because the return from the identity service comes from another site.
 	http.SetCookie(w, &http.Cookie{Name: a.cookie + "_flow", Value: id, Path: "/oidc/", HttpOnly: true, Secure: true,
@@ -222,24 +270,38 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusForbidden, "Your account may not use this page.")
 		return
 	}
+	id, err := a.start(user, claims.Strings("groups"))
+	if err != nil {
+		a.log.Error("the session could not be saved", "user", user, "error", err)
+		fail(http.StatusServiceUnavailable, "The sign-in could not be completed. Try again in a while.")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: a.cookie, Value: id, Path: "/", HttpOnly: true, Secure: true,
+		SameSite: http.SameSiteStrictMode, MaxAge: int(a.ttl.Seconds())})
+	a.log.Info("signed in", "user", user)
+	// A Strict cookie is not sent with a redirect that started on another
+	// site, so continue via a page on this site.
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Refresh", "0; url="+f.next)
+	_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>Signed in</title><p>Signed in. <a href="`+html.EscapeString(f.next)+`">Continue</a>.</p>`)
+}
+
+// start creates a session and returns the cookie's value.
+func (a *Auth) start(user string, groups []string) (string, error) {
 	id := randomToken()
-	a.mu.Lock()
 	now := a.now()
+	if a.store != nil {
+		return id, a.store.SaveSession(sessionID(id), user, now.Add(a.ttl))
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	for k, s := range a.sessions {
 		if now.After(s.expires) {
 			delete(a.sessions, k)
 		}
 	}
-	a.sessions[id] = session{user: user, groups: claims.Strings("groups"), expires: now.Add(sessionTTL)}
-	a.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: a.cookie, Value: id, Path: "/", HttpOnly: true, Secure: true,
-		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionTTL.Seconds())})
-	a.log.Info("signed in", "user", user)
-	// A Strict cookie is not sent with a redirect that started on another
-	// site, so continue via a page on this site.
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Refresh", "0; url=/")
-	_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>Signed in</title><p>Signed in. <a href="/">Continue</a>.</p>`)
+	a.sessions[id] = session{user: user, groups: groups, expires: now.Add(a.ttl)}
+	return id, nil
 }
 
 func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
@@ -250,6 +312,11 @@ func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 // End signs the user out of the page.
 func (a *Auth) End(w http.ResponseWriter, r *http.Request) {
 	if ck, err := r.Cookie(a.cookie); err == nil {
+		if a.store != nil {
+			if err := a.store.DeleteSession(sessionID(ck.Value)); err != nil {
+				a.log.Error("the session could not be ended", "error", err)
+			}
+		}
 		a.mu.Lock()
 		delete(a.sessions, ck.Value)
 		a.mu.Unlock()
@@ -260,9 +327,9 @@ func (a *Auth) End(w http.ResponseWriter, r *http.Request) {
 // StartSession signs in user, with the groups groups, directly; for tests
 // and previews.
 func (a *Auth) StartSession(user string, groups ...string) string {
-	id := randomToken()
-	a.mu.Lock()
-	a.sessions[id] = session{user: user, groups: groups, expires: a.now().Add(sessionTTL)}
-	a.mu.Unlock()
+	id, err := a.start(user, groups)
+	if err != nil {
+		a.log.Error("the session could not be saved", "user", user, "error", err)
+	}
 	return id
 }

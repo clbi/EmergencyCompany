@@ -1,0 +1,79 @@
+:root { color-scheme:light dark; --accent:#0969da; --fail:#cf222e; --muted:color-mix(in srgb, CanvasText 65%, Canvas); --line:color-mix(in srgb, CanvasText 14%, Canvas); --soft:color-mix(in srgb, CanvasText 5%, Canvas); }
+@media (prefers-color-scheme:dark) { :root { --accent:#4493f8; --fail:#ff7b72; } }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; height:100dvh; display:grid; grid-template-columns:17rem minmax(0, 1fr); font:16px/1.45 system-ui, sans-serif; background:Canvas; color:CanvasText; }
+h1, h2, h3, p { margin:0; }
+a { color:var(--accent); }
+small, .empty { color:var(--muted); }
+.err { color:var(--fail); } .err:empty { display:none; }
+button { font:inherit; padding:.45rem .85rem; border-radius:.4rem; border:1px solid transparent; background:#0969da; color:white; cursor:pointer; }
+button:disabled { opacity:.6; }
+button.ghost { background:none; color:var(--accent); }
+button.danger { background:none; color:var(--fail); border-color:currentColor; }
+input:not([type=checkbox], [type=radio]), textarea { font:inherit; width:100%; padding:.5rem .7rem; border-radius:.4rem; border:1px solid color-mix(in srgb, CanvasText 30%, Canvas); background:Canvas; color:CanvasText; }
+
+#side { display:flex; flex-direction:column; min-height:0; background:var(--soft); border-right:1px solid var(--line); }
+#side header { padding:.9rem 1rem; } #side h1 { font-size:1.1rem; overflow-wrap:anywhere; }
+#side nav { flex:1; overflow-y:auto; padding:0 .5rem; }
+#side section { margin-bottom:1rem; }
+#side h3 { display:flex; justify-content:space-between; align-items:center; padding:0 .5rem; min-height:2rem; font-size:.8rem; color:var(--muted); }
+#side h3 button { padding:0 .5rem; font-size:1.2rem; line-height:1.6; }
+#side ul { list-style:none; margin:0; padding:0; }
+#side li a { display:flex; justify-content:space-between; align-items:center; gap:.5rem; padding:.35rem .5rem; border-radius:.4rem; color:inherit; text-decoration:none; }
+#side li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#side li a:hover { background:var(--line); }
+#side li a[aria-current] { background:color-mix(in srgb, var(--accent) 18%, Canvas); }
+#side li a:has(.count) { font-weight:600; }
+.count { background:#0969da; color:white; border-radius:1rem; padding:0 .5rem; font-size:.8rem; }
+#side footer { display:flex; justify-content:space-between; align-items:center; padding:.5rem 1rem; border-top:1px solid var(--line); font-size:.9rem; }
+
+main { display:flex; flex-direction:column; min-width:0; min-height:0; }
+main > header { display:flex; align-items:center; gap:.75rem; padding:.6rem 1rem; border-bottom:1px solid var(--line); }
+#title { flex:1; min-width:0; } #title h2 { font-size:1.1rem; } #title p { color:var(--muted); font-size:.85rem; }
+#title h2, #title p { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#menu { display:none; }
+#offline { padding:.4rem 1rem; background:color-mix(in srgb, #bf8700 25%, Canvas); }
+#log { flex:1; overflow-y:auto; padding:1rem; overscroll-behavior:contain; }
+#log > .older { display:block; margin:0 auto 1rem; }
+.day { text-align:center; font-size:.85rem; font-weight:600; color:var(--muted); margin:1.2rem 0 .4rem; }
+.new { display:flex; align-items:center; gap:.6rem; color:var(--fail); font-size:.8rem; font-weight:600; margin:.6rem 0; }
+.new::before, .new::after { content:""; flex:1; border-top:1px solid currentColor; opacity:.5; }
+.message { position:relative; padding:.15rem .5rem; border-radius:.4rem; margin-top:.7rem; }
+.message.follows { margin-top:0; }
+.message:hover, .message:focus-within { background:var(--soft); }
+.message header { display:flex; gap:.6rem; align-items:baseline; }
+time { color:var(--muted); font-size:.8rem; }
+.text { white-space:pre-wrap; overflow-wrap:anywhere; }
+.text pre { white-space:pre; overflow-x:auto; margin:.3rem 0; padding:.6rem .8rem; background:var(--soft); border:1px solid var(--line); border-radius:.4rem; }
+code { font:.9em ui-monospace, monospace; } .text :not(pre) > code { background:var(--line); padding:.1rem .3rem; border-radius:.25rem; }
+.deleted { color:var(--muted); font-style:italic; }
+blockquote { margin:.2rem 0; padding:.1rem .7rem; border-left:3px solid var(--line); color:var(--muted); font-size:.9rem; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+.actions { position:absolute; right:.5rem; top:-.9rem; display:none; background:Canvas; border:1px solid var(--line); border-radius:.4rem; }
+.actions button { padding:.15rem .6rem; font-size:.85rem; }
+.message:hover .actions, .message:focus-within .actions { display:flex; }
+#msg { padding:.3rem 1rem; }
+#compose, #readonly { padding:.6rem 1rem 1rem; }
+#readonly { color:var(--muted); border-top:1px solid var(--line); }
+#compose .row { display:flex; gap:.6rem; align-items:flex-end; }
+textarea { resize:none; min-height:2.6rem; }
+#context { display:flex; justify-content:space-between; align-items:center; font-size:.9rem; color:var(--muted); }
+#context span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+dialog { width:min(32rem, calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); border:1px solid var(--line); border-radius:.6rem; padding:1.2rem; background:Canvas; color:CanvasText; }
+dialog::backdrop { background:rgb(0 0 0 / .45); }
+dialog form { display:grid; gap:.9rem; } dialog h2 { font-size:1.2rem; overflow-wrap:anywhere; } dialog h3 { font-size:1rem; }
+.manage, .invite, .people { display:grid; gap:.6rem; } .manage button, .invite button { justify-self:start; }
+fieldset { border:0; padding:0; margin:0; } legend { padding:0; }
+.choice { display:block; padding:.25rem 0; }
+.list { max-height:14rem; overflow-y:auto; border:1px solid var(--line); border-radius:.4rem; padding:.3rem .7rem; }
+.members { margin:0; padding:0; list-style:none; max-height:12rem; overflow-y:auto; } .members button { padding:0 .6rem; }
+.buttons { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.6rem; }
+
+@media (hover:none) { .message:focus-within .actions, .message:hover .actions { display:flex; } }
+@media (max-width:48rem) {
+  body { grid-template-columns:minmax(0, 1fr); }
+  #menu { display:block; }
+  #side { display:none; position:fixed; inset:0 20% 0 0; z-index:1; box-shadow:0 0 3rem rgb(0 0 0 / .4); background:color-mix(in srgb, CanvasText 5%, Canvas); }
+  .menu #side { display:flex; }
+}
