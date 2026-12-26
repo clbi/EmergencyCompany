@@ -131,9 +131,10 @@ var wafServices = map[string]wafService{
 	"id":       {"Sign-in", waf.App{FreeText: passwords, NoExamples: true}},
 	"valv":     {"Vault", waf.App{FreeText: []string{"json.value", "json.note", "json.title", "json.username", "json.url"}, NoExamples: true}},
 	"intranet": {"Intranet", waf.App{}},
-	// The endpoint is a browser maker's address for notifications, with random
-	// characters. The chat itself checks whose it is.
-	"chatt": {"Chat", waf.App{MaxBodyMB: 110, NoExamples: true,
+	// Only files are large, and they have a limit of their own. The endpoint is
+	// a browser maker's address for notifications, with random characters. The
+	// chat itself checks whose it is.
+	"chatt": {"Chat", waf.App{MaxBodyMB: 1, NoExamples: true,
 		Uploads:  []waf.Upload{{Path: "/api/files", Types: files}},
 		FreeText: []string{"json.text", "json.name", "json.topic", "json.endpoint", "name"}}},
 	// Git packs its requests (920450 refuses Content-Encoding), has .git in its
