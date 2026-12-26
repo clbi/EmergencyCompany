@@ -53,7 +53,7 @@ const (
 // restoreFiles is what in the conductor's state is read back. The hosts
 // (hosts.json) are paired again, and the plan's state is rebuilt with the answers.
 var restoreFiles = []string{"hemligheter.json", companyCAFile, "katalog.json", "m365.json", "exportpaket.json", "documents", intakeFile, getGoingFile,
-	"oidc.json", "backup.json", backupStoreFile, backupDisksFile, "pki", envDir}
+	"oidc.json", "backup.json", backupStoreFile, backupDisksFile, "pki", envDir, proposalsFile, gitKeysFile}
 
 // restoreState is an ongoing restore.
 // restoreDiskDir is where the backup disk shows up in the conductor (the same

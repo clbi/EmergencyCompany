@@ -284,57 +284,41 @@ func TestCommitOnto(t *testing.T) {
 	}
 }
 
-func TestFjarr(t *testing.T) {
+func TestBranch(t *testing.T) {
 	ctx := context.Background()
-	dir := t.TempDir()
-	server, _ := OpenRepo(dir + "/server.git")
-	local, _ := OpenRepo(dir + "/local.git")
-	fj := Remote{URL: server.Dir, Users: "dirigenten", Password: "pw"}
+	r, _ := OpenRepo(t.TempDir() + "/miljo.git")
 	who := Author{Name: "anna", Email: "a@x"}
-	f, _ := Parse([]byte(exempel))
-	b, _ := f.Marshal()
-	c1, _ := local.Commit(ctx, Branch, "", b, who, "1", time.Time{})
-	if err := local.Push(ctx, fj); err != nil {
-		t.Fatal(err)
-	}
-	// A pull request is merged on the server while the conductor makes its own change.
-	g := f.Copy()
-	g.Company.Name = "Contoso Sverige AB"
-	b2, _ := g.Marshal()
-	c2, err := server.Commit(ctx, Branch, c1, b2, who, "name", time.Time{})
+	c1, err := r.Commit(ctx, Branch, "", []byte(exempel), who, "1", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := f.Copy()
-	h.DNS.Records = append(h.DNS.Records, DNSPost{Name: "wiki", Type: "A", Value: "10.20.0.51"})
-	b3, _ := h.Marshal()
-	c3, _ := local.Commit(ctx, Branch, c1, b3, Author{Name: "Conductor", Email: "d@x"}, "Add wiki", time.Time{})
-	if err := local.Push(ctx, fj); err == nil {
-		t.Fatal("push over another change was accepted")
-	}
-	if err := local.Fetch(ctx, fj); err != nil {
+	c2, err := r.Branch(ctx, "wiki", c1, []byte(exempel+"# wiki\n"), who, "Add wiki", time.Time{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	rem, _ := local.Head(ctx, RemoteMain)
-	if rem != c2 || local.IsAncestor(ctx, c3, rem) || !local.IsAncestor(ctx, c1, rem) {
-		t.Fatalf("remote = %s", rem)
+	if at, _ := r.Head(ctx, "refs/heads/wiki"); at != c2 {
+		t.Fatalf("the branch is at %s", at)
 	}
-	head, skipped, err := local.RebaseOnto(ctx, rem, c3)
-	if err != nil || len(skipped) != 0 {
-		t.Fatal(err, skipped)
+	if _, err := r.Branch(ctx, "wiki", c1, []byte(exempel), who, "again", time.Time{}); err == nil {
+		t.Error("an existing branch was replaced")
 	}
-	if err := local.MoveRef(ctx, "refs/heads/"+Branch, head, c3); err != nil {
-		t.Fatal(err)
+	if d, err := r.DiffFile(ctx, c1, c2); err != nil || !strings.Contains(d, "+# wiki") {
+		t.Errorf("diff: %v\n%s", err, d)
 	}
-	if err := local.Push(ctx, fj); err != nil {
-		t.Fatal(err)
+	if o, err := r.OtherFiles(ctx, c1, c2); err != nil || len(o) != 0 {
+		t.Errorf("other files: %v %q", err, o)
 	}
-	got, _ := server.Load(ctx, Branch)
-	if got.Company.Name != "Contoso Sverige AB" || len(got.DNS.Records) != 2 {
-		t.Fatalf("the server has %+v", got)
+	if n, err := r.Size(ctx, c2); err != nil || n != int64(len(exempel)+7) {
+		t.Errorf("size: %d %v", n, err)
 	}
-	if log, _ := server.Log(ctx, Branch, 1); log[0].Subject != "Add wiki" || log[0].Author != "Conductor" {
-		t.Errorf("commit = %+v", log[0])
+	if err := r.RemoveRef(ctx, "refs/heads/wiki", c1); err == nil {
+		t.Error("a branch that has moved was removed")
+	}
+	if err := r.RemoveRef(ctx, "refs/heads/wiki", c2); err != nil {
+		t.Error(err)
+	}
+	if _, err := r.Head(ctx, "refs/heads/wiki"); err == nil {
+		t.Error("the branch is still there")
 	}
 }
 
@@ -494,14 +478,14 @@ func TestPlacement(t *testing.T) {
 	}
 	b := a.Copy()
 	b.Hosts[1].Services = []string{"valv"}
-	b.Hosts[0].Services = []string{"git"}
+	b.Hosts[0].Services = []string{"cccp"}
 	var got []string
 	for _, c := range Diff(a, b) {
 		if strings.HasPrefix(c.Path, "placement.") {
 			got = append(got, c.Path+": "+c.Description)
 		}
 	}
-	want := []string{"placement.chatt: Move the service chatt back to the router", "placement.git: Move the service git to the host vard1"}
+	want := []string{"placement.chatt: Move the service chatt back to the router", "placement.cccp: Move the service cccp to the host vard1"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}

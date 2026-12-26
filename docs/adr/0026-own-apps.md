@@ -25,7 +25,7 @@ The conductor could only deploy the services built into it. Claes wants to deplo
 
 ## Consequences
 
-- Whoever may change the environment repo may run any program in the company network. That was already true of the services' settings, but the review of a pull request should look at the image and where it comes from.
+- Whoever may change the environment repo may run any program in the company network. That was already true of the services' settings, but the review of a change proposal should look at the image and where it comes from.
 - The images are not on the USB stick. A rebuild needs internet access, and the registry has to exist, before the apps are back.
 - A database that is paused while it is backed up is restored as after a power cut. That works for PostgreSQL, MySQL and SQLite; for others, write a dump to the data directory.
 - Two apps cannot both use the same port in `ports` on one host. Apps on different hosts reach each other through `https://<name>.<domain>` or `ports`, not by the short name.

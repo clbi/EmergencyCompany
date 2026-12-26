@@ -212,6 +212,20 @@ pre.instructions { white-space:pre-wrap; font:inherit; }
   #dns tr { padding:.5rem 0; border-bottom:1px solid var(--line); }
   #dns td { border:0; padding:.15rem 0; min-width:0; }
 }
+/* The change proposals on the Environment page. */
+.grid .full { grid-column:1 / -1; }
+.grid p, .grid .actions { margin:0; }
+textarea.plain { font:inherit; font-weight:400; }
+#git .log { margin-bottom:.75rem; }
+#proposals td:first-child { width:3rem; }
+.text { white-space:pre-wrap; overflow-wrap:anywhere; max-width:48rem; }
+.review { border-left:.3rem solid var(--ok); padding:.1rem 0 .1rem 1rem; margin:1rem 0; }
+.review.refused { border-left-color:var(--fail); }
+.review p { margin:.2rem 0; } .review ul { margin:.3rem 0 .6rem; padding-left:1.2rem; }
+.review li { overflow-wrap:anywhere; }
+.diff .add { color:#a9e8a0; } .diff .del { color:#ffaaa3; } .diff .hunk { color:var(--on-panel-muted); }
+.comment { border-top:1px solid var(--line); padding:.7rem 0; }
+.comment .help { margin:0 0 .15rem; }
 .verdict { font-weight:630; }
 .verdict.ok { color:var(--ok); } .verdict.warning { color:var(--ask); } .verdict.failed { color:var(--fail); }
 .verdict.busy::before { content:""; display:inline-block; width:1em; height:1em; margin-right:.6em; vertical-align:-.12em; border:2px solid var(--line); border-top-color:var(--run); border-radius:50%; animation:spin .9s linear infinite; }

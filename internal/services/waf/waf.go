@@ -37,7 +37,7 @@ const Header = "X-EC-Waf"
 // services' certificates come from), token (socd's token) and <domain>.crt and
 // <domain>.key for each app.
 type Config struct {
-	// Address is the WAF's own address, for example 10.20.0.25.
+	// Address is the WAF's own address, for example 10.20.0.24.
 	Address string `json:"address"`
 	// Host is its name, for example waf.example.com.
 	Host string `json:"host"`

@@ -226,7 +226,6 @@ var shownServices = []shownService{
 	{name: "File server", step: "filserver", workloads: []string{"filserver"}, service: conductor.SvcFiles, try: tryTCP, port: 445},
 	{name: "Backup store", step: "backuplager", workloads: []string{"backuplager"}, service: conductor.SvcBackup, try: tryTLS, port: 443},
 	{name: "Compliance (CCCP)", step: "cccp", workloads: []string{"cccp", cccpDB}, service: conductor.SvcCCCP, try: tryTLS, port: 443, web: true},
-	{name: "Git server", step: "git", workloads: []string{"git"}, service: conductor.SvcGit, try: tryTLS, port: 443, web: true},
 	{name: "Client management", step: "klienthantering", workloads: []string{"klient"}, service: conductor.SvcClients, try: tryTLS, port: 443},
 	{name: "Windows domain (Samba AD)", step: "sambaad", workloads: []string{"sambaad"}, service: conductor.SvcAD, try: tryTCP, port: 389},
 	{name: "Windows network installation", step: "windeploy", workloads: []string{"windeploy"}, service: conductor.SvcDeploy, try: tryTCP, port: 80},

@@ -64,7 +64,7 @@ func phase3Steps(env *Env) []plan.Step {
 		{ID: "chatt", Title: "Chat (Mattermost)", DependsOn: []string{"valv"}, Run: env.chatStep},
 		{ID: "socd", Title: "Logging and alerts (socd)", DependsOn: []string{"valv"}, Run: env.socdStep},
 		{ID: "cccp", Title: "Compliance and vulnerabilities (CCCP)", DependsOn: []string{"valv"}, Run: env.cccpCap().Step},
-		{ID: "git", Title: "Git server for the environment repo (Forgejo)", DependsOn: []string{"valv"}, Run: env.gitStep},
+		{ID: "git", Title: "Git server for the environment repo", DependsOn: []string{"idp"}, Run: env.gitStep},
 		{ID: "intranet", Title: "Intranet with contact list", DependsOn: []string{"idp", "chatt", "vpn", "filserver", "m365val", "mailchoice"}, Run: env.intranetStep},
 		{ID: "fas3klar", Title: "Sign-in and services are ready", DependsOn: []string{"klart", "radius", "vpn", "chatt", "socd", "cccp"}, Run: env.phase3Summary},
 	}
@@ -296,7 +296,6 @@ func (env *Env) deployIDP(ctx context.Context, sc *plan.StepContext, s *conducto
 		{"mattermost", "the chat", []string{mattermost.RedirectURI("https://" + s.Name(conductor.SvcChat))}, true, nil},
 		{"cccp", "CCCP (compliance and vulnerabilities)", []string{cccp.Redirect(s)}, false, []string{conductor.AdminGroup}},
 		{"socd", "socd (logs and alerts)", []string{"https://" + s.Name(conductor.SvcSOC) + socdsvc.CallbackPath}, false, []string{conductor.AdminGroup}},
-		{"git", "the git server (environment repo)", []string{gitRedirect(s)}, false, nil},
 		{"intranet", "the intranet", []string{"https://" + s.Name(conductor.SvcIntranet) + "/oidc/callback"}, false, nil},
 		{"mail", "the webmail", []string{"https://" + s.Name(conductor.SvcMail) + "/oidc/callback"}, false, nil},
 	}

@@ -200,7 +200,7 @@ func TestNetworkMap(t *testing.T) {
 		t.Fatal(err)
 	}
 	v = getMap(t, env, okProbe(nil))
-	if s := v.Hosts[0].service("Chat"); s.State != reachFailed || !strings.Contains(s.Detail, "and not 10.20.0.25") {
+	if s := v.Hosts[0].service("Chat"); s.State != reachFailed || !strings.Contains(s.Detail, "and not 10.20.0.24") {
 		t.Errorf("a name that goes past the firewall: %+v", s)
 	}
 	if s := v.Hosts[0].service("Certificates (PKI)"); s.State != reachOK {

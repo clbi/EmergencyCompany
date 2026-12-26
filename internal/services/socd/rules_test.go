@@ -128,8 +128,8 @@ func TestRulesWithRealSocd(t *testing.T) {
 	rec("dirigent", "WARN", "no security update", map[string]any{"host": "vard2", "last": "2026-12-15 04:12", "component": "dirigent"})
 	rec("dirigent", "ERROR", "restart failed", map[string]any{"host": "router", "error": "the host did not answer within 15m0s after the restart", "component": "dirigent"})
 	rec("dirigent", "ERROR", "update failed", map[string]any{"host": "router", "workload": "chatt", "error": "the service is not running: exited", "component": "dirigent"})
-	rec("dirigent", "INFO", "environment changed on the git server", map[string]any{"by": "eva", "commit": "abcdef012345", "change": "Add bo", "component": "dirigent"})
-	rec("dirigent", "ERROR", "the change in the GUI collided with a change on the git server", map[string]any{"commit": "abcdef012345", "change": "x", "by": "anna", "component": "dirigent"})
+	rec("dirigent", "INFO", "environment changed by a proposal", map[string]any{"by": "eva", "commit": "abcdef012345", "proposal": 3, "change": "Add bo", "component": "dirigent"})
+	rec("dirigent", "ERROR", "the change could not be written to the environment repo", map[string]any{"error": "the change clashes with another change in company.yaml", "component": "dirigent"})
 	rec("dirigent", "WARN", "deviation", map[string]any{"check": "firewall", "id": "brandvaggen/router", "description": "The firewall on router has been changed past the conductor", "component": "dirigent"})
 	rec("dirigent", "ERROR", "reconciliation failed", map[string]any{"commit": "0123456789ab", "error": "foretag.doman cannot be changed", "component": "dirigent"})
 	rec("dirigent", "ERROR", "company.yaml on the USB stick could not be read in", map[string]any{"error": "invalid file", "component": "dirigent"})
@@ -181,8 +181,8 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"The restart of router in the maintenance window failed",
 		"The update of chatt on router failed",
 		"The reconciliation against company.yaml (0123456789ab) failed",
-		"eva changed the environment on the git server (abcdef012345)",
-		"A change in the conductor's GUI collided with a change on the git server",
+		"eva merged a change to the environment (abcdef012345)",
+		"A change in the conductor's GUI is not in company.yaml",
 		"Deviation from company.yaml: brandvaggen/router",
 		"company.yaml on the USB stick could not be read in",
 		"The scheduled collection does not reach the receiver",

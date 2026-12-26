@@ -152,7 +152,6 @@ func (m *envStore) edit(ctx context.Context, who company.Author, change func(f *
 		return err
 	}
 	m.Kick()
-	m.KickRemote()
 	return nil
 }
 

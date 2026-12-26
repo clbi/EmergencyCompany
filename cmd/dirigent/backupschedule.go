@@ -33,7 +33,7 @@ import (
 // server has the mailboxes and the webmail people's settings (ADR 0032), and
 // the web application firewall what it has learned, its rules and blocks (ADR 0035).
 var backupWorkloads = []string{"ldap", "pki", "idp", "valv", "vpn", "mattermost", "mattermost-db",
-	"filserver", "sambaad", "klient", "socd", "git", cccpDB, "intranet", intakeWorkload,
+	"filserver", "sambaad", "klient", "socd", cccpDB, "intranet", intakeWorkload,
 	mail.ServerWorkload, mail.RoundcubeWorkload, wafWorkload}
 
 // conductorWorkload is the conductor's own state in the backup.

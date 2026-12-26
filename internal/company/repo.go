@@ -3,7 +3,6 @@ package company
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -24,9 +23,9 @@ const readme = `# The environment repo
 This is the company's desired environment in ` + "`company.yaml`" + ` (ADR 0022 in EmergencyCompany).
 
 - Changes in the conductor's GUI become commits here, with the administrator as author.
-- If you want to change something yourself: make a branch and a pull request. The conductor tries
-  the file and shows what runs again. When the pull request is merged to main the
-  conductor reconciles and reruns the steps that are affected.
+- If you want to change something yourself: push a branch. It becomes a change proposal on the
+  conductor's Environment page, with a check of the file and what runs again. When the
+  proposal is merged the conductor reconciles and reruns the steps that are affected.
 - No secrets are here. They are in the conductor's vault and are only mentioned by name.
 `
 
@@ -144,7 +143,7 @@ func (r *Repo) commitLocked(ctx context.Context, ref, parent string, content []b
 	}
 	old := parent
 	if old == "" {
-		old = strings.Repeat("0", 40)
+		old = zeroID
 	}
 	if _, err := r.git(ctx, nil, nil, "update-ref", "refs/heads/"+ref, c, old); err != nil {
 		return "", fmt.Errorf("%s has changed in the meantime: %w", ref, err)
@@ -299,93 +298,56 @@ func (r *Repo) commitObject(ctx context.Context, parent string, content []byte, 
 	return strings.TrimSpace(c), err
 }
 
-// Remote is the git server the repo is kept in step with (ADR 0022).
-type Remote struct {
-	// URL is the repo's address, for example https://git.exempel.se/foretaget/miljo.git.
-	URL string
-	// Users and Password are the conductor's account.
-	Users, Password string
-	// CAFile is the company CA, which the git server's certificate comes from.
-	CAFile string
-}
-
-// RemoteMain is the reference to main on the git server after Fetch.
-const RemoteMain = "refs/remotes/origin/main"
-
-// env gives git the sign-in without the password being visible among the arguments.
-func (f Remote) env() []string {
-	auth := base64.StdEncoding.EncodeToString([]byte(f.Users + ":" + f.Password))
-	e := []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader", "GIT_CONFIG_VALUE_0=Authorization: Basic " + auth}
-	if f.CAFile != "" {
-		e = append(e, "GIT_SSL_CAINFO="+f.CAFile)
-	}
-	return e
-}
-
-// Fetch fetches main and the pull requests' branches from the git server.
-func (r *Repo) Fetch(ctx context.Context, f Remote) error {
-	_, err := r.git(ctx, nil, f.env(), "fetch", "--quiet", "--prune", "--no-tags", f.URL,
-		"+refs/heads/*:refs/remotes/origin/*")
-	return err
-}
-
-// Push sends main to the git server. It does not overwrite changes there.
-func (r *Repo) Push(ctx context.Context, f Remote) error {
-	head, err := r.Head(ctx, Branch)
-	if err != nil {
-		return err
-	}
-	if _, err := r.git(ctx, nil, f.env(), "push", "--quiet", f.URL, head+":refs/heads/"+Branch); err != nil {
-		return err
-	}
-	return r.SetRef(ctx, RemoteMain, head)
-}
-
 // IsAncestor is true when a is in b's history.
 func (r *Repo) IsAncestor(ctx context.Context, a, b string) bool {
 	_, err := r.git(ctx, nil, nil, "merge-base", "--is-ancestor", a, b)
 	return err == nil
 }
 
-// RebaseOnto redoes commits that are in upto but not in onto on top of onto, one
-// at a time with a three-way merge (Merge), and gives the new top. A commit that
-// collides is skipped and is listed in skipped.
-func (r *Repo) RebaseOnto(ctx context.Context, onto, upto string) (head string, skipped []Commit, err error) {
-	out, err := r.git(ctx, nil, nil, "rev-list", "--reverse", "--no-merges", upto, "^"+onto)
+// DiffFile gives how company.yaml differs between two commits, as text.
+func (r *Repo) DiffFile(ctx context.Context, a, b string) (string, error) {
+	return r.git(ctx, nil, nil, "diff", "--no-color", "--no-ext-diff", a, b, "--", FileName, OldFileName)
+}
+
+// OtherFiles are the files besides company.yaml that differ between two commits.
+func (r *Repo) OtherFiles(ctx context.Context, a, b string) ([]string, error) {
+	out, err := r.git(ctx, nil, nil, "diff", "--name-only", "-z", a, b, "--", ".", ":(exclude)"+FileName, ":(exclude)"+OldFileName)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	head = onto
-	for _, c := range strings.Fields(out) {
-		info, err := r.Log(ctx, c, 1)
-		if err != nil || len(info) != 1 {
-			return "", nil, fmt.Errorf("read commit %s: %w", c, err)
-		}
-		parent := ""
-		if len(info[0].Parents) > 0 {
-			parent = info[0].Parents[0]
-		}
-		content, err := r.Read(ctx, c)
-		if err != nil {
-			return "", nil, err
-		}
-		b, err := r.merge(ctx, parent, head, content)
-		if errors.Is(err, ErrConflict) {
-			skipped = append(skipped, info[0])
-			continue
-		} else if err != nil {
-			return "", nil, err
-		}
-		msg := info[0].Subject
-		if info[0].Message != "" {
-			msg += "\n\n" + info[0].Message
-		}
-		head, err = r.commitObject(ctx, head, []byte(b), Author{Name: info[0].Author, Email: info[0].Email}, msg, info[0].Time)
-		if err != nil {
-			return "", nil, err
+	return strings.FieldsFunc(out, func(c rune) bool { return c == 0 }), nil
+}
+
+// Size is how large the file is in rev, so that a file from outside can be
+// refused before it is read.
+func (r *Repo) Size(ctx context.Context, rev string) (int64, error) {
+	for _, n := range []string{FileName, OldFileName} {
+		if out, err := r.git(ctx, nil, nil, "cat-file", "-s", rev+":"+n); err == nil {
+			return strconv.ParseInt(strings.TrimSpace(out), 10, 64)
 		}
 	}
-	return head, skipped, nil
+	return 0, fmt.Errorf("%s is missing", FileName)
+}
+
+// Branch makes a branch with one commit, with content as company.yaml, on top
+// of base. There must not be a branch with that name.
+func (r *Repo) Branch(ctx context.Context, name, base string, content []byte, who Author, msg string, when time.Time) (string, error) {
+	c, err := r.commitObject(ctx, base, content, who, msg, when)
+	if err != nil {
+		return "", err
+	}
+	return c, r.MoveRef(ctx, "refs/heads/"+name, c, zeroID)
+}
+
+// zeroID stands for a reference that does not exist.
+var zeroID = strings.Repeat("0", 40)
+
+// RemoveRef removes ref, if it still points to old.
+func (r *Repo) RemoveRef(ctx context.Context, ref, old string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, err := r.git(ctx, nil, nil, "update-ref", "-d", ref, old)
+	return err
 }
 
 // MoveRef moves ref from old to new, if it still points to old.
@@ -394,22 +356,6 @@ func (r *Repo) MoveRef(ctx context.Context, ref, newHash, old string) error {
 	defer r.mu.Unlock()
 	_, err := r.git(ctx, nil, nil, "update-ref", ref, newHash, old)
 	return err
-}
-
-// Refs gives the references under prefix with their commits, for example
-// refs/remotes/origin/.
-func (r *Repo) Refs(ctx context.Context, prefix string) (map[string]string, error) {
-	out, err := r.git(ctx, nil, nil, "for-each-ref", "--format=%(refname) %(objectname)", prefix)
-	if err != nil {
-		return nil, err
-	}
-	refs := map[string]string{}
-	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
-		if name, hash, ok := strings.Cut(l, " "); ok {
-			refs[name] = hash
-		}
-	}
-	return refs, nil
 }
 
 // MergeBase gives the latest common commit for a and b.

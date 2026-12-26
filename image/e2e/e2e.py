@@ -84,7 +84,7 @@ SAME = "--same-machine" in sys.argv or "--samma-maskin" in sys.argv
 VARD_LAN = "10.20.0.2"
 DIRIGENT = VARD_LAN if SAME else "10.20.0.3"
 ROUTER = "10.20.0.1"
-WAF = "10.20.0.25"  # the web application firewall
+WAF = "10.20.0.24"  # the web application firewall
 ADM = "10.20.0.4"
 ISP = "198.51.100.1"
 CAFE = "198.51.100.200"
@@ -685,6 +685,7 @@ def main():
     client(pw)
     own_apps()
     waf()
+    change_proposal()
     network_map()
     secrets = browser(pw)
     wifi(pw, secrets.get("wifi-radius", ""))
@@ -903,7 +904,7 @@ def waf():
     step("the web application firewall in front of the web services and the apps")
     v = api("GET", "/api/apps").get("waf") or {}
     check(v.get("active") and v["step"]["state"] == "done", f"it is in use: the step is {(v.get('step') or {}).get('state')}")
-    for name in ["id", "chatt", "valv", "git", "cccp", "intranet", "demo"]:
+    for name in ["id", "chatt", "valv", "cccp", "intranet", "demo"]:
         out = ns("ec-cli", f"busybox nslookup {name}.{DOMAIN}", check=False)
         ips = re.findall(r"Address:\s+([0-9.]+)", out)
         check(bool(ips) and ips[-1] == WAF, f"DNS: {name} -> {ips[-1] if ips else '?'}")
@@ -928,6 +929,27 @@ def waf():
     wait_settled("the app's protection is back", 600)
     out = demo(*code, attack)
     check(out == "403", f"the attack is stopped again: {out}")
+
+
+def change_proposal():
+    step("a change proposal is merged, and the conductor answers git (ADR 0045)")
+    url = f"https://git.{DOMAIN}:8443/company.git/info/refs?service=git-upload-pack"
+    rc, out = curl("--cacert", f"{W}/ca.crt", "-o", "/dev/null", "-w", "%{http_code}", url, netns="ec-cli")
+    check(out == "401", f"git answers with the company's certificate and asks for a key: curl {rc}, HTTP {out}")
+    now = api("GET", "/api/miljo")
+    text = now["fil"]
+    changed = re.sub(r"(?m)^( *)- name: intranat$",
+                     r"\1- name: proposal\n\1  type: A\n\1  value: 10.20.0.51\n\g<0>", text)
+    check(changed != text, "company.yaml has the DNS records")
+    p = api("POST", "/api/miljo/proposals", {"title": "Add proposal to the DNS", "description": "From the test.",
+                                             "base": now["head"], "file": changed})
+    review = p.get("review") or {}
+    check(review.get("ok") and len(review.get("changes") or []) == 1, f"the proposal is reviewed: {review}")
+    p = api("POST", f"/api/miljo/proposals/{p['number']}/merge", {"head": p["head"]})
+    check(p["state"] == "merged", f"the proposal is merged: {p['state']}")
+    wait_settled("the proposal", 600)
+    out = ns("ec-cli", f"busybox nslookup proposal.{DOMAIN}", check=False)
+    check("10.20.0.51" in out, f"the new name is in the DNS: {out[-120:]!r}")
 
 
 def remove_apps():

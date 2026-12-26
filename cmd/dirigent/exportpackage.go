@@ -189,7 +189,7 @@ func exportDNS(b *export.Bundle, domain string) (carry []dns.Record, internal []
 func reservedName(name string) bool {
 	name = strings.ToLower(name)
 	switch name {
-	case "gw", "dns", "ntp", "ldap", "radius", "_ldap._tcp", "_ldaps._tcp", "_ntp._udp":
+	case "gw", "dns", "ntp", "ldap", "radius", "git", "_ldap._tcp", "_ldaps._tcp", "_ntp._udp":
 		return true
 	}
 	// An old mail server's name is kept: it may still be in use somewhere else.

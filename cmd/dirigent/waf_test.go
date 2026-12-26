@@ -100,12 +100,12 @@ func TestWAFStep(t *testing.T) {
 	wafHTTPS = func(string) string { return srv.Listener.Addr().String() }
 	defer func() { wafHTTPS = old }()
 
-	if st := runWAFStep(t, env); st.State != plan.Done || !strings.Contains(st.Message, "7 web services and apps") {
+	if st := runWAFStep(t, env); st.State != plan.Done || !strings.Contains(st.Message, "6 web services and apps") {
 		t.Fatalf("%+v", st)
 	}
 	cfg := fileOf[waf.Config](t, vard1, wafWorkload)
 	i := slices.IndexFunc(cfg.Apps, func(a waf.App) bool { return a.Name == "wiki" })
-	if cfg.Address != "10.20.0.25" || len(cfg.Apps) != len(company.WAFServices)+1 || i < 0 || cfg.Apps[i].Secret == "" || cfg.Apps[i].Mode != company.WAFBlock {
+	if cfg.Address != "10.20.0.24" || len(cfg.Apps) != len(company.WAFServices)+1 || i < 0 || cfg.Apps[i].Secret == "" || cfg.Apps[i].Mode != company.WAFBlock {
 		t.Fatalf("%+v", cfg)
 	}
 	w, _ := vard1.workload(wafWorkload)
@@ -115,16 +115,16 @@ func TestWAFStep(t *testing.T) {
 	if p := fileOf[appproxy.Config](t, vard1, appProxyWorkload); p.Apps[0].Secret != cfg.Apps[i].Secret {
 		t.Fatal("the proxy lets anyone in")
 	}
-	if s, _ := vard1.workload("socd"); fileOf[socd.Config](t, vard1, "socd").WAF != "https://waf.contoso.se:9180" || s.Files["waf-token"] != w.Files["token"] || s.Hosts["waf.contoso.se"] != "10.20.0.25" {
+	if s, _ := vard1.workload("socd"); fileOf[socd.Config](t, vard1, "socd").WAF != "https://waf.contoso.se:9180" || s.Files["waf-token"] != w.Files["token"] || s.Hosts["waf.contoso.se"] != "10.20.0.24" {
 		t.Fatalf("socd: %+v", s)
 	}
-	for name, want := range map[string]string{"id": "10.20.0.25", "chatt": "10.20.0.25", "wiki": "10.20.0.25", "waf": "10.20.0.25", "soc": "10.20.0.15"} {
+	for name, want := range map[string]string{"id": "10.20.0.24", "chatt": "10.20.0.24", "wiki": "10.20.0.24", "waf": "10.20.0.24", "soc": "10.20.0.15"} {
 		if got := addressOf(t, vard1, name); got != want {
 			t.Errorf("%s is at %s, want %s", name, got, want)
 		}
 	}
 	for _, h := range []*moveHost{vard1, vard2} {
-		if !slices.Contains(h.guard.Addresses, "10.20.0.10") || slices.Contains(h.guard.Addresses, "10.20.0.15") || !slices.Contains(h.guard.From, "10.20.0.25") {
+		if !slices.Contains(h.guard.Addresses, "10.20.0.10") || slices.Contains(h.guard.Addresses, "10.20.0.15") || !slices.Contains(h.guard.From, "10.20.0.24") {
 			t.Fatalf("guard: %+v", h.guard)
 		}
 	}

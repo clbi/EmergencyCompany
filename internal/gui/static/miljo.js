@@ -58,13 +58,6 @@ function renderAvstamningar(a) {
   $("takt").textContent = a.main && a.main !== a.avstamd
     ? "main (" + short(a.main) + ") is not reconciled yet. Last reconciled version: " + short(a.avstamd) + "."
     : "The environment matches main (" + short(a.main) + ").";
-  const g = a.gitserver || {};
-  if (g.web) {
-    $("takt").append(" The environment repo is at ", el("a", { href: g.web + "/foretaget/miljo", rel: "noopener", target: "_blank" }, g.web + "/foretaget/miljo"), ".");
-    if (g.fel) $("takt").append(el("span", { class: "err" }, " Not in step with the Git server: " + g.fel));
-    else if (g.fore) $("takt").append(" The conductor's latest changes have not been sent to the Git server yet.");
-    if (g.krockar && g.krockar.length) $("takt").append(el("span", { class: "err" }, " Clashed with a change on the Git server: " + g.krockar.join(", ") + "."));
-  }
   const tb = $("avstamningar").tBodies[0];
   tb.replaceChildren();
   for (const x of a.lista) {
