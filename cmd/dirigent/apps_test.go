@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -226,6 +228,28 @@ func TestAppsStepErrors(t *testing.T) {
 	}
 	if _, ok := vard1.workload("app-near"); !ok {
 		t.Fatal("the app was removed because the file could not be read")
+	}
+}
+
+// Every failed attempt is logged with its reason: a new attempt can take
+// minutes, and meanwhile the other apps only say that a name does not exist.
+func TestAppsStepLogsFailedAttempts(t *testing.T) {
+	env, ms, _, _ := appsEnv(t)
+	commitFile(t, ms, appsFile+"apps:\n  - {name: far, image: ghcr.io/a/b, host: vard9}\n  - {name: near, image: ghcr.io/a/b}\n")
+	var log bytes.Buffer
+	e, err := plan.New([]plan.Step{{ID: appsStepID, Title: "Own apps", Run: env.appsStep}}, nil, slog.New(slog.NewTextHandler(&log, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Preset(map[string]string{conductor.QCompanyName: "Contoso AB", conductor.QDomain: "contoso.se", conductor.QSubnet: "10.20.0.0/24"})
+	_ = e.Run(t.Context())
+	for _, attempt := range []string{"attempt=1", "attempt=2", "attempt=3"} {
+		if !regexp.MustCompile(`own app not started.* app=far ` + attempt + ` .*vard9`).MatchString(log.String()) {
+			t.Errorf("%s is not in the log:\n%s", attempt, log.String())
+		}
+	}
+	if strings.Contains(log.String(), "app=near") {
+		t.Errorf("the app that runs is logged as failed:\n%s", log.String())
 	}
 }
 

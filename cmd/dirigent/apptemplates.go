@@ -33,8 +33,9 @@ type templateInput struct {
 }
 
 // templateDB is the database image: the version the apps are developed
-// against, from a registry without Docker Hub's download limits.
-const templateDB = "public.ecr.aws/docker/library/postgres:16-alpine"
+// against. It is on the USB stick (image/avbilder.txt), so that no registry
+// has to answer before the database starts.
+const templateDB = "docker.io/library/postgres:16-alpine"
 
 // Both apps are one Go program with everything in PostgreSQL, files too.
 // They publish no versions yet, so they follow their main branch.

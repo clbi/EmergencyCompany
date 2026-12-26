@@ -616,6 +616,10 @@ def service_logs(step_id=None):
         return
     os.makedirs(f"{W}/tjanster", exist_ok=True)
     show = set(STEP_WORKLOADS.get(step_id, [step_id])) if step_id else set()
+    there = {w["name"] for h in comp.get("hosts") or [] for w in h.get("workloads") or []}
+    if step_id in STEP_WORKLOADS and show - there:
+        # Otherwise it looks as if the names do not work, when the container is not there.
+        info(f"not on any host: {', '.join(sorted(show - there))}")
     for h in comp.get("hosts") or []:
         for w in h.get("workloads") or []:
             name = w["name"]
