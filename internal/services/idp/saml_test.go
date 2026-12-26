@@ -32,7 +32,7 @@ func samlSetup(t *testing.T, groups ...string) (*env, *saml.ServiceProvider) {
 	t.Cleanup(ts.Close)
 	srv, err := NewServer(Config{Issuer: ts.URL, Company: "Exempel AB", SAML: []SAMLServiceProvider{
 		{EntityID: spEntity, Name: "Wikin", ACSURLs: []string{spACS}, NameID: "email", Groups: groups},
-	}}, fakeDir{"anna": "right-password"}, t.TempDir(), nil)
+	}}, fakeDir{"anna": {password: "right-password"}}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

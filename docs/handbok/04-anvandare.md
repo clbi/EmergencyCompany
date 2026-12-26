@@ -35,6 +35,8 @@ The sign-in service is at `https://id.<domain>`. The first time, the user signs 
 
 Do it yourself first: add yourself to `admins`, sign in at `https://id.<domain>` and create a passkey. Then you can sign in to the conductor's GUI from any computer on the network without the sign-in code.
 
+If someone leaves, disable or remove the account on the **Users** page. They can then no longer sign in through the sign-in service, and a new person who gets the same username does not take over their passkeys. In a service that is already open they can stay signed in for some hours.
+
 The computer or phone must trust the company CA, otherwise the browser shows certificate warnings. The company's managed computers and phones with a phone profile already do. For other devices, open `http://klient.<domain>` (HTTP, not HTTPS) on the device while it is on the company network and follow the steps for iPhone, Android, Windows, Mac or Linux. The page shows the certificate's fingerprint; compare it with the one on the Plan page under *Install the company CA on phones and other devices*.
 
 ### A lost phone or computer
