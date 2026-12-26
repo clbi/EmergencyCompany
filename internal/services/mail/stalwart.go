@@ -148,6 +148,92 @@ func (a *admin) list(ctx context.Context, as, typ string) ([]object, error) {
 	return r.List, err
 }
 
+// accounts are all the accounts, also of those who are gone.
+func (a *admin) accounts(ctx context.Context) ([]object, error) {
+	const each = 200
+	var out []object
+	for {
+		r, err := a.batch(ctx, "", adminCapabilities,
+			call{"x:Account/query", object{"position": len(out), "limit": each}},
+			call{"x:Account/get", object{"#ids": object{"resultOf": "0", "name": "x:Account/query", "path": "/ids"}}})
+		if err != nil {
+			return nil, err
+		}
+		var got struct {
+			List []object `json:"list"`
+		}
+		if err := json.Unmarshal(r[1], &got); err != nil {
+			return nil, err
+		}
+		out = append(out, got.List...)
+		if len(got.List) < each {
+			return out, nil
+		}
+	}
+}
+
+// setAddresses gives each mailbox the addresses it has in the directory. The
+// mail server reads them from there when somebody signs in or gets an email, but
+// it never takes an address from a mailbox that is no longer in the directory.
+// The emails to a new person with an earlier one's address would end up there.
+// The mailbox and the emails in it are left as they are.
+func (a *admin) setAddresses(ctx context.Context, noReply string, want map[string][]string) error {
+	accounts, err := a.accounts(ctx)
+	if err != nil {
+		return err
+	}
+	// An address must be taken from one mailbox before another can have it.
+	take, give := object{}, object{}
+	for _, acc := range accounts {
+		id, _ := acc["id"].(string)
+		mailbox, _ := acc["emailAddress"].(string)
+		if id == "" || strings.EqualFold(mailbox, noReply) {
+			continue
+		}
+		var names []string
+		for _, w := range want[strings.ToLower(mailbox)] {
+			name, _, _ := strings.Cut(w, "@")
+			names = append(names, name)
+		}
+		var kept []string
+		aliases, _ := acc["aliases"].(map[string]any)
+		for _, v := range aliases {
+			o, _ := v.(map[string]any)
+			if name, _ := o["name"].(string); slices.Contains(names, name) {
+				kept = append(kept, name)
+			}
+		}
+		if len(kept) < len(aliases) {
+			take[id] = object{"aliases": addressList(kept, acc["domainId"])}
+		}
+		if len(kept) < len(names) {
+			give[id] = object{"aliases": addressList(names, acc["domainId"])}
+		}
+	}
+	if len(take)+len(give) == 0 {
+		return nil
+	}
+	for _, change := range []object{take, give} {
+		if len(change) == 0 {
+			continue
+		}
+		if _, err := a.set(ctx, "", "x:Account", object{"update": change}); err != nil {
+			return err
+		}
+	}
+	// It also remembers for a while who had an address.
+	_, err = a.create(ctx, "", "x:Action", object{"@type": "InvalidateCaches"})
+	return err
+}
+
+func addressList(names []string, domain any) object {
+	o := object{}
+	for i, n := range names {
+		o[strconv.Itoa(i)] = object{"name": n, "domainId": domain, "enable": true}
+	}
+	return o
+}
+
 type setAnswer struct {
 	Created      map[string]object          `json:"created"`
 	NotCreated   map[string]json.RawMessage `json:"notCreated"`
@@ -309,7 +395,7 @@ func (a *admin) configure(ctx context.Context, c Config, trusted []string) error
 	}
 
 	// The account that automatic messages are sent from.
-	accounts, err := a.list(ctx, "", "x:Account")
+	accounts, err := a.accounts(ctx)
 	if err != nil {
 		return err
 	}

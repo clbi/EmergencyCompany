@@ -26,6 +26,7 @@ The images are on the USB stick like the others. The two are always placed on th
 ### Mailboxes
 
 - Everyone in the directory has a mailbox at `username@domain`, and also receives on the address given for them on the Users page if it is in the domain. Nothing is created by hand. The mailbox of a disabled or removed user is no longer reachable.
+- The mail server knows a mailbox by the account's number and name, for example `10007.anna@domain`, which nobody needs to know. The addresses above are aliases of it. Numbers are never used again ([ADR 0043](0043-accounts-are-told-apart-by-number.md)), so someone who gets the username or address of a person who has left starts with an empty mailbox, and the same goes for groups. The earlier mailbox stays on the mail server. Stalwart does not itself take the address from the earlier mailbox, so `ec-svc mail` does it each time it reads the directory. If a name is removed and used again within those two minutes, emails that arrive in between can end up in the earlier mailbox, where the new person does not see them.
 - Every group is a shared mailbox at `group@domain`, which its members see in the webmail.
 - `postmaster`, `abuse` and similar required addresses go to the group `admins`.
 - `noreply@domain` is the account the conductor sends from. It cannot receive.

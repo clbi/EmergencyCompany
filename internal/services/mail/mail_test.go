@@ -117,14 +117,22 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		f.t.Error(err)
 	}
-	var method string
+	out := make([]any, len(req.MethodCalls))
+	for i, c := range req.MethodCalls {
+		var method string
+		_ = json.Unmarshal(c[0], &method)
+		out[i] = []any{method, f.do(method, c[1]), c[2]}
+	}
+	_ = json.NewEncoder(w).Encode(object{"methodResponses": out})
+}
+
+func (f *fakeServer) do(method string, raw json.RawMessage) object {
 	var args struct {
 		Create  map[string]object `json:"create"`
 		Update  map[string]object `json:"update"`
 		Destroy []string          `json:"destroy"`
 	}
-	_ = json.Unmarshal(req.MethodCalls[0][0], &method)
-	_ = json.Unmarshal(req.MethodCalls[0][1], &args)
+	_ = json.Unmarshal(raw, &args)
 	typ, op, _ := strings.Cut(method, "/")
 	out := object{}
 	if op == "get" {
@@ -165,7 +173,7 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.sets = append(f.sets, "destroy "+typ)
 		}
 	}
-	_ = json.NewEncoder(w).Encode(object{"methodResponses": []any{[]any{method, out, "0"}}})
+	return out
 }
 
 func newFakeServer(t *testing.T) (*fakeServer, *admin) {
