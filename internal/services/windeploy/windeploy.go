@@ -189,8 +189,10 @@ func (s *Server) base() string { return "http://" + s.Cfg.IP }
 //
 // casper, which starts Ubuntu's live system, mounts the share itself. It has no
 // kernel argument for the SMB account but reads NFSOPTS from the environment,
-// where the kernel puts arguments it does not know. Arguments after --- would
-// end up in the installed system.
+// where the kernel puts arguments it does not know. Without
+// network-config=disabled cloud-init restarts the network while the system
+// runs from the share, and everything hangs. Arguments after --- would end up
+// in the installed system.
 var ipxeTmpl = template.Must(template.New("ipxe").Parse(`#!ipxe
 {{- if and .Windows .Ubuntu}}
 menu EmergencyCompany: everything on the computer's disk is erased
@@ -216,7 +218,7 @@ boot
 {{- if .Ubuntu}}
 :ubuntu
 echo EmergencyCompany: installing Ubuntu on ${netX/mac}
-kernel {{.Base}}/ubuntu/casper/vmlinuz initrd=initrd ip=dhcp BOOTIF=01-${netX/mac:hexhyp} netboot=cifs nfsroot=//{{.IP}}/ubuntu NFSOPTS=-ousername={{.User}},password={{.Password}},ro autoinstall ds=nocloud;s={{.Base}}/ubuntu-svar/${netX/mac}/ fsck.mode=skip noprompt ---
+kernel {{.Base}}/ubuntu/casper/vmlinuz initrd=initrd ip=dhcp BOOTIF=01-${netX/mac:hexhyp} netboot=cifs nfsroot=//{{.IP}}/ubuntu NFSOPTS=-ousername={{.User}},password={{.Password}},ro autoinstall network-config=disabled ds=nocloud;s={{.Base}}/ubuntu-svar/${netX/mac}/ fsck.mode=skip noprompt ---
 initrd --name initrd {{.Base}}/ubuntu/casper/initrd
 boot
 {{- end}}

@@ -101,7 +101,7 @@ func TestUbuntu(t *testing.T) {
 	// With both, the computer asks, and does not erase the disk without an answer.
 	_, body := get(t, h, "/boot.ipxe")
 	for _, want := range []string{"choose --default disk --timeout", ":windows\n", ":ubuntu\n", "nfsroot=//10.20.0.16/ubuntu ",
-		"NFSOPTS=-ousername=installera,password=Dela-1,ro ", "ds=nocloud;s=http://10.20.0.16/ubuntu-svar/${netX/mac}/ "} {
+		"NFSOPTS=-ousername=installera,password=Dela-1,ro ", " network-config=disabled ", "ds=nocloud;s=http://10.20.0.16/ubuntu-svar/${netX/mac}/ "} {
 		if !strings.Contains(body, want) {
 			t.Errorf("boot.ipxe is missing %q:\n%s", want, body)
 		}
