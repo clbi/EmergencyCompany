@@ -172,6 +172,7 @@ Nobody has timed the following with real computers and real users. The figures a
 | 20 users, one technician and one helper | half a day |
 | 50 users, two technicians and helpers in each group | 1–2 days |
 | Reinstall a Windows computer over the network | 20–40 min per computer without supervision, several at once |
+| Reinstall an Ubuntu computer over the network | about 20 min per computer without supervision (18 min in a virtual computer), several at once |
 | Microsoft 365, if chosen | 1–2 hours of work, plus waiting for DNS and possibly for the domain to be released from an old tenant |
 
 What usually decides the time is not the installation but clean computers for everyone, access to the domain's DNS and reaching people. That is what the preparations are for.

@@ -102,7 +102,7 @@ Install a computer when the step **Network installation of computers** is done:
 
 1. Connect the computer to the new switch with a cable, turn off **Secure Boot** and boot from the network (PXE, often F12).
 2. Choose *Install Ubuntu* if there is a menu. If only Ubuntu can be installed, the installation starts at once. **Everything on the disk is erased**: the largest SSD, or the largest disk if there is no SSD.
-3. The computer restarts by itself when it is done, with the name `PC-0001`, `PC-0002` … Within a few minutes it shows on the **Computers** page.
+3. The computer restarts by itself when it is done, after about 20 minutes, with the name `PC-0001`, `PC-0002` … Within a few minutes it shows on the **Computers** page.
 4. Sign in as `localadmin` with the password in the vault, under **Ubuntu: local administrator**. Create an account for the user under *Settings > System > Users*. The users' passwords from the directory do not work for signing in to the computer, but they do in the browser and on the file server.
 5. Turn Secure Boot on again.
 

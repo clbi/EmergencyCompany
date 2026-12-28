@@ -195,7 +195,7 @@ func (s *Server) base() string { return "http://" + s.Cfg.IP }
 // in the installed system.
 var ipxeTmpl = template.Must(template.New("ipxe").Parse(`#!ipxe
 {{- if and .Windows .Ubuntu}}
-menu EmergencyCompany: everything on the computer's disk is erased
+menu EmergencyCompany - an installation erases everything on the disk
 item windows Install Windows
 item ubuntu Install Ubuntu
 item disk Start from the computer's own disk

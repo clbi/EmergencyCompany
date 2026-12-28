@@ -20,6 +20,7 @@ EC_E2E_DIR (/tmp/ec-ubuntu).
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -197,6 +198,7 @@ def main():
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))  # so that cleanup runs
     try:
         main()
     finally:
