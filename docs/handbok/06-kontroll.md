@@ -41,7 +41,9 @@ Go through the list from an ordinary computer connected to the new switch, not f
 
 ## Ubuntu (if chosen)
 
-- [ ] An installed computer has the name `PC-000n`, shows on the Computers page and can be signed in to as `localadmin` with the password in the vault.
+- [ ] An installed computer has the name `PC-000n`, shows on the Computers page and can be signed in to with an account from the directory.
+- [ ] A member of `admins` can run `sudo id` on it, and someone else can't.
+- [ ] The programs chosen for the Ubuntu computers are counted as installed in the column *Programs*.
 
 ## The company's own email (if chosen)
 

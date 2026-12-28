@@ -426,6 +426,7 @@ func TestKlienterVPNOchDiskar(t *testing.T) {
 	ours.Clients.Programs = append(ours.Clients.Programs, Program{Name: "7zip.msi", DetectFile: `C:\Program Files\7-Zip\7z.exe`})
 	ours.Clients.Apps = append(ours.Clients.Apps, "VideoLAN.VLC")
 	theirs.Clients.Apps = []string{"Mozilla.Firefox"}
+	ours.Clients.UbuntuApps, theirs.Clients.UbuntuApps = []string{"apt:vlc"}, []string{"snap:spotify"}
 	theirs.VPN.Devices = nil
 	theirs.Clients.Updates.Hour = 4
 	m, err := Merge(f, ours, theirs)
@@ -434,6 +435,9 @@ func TestKlienterVPNOchDiskar(t *testing.T) {
 	}
 	if !slices.Equal(m.Clients.Apps, []string{"Mozilla.Firefox", "VideoLAN.VLC"}) {
 		t.Errorf("merged apps = %v", m.Clients.Apps)
+	}
+	if !slices.Equal(m.Clients.UbuntuApps, []string{"apt:vlc", "snap:spotify"}) {
+		t.Errorf("merged programs for Ubuntu = %v", m.Clients.UbuntuApps)
 	}
 	if len(m.Clients.Programs) != 3 || m.Clients.Updates.Hour != 4 || len(m.VPN.Devices) != 0 || len(m.Backup.Disks) != 2 ||
 		len(m.Clients.Registry) != 1 || m.Clients.CheckinMinutes != 10 {
@@ -445,7 +449,7 @@ func TestKlienterVPNOchDiskar(t *testing.T) {
 	for _, c := range Diff(f, m) {
 		got[c.Path] = true
 	}
-	for _, want := range []string{"clients.updates", "clients.programs.7zip.msi", "clients.apps.VideoLAN.VLC", "vpn.devices.anna/3"} {
+	for _, want := range []string{"clients.updates", "clients.programs.7zip.msi", "clients.apps.VideoLAN.VLC", "clients.ubuntuApps.apt:vlc", "vpn.devices.anna/3"} {
 		if !got[want] {
 			t.Errorf("diff lacks %s: %v", want, got)
 		}

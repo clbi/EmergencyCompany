@@ -50,10 +50,24 @@ func TestComputerPrograms(t *testing.T) {
 		t.Fatalf("policy: %+v %v", p, err)
 	}
 
+	// Each system's programs are saved without touching the other's.
+	if rec := do("PUT", "/api/datorer/program", `{"ubuntuApps":["snap:spotify","apt:vlc"]}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("save for Ubuntu: %d %s", rec.Code, rec.Body)
+	}
+	if p, err := env.clientPolicy(ctx); err != nil || !slices.Equal(p.Apps, want) || !slices.Equal(p.UbuntuApps, []string{"apt:vlc", "snap:spotify"}) {
+		t.Fatalf("policy: %+v %v", p, err)
+	}
+	if v := view(); len(v.UbuntuApps) != 2 || len(v.UbuntuCatalog) == 0 {
+		t.Fatalf("after saving for Ubuntu: %+v", v)
+	}
+	if rec := do("PUT", "/api/datorer/program", `{"ubuntuApps":["vlc"]}`); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "not a program for Ubuntu") {
+		t.Fatalf("invalid id for Ubuntu: %d %s", rec.Code, rec.Body)
+	}
+
 	if rec := do("PUT", "/api/datorer/program", `{"apps":["a & del"]}`); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "winget id") {
 		t.Fatalf("invalid id: %d %s", rec.Code, rec.Body)
 	}
-	if rec := do("PUT", "/api/datorer/program", `{"apps":[]}`); rec.Code != http.StatusNoContent || len(view().Apps) != 0 {
+	if rec := do("PUT", "/api/datorer/program", `{"apps":[]}`); rec.Code != http.StatusNoContent || len(view().Apps) != 0 || len(view().UbuntuApps) != 2 {
 		t.Fatalf("clear: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do("POST", "/api/datorer/usb", ""); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "client management") {

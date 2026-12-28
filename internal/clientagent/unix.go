@@ -180,7 +180,7 @@ func (u *Unix) Install(ctx context.Context, file string, args []string) error {
 	case ".pkg":
 		_, err = u.run(ctx, "installer", "-pkg", file, "-target", "/")
 	case ".deb":
-		_, err = u.run(ctx, "apt-get", "install", "-y", "--no-install-recommends", file)
+		_, err = u.aptInstall(ctx, "--no-install-recommends", file)
 	case ".rpm":
 		_, err = u.run(ctx, "dnf", "install", "-y", file)
 	default:
@@ -229,6 +229,7 @@ func (u *Unix) Configure(ctx context.Context, in clientapi.Instructions) []error
 	if u.OS == clientapi.Linux {
 		add("Wi-Fi", u.wifi(ctx, in.Wifi))
 		add("browsers", u.browsers(in))
+		add("sign-in with the directory", u.directory(ctx, in.Directory))
 	}
 	if u.OS == clientapi.Darwin {
 		add("shortcuts", writeShortcuts([]string{u.p("/Applications")}, ".webloc", weblocFile, in.Shortcuts))
@@ -300,7 +301,7 @@ func (u *Unix) updates(ctx context.Context, p clientapi.UpdatePolicy) error {
 	switch {
 	case u.has("apt-get"):
 		if p.Automatic && !u.has("unattended-upgrade") {
-			if _, err := u.run(ctx, "apt-get", "install", "-y", "unattended-upgrades"); err != nil {
+			if _, err := u.aptInstall(ctx, "unattended-upgrades"); err != nil {
 				return err
 			}
 		}

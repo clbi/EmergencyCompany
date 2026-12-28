@@ -32,10 +32,10 @@ Only Windows could be installed over the network ([ADR 0008](0008-windows-klient
 
 ## Consequences
 
-- The users cannot sign in to an Ubuntu computer with their account in the directory, which they can on Windows with Samba AD. The technician signs in as `localadmin` and creates a local account. Sign-in with the directory (SSSD) is a possible later step.
+- The users sign in with their account in the directory since [ADR 0049](0049-sign-in-on-ubuntu.md). `localadmin` is for the technician.
 - The disk is not encrypted. LUKS would ask for a password at every boot, and encryption with the TPM needs Secure Boot during the installation.
 - Secure Boot has to be turned off during the installation, as for Windows, since our iPXE is not signed.
-- The programs on the Computers page come from winget and are only for Windows.
+- The Ubuntu computers have a list of programs of their own on the Computers page ([ADR 0050](0050-programs-on-ubuntu.md)).
 - The answer file is served over HTTP to anyone on the company network, like the Windows one.
 - The host needs about 14 GB of disk while Ubuntu is prepared and 7 GB after that.
 - `image/e2e/ubuntu_netboot.py` installs a virtual computer from the network with the real services, from PXE to the first check-in. It runs in Actions when the code changes and once a week, which also notices when a new point release breaks something.

@@ -25,7 +25,7 @@ Companies often have some Mac and Linux computers next to Windows. They must be 
 
 - Linux: the CA is added with `update-ca-certificates` (Debian, Ubuntu) or `update-ca-trust` (Fedora, RHEL). Firefox gets a policy (`/etc/firefox/policies/policies.json`) that installs the CA and trusts the system's CAs. Chrome and Chromium on Linux read the user's NSS database, so the sign-in helper (below) adds the CA there with `certutil` if it exists.
 - Mac: macOS requires a human to approve new root certificates. `install.sh` is run with sudo in Terminal and adds the CA with `security add-trusted-cert`, and the profile `company.mobileconfig` contains it too. The agent only checks that macOS trusts the CA and otherwise reports an error saying that the profile must be approved.
-- Sign-in with passkey happens in the browser against the identity service, as for all other services. On Mac the iCloud keychain or a phone is used; on Linux a phone (via QR code) or a security key, since Linux lacks built-in passkey storage. The sign-in to the computer itself still happens with the computer's local account.
+- Sign-in with passkey happens in the browser against the identity service, as for all other services. On Mac the iCloud keychain or a phone is used; on Linux a phone (via QR code) or a security key, since Linux lacks built-in passkey storage. The sign-in to the computer itself still happens with the computer's local account, except on Ubuntu ([ADR 0049](0049-sign-in-on-ubuntu.md)).
 - The browsers on Linux get bookmarks to the sign-in, the chat, the vault and the VPN page in the folder **Företaget** (The company).
 
 ### Wi-Fi
@@ -55,4 +55,4 @@ The socd agent is installed as on Windows: the agent asks client management for 
 - The Mac profile is not signed and shows as unverified in System Settings. Signing requires a certificate that macOS already trusts.
 - Without MDM, Wi-Fi, CA or services on Mac cannot be configured without the user approving it. Apple's MDM (with a push certificate from Apple) is a possible later step.
 - The Linux support assumes systemd, and NetworkManager for Wi-Fi. If something is missing the agent reports it as an error in client management instead of stopping.
-- Sign-in to the computer itself with the directory's accounts (SSSD on Linux, Platform SSO on Mac) is not included.
+- Sign-in to the computer itself with the directory's accounts is not included for Mac (Platform SSO) and for other Linux distributions than Ubuntu, which has it since December 2026 ([ADR 0049](0049-sign-in-on-ubuntu.md)).

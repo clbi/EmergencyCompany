@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/clbi/emergencycompany/internal/clientapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
+	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/clientmgmt"
 )
@@ -36,6 +38,19 @@ func TestUnixEnvironment(t *testing.T) {
 	}
 	if e := unixEnvironment(s, "", false, false); e.Wifi != nil || len(e.Shares) != 0 || len(e.Links) == 0 {
 		t.Errorf("without Wi-Fi and file server: %+v", e)
+	}
+	env := &Env{StateDir: t.TempDir()}
+	env.Secrets, _ = openSecrets(env.StateDir)
+	var err error
+	if env.Hosts, err = hosts.Open(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	d, err := env.signInDirectory(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := clientmgmt.ValidateEnvironment(clientapi.Environment{Directory: d}); err != nil || d.URL != "ldaps://ldap.exempel.se" || d.BindPassword == "" {
+		t.Errorf("%+v %v", d, err)
 	}
 	cmd := installCommand("klient.exempel.se", "abc")
 	if !strings.Contains(cmd, "http://klient.exempel.se/install.sh") || !strings.Contains(cmd, `echo "abc  ec.sh" | shasum -a 256 -c`) {

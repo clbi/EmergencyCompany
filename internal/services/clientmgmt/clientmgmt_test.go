@@ -306,10 +306,48 @@ func TestAppsInstructions(t *testing.T) {
 	if in.Apps == nil || len(in.Apps.IDs) != 1 || !in.Apps.Upgrade || in.Apps.UpgradeHour != 2 || in.Apps.Script == "" || len(in.Apps.SHA256) != 64 {
 		t.Errorf("%+v", in.Apps)
 	}
-	if in := UnixInstructions(p, clientapi.Environment{}, clientapi.Linux, "", "", nil, nil); in.Apps != nil {
+	if in := UnixInstructions(p, clientapi.Environment{}, clientapi.Linux, false, "", "", nil, nil); in.Apps != nil {
 		t.Error("winget programs on Linux")
 	}
 	p.Apps = []string{"--force"}
+	if Validate(p) == nil {
+		t.Error("an invalid id was accepted")
+	}
+}
+
+// Programs and sign-in with the directory are for Ubuntu, not for other Linux
+// computers (ADR 0049 and 0050).
+func TestUbuntuInstructions(t *testing.T) {
+	p := clientapi.Policy{Updates: clientapi.UpdatePolicy{Automatic: true, Hour: 2}, UbuntuApps: []string{"apt:vlc"}}
+	if err := Validate(p); err != nil {
+		t.Fatal(err)
+	}
+	ca, _ := pki.NewCA("dirigent")
+	dir := clientapi.Directory{URL: "ldaps://ldap.exempel.se", BaseDN: "dc=exempel,dc=se", BindDN: "cn=computers,ou=services,dc=exempel,dc=se",
+		BindPassword: "secret", CA: string(pki.EncodeCert(ca.Cert)), AdminGroup: "admins"}
+	env := clientapi.Environment{Directory: &dir}
+	if err := ValidateEnvironment(env); err != nil {
+		t.Fatal(err)
+	}
+	for os, want := range map[string]bool{"Ubuntu 26.04.1 LTS": true, "Fedora Linux 44 (Workstation Edition)": false} {
+		in := UnixInstructions(p, env, clientapi.Linux, isUbuntu(clientapi.Linux, os), "", "", nil, nil)
+		if (in.Apps != nil) != want || (in.Directory != nil) != want {
+			t.Errorf("%s: %+v %+v", os, in.Apps, in.Directory)
+		}
+	}
+	for name, change := range map[string]func(*clientapi.Directory){
+		"without TLS":     func(d *clientapi.Directory) { d.URL = "ldap://ldap.exempel.se" },
+		"another setting": func(d *clientapi.Directory) { d.BindPassword = "x\nldap_tls_reqcert = never" },
+		"another rule":    func(d *clientapi.Directory) { d.AdminGroup = "admins ALL=NOPASSWD:" },
+		"no CA":           func(d *clientapi.Directory) { d.CA = "" },
+	} {
+		d := dir
+		change(&d)
+		if ValidateEnvironment(clientapi.Environment{Directory: &d}) == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	p.UbuntuApps = []string{"apt:vlc-"}
 	if Validate(p) == nil {
 		t.Error("an invalid id was accepted")
 	}

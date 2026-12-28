@@ -23,7 +23,7 @@ if har apt-get; then familj=debian; elif har dnf; then familj=redhat; else famil
 
 paket() {
 	case $familj in
-	debian) DEBIAN_FRONTEND=noninteractive apt-get install -y -q auditd libpam-pwquality >/dev/null ;;
+	debian) DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=600 auditd libpam-pwquality >/dev/null ;;
 	redhat) dnf install -y -q audit libpwquality >/dev/null ;;
 	*) echo "unknown distribution, installing no packages" >&2; return 1 ;;
 	esac

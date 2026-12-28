@@ -110,6 +110,7 @@ func diffClients(a, b *ClientPolicy) []Change {
 	}
 	out = append(out, diffList("clients.programs", "the program", a.Programs, b.Programs, Program.key)...)
 	out = append(out, diffList("clients.apps", "the Windows program", a.Apps, b.Apps, func(id string) string { return id })...)
+	out = append(out, diffList("clients.ubuntuApps", "the Ubuntu program", a.UbuntuApps, b.UbuntuApps, func(id string) string { return id })...)
 	return out
 }
 

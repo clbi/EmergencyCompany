@@ -103,12 +103,16 @@ Install a computer when the step **Network installation of computers** is done:
 1. Connect the computer to the new switch with a cable, turn off **Secure Boot** and boot from the network (PXE, often F12).
 2. Choose *Install Ubuntu* if there is a menu. If only Ubuntu can be installed, the installation starts at once. **Everything on the disk is erased**: the largest SSD, or the largest disk if there is no SSD.
 3. The computer restarts by itself when it is done, after about 20 minutes, with the name `PC-0001`, `PC-0002` … Within a few minutes it shows on the **Computers** page.
-4. Sign in as `localadmin` with the password in the vault, under **Ubuntu: local administrator**. Create an account for the user under *Settings > System > Users*. The users' passwords from the directory do not work for signing in to the computer, but they do in the browser and on the file server.
+4. Wait until the computer has been on for a few minutes more. The user then signs in with the user name and password from the directory. The first time has to be with the cable in.
 5. Turn Secure Boot on again.
 
-The disk is not encrypted, and the programs chosen on the Computers page are only for Windows.
+The disk is not encrypted.
 
-An Ubuntu computer that is already installed is connected with the command in the step **Mac and Linux: connection**. Ubuntu Desktop lacks `curl`, which the command needs: run `sudo apt install curl` first.
+Members of `admins` are administrators of the computers and can use `sudo`. There is also a local administrator, `localadmin`, for when the directory doesn't answer; the password is in the vault, under **Ubuntu: local administrator**. Without the network a user can sign in for 30 days after the last sign-in with it. Background: [ADR 0049](../adr/0049-sign-in-on-ubuntu.md).
+
+Choose the programs the computers should have under **Programs for the Ubuntu computers** on the **Computers** page. It works as for Windows, but others are added as `apt:` and a package in Ubuntu, or `snap:` and a name in the Snap Store. Google Chrome is in neither; upload its `.deb` as your own package ([chapter 9](09-miljon-som-kod.md#programs-and-policies-for-the-computers)). Background: [ADR 0050](../adr/0050-programs-on-ubuntu.md).
+
+An Ubuntu computer that is already installed is connected with the command in the step **Mac and Linux: connection**, and then gets the same sign-in and programs. Ubuntu Desktop lacks `curl`, which the command needs: run `sudo apt install curl` first.
 
 ## The company's own email
 

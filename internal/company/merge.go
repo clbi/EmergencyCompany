@@ -126,6 +126,9 @@ func flatten(f *Description) map[string]string {
 		for _, id := range c.Apps {
 			m["clients.apps/"+id] = id
 		}
+		for _, id := range c.UbuntuApps {
+			m["clients.ubuntuApps/"+id] = id
+		}
 	}
 	return m
 }
@@ -207,6 +210,9 @@ func unflatten(m map[string]string) (*Description, error) {
 		case prefix == "clients.apps":
 			c := f.clients()
 			c.Apps = append(c.Apps, v)
+		case prefix == "clients.ubuntuApps":
+			c := f.clients()
+			c.UbuntuApps = append(c.UbuntuApps, v)
 		default:
 			return nil, fmt.Errorf("unknown field %s", k)
 		}

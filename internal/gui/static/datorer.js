@@ -273,24 +273,26 @@ function renderClients(clients, note) {
   }
 }
 
-// The programs for the Windows computers and the settings for a USB stick
-// (ADR 0030). They are fetched once, so that the refresh does not undo choices
-// that are not saved.
-let catalogIDs = new Set();
+// The programs for the Windows (ADR 0030) and Ubuntu computers (ADR 0050), and
+// the settings for a USB stick. They are fetched once, so that the refresh does
+// not undo choices that are not saved. prefix is for the ids on the page, and
+// apps the name of the list in the API.
+const programForms = [
+  { prefix: "", catalog: "catalog", apps: "apps" },
+  { prefix: "ubuntu-", catalog: "ubuntuCatalog", apps: "ubuntuApps" },
+];
 
-function renderPrograms(v) {
-  catalogIDs = new Set(v.catalog.map((a) => a.id));
-  const chosen = new Set(v.apps);
+function renderPrograms(f, v) {
+  const catalog = v[f.catalog], apps = v[f.apps];
+  const chosen = new Set(apps), known = new Set(catalog.map((a) => a.id));
   const byCategory = new Map();
-  for (const a of v.catalog) byCategory.set(a.category, [...(byCategory.get(a.category) || []), a]);
-  $("catalog").replaceChildren(...[...byCategory].map(([name, apps]) => el("fieldset", {}, el("legend", {}, name),
-    ...apps.map((a) => el("label", { class: "check", title: a.id },
+  for (const a of catalog) byCategory.set(a.category, [...(byCategory.get(a.category) || []), a]);
+  $(f.prefix + "catalog").replaceChildren(...[...byCategory].map(([name, list]) => el("fieldset", {}, el("legend", {}, name),
+    ...list.map((a) => el("label", { class: "check", title: a.id },
       el("input", { type: "checkbox", value: a.id, checked: chosen.has(a.id) ? "" : null }), a.name)))));
-  $("other-apps").value = v.apps.filter((id) => !catalogIDs.has(id)).join(", ");
-  for (const e of $("programs").elements) e.disabled = !!v.note;
-  $("programs-status").textContent = v.note || "";
-  $("usb-download").disabled = !v.usb;
-  $("usb-error").textContent = v.usb ? "" : "Available when the plan has set up client management and Samba AD.";
+  $(f.prefix + "other-apps").value = apps.filter((id) => !known.has(id)).join(", ");
+  for (const e of $(f.prefix + "programs").elements) e.disabled = !!v.note;
+  $(f.prefix + "programs-status").textContent = v.note || "";
 }
 
 async function loadPrograms() {
@@ -298,29 +300,34 @@ async function loadPrograms() {
     const r = await fetch("api/datorer/program");
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || r.statusText);
-    renderPrograms(j);
+    for (const f of programForms) renderPrograms(f, j);
+    $("usb-download").disabled = !j.usb;
+    $("usb-error").textContent = j.usb ? "" : "Available when the plan has set up client management and Samba AD.";
   } catch (e) {
-    $("programs-error").textContent = "Could not get the programs: " + e.message;
+    for (const f of programForms) $(f.prefix + "programs-error").textContent = "Could not get the programs: " + e.message;
   }
 }
 
-$("programs").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const button = $("programs").querySelector("button");
-  $("programs-error").textContent = $("programs-status").textContent = "";
-  const apps = [...$("catalog").querySelectorAll("input:checked")].map((i) => i.value)
-    .concat($("other-apps").value.split(/[\s,;]+/).filter(Boolean));
-  button.disabled = true;
-  try {
-    const r = await fetch("api/datorer/program", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apps }) });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
-    $("programs-status").textContent = "Saved. The computers get the change when the plan has updated client management.";
-  } catch (e) {
-    $("programs-error").textContent = e.message;
-  } finally {
-    button.disabled = false;
-  }
-});
+for (const f of programForms) {
+  const form = $(f.prefix + "programs"), status = $(f.prefix + "programs-status"), error = $(f.prefix + "programs-error");
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const button = form.querySelector("button");
+    error.textContent = status.textContent = "";
+    const apps = [...$(f.prefix + "catalog").querySelectorAll("input:checked")].map((i) => i.value)
+      .concat($(f.prefix + "other-apps").value.split(/[\s,;]+/).filter(Boolean));
+    button.disabled = true;
+    try {
+      const r = await fetch("api/datorer/program", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [f.apps]: apps }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      status.textContent = "Saved. The computers get the change when the plan has updated client management.";
+    } catch (e) {
+      error.textContent = e.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
 
 $("usb-download").addEventListener("click", async () => {
   $("usb-error").textContent = "";

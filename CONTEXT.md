@@ -62,7 +62,7 @@ _Avoid_: compliance agent, scanner.
 The unpacked Windows ISO on a host, used by both Windows VMs and network installs. The host downloads it from Microsoft, or the technician says where the ISO is; it is not on the USB stick.
 
 **Ubuntu media** (_Ubuntu-media_)
-The unpacked Ubuntu Desktop ISO on a host, used by network installs (ADR 0048). The host downloads it from ubuntu.com.
+The unpacked Ubuntu Desktop ISO on a host, used by network installs (ADR 0048). The host downloads it from ubuntu.com. The users sign in to the computers with their account in the directory (ADR 0049).
 
 **Answer file** (_svarsfil_)
 `autounattend.xml`, which the conductor writes for each Windows installation so that it runs without questions. The same file is on a USB stick made with clbi/unattended-installer from the settings on the Computers page (ADR 0030). For Ubuntu it is an autoinstall file (`user-data`).
