@@ -5,6 +5,7 @@ package ldap
 
 import (
 	"log/slog"
+	"maps"
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/ldapserver"
@@ -17,11 +18,15 @@ type LDAPServer struct {
 	base           string
 	allowAnonymous bool
 	log            *slog.Logger
-	// Services are service accounts (name -> argon2id hash) that other services,
-	// for example the identity service, bind with to look up users.
+	// Services are service accounts by name that other services, for example the
+	// identity service, bind with to look up users.
 	// DN is cn=<name>,ou=services,<base>.
-	Services map[string]string
+	Services map[string]ServiceAccount
 }
+
+// signInAttrs is what an account with SignInOnly sees.
+var signInAttrs = map[string]bool{"objectclass": true, "uid": true, "cn": true, "uidnumber": true, "gidnumber": true,
+	"homedirectory": true, "loginshell": true, "memberuid": true, "nsaccountlock": true, "ou": true, "dc": true}
 
 // NewLDAPServer creates a server for the domain.
 func NewLDAPServer(dir *Directory, domain string, allowAnonymous bool, log *slog.Logger) *LDAPServer {
@@ -70,8 +75,8 @@ func (s *LDAPServer) uidFromBindName(name string) (string, bool) {
 // Bind checks the password of a service account or a user.
 func (s *LDAPServer) Bind(name, password string) (string, bool) {
 	if service, ok := s.serviceFromBindName(name); ok {
-		hash, known := s.Services[service]
-		if ok, _ := VerifyPassword(hash, password); !known || !ok {
+		account, known := s.Services[service]
+		if ok, _ := VerifyPassword(account.PasswordHash, password); !known || !ok {
 			s.log.Warn("failed sign-in for service account", "name", shorten(name))
 			return "", false
 		}
@@ -120,11 +125,23 @@ func (s *LDAPServer) Search(boundDN string, r *ldapserver.SearchRequest, send fu
 		}
 		want[strings.ToLower(a)] = true
 	}
+	service, _ := s.serviceFromBindName(boundDN)
+	signInOnly := s.Services[service].SignInOnly
 	n := 0
 	found := false
 	for _, e := range s.dir.Entries(s.base, s.domain) {
 		if NormalizeDN(e.DN) == base {
 			found = true
+		}
+		// Before the filter, which would otherwise tell what the rest is.
+		if signInOnly {
+			maps.DeleteFunc(e.Attrs, func(k string, _ []string) bool { return !signInAttrs[k] })
+			// On the computers everyone has a group of their own with their own
+			// number. The number of the group everyone shares is also the first
+			// user's, so that person's group would have had everyone in it.
+			if uid, ok := e.Attrs["uidnumber"]; ok {
+				e.Attrs["gidnumber"] = uid
+			}
 		}
 		if !InScope(e.DN, base, int(r.Scope)) || !r.Filter.Match(e.Attrs) {
 			continue

@@ -41,6 +41,10 @@ type Config struct {
 type ServiceAccount struct {
 	Name         string `json:"name"`
 	PasswordHash string `json:"passwordHash"`
+	// SignInOnly shows the account only what a computer needs to sign people in
+	// (ADR 0049): not mail addresses, phone numbers and titles. Its password is on
+	// every Ubuntu computer.
+	SignInOnly bool `json:"signInOnly,omitempty"`
 }
 
 // Service is the LDAP service.
@@ -82,9 +86,9 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 
 	ls := NewLDAPServer(dir, cfg.Domain, cfg.AllowAnonymous, env.Log)
-	ls.Services = map[string]string{}
+	ls.Services = map[string]ServiceAccount{}
 	for _, a := range cfg.ServiceAccounts {
-		ls.Services[strings.ToLower(a.Name)] = a.PasswordHash
+		ls.Services[strings.ToLower(a.Name)] = a
 	}
 	srv := ls.Server()
 	defer srv.Close()

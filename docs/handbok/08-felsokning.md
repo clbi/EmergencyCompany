@@ -92,6 +92,8 @@ The error messages of the conductor and the installer are in English.
 | The step **Ubuntu: installation media** fails | The host doesn't reach releases.ubuntu.com, or the disk is full. Correct it and press **Try again**. |
 | The computer started from its own disk instead of being installed | Nobody chose in the menu within two minutes. Boot from the network again. |
 | An installed Ubuntu computer doesn't show on the Computers page | It hasn't reached client management yet and tries every 30 seconds. Check that the cable is in the new switch. Sign in as `localadmin` and run `journalctl -u ec-connect` to see why. |
+| A user can't sign in to an Ubuntu computer | Try the same password at `https://id.<domain>`. If it works there, connect the cable, since the first sign-in on a computer needs the network, and look for *sign-in with the directory* under *Errors* on the Computers page. Then sign in as `localadmin` and run `id <user>`: if the user doesn't exist, `journalctl -u sssd` says why. After five wrong passwords the user is locked for 15 minutes. |
+| A program is not installed on an Ubuntu computer | The reason is under *Errors* on the Computers page. *Unable to locate package* and *not found* mean that the name is wrong. |
 
 ## Windows
 

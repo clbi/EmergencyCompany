@@ -167,6 +167,8 @@ type ClientPolicy struct {
 	Programs []Program       `yaml:"programs,omitempty" json:"programs,omitempty"`
 	// Apps are winget ids of programs for the Windows computers (ADR 0030).
 	Apps []string `yaml:"apps,omitempty" json:"apps,omitempty"`
+	// UbuntuApps are ids of programs for the Ubuntu computers (ADR 0050).
+	UbuntuApps []string `yaml:"ubuntuApps,omitempty" json:"ubuntuApps,omitempty"`
 	// CheckinMinutes is the time between the computers' check-ins, default 5.
 	CheckinMinutes int `yaml:"checkinMinutes,omitempty" json:"checkinMinutes,omitempty"`
 }
@@ -452,12 +454,14 @@ func (f *Description) check() []string {
 			}
 			program[p.key()] = true
 		}
-		apps := map[string]bool{}
-		for _, id := range f.Clients.Apps {
-			if apps[id] {
-				errs = append(errs, fmt.Sprintf("clients.apps: %q appears twice", id))
+		for list, ids := range map[string][]string{"apps": f.Clients.Apps, "ubuntuApps": f.Clients.UbuntuApps} {
+			seen := map[string]bool{}
+			for _, id := range ids {
+				if seen[id] {
+					errs = append(errs, fmt.Sprintf("clients.%s: %q appears twice", list, id))
+				}
+				seen[id] = true
 			}
-			apps[id] = true
 		}
 	}
 	return append(append(errs, f.checkApps()...), f.checkWAF()...)
@@ -510,6 +514,7 @@ func (f *Description) normalize() {
 	if f.Clients != nil {
 		slices.SortFunc(f.Clients.Programs, func(a, b Program) int { return strings.Compare(a.key(), b.key()) })
 		slices.Sort(f.Clients.Apps)
+		slices.Sort(f.Clients.UbuntuApps)
 	}
 }
 

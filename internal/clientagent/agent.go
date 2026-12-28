@@ -289,7 +289,7 @@ func (a *Agent) Checkin(ctx context.Context) (time.Duration, error) {
 		return 0, fmt.Errorf("incheckning: %w", err)
 	}
 	a.errors = nil
-	// A new agent restarts the service, which would stop winget halfway.
+	// A new agent restarts the service, which would stop the installation halfway.
 	if !a.appsBusy.Load() && a.selfUpdate(ctx, in.Agent) {
 		return 0, ErrUpdated
 	}

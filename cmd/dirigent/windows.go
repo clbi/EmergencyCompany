@@ -365,7 +365,7 @@ func (env *Env) clientMgmtStep(ctx context.Context, sc *plan.StepContext) error 
 		updates = fmt.Sprintf("install updates automatically at %02d:00", policy.Updates.Hour)
 	}
 	sc.Progress(1, fmt.Sprintf("Client management is running on %s. The computers %s, get %d programs and send their logs to socd.",
-		url, updates, len(policy.Packages)+len(policy.Apps)))
+		url, updates, len(policy.Packages)+len(policy.Apps)+len(policy.UbuntuApps)))
 	return nil
 }
 
@@ -412,7 +412,7 @@ func (env *Env) clientPolicy(ctx context.Context) (clientapi.Policy, error) {
 		p.Packages = append(p.Packages, clientapi.Package{Name: x.Name, Platform: x.Platform, URL: x.URL, SHA256: x.SHA256,
 			Args: x.Args, DetectKey: x.DetectKey, DetectFile: x.DetectFile, Upgrade: x.Upgrade})
 	}
-	p.Apps = c.Apps
+	p.Apps, p.UbuntuApps = c.Apps, c.UbuntuApps
 	if err := clientmgmt.Validate(p); err != nil {
 		return p, fmt.Errorf("clients in %s: %w", company.FileName, err)
 	}
@@ -497,7 +497,7 @@ func (env *Env) ubuntuMediaStep(ctx context.Context, sc *plan.StepContext) error
 	dl, err := sc.Ask(ctx, plan.Question{ID: conductor.QUbuntuDownload, Prompt: "Should Ubuntu be installed on computers over the network?",
 		Help: "The host then downloads Ubuntu Desktop (6–7 GB) from ubuntu.com, so it needs internet. Ubuntu needs no licence and has LibreOffice. " +
 			"The computers are installed without questions, like the Windows computers, and are connected to client management. " +
-			"The users do not sign in to them with their password from the directory; the technician creates a local account on each computer. " +
+			"The users sign in to them with their name and password from the directory. " +
 			"If both Windows and Ubuntu can be installed, a computer that boots from the network asks which one.",
 		Choices: []string{ubuntuDesktop, ubuntuSkip}})
 	if err != nil {

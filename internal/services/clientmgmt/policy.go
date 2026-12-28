@@ -3,6 +3,7 @@ package clientmgmt
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
 	"path"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/clbi/emergencycompany/internal/clientapi"
+	"github.com/clbi/emergencycompany/internal/ubuntuapps"
 	"github.com/clbi/emergencycompany/internal/unattended"
 )
 
@@ -43,6 +45,11 @@ func Validate(p clientapi.Policy) error {
 	for _, id := range p.Apps {
 		if !unattended.ValidAppID(id) {
 			return fmt.Errorf("invalid winget id %q", id)
+		}
+	}
+	for _, id := range p.UbuntuApps {
+		if !ubuntuapps.ValidID(id) {
+			return fmt.Errorf("invalid program for Ubuntu %q (apt:<package> or snap:<name>)", id)
 		}
 	}
 	for _, pk := range p.Packages {
@@ -146,8 +153,10 @@ var installAppsSHA256 = sync.OnceValue(func() string {
 
 // UnixInstructions is the answer to a Mac or Linux computer (ADR 0015):
 // the company CA, updates, Wi-Fi, shares, bookmarks and the packages
-// for the platform.
-func UnixInstructions(p clientapi.Policy, env clientapi.Environment, platform, ca, baseURL string, files map[string]string, socd *clientapi.Socd) clientapi.Instructions {
+// for the platform. Ubuntu computers also get the programs from the Computers
+// page and sign-in with the directory (ADR 0049 and 0050); ubuntu says that it
+// is one.
+func UnixInstructions(p clientapi.Policy, env clientapi.Environment, platform string, ubuntu bool, ca, baseURL string, files map[string]string, socd *clientapi.Socd) clientapi.Instructions {
 	in := clientapi.Instructions{CheckinSeconds: 300, Socd: socd, CA: ca, Wifi: env.Wifi, Shares: env.Shares, Links: env.Links}
 	if p.CheckinMinutes > 0 {
 		in.CheckinSeconds = 60 * p.CheckinMinutes
@@ -155,6 +164,12 @@ func UnixInstructions(p clientapi.Policy, env clientapi.Environment, platform, c
 	u := p.Updates
 	in.Updates = &u
 	in.Packages = packagesFor(p, platform, baseURL, files)
+	if ubuntu {
+		in.Directory = env.Directory
+		if len(p.UbuntuApps) > 0 {
+			in.Apps = &clientapi.Apps{IDs: p.UbuntuApps, Upgrade: p.Updates.Automatic, UpgradeHour: p.Updates.Hour}
+		}
+	}
 	return in
 }
 
@@ -185,6 +200,8 @@ func packagesFor(p clientapi.Policy, platform, baseURL string, files map[string]
 var (
 	validHost  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 	validShare = regexp.MustCompile(`^smb://[a-z0-9.-]+/[A-Za-z0-9._$ -]{1,80}$`)
+	validGroup = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,63}$`)
+	validDN    = regexp.MustCompile(`^[a-z]+=[A-Za-z0-9._-]+(,[a-z]+=[A-Za-z0-9._-]+)*$`)
 	validLink  = regexp.MustCompile(`^https://[a-z0-9.-]+(:[0-9]+)?(/[^\s"'<>]*)?$`)
 )
 
@@ -198,6 +215,20 @@ func ValidateEnvironment(e clientapi.Environment) error {
 		}
 		if !validHost.MatchString(w.ServerName) {
 			return fmt.Errorf("invalid name for the RADIUS server %q", w.ServerName)
+		}
+	}
+	if d := e.Directory; d != nil {
+		host, tls := strings.CutPrefix(d.URL, "ldaps://")
+		block, _ := pem.Decode([]byte(d.CA))
+		switch {
+		case !tls || !validHost.MatchString(host):
+			return fmt.Errorf("invalid address of the directory %q", d.URL)
+		case !validDN.MatchString(d.BaseDN) || !validDN.MatchString(d.BindDN) || !validGroup.MatchString(d.AdminGroup):
+			return fmt.Errorf("invalid names in the directory: %q, %q, %q", d.BaseDN, d.BindDN, d.AdminGroup)
+		case d.BindPassword == "" || strings.ContainsAny(d.BindPassword, "\x00\n\r") || strings.TrimSpace(d.BindPassword) != d.BindPassword:
+			return fmt.Errorf("invalid password for the computers' account in the directory")
+		case block == nil:
+			return fmt.Errorf("the directory's CA is missing")
 		}
 	}
 	for _, s := range e.Shares {

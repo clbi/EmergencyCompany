@@ -21,6 +21,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/clientmgmt"
+	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
 // noWifi is the answer when the company has no Wi-Fi.
@@ -62,6 +63,17 @@ func unixEnvironment(s *conductor.Site, ssid string, fileServer, mail bool) clie
 	return e
 }
 
+// signInDirectory is how the Ubuntu computers reach the directory (ADR 0049).
+func (env *Env) signInDirectory(s *conductor.Site) (*clientapi.Directory, error) {
+	pw, err := env.ldapAccount(computersAccount)
+	if err != nil {
+		return nil, err
+	}
+	base := ldap.BaseDN(s.Domain)
+	return &clientapi.Directory{URL: "ldaps://ldap." + s.Domain, BaseDN: base, BindDN: ldap.ServiceDN(base, computersAccount),
+		BindPassword: pw, CA: env.hostsCAPEM(), AdminGroup: conductor.AdminGroup}, nil
+}
+
 // installCommand is the command that connects a Mac or Linux computer. It
 // checks the script against the checksum before it runs.
 func installCommand(host, sum string) string {
@@ -90,6 +102,14 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	if ssid == noWifi {
 		ssid = ""
 	}
+	// Usually the sign-in service's step has added the computers' account already;
+	// an environment from before it gets it here.
+	if _, err := env.ldapAccount(computersAccount); err != nil {
+		return err
+	}
+	if err := env.deployLDAP(ctx, sc, s); err != nil {
+		return err
+	}
 	// The intranet tells the staff the name of the Wi-Fi.
 	if err := env.deployIntranet(ctx, sc, s, ssid); err != nil {
 		return err
@@ -97,6 +117,9 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	e := unixEnvironment(s, ssid, fileServer, env.mailOn())
 	hc, err := env.companyClient(s)
 	if err != nil {
+		return err
+	}
+	if e.Directory, err = env.signInDirectory(s); err != nil {
 		return err
 	}
 	sc.Progress(0.3, "giving client management the Wi-Fi, shares and services")
@@ -151,6 +174,7 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 	if fileServer {
 		msg += fmt.Sprintf(" The shares on %s become bookmarks in Files on Linux and shortcuts in the Filservern folder on a Mac.", s.Name(conductor.SvcFiles))
 	}
+	msg += fmt.Sprintf(" On Ubuntu the users sign in to the computer with their name and password from the directory, and members of %s are its administrators.", conductor.AdminGroup)
 	msg += " The computer gets a VPN tunnel that is up automatically outside the office."
 	sc.Progress(1, msg)
 	return nil

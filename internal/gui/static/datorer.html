@@ -45,6 +45,19 @@
   </section>
 
   <section class="card">
+    <h2>Programs for the Ubuntu computers</h2>
+    <p class="help">Every Ubuntu computer in client management gets these programs, installed for all users in the background once the computer has checked in, and kept up to date. Firefox and LibreOffice are there already. A program that is no longer chosen is not uninstalled.</p>
+    <form id="ubuntu-programs">
+      <div id="ubuntu-catalog"></div>
+      <div class="grid"><label>Other programs, separated by commas
+        <input id="ubuntu-other-apps" autocomplete="off" spellcheck="false" placeholder="for example apt:scribus, snap:obsidian"></label></div>
+      <p class="help">Write <span class="mono">apt:</span> and a package from <a href="https://packages.ubuntu.com" target="_blank" rel="noreferrer">packages.ubuntu.com</a>, or <span class="mono">snap:</span> and a name from <a href="https://snapcraft.io/store" target="_blank" rel="noreferrer">snapcraft.io</a>.</p>
+      <div class="actions"><button class="primary" type="submit">Save</button> <span id="ubuntu-programs-status" class="help" role="status"></span></div>
+      <div id="ubuntu-programs-error" class="err" role="alert"></div>
+    </form>
+  </section>
+
+  <section class="card">
     <h2>Windows from a USB stick</h2>
     <p class="help">For computers that cannot boot from the network, or where Secure Boot should stay on. The computer gets the same settings, joins the company and shows up below, as after a network installation.</p>
     <ol>

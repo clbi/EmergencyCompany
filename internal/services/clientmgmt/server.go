@@ -368,7 +368,7 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c clientapi.Cli
 		return
 	default:
 		socd := s.socdFor(s.UnixDir, "socd-agent-"+platform+"-"+rep.Arch)
-		in = UnixInstructions(s.Store.Policy(), s.Store.Environment(), platform, string(s.CompanyCA), s.BaseURL, s.packages(), socd)
+		in = UnixInstructions(s.Store.Policy(), s.Store.Environment(), platform, isUbuntu(platform, rep.OS), string(s.CompanyCA), s.BaseURL, s.packages(), socd)
 	}
 	in.Hardening = hardening.For(platform)
 	in.CCCP = s.cccp()
@@ -391,6 +391,12 @@ func (s *Server) checkin(w http.ResponseWriter, r *http.Request, c clientapi.Cli
 		s.log().Info("the computer is waiting for a restart after updates", "name", c.Hostname)
 	}
 	writeJSON(w, http.StatusOK, in)
+}
+
+// isUbuntu says whether a report comes from an Ubuntu computer. os is its
+// PRETTY_NAME, for example Ubuntu 26.04.1 LTS.
+func isUbuntu(platform, os string) bool {
+	return platform == clientapi.Linux && strings.HasPrefix(os, "Ubuntu")
 }
 
 // wireguardPackage is WireGuard for Windows as a package, or nil if the file

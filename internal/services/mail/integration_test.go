@@ -177,7 +177,7 @@ func startRealMail(t *testing.T) *realMail {
 		t.Fatal(err)
 	}
 	ls := ldap.NewLDAPServer(dir, domain, false, log)
-	ls.Services = map[string]string{"mail": hash}
+	ls.Services = map[string]ldap.ServiceAccount{"mail": {PasswordHash: hash}}
 	lsrv := ls.Server()
 	dirCert, _, _ := issue(outer)
 	dirListener, err := net.Listen("tcp", "0.0.0.0:0")

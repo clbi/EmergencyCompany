@@ -481,7 +481,7 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conduct
 	cfg.Listen, cfg.ListenTLS = env.ldapListen(s)
 	for _, name := range directoryAccounts {
 		if h := env.Secrets.value("ldap." + name + ".hash"); h != "" {
-			cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: name, PasswordHash: h})
+			cfg.ServiceAccounts = append(cfg.ServiceAccounts, ldap.ServiceAccount{Name: name, PasswordHash: h, SignInOnly: name == computersAccount})
 		}
 	}
 	sc.Progress(0.2, "starting the directory for "+ldap.BaseDN(s.Domain))
@@ -501,8 +501,11 @@ func (env *Env) deployLDAP(ctx context.Context, sc *plan.StepContext, s *conduct
 	return env.Directory.SetAdminURL(url)
 }
 
+// computersAccount is what the Ubuntu computers look users up with (ADR 0049).
+const computersAccount = "computers"
+
 // directoryAccounts are the services with an account of their own in the directory.
-var directoryAccounts = []string{"idp", "chat", "intranet", "mail"}
+var directoryAccounts = []string{"idp", "chat", "intranet", "mail", computersAccount}
 
 // ldapAccount gives the password of a service's account in the directory. The
 // account exists once deployLDAP has run.

@@ -37,7 +37,8 @@ type Report struct {
 	Booted    time.Time `json:"booted,omitempty"`
 	// Packages are the result for each package.
 	Packages []PackageResult `json:"packages,omitempty"`
-	// Apps are the result for each program installed with winget (ADR 0030).
+	// Apps are the result for each program chosen on the Computers page (ADR 0030
+	// and 0050).
 	Apps []AppResult `json:"apps,omitempty"`
 	// Socd says whether the socd agent is installed.
 	Socd bool `json:"socd"`
@@ -91,20 +92,22 @@ type PackageResult struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// AppResult is how it went with a program that is installed with winget.
+// AppResult is how it went with a program chosen on the Computers page.
 type AppResult struct {
 	ID        string `json:"id"`
 	Installed bool   `json:"installed"`
 	Error     string `json:"error,omitempty"`
 }
 
-// Apps are the programs a Windows computer should have, installed for all
-// users with winget by the script from unattended-installer (ADR 0030).
+// Apps are the programs a Windows or Ubuntu computer should have, installed for
+// all users.
 type Apps struct {
-	// IDs are winget ids, for example Mozilla.Firefox.
-	IDs    []string `json:"ids"`
-	Script string   `json:"script"`
-	SHA256 string   `json:"sha256"`
+	// IDs are winget ids on Windows, for example Mozilla.Firefox (ADR 0030), and
+	// ids from the package ubuntuapps on Ubuntu, for example apt:vlc (ADR 0050).
+	IDs []string `json:"ids"`
+	// Script is unattended-installer's script that runs winget. Windows only.
+	Script string `json:"script,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
 	// Upgrade keeps the programs up to date, once a day at UpgradeHour.
 	Upgrade     bool `json:"upgrade,omitempty"`
 	UpgradeHour int  `json:"upgradeHour,omitempty"`
@@ -122,7 +125,7 @@ type Instructions struct {
 	// and in the Start menu on Windows, in Applications on Mac. Linux has them
 	// as bookmarks in the browsers (Links).
 	Shortcuts []Link `json:"shortcuts,omitempty"`
-	// Apps are programs that winget installs. Windows only.
+	// Apps are programs chosen on the Computers page. Windows and Ubuntu only.
 	Apps *Apps `json:"apps,omitempty"`
 	// Socd tells where the socd agent should send the logs, if socd exists.
 	Socd *Socd `json:"socd,omitempty"`
@@ -158,6 +161,23 @@ type Instructions struct {
 	Shares []Share `json:"shares,omitempty"`
 	// Links are the company's services, as bookmarks in the browsers.
 	Links []Link `json:"links,omitempty"`
+	// Directory lets the users sign in to the computer with their account in the
+	// directory. Ubuntu only (ADR 0049).
+	Directory *Directory `json:"directory,omitempty"`
+}
+
+// Directory is the company's LDAP directory, for signing in to the computer.
+type Directory struct {
+	// URL is the directory over TLS, for example ldaps://ldap.exempel.se.
+	URL    string `json:"url"`
+	BaseDN string `json:"baseDN"`
+	// BindDN and BindPassword are an account that only sees what signing in takes.
+	BindDN       string `json:"bindDN"`
+	BindPassword string `json:"bindPassword"`
+	// CA is the CA (PEM) of the directory's certificate, which is not the company CA.
+	CA string `json:"ca"`
+	// AdminGroup is the group whose members are administrators of the computers.
+	AdminGroup string `json:"adminGroup"`
 }
 
 // VPN is the computer's WireGuard tunnel to the router (ADR 0018).
@@ -271,6 +291,8 @@ type Environment struct {
 	Wifi   *Wifi   `json:"wifi,omitempty"`
 	Shares []Share `json:"shares,omitempty"`
 	Links  []Link  `json:"links,omitempty"`
+	// Directory only goes to the Ubuntu computers.
+	Directory *Directory `json:"directory,omitempty"`
 }
 
 // Types of registry values.
@@ -382,6 +404,8 @@ type Policy struct {
 	Packages []Package `json:"packages,omitempty"`
 	// Apps are winget ids of programs for the Windows computers (ADR 0030).
 	Apps []string `json:"apps,omitempty"`
+	// UbuntuApps are ids of programs for the Ubuntu computers (ADR 0050).
+	UbuntuApps []string `json:"ubuntuApps,omitempty"`
 	// CheckinMinutes is the time between check-ins, default 5.
 	CheckinMinutes int `json:"checkinMinutes,omitempty"`
 }

@@ -17,8 +17,9 @@ import (
 	"github.com/clbi/emergencycompany/internal/clientapi"
 )
 
-// Programs that winget installs (ADR 0030) with the script from
-// unattended-installer. It can take long, so it runs beside the check-ins.
+// Programs from the Computers page: winget installs them on Windows (ADR 0030)
+// with the script from unattended-installer, apt and snap on Ubuntu (ADR 0050).
+// It can take long, so it runs beside the check-ins.
 const (
 	appsStateFile  = "apps.json"
 	appsTimeout    = 2 * time.Hour
@@ -32,8 +33,8 @@ const (
 	appsOverdue = 7 * 24 * time.Hour
 )
 
-// AppInstaller runs Install-Apps.ps1 as SYSTEM. Systems that lack it get no
-// programs from winget.
+// AppInstaller runs Install-Apps.ps1 as SYSTEM. Systems that have neither it nor
+// PackageInstaller get no programs.
 type AppInstaller interface {
 	// InstallApps installs the programs in the file apps for all users and
 	// writes the outcome to the file result. noUpgrade leaves those that are
@@ -43,7 +44,7 @@ type AppInstaller interface {
 
 // appsState is what the agent remembers about the programs.
 type appsState struct {
-	// Results are by winget id.
+	// Results are by the program's id.
 	Results map[string]clientapi.AppResult `json:"results"`
 	Tried   time.Time                      `json:"tried,omitzero"`
 	// Failures is how many times in a row something has failed.
@@ -81,7 +82,7 @@ func (a *Agent) appResults() []clientapi.AppResult {
 	return out
 }
 
-// appsDue gives the programs to run winget for now, and whether those that are
+// appsDue gives the programs to install now, and whether those that are
 // installed should be upgraded.
 func appsDue(st appsState, in *clientapi.Apps, now time.Time) (ids []string, upgrade bool) {
 	var failed []string
@@ -113,8 +114,22 @@ func appsDue(st appsState, in *clientapi.Apps, now time.Time) (ids []string, upg
 // applyApps starts the installation of the programs that are missing, or the
 // daily upgrade, unless one is already running.
 func (a *Agent) applyApps(ctx context.Context, in *clientapi.Apps) {
-	inst, ok := a.Sys.(AppInstaller)
-	if !ok || a.appsBusy.Load() {
+	var install func(ctx context.Context, in *clientapi.Apps, ids []string, noUpgrade bool) (map[string]clientapi.AppResult, error)
+	switch inst := a.Sys.(type) {
+	case PackageInstaller:
+		install = func(ctx context.Context, _ *clientapi.Apps, ids []string, _ bool) (map[string]clientapi.AppResult, error) {
+			ctx, cancel := context.WithTimeout(ctx, appsTimeout)
+			defer cancel()
+			return inst.InstallPackages(ctx, ids), nil
+		}
+	case AppInstaller:
+		install = func(ctx context.Context, in *clientapi.Apps, ids []string, noUpgrade bool) (map[string]clientapi.AppResult, error) {
+			return a.runInstallApps(ctx, inst, in, ids, noUpgrade)
+		}
+	default:
+		return
+	}
+	if a.appsBusy.Load() {
 		return
 	}
 	if in == nil {
@@ -142,18 +157,18 @@ func (a *Agent) applyApps(ctx context.Context, in *clientapi.Apps) {
 	if len(ids) == 0 {
 		return
 	}
+	a.log().Info("installing programs", "programs", strings.Join(ids, " "), "upgrade", upgrade)
 	a.appsBusy.Store(true)
 	a.appsWG.Add(1)
 	go func() {
 		defer a.appsWG.Done()
 		defer a.appsBusy.Store(false)
-		a.installApps(ctx, inst, in, st, ids, upgrade, now)
+		res, err := install(ctx, in, ids, !upgrade)
+		a.saveAppResults(ctx, res, err, st, ids, upgrade, now)
 	}()
 }
 
-func (a *Agent) installApps(ctx context.Context, inst AppInstaller, in *clientapi.Apps, st appsState, ids []string, upgrade bool, now time.Time) {
-	a.log().Info("installing programs with winget", "programs", strings.Join(ids, " "), "upgrade", upgrade)
-	res, err := a.runInstallApps(ctx, inst, in, ids, !upgrade)
+func (a *Agent) saveAppResults(ctx context.Context, res map[string]clientapi.AppResult, err error, st appsState, ids []string, upgrade bool, now time.Time) {
 	if ctx.Err() != nil {
 		return // the service is stopping; it starts over next time
 	}
@@ -162,7 +177,7 @@ func (a *Agent) installApps(ctx context.Context, inst AppInstaller, in *clientap
 	for _, id := range ids {
 		r, ok := res[id]
 		if !ok {
-			r = clientapi.AppResult{ID: id, Error: "no result from winget"}
+			r = clientapi.AppResult{ID: id, Error: "no result from the installation"}
 			if err != nil {
 				r.Error = err.Error()
 			}

@@ -291,7 +291,7 @@ func TestServiceAccountBind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ls.Services = map[string]string{"idp": hash}
+	ls.Services = map[string]ServiceAccount{"idp": {PasswordHash: hash}, "computers": {PasswordHash: hash, SignInOnly: true}}
 	addr := startLDAP(t, ls, nil)
 	c, err := goldap.DialURL("ldap://" + addr)
 	if err != nil {
@@ -310,6 +310,33 @@ func TestServiceAccountBind(t *testing.T) {
 	res, err := c.Search(goldap.NewSearchRequest("ou=people,dc=exempel,dc=se", goldap.ScopeWholeSubtree, goldap.NeverDerefAliases, 0, 0, false, "(uid=alice)", nil, nil))
 	if err != nil || len(res.Entries) != 1 {
 		t.Fatalf("search as service account: %v", err)
+	}
+	if res.Entries[0].GetAttributeValue("mail") == "" {
+		t.Error("the identity service does not see the mail address")
+	}
+
+	// The account on the Ubuntu computers sees what signing in takes, and cannot
+	// find out the rest by asking for it either.
+	if err := c.Bind("cn=computers,ou=services,dc=exempel,dc=se", "tjänstelösenord-123"); err != nil {
+		t.Fatal(err)
+	}
+	search := func(filter string) []*goldap.Entry {
+		t.Helper()
+		res, err := c.Search(goldap.NewSearchRequest("dc=exempel,dc=se", goldap.ScopeWholeSubtree, goldap.NeverDerefAliases, 0, 0, false, filter, nil, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Entries
+	}
+	es := search("(uid=alice)")
+	if len(es) != 1 || es[0].GetAttributeValue("mail") != "" || es[0].GetAttributeValue("memberOf") != "" {
+		t.Fatalf("%+v", es)
+	}
+	if uid := es[0].GetAttributeValue("uidNumber"); uid == "" || es[0].GetAttributeValue("gidNumber") != uid {
+		t.Errorf("the user has not a group of their own: %+v", es[0])
+	}
+	if es := search("(mail=*)"); len(es) != 0 {
+		t.Errorf("found by mail address: %+v", es)
 	}
 }
 
