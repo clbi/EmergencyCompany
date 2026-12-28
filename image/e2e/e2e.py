@@ -149,9 +149,11 @@ dns:
       value: 10.20.0.50
 """
 # The company's own apps: a web app that does not run as root, with a secret and data, and
-# a cache without a web address that it reaches by name.
+# a cache without a web address that it reaches by name. The cache is Valkey, which speaks
+# Redis's protocol: public.ecr.aws limits how much is downloaded without an account and
+# stopped the test, and ghcr.io is needed for the other apps anyway.
 APPS = {
-    "cache": {"image": "public.ecr.aws/docker/library/redis:7-alpine", "data": "/data"},
+    "cache": {"image": "ghcr.io/valkey-io/valkey:8.1-alpine", "data": "/data"},
     "demo": {"image": "ghcr.io/stefanprodan/podinfo:7.1.0", "port": 9898, "data": "/data", "owner": 100,
              "env": {"PODINFO_CACHE_SERVER": "tcp://cache:6379"}, "secrets": {"PODINFO_UI_MESSAGE": "demo.message"}},
 }
@@ -870,7 +872,7 @@ def network_map():
 
 
 def own_apps():
-    step("the company's own apps: deployed from ghcr.io and public.ecr.aws")
+    step("the company's own apps: deployed from ghcr.io")
     api("PUT", "/api/apps/secrets/demo.message", {"value": APP_SECRET})
     for name, app in APPS.items():
         api("PUT", f"/api/apps/app/{name}", app)
