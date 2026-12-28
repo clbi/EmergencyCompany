@@ -18,7 +18,7 @@ The addresses in the network are in the [network map](natverkskarta.svg), and ho
 2. [Installing the conductor and host](02-installation.md): the installer on the machines' screens
 3. [The plan in the GUI](03-planen.md): every question, in the order it comes
 4. [Users, sign-in and vault](04-anvandare.md): the directory, passkeys and where the passwords are
-5. [Windows and Microsoft 365](05-windows-och-m365.md): the options and what they require
+5. [Windows, Ubuntu and Microsoft 365](05-windows-och-m365.md): the options and what they require
 6. [Checking the result](06-kontroll.md): checklist before you hand over
 7. [Alerts in socd](07-larm.md): what the alerts mean and what you do
 8. [Troubleshooting](08-felsokning.md)

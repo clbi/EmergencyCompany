@@ -1,6 +1,6 @@
-# 5. Windows and Microsoft 365
+# 5. Windows, Ubuntu and Microsoft 365
 
-Both are optional. Without them the company gets network, sign-in, chat, vault, VPN, Wi-Fi, file server and logging.
+All are optional. Without them the company gets network, sign-in, chat, vault, VPN, Wi-Fi, file server and logging.
 
 ## Microsoft 365
 
@@ -55,11 +55,11 @@ The host downloads and unpacks the media. It takes a while.
 
 ### Physical computers over the network
 
-When the step **Windows: network installation** is done:
+When the step **Network installation of computers** is done:
 
 1. Connect the computer to the new switch.
 2. Turn off **Secure Boot** in the computer's firmware (iPXE is not signed by Microsoft). It can be turned on again afterwards.
-3. Boot from the network (PXE, often F12).
+3. Boot from the network (PXE, often F12). If Ubuntu can be installed too, a menu asks which system. Without a choice in two minutes the computer starts from its own disk.
 4. **Everything on the computer's disk is erased.** The computer is installed without questions, gets the name `PC-0001`, `PC-0002` …, is joined according to the choice above and registered in client management. Count on 20–40 minutes.
 
 ### Physical computers from a USB stick
@@ -91,6 +91,24 @@ The column *Programs* in the list of computers shows how many are installed, and
 ### Client management
 
 `https://klient.<domain>` keeps the computers up to date (Windows Update is installed automatically at 03:00) and installs the socd agent so that the computers' logs end up in socd. The computers also audit themselves with CCCP every day and send the report to `https://cccp.<domain>`. The computers are shown on the **Computers** page in the conductor's GUI with name, Windows version, last check-in, address, whether the socd agent is installed, when the last CCCP report was sent, which programs were installed, and errors. A computer that hasn't checked in for half an hour is marked red.
+
+## Ubuntu
+
+Ubuntu can be installed over the network in the same way as Windows, with or without Windows in the plan. It needs no licence and has LibreOffice. Background: [ADR 0048](../adr/0048-ubuntu-over-the-network.md).
+
+**Should Ubuntu be installed on computers over the network?** *Ubuntu 26.04 LTS Desktop (free)* makes the host download it from ubuntu.com (6–7 GB; the host needs 14 GB of free disk meanwhile and 7 GB after that). *Skip* goes on without it. To add it later, set `ubuntu.download` in `company.yaml` to `Ubuntu 26.04 LTS Desktop (free)`.
+
+Install a computer when the step **Network installation of computers** is done:
+
+1. Connect the computer to the new switch with a cable, turn off **Secure Boot** and boot from the network (PXE, often F12).
+2. Choose *Install Ubuntu* if there is a menu. If only Ubuntu can be installed, the installation starts at once. **Everything on the disk is erased**: the largest SSD, or the largest disk if there is no SSD.
+3. The computer restarts by itself when it is done, with the name `PC-0001`, `PC-0002` … Within a few minutes it shows on the **Computers** page.
+4. Sign in as `localadmin` with the password in the vault, under **Ubuntu: local administrator**. Create an account for the user under *Settings > System > Users*. The users' passwords from the directory do not work for signing in to the computer, but they do in the browser and on the file server.
+5. Turn Secure Boot on again.
+
+The disk is not encrypted, and the programs chosen on the Computers page are only for Windows.
+
+An Ubuntu computer that is already installed is connected with the command in the step **Mac and Linux: connection**. Ubuntu Desktop lacks `curl`, which the command needs: run `sudo apt install curl` first.
 
 ## The company's own email
 

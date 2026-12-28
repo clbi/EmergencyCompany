@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,7 +24,7 @@ import (
 // Service is the network installation.
 var Service = svc.Service{
 	Name:        "windeploy",
-	Description: "network installation of Windows (TFTP, HTTP and SMB)",
+	Description: "network installation of Windows and Ubuntu (TFTP, HTTP and SMB)",
 	Run:         run,
 }
 
@@ -72,15 +74,26 @@ func run(ctx context.Context, env *svc.Env) error {
 	}
 	cfg.Unattend.AdminPassword = read("admin-password")
 	cfg.Unattend.JoinPassword = read("join-password")
-	if _, err := os.Stat(filepath.Join(cfg.MediaDir, "setup.exe")); err != nil {
-		env.Log.Warn("the Windows media is missing so far", "directory", cfg.MediaDir)
+	cfg.Ubuntu.AdminPassword = read("ubuntu-password")
+	shares := map[string]string{}
+	for _, m := range []struct{ share, dir, file string }{
+		{"windows", cfg.MediaDir, "setup.exe"},
+		{"ubuntu", cfg.UbuntuDir, "casper/vmlinuz"},
+	} {
+		if m.dir == "" {
+			continue
+		}
+		shares[m.share] = m.dir
+		if _, err := os.Stat(filepath.Join(m.dir, m.file)); err != nil {
+			env.Log.Warn("the installation media is missing so far", "system", m.share, "directory", m.dir)
+		}
 	}
 	machines, err := OpenMachines(filepath.Join(env.DataDir, "datorer.json"), cfg.NamePrefix)
 	if err != nil {
 		return err
 	}
 
-	smb := &SMB{Dir: filepath.Join(env.DataDir, "smb"), IP: cfg.IP, Share: cfg.MediaDir, Run: execRun}
+	smb := &SMB{Dir: filepath.Join(env.DataDir, "smb"), IP: cfg.IP, Shares: shares, Run: execRun}
 	if err := smb.Setup(ctx, sharePw); err != nil {
 		return fmt.Errorf("SMB: %w", err)
 	}
@@ -95,7 +108,7 @@ func run(ctx context.Context, env *svc.Env) error {
 	hs := &http.Server{Addr: net.JoinHostPort(cfg.IP, "80"), Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { errc <- hs.ListenAndServe() }()
 
-	env.Log.Info("listening", "ip", cfg.IP, "media", cfg.MediaDir, "join", cfg.Unattend.Join)
+	env.Log.Info("listening", "ip", cfg.IP, "windows", cfg.MediaDir, "ubuntu", cfg.UbuntuDir, "join", cfg.Unattend.Join)
 	select {
 	case <-ctx.Done():
 		err = ctx.Err()
@@ -106,12 +119,13 @@ func run(ctx context.Context, env *svc.Env) error {
 	return err
 }
 
-// SMB is the read-only share \\<ip>\windows with the installation files.
+// SMB is the read-only shares \\<ip>\windows and \\<ip>\ubuntu with the
+// installation files.
 type SMB struct {
-	Dir   string // smb.conf and Samba's state
-	IP    string
-	Share string
-	Run   func(ctx context.Context, stdin, name string, args ...string) error
+	Dir    string // smb.conf and Samba's state
+	IP     string
+	Shares map[string]string // name -> directory
+	Run    func(ctx context.Context, stdin, name string, args ...string) error
 }
 
 func (s *SMB) conf() string { return filepath.Join(s.Dir, "smb.conf") }
@@ -119,7 +133,8 @@ func (s *SMB) conf() string { return filepath.Join(s.Dir, "smb.conf") }
 // Config returns smb.conf.
 func (s *SMB) Config() string {
 	d := s.Dir
-	return fmt.Sprintf(`[global]
+	var b strings.Builder
+	_, _ = fmt.Fprintf(&b, `[global]
 	server role = standalone server
 	netbios name = %s
 	workgroup = WORKGROUP
@@ -137,12 +152,16 @@ func (s *SMB) Config() string {
 	pid directory = %s/run
 	ncalrpc dir = %s/run/ncalrpc
 	passdb backend = tdbsam:%s/private/passdb.tdb
-
-[windows]
+`, NetBIOSName, s.IP, d, d, d, d, d, d, d)
+	for _, name := range slices.Sorted(maps.Keys(s.Shares)) {
+		_, _ = fmt.Fprintf(&b, `
+[%s]
 	path = %s
 	read only = yes
 	valid users = %s
-`, NetBIOSName, s.IP, d, d, d, d, d, d, d, s.Share, ShareUser)
+`, name, s.Shares[name], ShareUser)
+	}
+	return b.String()
 }
 
 // Setup writes the configuration and creates the account for Windows PE.

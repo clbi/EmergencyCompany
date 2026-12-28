@@ -179,6 +179,8 @@ const (
 	QWAN         = "network.wan"
 	QLAN         = "network.lan"
 	QWindowsJoin = "windows.join"
+	// QUbuntuDownload is whether Ubuntu is installed over the network.
+	QUbuntuDownload = "ubuntu.download"
 )
 
 // Answer fetches a saved answer. The steps depend on the steps that asked the

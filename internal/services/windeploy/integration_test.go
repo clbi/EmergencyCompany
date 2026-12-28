@@ -30,7 +30,7 @@ func TestSMBShare(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(media, "sources"), 0o755)
 	_ = os.WriteFile(filepath.Join(media, "setup.exe"), []byte("setup"), 0o644)
 	_ = os.Chmod(dir, 0o755)
-	s := &SMB{Dir: filepath.Join(dir, "smb"), IP: ip, Share: media, Run: execRun}
+	s := &SMB{Dir: filepath.Join(dir, "smb"), IP: ip, Shares: map[string]string{"windows": media}, Run: execRun}
 	if err := s.Setup(ctx, "Dela-losen-1"); err != nil {
 		t.Fatal(err)
 	}

@@ -61,8 +61,11 @@ _Avoid_: compliance agent, scanner.
 **Windows media** (_Windows-media_)
 The unpacked Windows ISO on a host, used by both Windows VMs and network installs. The host downloads it from Microsoft, or the technician says where the ISO is; it is not on the USB stick.
 
+**Ubuntu media** (_Ubuntu-media_)
+The unpacked Ubuntu Desktop ISO on a host, used by network installs (ADR 0048). The host downloads it from ubuntu.com.
+
 **Answer file** (_svarsfil_)
-`autounattend.xml`, which the conductor writes for each Windows installation so that it runs without questions. The same file is on a USB stick made with clbi/unattended-installer from the settings on the Computers page (ADR 0030).
+`autounattend.xml`, which the conductor writes for each Windows installation so that it runs without questions. The same file is on a USB stick made with clbi/unattended-installer from the settings on the Computers page (ADR 0030). For Ubuntu it is an autoinstall file (`user-data`).
 
 **Release**
 A version of the USB image on GitHub's releases page, for example `v2026.12.21`, built every night when the code has changed and otherwise every week. Has a signed **version file** (`manifest.json`). The installer installs the latest release if it is newer than the USB stick and the machine has internet (ADR 0019).

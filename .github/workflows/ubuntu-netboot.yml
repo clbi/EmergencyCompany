@@ -1,0 +1,61 @@
+name: Ubuntu over the network
+
+# Installs Ubuntu on an empty virtual computer over the network with our own
+# services (image/e2e/ubuntu_netboot.py, ADR 0048). Weekly as well, since the
+# host always downloads the latest point release.
+on:
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "image/e2e/ubuntu_netboot.py"
+      - ".github/workflows/ubuntu-netboot.yml"
+      - "internal/services/windeploy/**"
+      - "internal/services/dhcp/**"
+      - "internal/ubuntuautoinstall/**"
+      - "internal/services/clientmgmt/unix.go"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ubuntu-netboot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 ovmf ipxe samba dnsmasq-base 7zip
+          sudo systemctl disable --now smbd nmbd || true
+          ls -l /dev/kvm
+          df -h / /mnt
+      - name: Download the latest Ubuntu Desktop 26.04
+        run: |
+          sudo mkdir -p /mnt/ec && sudo chown "$USER" /mnt/ec && cd /mnt/ec
+          url=https://releases.ubuntu.com/26.04
+          line=$(curl -fsS $url/SHA256SUMS | grep -E 'desktop-amd64\.iso$' | sort -k2 -V | tail -n1)
+          echo "$line"
+          curl -fsS -o ubuntu.iso "$url/${line##*\*}"
+          echo "${line%% *}  ubuntu.iso" | sha256sum -c -
+          7z x -y -oubuntu ubuntu.iso > /dev/null
+          rm ubuntu.iso
+      - name: Install a computer over the network
+        run: sudo env "PATH=$PATH" EC_E2E_DIR=/mnt/ec/work python3 image/e2e/ubuntu_netboot.py /mnt/ec/ubuntu
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ubuntu-netboot-logs
+          path: |
+            /mnt/ec/work/*.log
+            /mnt/ec/work/*.png
+          retention-days: 14

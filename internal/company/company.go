@@ -35,6 +35,7 @@ type Description struct {
 	VPN      VPN      `yaml:"vpn,omitempty" json:"vpn,omitzero"`
 	Wifi     Wifi     `yaml:"wifi,omitempty" json:"wifi,omitzero"`
 	Windows  Windows  `yaml:"windows,omitempty" json:"windows,omitzero"`
+	Ubuntu   Ubuntu   `yaml:"ubuntu,omitempty" json:"ubuntu,omitzero"`
 	M365     M365     `yaml:"m365,omitempty" json:"m365,omitzero"`
 	Mail     Mail     `yaml:"mail,omitempty" json:"mail,omitzero"`
 	Backup   Backup   `yaml:"backup,omitempty" json:"backup,omitzero"`
@@ -123,6 +124,11 @@ type Windows struct {
 	Join    string `yaml:"join,omitempty" json:"join,omitempty"`
 	VMCount string `yaml:"vmCount,omitempty" json:"vmCount,omitempty"`
 	// Download is where the Windows installation media comes from.
+	Download string `yaml:"download,omitempty" json:"download,omitempty"`
+}
+
+// Ubuntu is whether Ubuntu is installed over the network (ADR 0048).
+type Ubuntu struct {
 	Download string `yaml:"download,omitempty" json:"download,omitempty"`
 }
 
@@ -289,6 +295,7 @@ var Answers = []Field{
 	{Question: "m365.passkey", Path: "m365.passkey", ref: func(f *Description) *string { return &f.M365.Passkey }},
 	{Question: "mail.choice", Path: "mail.choice", ref: func(f *Description) *string { return &f.Mail.Choice }},
 	{Question: "windows.download", Path: "windows.download", ref: func(f *Description) *string { return &f.Windows.Download }},
+	{Question: "ubuntu.download", Path: "ubuntu.download", ref: func(f *Description) *string { return &f.Ubuntu.Download }},
 	{Question: "backup.cloud", Path: "backup.cloud", ref: func(f *Description) *string { return &f.Backup.Cloud }},
 	{Question: "backup.cloud.bucket", Path: "backup.bucket", ref: func(f *Description) *string { return &f.Backup.Bucket }},
 }

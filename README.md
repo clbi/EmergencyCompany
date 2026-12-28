@@ -116,7 +116,8 @@ Level 2 uses the ordinary installation. That it works after having been turned o
 1. **They get their username and initial password** in person, or over the phone by someone who recognises their voice. Never in the same message as anything else.
 2. **They get a device that can be trusted.**
    - *Windows:* the computer is erased and reinstalled over the network, without questions. An old Windows computer is never connected as it is.
-   - *Mac and Linux:* a clean computer is connected with one command shown in the plan.
+   - *Ubuntu:* the same, if there are not enough Windows licences or the company prefers it.
+   - *Mac and other Linux:* a clean computer is connected with one command shown in the plan.
    - *Phone:* the technician emails a profile with instructions to a private address. It contains the company certificate and the VPN, and Wi-Fi settings (on Android, Wi-Fi is set up by hand with the instructions).
    - *Other devices:* open `http://klient.<domain>` on the company network and follow the steps.
 3. **They sign in at `https://id.<domain>`** and create a passkey. The same passkey then opens the chat, the vault, the VPN page and, if chosen, Microsoft 365.
@@ -179,6 +180,7 @@ What usually decides the time is not the installation but clean computers for ev
 
 - The time on physical machines, and onboarding of a whole company
 - Microsoft 365 against a real tenant
+- Installing Windows and Ubuntu over the network on physical computers
 - Phone profiles on real phones, and the automatic VPN on real Windows and Mac computers
 - Restoring the whole company from backup as one continuous test
 - An installed computer that has been turned off for months
@@ -217,7 +219,7 @@ The host becomes the company's router and firewall and runs all services as cont
 | Network | Firewall and router, DNS, DHCP, NTP, Wi-Fi with RADIUS, WireGuard VPN that is always up outside the office, a test of the internet connection with troubleshooting help, a network map with the address and state of every part, and network settings that can be corrected afterwards |
 | Identity | User directory (LDAP), sign-in with passkeys and SSO, internal PKI, secrets vault, Samba AD for Windows |
 | Collaboration | Chat, file server with one share per group, a crisis intranet with a contact list and a guide to the services, email as an option: Microsoft 365 or an own server with webmail |
-| Computers and phones | Windows via network install or as a VM, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |
+| Computers and phones | Windows via network install or as a VM, Ubuntu via network install, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |
 | Security | Hardening according to CCCP's baseline, a web application firewall, logs and alerts in socd, compliance auditing of all machines |
 | Backup | Nightly backup to a store that cannot be deleted, rotating backup disks, locked cloud copy, restore of everything from the USB stick |
 | Preparation | Guide that collects users, groups, DNS, DHCP and crisis documents, daily collection to USB, S3 or a one-way receiver |

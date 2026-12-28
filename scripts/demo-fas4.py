@@ -112,7 +112,8 @@ def main():
     q = fas2.wait_question("vpn.address", timeout=600)
     answer("vpn.address", q["default"])
     wait_plan({"m365.choice": "No", "windows.join": "Samba AD",
-               "windows.download": "No, I will provide the ISO myself", "windows.media": iso})
+               "windows.download": "No, I will provide the ISO myself", "windows.media": iso,
+               "ubuntu.download": "Skip, no Ubuntu computers are installed over the network"})
     u = fas2.add_user()
     fas2.client_dhcp()
 

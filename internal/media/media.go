@@ -39,10 +39,11 @@ type Store struct {
 	Extract Extractor
 	Client  *http.Client
 	Log     *slog.Logger
-	// EvalPage and Microsoft are replaced in tests; empty means Microsoft's
+	// EvalPage, Microsoft and Ubuntu are replaced in tests; empty means the
 	// real addresses.
 	EvalPage  string
 	Microsoft Microsoft
+	Ubuntu    string
 
 	mu     sync.Mutex
 	status map[string]*agentapi.MediaStatus
@@ -108,7 +109,7 @@ func (s *Store) Prepare(ctx context.Context, name string, req agentapi.MediaRequ
 		return agentapi.MediaStatus{}, fmt.Errorf("invalid name %q", name)
 	}
 	src := strings.TrimSpace(req.Source)
-	if !strings.HasPrefix(src, "https://") && !strings.HasPrefix(src, "/") && !IsMicrosoftSource(src) {
+	if !strings.HasPrefix(src, "https://") && !strings.HasPrefix(src, "/") && !IsMicrosoftSource(src) && src != SourceUbuntu {
 		return agentapi.MediaStatus{}, errors.New("enter an https link or a path on the host")
 	}
 	if req.SHA256 != "" {
@@ -145,10 +146,22 @@ func (s *Store) prepare(ctx context.Context, name, src, sum string) error {
 		}
 		link = u
 	}
+	if src == SourceUbuntu {
+		s.set(name, func(m *agentapi.MediaStatus) { m.Detail = "looking for the latest Ubuntu" })
+		u, h, err := s.ubuntuLink(ctx, s.Ubuntu)
+		if err != nil {
+			return fmt.Errorf("no download link from Ubuntu: %w", err)
+		}
+		link, sum = u, h
+	}
 	if strings.HasPrefix(link, "https://") {
 		iso = filepath.Join(s.root(), name+".iso")
 		if err := s.download(ctx, name, link, iso); err != nil {
 			return err
+		}
+		if src == SourceUbuntu {
+			// Only the unpacked directory is used, so the ISO is removed.
+			defer func() { _ = os.Remove(iso) }()
 		}
 	} else if _, err := os.Stat(src); err != nil {
 		return fmt.Errorf("cannot find %s on the host", src)
@@ -180,8 +193,12 @@ func (s *Store) prepare(ctx context.Context, name, src, sum string) error {
 		return err
 	}
 	lang := WindowsLanguage(dir)
+	kept := iso
+	if src == SourceUbuntu {
+		kept = ""
+	}
 	st := s.set(name, func(m *agentapi.MediaStatus) {
-		m.State, m.Detail, m.ISO, m.Dir, m.Language = agentapi.MediaReady, "done", iso, dir, lang
+		m.State, m.Detail, m.ISO, m.Dir, m.Language = agentapi.MediaReady, "done", kept, dir, lang
 	})
 	b, _ := json.Marshal(st)
 	s.log().Info("the media is ready", "name", name, "directory", dir, "language", lang)

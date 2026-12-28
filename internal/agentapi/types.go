@@ -354,7 +354,7 @@ type MediaStatus struct {
 	Detail string `json:"detail,omitempty"`
 	// Progress is 0–1 during the download.
 	Progress float64 `json:"progress,omitempty"`
-	// ISO is the path to the ISO file and Dir the unpacked directory.
+	// ISO is the path to the ISO file, if it is kept, and Dir the unpacked directory.
 	ISO string `json:"iso,omitempty"`
 	Dir string `json:"dir,omitempty"`
 	// Language is the Windows medium's language according to sources/lang.ini, for example sv-SE.

@@ -34,6 +34,8 @@ A service of our own, `windeploy`, on the router host with its own address (`dep
 - The SMB share is served by `smbd` in the same container as the service, with its own account whose password is in the start script. The share contains only Microsoft's installation files.
 - iPXE is not signed by Microsoft, so Secure Boot must be turned off on physical computers during the installation. The GUI says so.
 
+Ubuntu is installed the same way since December 2026 ([ADR 0048](0048-ubuntu-over-the-network.md)).
+
 ### Samba AD
 
 - Runs as a container on the router host with its own address (`ad`, .17). The image `ghcr.io/clbi/emergencycompany/samba` (Ubuntu 24.04 with Samba) is built in CI. The service code is `ec-svc sambaad`, which is mounted in from the host's root directory for services, so the image only needs replacing when Samba is updated.

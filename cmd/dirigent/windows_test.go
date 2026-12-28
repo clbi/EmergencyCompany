@@ -1,11 +1,17 @@
 package main
 
 import (
+	"maps"
 	"net/netip"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/plan"
+	"github.com/clbi/emergencycompany/internal/ubuntuautoinstall"
+	"github.com/clbi/emergencycompany/internal/winunattend"
 )
 
 func TestNetbiosName(t *testing.T) {
@@ -26,7 +32,7 @@ func TestWindowsStepsInPlan(t *testing.T) {
 	for _, st := range Steps(&Env{}) {
 		ids[st.ID] = st
 	}
-	for _, id := range []string{"windows", "sambaad", "klienthantering", "windowsmedia", "windeploy", "windowsvm"} {
+	for _, id := range []string{"windows", "sambaad", "klienthantering", "windowsmedia", "ubuntumedia", "windeploy", "windowsvm"} {
 		st, ok := ids[id]
 		if !ok {
 			t.Fatalf("the step %s is missing", id)
@@ -44,6 +50,38 @@ func TestWindowsStepsInPlan(t *testing.T) {
 	for n, want := range map[conductor.ServiceName]string{"deploy": "10.20.0.16", "ad": "10.20.0.17", "klient": "10.20.0.18"} {
 		if got := addr.Services[n].String(); got != want {
 			t.Errorf("%s: %s, vill ha %s", n, got, want)
+		}
+	}
+}
+
+func TestWindeployWorkload(t *testing.T) {
+	windows, ubuntu := agentapi.MediaStatus{Dir: "/m/windows"}, agentapi.MediaStatus{Dir: "/m/ubuntu"}
+	w := winunattend.Options{AdminPassword: "win-hemlig", JoinPassword: "join-hemlig"}
+	u := ubuntuautoinstall.Options{AdminPassword: "ubu-hemlig", ClientsURL: "https://klient.exempel.se"}
+	for name, c := range map[string]struct {
+		windows, ubuntu agentapi.MediaStatus
+		mounts, files   string
+	}{
+		"both":    {windows, ubuntu, "/ipxe /media /wimboot /ubuntu", "admin-password config.json join-password share-password ubuntu-password"},
+		"windows": {windows, agentapi.MediaStatus{}, "/ipxe /media /wimboot", "admin-password config.json join-password share-password"},
+		"ubuntu":  {agentapi.MediaStatus{}, ubuntu, "/ipxe /ubuntu", "config.json share-password ubuntu-password"},
+	} {
+		wl := windeployWorkload("samba", "10.20.0.16", "dela", c.windows, c.ubuntu, w, u)
+		var mounts []string
+		for _, v := range wl.Volumes {
+			if !v.ReadOnly {
+				t.Errorf("%s: %s is writable", name, v.Container)
+			}
+			mounts = append(mounts, v.Container)
+		}
+		if got := strings.Join(mounts, " "); got != c.mounts {
+			t.Errorf("%s: mounts %s", name, got)
+		}
+		if got := strings.Join(slices.Sorted(maps.Keys(wl.Files)), " "); got != c.files {
+			t.Errorf("%s: files %s", name, got)
+		}
+		if strings.Contains(wl.Files["config.json"], "hemlig") {
+			t.Errorf("%s: a password in config.json", name)
 		}
 	}
 }

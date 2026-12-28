@@ -33,6 +33,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/services/sambaad"
 	"github.com/clbi/emergencycompany/internal/services/vault"
 	"github.com/clbi/emergencycompany/internal/services/windeploy"
+	"github.com/clbi/emergencycompany/internal/ubuntuautoinstall"
 	"github.com/clbi/emergencycompany/internal/winunattend"
 )
 
@@ -51,6 +52,12 @@ const (
 	dlEval      = "Windows 11 Enterprise Evaluation (English, 90 days)"
 	dlOwn       = "No, I will provide the ISO myself"
 	dlSkip      = "Skip, no Windows computers are installed now"
+)
+
+// Choices for installing Ubuntu over the network (ADR 0048).
+const (
+	ubuntuDesktop = "Ubuntu 26.04 LTS Desktop (free)"
+	ubuntuSkip    = "Skip, no Ubuntu computers are installed over the network"
 )
 
 // sambaImageDefault is the Samba image for sambaad and windeploy. It can be
@@ -82,7 +89,8 @@ func windowsSteps(env *Env, fileServer bool) []plan.Step {
 		{ID: "klienthantering", Title: "Windows: client management", DependsOn: []string{"windows", "pki", "socd", "cccp", "vpn", "chatt"},
 			Reads: []string{"clients"}, Run: env.clientMgmtStep},
 		{ID: "windowsmedia", Title: "Windows: installation media", DependsOn: []string{"windows"}, Run: env.mediaStep},
-		{ID: "windeploy", Title: "Windows: network installation", DependsOn: []string{"windowsmedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
+		{ID: "ubuntumedia", Title: "Ubuntu: installation media", DependsOn: []string{"windows"}, Run: env.ubuntuMediaStep},
+		{ID: "windeploy", Title: "Network installation of computers", DependsOn: []string{"windowsmedia", "ubuntumedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
 		{ID: "windowsvm", Title: "Windows: virtual computers", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
 	}
 }
@@ -440,7 +448,7 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 		src = winmedia.SourceWindows11Eval
 	}
 	if src != "" {
-		st, err := prepareMedia(ctx, sc, s.Client, src, 0, 1)
+		st, err := prepareMedia(ctx, sc, s.Client, "windows", src, 0, 1)
 		if err == nil {
 			sc.Progress(1, mediaReady(s.Host, st))
 			return nil
@@ -471,11 +479,38 @@ func (env *Env) mediaStep(ctx context.Context, sc *plan.StepContext) error {
 		sc.Progress(1, noWindowsNow)
 		return nil
 	}
-	st, err := prepareMedia(ctx, sc, s.Client, src, 0, 1)
+	st, err := prepareMedia(ctx, sc, s.Client, "windows", src, 0, 1)
 	if err != nil {
 		return err
 	}
 	sc.Progress(1, mediaReady(s.Host, st))
+	return nil
+}
+
+// ubuntuMediaStep asks whether Ubuntu is to be installed over the network and
+// lets the host download it.
+func (env *Env) ubuntuMediaStep(ctx context.Context, sc *plan.StepContext) error {
+	s, err := env.site(ctx, sc, true)
+	if err != nil {
+		return err
+	}
+	dl, err := sc.Ask(ctx, plan.Question{ID: conductor.QUbuntuDownload, Prompt: "Should Ubuntu be installed on computers over the network?",
+		Help: "The host then downloads Ubuntu Desktop (6–7 GB) from ubuntu.com, so it needs internet. Ubuntu needs no licence and has LibreOffice. " +
+			"The computers are installed without questions, like the Windows computers, and are connected to client management. " +
+			"The users do not sign in to them with their password from the directory; the technician creates a local account on each computer. " +
+			"If both Windows and Ubuntu can be installed, a computer that boots from the network asks which one.",
+		Choices: []string{ubuntuDesktop, ubuntuSkip}})
+	if err != nil {
+		return err
+	}
+	if dl != ubuntuDesktop {
+		sc.Progress(1, "No Ubuntu computers are installed over the network.")
+		return nil
+	}
+	if _, err := prepareMedia(ctx, sc, s.Client, "ubuntu", winmedia.SourceUbuntu, 0, 1); err != nil {
+		return err
+	}
+	sc.Progress(1, "Ubuntu is ready on "+s.Host+".")
 	return nil
 }
 
@@ -487,17 +522,17 @@ func mediaReady(host string, st agentapi.MediaStatus) string {
 	return msg
 }
 
-// prepareMedia downloads and unpacks the Windows media on a host and waits
-// until it is ready. The progress is shown between from and to.
-func prepareMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client, src string, from, to float64) (agentapi.MediaStatus, error) {
-	if st, err := c.Media(ctx, "windows"); err == nil && st.State == agentapi.MediaReady {
+// prepareMedia downloads and unpacks the media name on a host and waits until
+// it is ready. The progress is shown between from and to.
+func prepareMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client, name, src string, from, to float64) (agentapi.MediaStatus, error) {
+	if st, err := c.Media(ctx, name); err == nil && st.State == agentapi.MediaReady {
 		return st, nil
 	}
-	if _, err := c.PrepareMedia(ctx, "windows", agentapi.MediaRequest{Source: src}); err != nil {
+	if _, err := c.PrepareMedia(ctx, name, agentapi.MediaRequest{Source: src}); err != nil {
 		return agentapi.MediaStatus{}, err
 	}
 	for {
-		st, err := c.Media(ctx, "windows")
+		st, err := c.Media(ctx, name)
 		if err != nil {
 			return st, err
 		}
@@ -549,43 +584,116 @@ func (env *Env) unattendBase(ctx context.Context, s *conductor.Site, join string
 	return o, nil
 }
 
+// ubuntuOptions is the settings of Ubuntu's answer file except the computer
+// name. The administrator's password is also saved in the vault.
+func (env *Env) ubuntuOptions(ctx context.Context, s *conductor.Site) (ubuntuautoinstall.Options, error) {
+	pw, err := env.Secrets.get("ubuntu.localadmin", conductor.RandomSecret)
+	if err != nil {
+		return ubuntuautoinstall.Options{}, err
+	}
+	ca, _, err := env.companyCA()
+	if err != nil {
+		return ubuntuautoinstall.Options{}, err
+	}
+	if err := env.vaultPut(ctx, s, "tjanster/ubuntu-localadmin", vault.Entry{Title: "Ubuntu: local administrator",
+		Username: ubuntuautoinstall.AdminUser, Value: pw, Note: "The administrator on all Ubuntu computers installed over the network.",
+		Updated: time.Now().UTC(), UpdatedBy: "conductor"}); err != nil {
+		return ubuntuautoinstall.Options{}, err
+	}
+	return ubuntuautoinstall.Options{AdminPassword: pw, ClientsURL: "https://" + s.Name(conductor.SvcClients), CompanyCA: string(ca)}, nil
+}
+
+// deployMedia gives the media that the network installation can use. The
+// answers are read so that the step is run again when they change.
+func deployMedia(ctx context.Context, sc *plan.StepContext, c *agentapi.Client) (windows, ubuntu agentapi.MediaStatus, err error) {
+	win, err := answer(ctx, sc, "windows.download")
+	if err != nil {
+		return windows, ubuntu, err
+	}
+	ubu, err := answer(ctx, sc, conductor.QUbuntuDownload)
+	if err != nil {
+		return windows, ubuntu, err
+	}
+	get := func(name string, wanted bool) agentapi.MediaStatus {
+		if st, err := c.Media(ctx, name); wanted && err == nil && st.State == agentapi.MediaReady {
+			return st
+		}
+		return agentapi.MediaStatus{}
+	}
+	return get("windows", win != dlSkip), get("ubuntu", ubu == ubuntuDesktop), nil
+}
+
+// windeployWorkload is the network installation with the media that exist.
+func windeployWorkload(image, ip, sharePw string, windows, ubuntu agentapi.MediaStatus, w winunattend.Options, u ubuntuautoinstall.Options) agentapi.Workload {
+	cfg := windeploy.Config{IP: ip, Unattend: w, Ubuntu: u}
+	cfg.Unattend.AdminPassword, cfg.Unattend.JoinPassword = "", "" // kept in separate files
+	files := map[string]string{"share-password": sharePw}
+	volumes := []agentapi.Volume{{Host: hostIPXEDir, Container: "/ipxe", ReadOnly: true}}
+	if windows.Dir != "" {
+		cfg.MediaDir = "/media"
+		files["admin-password"], files["join-password"] = w.AdminPassword, w.JoinPassword
+		volumes = append(volumes, agentapi.Volume{Host: windows.Dir, Container: "/media", ReadOnly: true},
+			agentapi.Volume{Host: hostWimboot, Container: "/wimboot", ReadOnly: true})
+	}
+	if ubuntu.Dir != "" {
+		cfg.UbuntuDir = "/ubuntu"
+		files["ubuntu-password"] = u.AdminPassword
+		volumes = append(volumes, agentapi.Volume{Host: ubuntu.Dir, Container: "/ubuntu", ReadOnly: true})
+	}
+	files["config.json"] = conductor.MustJSON(cfg)
+	return agentapi.Workload{Name: "windeploy", Image: image, Service: "windeploy", HostNetwork: true, Data: true,
+		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(69), agentapi.TCP(80, 445))}, Volumes: volumes, Files: files}
+}
+
 func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
 		return err
 	}
-	media, err := s.Client.Media(ctx, "windows")
-	if err != nil || media.State != agentapi.MediaReady {
-		sc.Progress(1, "No Windows media, so the network installation does not start.")
+	windows, ubuntu, err := deployMedia(ctx, sc, s.Client)
+	if err != nil {
+		return err
+	}
+	if windows.Dir == "" && ubuntu.Dir == "" {
+		// If it was on before, computers must not be erased any more.
+		if env.Secrets.value(secretNetBoot) != "" {
+			if _, err := env.Secrets.set(secretNetBoot, ""); err != nil {
+				return err
+			}
+			if err := env.dhcp(ctx, sc); err != nil {
+				return err
+			}
+		}
+		sc.Progress(1, "Neither Windows nor Ubuntu is to be installed, so the network installation does not start.")
 		return nil
 	}
-	j, err := joinChoice(ctx, sc)
-	if err != nil {
-		return err
+	var w winunattend.Options
+	var u ubuntuautoinstall.Options
+	var done []string
+	if windows.Dir != "" {
+		j, err := joinChoice(ctx, sc)
+		if err != nil {
+			return err
+		}
+		if w, err = env.unattendBase(ctx, s, j, windows, env.Secrets.value(secretSetupSHA256)); err != nil {
+			return err
+		}
+		done = append(done, fmt.Sprintf("Windows computers are joined to %s. ",
+			map[bool]string{true: s.Realm(), false: "Entra ID when the user signs in"}[w.Join == winunattend.SambaAD]))
 	}
-	o, err := env.unattendBase(ctx, s, j, media, env.Secrets.value(secretSetupSHA256))
-	if err != nil {
-		return err
+	if ubuntu.Dir != "" {
+		if u, err = env.ubuntuOptions(ctx, s); err != nil {
+			return err
+		}
+		done = append(done, "On Ubuntu computers, sign in as "+ubuntuautoinstall.AdminUser+" and create an account for the user under Settings. ")
 	}
 	sharePw, err := env.Secrets.get("windeploy.installera", conductor.RandomSecret)
 	if err != nil {
 		return err
 	}
 	ip := s.Svc(conductor.SvcDeploy)
-	cfg := windeploy.Config{IP: ip, Unattend: o}
-	cfg.Unattend.AdminPassword, cfg.Unattend.JoinPassword = "", "" // kept in separate files
 	sc.Progress(0.3, "starting the network installation on "+ip)
-	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "windeploy", Image: env.sambaImage(), Service: "windeploy", HostNetwork: true, Data: true,
-		Inbound: &agentapi.Inbound{Ports: slices.Concat(agentapi.UDP(69), agentapi.TCP(80, 445))},
-		Volumes: []agentapi.Volume{
-			{Host: media.Dir, Container: "/media", ReadOnly: true},
-			{Host: hostIPXEDir, Container: "/ipxe", ReadOnly: true},
-			{Host: hostWimboot, Container: "/wimboot", ReadOnly: true},
-		},
-		Files: map[string]string{"config.json": conductor.MustJSON(cfg), "share-password": sharePw,
-			"admin-password": o.AdminPassword, "join-password": o.JoinPassword},
-	}); err != nil {
+	if err := env.deployOnly(ctx, sc, s, windeployWorkload(env.sambaImage(), ip, sharePw, windows, ubuntu, w, u)); err != nil {
 		return err
 	}
 	if _, err := env.Secrets.set(secretNetBoot, "1"); err != nil {
@@ -595,9 +703,16 @@ func (env *Env) windeployStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := env.dhcp(ctx, sc); err != nil {
 		return err
 	}
-	sc.Progress(1, fmt.Sprintf("Boot the computers that are to get Windows from the network (PXE, often F12). Turn off Secure Boot during the installation. "+
-		"Everything on the computer's disk is erased. The computers get the names PC-0001, PC-0002 and so on, are joined to %s and are registered in client management. "+
-		"The local administrator's password is in the vault.", map[bool]string{true: s.Realm(), false: "Entra ID when the user signs in"}[o.Join == winunattend.SambaAD]))
+	what := "Windows"
+	if windows.Dir == "" {
+		what = "Ubuntu"
+	} else if ubuntu.Dir != "" {
+		what = "Windows or Ubuntu"
+		done = append(done, "Choose the system in the menu on the computer's screen; without a choice in two minutes it starts from its own disk. ")
+	}
+	sc.Progress(1, fmt.Sprintf("Boot the computers that are to get %s from the network (PXE, often F12). Turn off Secure Boot during the installation. "+
+		"Everything on the computer's disk is erased. The computers get the names PC-0001, PC-0002 and so on and are registered in client management. %s"+
+		"The local administrator's password is in the vault.", what, strings.Join(done, "")))
 	return nil
 }
 
@@ -648,7 +763,7 @@ func (env *Env) windowsVMStep(ctx context.Context, sc *plan.StepContext) error {
 	// The media is on the router host; another host fetches it itself.
 	if host != s.Host {
 		sc.Progress(0, "preparing the Windows media on "+host)
-		if media, err = prepareMedia(ctx, sc, c, media.Source, 0, 0.5); err != nil {
+		if media, err = prepareMedia(ctx, sc, c, "windows", media.Source, 0, 0.5); err != nil {
 			return fmt.Errorf("%s: %w", host, err)
 		}
 	}

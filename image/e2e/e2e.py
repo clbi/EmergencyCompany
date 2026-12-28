@@ -119,6 +119,8 @@ ANSWERS = {
     "m365.choice": "No",
     # The Windows installation is tested separately; here only that the plan copes without it.
     "windows.download": "Skip, no Windows computers are installed now",
+    # Tested in image/e2e/ubuntu_netboot.py.
+    "ubuntu.download": "Skip, no Ubuntu computers are installed over the network",
     "wifi.ssid": "Exempel",
 }
 
