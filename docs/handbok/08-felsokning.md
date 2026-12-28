@@ -85,6 +85,14 @@ The error messages of the conductor and the installer are in English.
 | "Microsoft does not see the record yet" | The DNS change hasn't propagated. Wait a few minutes and answer again. |
 | The users can't get into M365 with passkey from home | The sign-in service is only reachable internally; they must have the VPN up. The global administrator on onmicrosoft.com can turn off federation. |
 
+## Ubuntu
+
+| Symptom | Cause and remedy |
+|---|---|
+| The step **Ubuntu: installation media** fails | The host doesn't reach releases.ubuntu.com, or the disk is full. Correct it and press **Try again**. |
+| The computer started from its own disk instead of being installed | Nobody chose in the menu within two minutes. Boot from the network again. |
+| An installed Ubuntu computer doesn't show on the Computers page | It hasn't reached client management yet and tries every 30 seconds. Check that the cable is in the new switch. Sign in as `localadmin` and run `journalctl -u ec-connect` to see why. |
+
 ## Windows
 
 | Symptom | Cause and remedy |

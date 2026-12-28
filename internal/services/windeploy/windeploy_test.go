@@ -14,6 +14,7 @@ import (
 
 	"github.com/pin/tftp/v3"
 
+	"github.com/clbi/emergencycompany/internal/ubuntuautoinstall"
 	"github.com/clbi/emergencycompany/internal/winunattend"
 )
 
@@ -78,6 +79,62 @@ func TestHTTP(t *testing.T) {
 	}
 }
 
+func TestUbuntu(t *testing.T) {
+	s, dir := testServer(t)
+	if _, body := get(t, s.Handler(), "/boot.ipxe"); strings.Contains(body, "menu") || strings.Contains(body, "Ubuntu") || !strings.HasPrefix(body, "#!ipxe\n") {
+		t.Fatalf("only Windows:\n%s", body)
+	}
+	for _, p := range []string{"/ubuntu/casper/vmlinuz", "/ubuntu-svar/52:54:00:aa:bb:01/user-data"} {
+		if code, _ := get(t, s.Handler(), p); code != 404 {
+			t.Errorf("%s without Ubuntu: %d", p, code)
+		}
+	}
+
+	s.Cfg.UbuntuDir = filepath.Join(dir, "ubuntu")
+	_ = os.MkdirAll(filepath.Join(s.Cfg.UbuntuDir, "casper"), 0o755)
+	for _, f := range []string{"vmlinuz", "initrd", "minimal.squashfs"} {
+		_ = os.WriteFile(filepath.Join(s.Cfg.UbuntuDir, "casper", f), []byte(f), 0o644)
+	}
+	s.Cfg.Ubuntu = ubuntuautoinstall.Options{AdminPassword: "Admin-2", ClientsURL: "https://klient.exempel.se",
+		CompanyCA: "-----BEGIN CERTIFICATE-----\nMTIz\n-----END CERTIFICATE-----\n"}
+	h := s.Handler()
+	// With both, the computer asks, and does not erase the disk without an answer.
+	_, body := get(t, h, "/boot.ipxe")
+	for _, want := range []string{"choose --default disk --timeout", ":windows\n", ":ubuntu\n", "nfsroot=//10.20.0.16/ubuntu ",
+		"NFSOPTS=-ousername=installera,password=Dela-1,ro ", " network-config=disabled ", "ds=nocloud;s=http://10.20.0.16/ubuntu-svar/${netX/mac}/ "} {
+		if !strings.Contains(body, want) {
+			t.Errorf("boot.ipxe is missing %q:\n%s", want, body)
+		}
+	}
+	if code, b := get(t, h, "/ubuntu/casper/vmlinuz"); code != 200 || b != "vmlinuz" {
+		t.Errorf("vmlinuz: %d %q", code, b)
+	}
+	if code, _ := get(t, h, "/ubuntu/casper/minimal.squashfs"); code != 404 {
+		t.Errorf("minimal.squashfs: %d", code)
+	}
+	const answers = "/ubuntu-svar/52:54:00:AA:BB:01/"
+	if code, b := get(t, h, answers+"user-data"); code != 200 || !strings.Contains(b, "hostname: PC-0001") || strings.Contains(b, "Admin-2") {
+		t.Errorf("user-data: %d\n%s", code, b)
+	}
+	if code, b := get(t, h, answers+"meta-data"); code != 200 || b != "instance-id: 52-54-00-aa-bb-01\n" {
+		t.Errorf("meta-data: %d %q", code, b)
+	}
+	if code, b := get(t, h, answers+"vendor-data"); code != 200 || b != "" {
+		t.Errorf("vendor-data: %d %q", code, b)
+	}
+	if code, _ := get(t, h, "/ubuntu-svar/x/user-data"); code != 400 {
+		t.Errorf("invalid MAC: %d", code)
+	}
+
+	s.Cfg.MediaDir = ""
+	if _, body := get(t, h, "/boot.ipxe"); strings.Contains(body, "menu") || strings.Contains(body, "wimboot") {
+		t.Errorf("only Ubuntu:\n%s", body)
+	}
+	if code, _ := get(t, h, "/media/boot/bcd"); code != 404 {
+		t.Errorf("the Windows media without Windows: %d", code)
+	}
+}
+
 func TestTFTP(t *testing.T) {
 	dir := t.TempDir()
 	efi := bytes.Repeat([]byte("ipxe"), 100000)
@@ -112,9 +169,9 @@ func TestTFTP(t *testing.T) {
 }
 
 func TestSMBConfig(t *testing.T) {
-	s := &SMB{Dir: "/data/smb", IP: "10.20.0.16", Share: "/media"}
+	s := &SMB{Dir: "/data/smb", IP: "10.20.0.16", Shares: map[string]string{"windows": "/media", "ubuntu": "/ubuntu"}}
 	c := s.Config()
-	for _, want := range []string{"interfaces = 10.20.0.16", "read only = yes", "valid users = installera", "path = /media", "map to guest = never"} {
+	for _, want := range []string{"interfaces = 10.20.0.16", "read only = yes", "valid users = installera", "[windows]\n\tpath = /media", "[ubuntu]\n\tpath = /ubuntu", "map to guest = never"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("smb.conf is missing %q", want)
 		}

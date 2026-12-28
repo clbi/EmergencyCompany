@@ -346,7 +346,7 @@ func TestMovablesMatchFile(t *testing.T) {
 func TestMoveReconciles(t *testing.T) {
 	noop := func(context.Context, *plan.StepContext) error { return nil }
 	e, err := plan.New(addPlacementReads([]plan.Step{{ID: "router", Run: noop}, {ID: "valv", Run: noop}, {ID: "chatt", Run: noop},
-		{ID: "windeploy", Run: noop}, {ID: "windowsmedia", Run: noop}, {ID: "windowsvm", Run: noop}}), nil, nil)
+		{ID: "windeploy", Run: noop}, {ID: "windowsmedia", Run: noop}, {ID: "ubuntumedia", Run: noop}, {ID: "windowsvm", Run: noop}}), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestMoveReconciles(t *testing.T) {
 	}
 	cur = old.Copy()
 	cur.Hosts[0].Services, cur.Hosts[1].Services = []string{"valv"}, []string{"windeploy"}
-	if got := e.Affected(change(old, cur, company.Diff(old, cur))); !slices.Equal(got, []string{"router", "windeploy", "windowsmedia"}) {
+	if got := e.Affected(change(old, cur, company.Diff(old, cur))); !slices.Equal(got, []string{"router", "windeploy", "windowsmedia", "ubuntumedia"}) {
 		t.Fatalf("windeploy: %v", got)
 	}
 }

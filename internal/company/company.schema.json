@@ -124,6 +124,16 @@
         }
       }
     },
+    "ubuntu": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "download": {
+          "type": "string",
+          "description": "Whether the host downloads Ubuntu so that it can be installed over the network."
+        }
+      }
+    },
     "m365": {
       "type": "object",
       "additionalProperties": false,

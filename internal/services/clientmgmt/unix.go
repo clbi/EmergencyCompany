@@ -87,9 +87,18 @@ else
   echo "Found neither update-ca-certificates nor update-ca-trust; the agent trusts the CA anyway." >&2
 fi
 
+# Ubuntu Desktop has wget but not curl.
+fetch() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS --cacert "$tmp/ca.crt" -o "$1" "$2"
+  else
+    wget -q -t 1 --ca-certificate="$tmp/ca.crt" -O "$1" "$2"
+  fi
+}
+
 echo "Fetching the client agent"
 i=0
-until curl -fsS --cacert "$tmp/ca.crt" -o "$tmp/ec-klient" "{{.URL}}/agent/ec-klient-$os-$arch"; do
+until fetch "$tmp/ec-klient" "{{.URL}}/agent/ec-klient-$os-$arch"; do
   i=$((i + 1))
   if [ "$i" -ge 10 ]; then echo "Could not fetch the client agent." >&2; exit 1; fi
   sleep 5

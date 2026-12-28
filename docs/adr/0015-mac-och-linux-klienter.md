@@ -4,7 +4,7 @@ Status: decided (assumptions made by Claude, Claes has not been asked about the 
 
 ## Context
 
-Companies often have some Mac and Linux computers next to Windows. They must be possible to connect to the new environment as easily as the Windows computers in [ADR 0008](0008-windows-klienter.md): trust the company CA, get on Wi-Fi with RADIUS, reach the file server, sign in to the services with passkey, be kept up to date and send their logs to socd ([ADR 0009](0009-socd-tar-emot-alla-loggar.md)). Mac and Linux are not reinstalled from the USB stick; they already exist, or are installed by the user.
+Companies often have some Mac and Linux computers next to Windows. They must be possible to connect to the new environment as easily as the Windows computers in [ADR 0008](0008-windows-klienter.md): trust the company CA, get on Wi-Fi with RADIUS, reach the file server, sign in to the services with passkey, be kept up to date and send their logs to socd ([ADR 0009](0009-socd-tar-emot-alla-loggar.md)). Mac and Linux are not reinstalled from the USB stick; they already exist, or are installed by the user. (Ubuntu can be installed over the network since December 2026, [ADR 0048](0048-ubuntu-over-the-network.md).)
 
 ## Decision
 

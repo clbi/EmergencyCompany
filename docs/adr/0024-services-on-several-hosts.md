@@ -23,7 +23,7 @@ ADR 0006 puts all services on the first paired host, the router. Later hosts cou
 
 ## Consequences
 
-- The Windows media is prepared on the host that runs `windeploy`, and the VM step fetches it there.
+- The Windows and Ubuntu media are prepared on the host that runs `windeploy`, and the VM step fetches it there.
 - A move needs the backup store, since the data goes through it. A service without data in the backup (`windeploy`) starts empty on the new host.
 - Moving Samba AD restores the domain on the new host; as for a full restore, computers that changed their password after the backup have to be joined again.
 - Hosts that are switched off cannot give up their services. To replace a broken host, restore the whole company from the backup (ADR 0014).

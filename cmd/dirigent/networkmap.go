@@ -228,7 +228,7 @@ var shownServices = []shownService{
 	{name: "Compliance (CCCP)", step: "cccp", workloads: []string{"cccp", cccpDB}, service: conductor.SvcCCCP, try: tryTLS, port: 443, web: true},
 	{name: "Client management", step: "klienthantering", workloads: []string{"klient"}, service: conductor.SvcClients, try: tryTLS, port: 443},
 	{name: "Windows domain (Samba AD)", step: "sambaad", workloads: []string{"sambaad"}, service: conductor.SvcAD, try: tryTCP, port: 389},
-	{name: "Windows network installation", step: "windeploy", workloads: []string{"windeploy"}, service: conductor.SvcDeploy, try: tryTCP, port: 80},
+	{name: "Network installation", step: "windeploy", workloads: []string{"windeploy"}, service: conductor.SvcDeploy, try: tryTCP, port: 80},
 	{name: "Receiver for collected packages", step: "intake", workloads: []string{intakeWorkload}},
 }
 

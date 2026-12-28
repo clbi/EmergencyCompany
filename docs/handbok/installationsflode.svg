@@ -207,7 +207,7 @@
 <text x="1238.6666666666667" y="1646" class="t">Media</text>
 <text x="1238.6666666666667" y="1665" class="q">? Where is the ISO?</text>
 <rect x="940" y="1715" width="420" height="55" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
-<text x="952" y="1736" class="t">Windows: network installation (PXE)</text>
+<text x="952" y="1736" class="t">Windows and Ubuntu: network installation (PXE)</text>
 <text x="952" y="1755" class="s">also after DHCP and the vault</text>
 <rect x="940" y="1800" width="420" height="55" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="952" y="1821" class="t">Windows: virtual computers</text>

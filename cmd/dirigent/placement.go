@@ -50,12 +50,12 @@ var movables = []movable{
 }
 
 // followers are steps that deploy on the same host as a movable service
-// without being one: the Windows media is prepared where the network
+// without being one: the installation media are prepared where the network
 // installation runs, and the VM step fetches it there.
-var followers = map[string]string{"windowsmedia": "windeploy", "windowsvm": "windeploy"}
+var followers = map[string]string{"windowsmedia": "windeploy", "ubuntumedia": "windeploy", "windowsvm": "windeploy"}
 
 // rereaders are the followers that are rerun when the service moves.
-var rereaders = map[string]string{"windowsmedia": "windeploy"}
+var rereaders = map[string]string{"windowsmedia": "windeploy", "ubuntumedia": "windeploy"}
 
 // moveRetention is how long a moved service's data stays on the old host.
 const moveRetention = 30 * 24 * time.Hour
