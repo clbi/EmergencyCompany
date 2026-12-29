@@ -29,7 +29,11 @@ const Artifact = "ec-program-linux-amd64.tar.zst"
 // KernelArtifact is the kernel in the release (issue #146): the UKI from the image build,
 // the kernel modules and the file KernelVersionFile with the kernel's version. Older
 // releases have none.
-const KernelArtifact = "ec-karna-linux-amd64.tar.zst"
+//
+// Up to v2026.12.28 it was called ec-karna-linux-amd64.tar.zst. Hosts with those
+// versions refuse the programs from every release whose version file lists that
+// name, so it must never be used again: they could then not be updated.
+const KernelArtifact = "ec-kernel-linux-amd64.tar.zst"
 
 // KernelVersionFile is the file in KernelArtifact with the kernel's version (uname -r).
 const KernelVersionFile = "karnversion"
@@ -59,8 +63,26 @@ const (
 )
 
 // Verify checks the signature with key (base64; empty means
-// release.PublicKey) and that the programs match the version file.
+// release.PublicKey) and that the programs and the kernel match the version
+// file. A release with a kernel is not whole without it.
 func (b Bundle) Verify(key string) (*release.Manifest, error) {
+	m, err := b.verifyPrograms(key)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := m.File(KernelArtifact); ok && b.Kernel == "" {
+		return nil, fmt.Errorf("the kernel in %s is missing", m.Version)
+	}
+	if b.Kernel != "" {
+		if err := checkFile(m, KernelArtifact, b.Kernel, "the kernel"); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
+}
+
+// verifyPrograms is Verify without the kernel.
+func (b Bundle) verifyPrograms(key string) (*release.Manifest, error) {
 	if key == "" {
 		key = release.PublicKey
 	}
@@ -74,14 +96,6 @@ func (b Bundle) Verify(key string) (*release.Manifest, error) {
 	}
 	if err := checkFile(m, Artifact, b.Programs, "programmen"); err != nil {
 		return nil, err
-	}
-	if _, ok := m.File(KernelArtifact); ok && b.Kernel == "" {
-		return nil, fmt.Errorf("the kernel in %s is missing", m.Version)
-	}
-	if b.Kernel != "" {
-		if err := checkFile(m, KernelArtifact, b.Kernel, "the kernel"); err != nil {
-			return nil, err
-		}
 	}
 	return m, nil
 }
@@ -265,10 +279,11 @@ type Installer struct {
 // ErrNotNewer means that the release is not newer than the machine's version.
 var ErrNotNewer = errors.New("the release is not newer than the installed version")
 
-// Install checks b and puts the programs in place. The caller
-// then restarts itself.
+// Install checks the programs in b and puts them in place. The caller
+// then restarts itself. The kernel is not needed: a host gets it afterwards in
+// a call of its own (InstallKernel).
 func (i *Installer) Install(ctx context.Context, b Bundle) (*release.Manifest, error) {
-	m, err := b.Verify(i.Key)
+	m, err := b.verifyPrograms(i.Key)
 	if err != nil {
 		return nil, err
 	}

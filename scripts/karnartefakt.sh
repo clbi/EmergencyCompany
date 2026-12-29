@@ -1,7 +1,7 @@
 #!/bin/sh
 # Packs the kernel from a built image into the release's kernel artefact (issue #146):
 #
-#   scripts/karnartefakt.sh out/emergencycompany.raw release/ec-karna-linux-amd64.tar.zst
+#   scripts/karnartefakt.sh out/emergencycompany.raw release/ec-kernel-linux-amd64.tar.zst
 #
 # The artefact has the file karnversion (uname -r), uki.efi (the UKI from the ESP, with
 # the kernel, our initrd and the kernel's command line) and modules/<version> (the modules

@@ -108,9 +108,10 @@ jobs:
           # The programs from the same build, for updating installed machines.
           tar -C bin -c . | zstd -T0 -10 -o release/ec-program-linux-amd64.tar.zst
           # The kernel (UKI and modules) from the same image, for kernel updates of
-          # installed machines (issue #146).
-          sudo scripts/karnartefakt.sh out/emergencycompany.raw release/ec-karna-linux-amd64.tar.zst
-          sudo chown "$(id -u):$(id -g)" release/ec-karna-linux-amd64.tar.zst
+          # installed machines (issue #146). The name must not be ec-karna-*: hosts up to
+          # v2026.12.28 refuse to update to a release that lists it.
+          sudo scripts/karnartefakt.sh out/emergencycompany.raw release/ec-kernel-linux-amd64.tar.zst
+          sudo chown "$(id -u):$(id -g)" release/ec-kernel-linux-amd64.tar.zst
           # ec-usb, which creates the USB stick from the technician's computer (scripts/usb.sh and usb.ps1).
           make usb BIN=release VERSION=${{ steps.behov.outputs.tagg }} RELEASE_PUBKEY=${{ steps.pub.outputs.nyckel }}
           # ec-export, which a company runs in advance (docs/export.md).
@@ -131,7 +132,7 @@ jobs:
           scripts/changes.sh ${{ steps.behov.outputs.tagg }} > /tmp/changes.json
           go run ./cmd/ec-release manifest -version ${{ steps.behov.outputs.tagg }} -commit "$GITHUB_SHA" -changes /tmp/changes.json \
             -raw out/emergencycompany.raw -out release \
-            release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst release/ec-karna-linux-amd64.tar.zst release/ec-usb-* release/ec-export-* release/ec-sbom.cdx.json
+            release/emergencycompany.raw.zst.* -- release/ec-program-linux-amd64.tar.zst release/ec-kernel-linux-amd64.tar.zst release/ec-usb-* release/ec-export-* release/ec-sbom.cdx.json
           go run ./cmd/ec-release verify -key ${{ steps.pub.outputs.nyckel }} release
           cat release/manifest.json
       - name: Publish
