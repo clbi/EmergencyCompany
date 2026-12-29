@@ -137,17 +137,24 @@ func TestWithRealWAF(t *testing.T) {
 	if err := linkCerts(cfg, conf, data); err != nil {
 		t.Fatal(err)
 	}
-	free := func() string {
+	// All ports are held until every one is chosen; otherwise the same port can
+	// be handed out twice.
+	var addrs [3]string
+	var held []net.Listener
+	for i := range addrs {
 		l, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = l.Close() }()
-		return l.Addr().String()
+		held = append(held, l)
+		addrs[i] = l.Addr().String()
 	}
-	web, admin := free(), free()
+	for _, l := range held {
+		_ = l.Close()
+	}
+	web, admin, plain := addrs[0], addrs[1], addrs[2]
 	s := string(y)
-	for old, addr := range map[string]string{"127.0.0.1:443\n": web, "127.0.0.1:80\n": free(), "127.0.0.1:9180\n": admin} {
+	for old, addr := range map[string]string{"127.0.0.1:443\n": web, "127.0.0.1:80\n": plain, "127.0.0.1:9180\n": admin} {
 		if strings.Count(s, old) != 1 {
 			t.Fatalf("%q is not once in\n%s", old, s)
 		}
