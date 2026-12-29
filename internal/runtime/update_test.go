@@ -123,7 +123,8 @@ func TestPullPendingRestart(t *testing.T) {
 	}
 	f.offline = false
 	changed, err := c.Pull(ctx)
-	if err != nil || !reflect.DeepEqual(changed, []string{"docker.io/library/postgres:16-alpine"}) {
+	if err != nil || !reflect.DeepEqual(changed, []agentapi.ImageCheck{
+		{Image: "docker.io/library/postgres:16-alpine", Workloads: []string{"chatt-db"}, Changed: true}, {Workloads: []string{"dns"}}}) {
 		t.Fatalf("pull: %v %v", changed, err)
 	}
 	// A new ec-svc (from a release) makes the services with it wait too.

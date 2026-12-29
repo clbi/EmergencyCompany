@@ -29,6 +29,12 @@
     <div id="error" class="err" role="alert"></div>
   </section>
 
+  <section class="card" id="components-card" hidden>
+    <h2>What was checked</h2>
+    <p id="components-summary" role="status"></p>
+    <table><thead><tr><th>Component</th><th>Machine</th><th>Result</th></tr></thead><tbody id="components"></tbody></table>
+  </section>
+
   <section class="card" id="changes-card" hidden>
     <h2>What is new</h2>
     <div id="changes"></div>
@@ -57,10 +63,28 @@
   </section>
 
   <section class="card">
-    <h2>When new versions are installed</h2>
-    <p><label class="check"><input type="radio" name="when" value="auto"> By themselves, on Sundays at 05:00</label></p>
+    <h2>When to restart and install</h2>
+    <form id="restarts" class="inline">
+      <label>How often <select id="restart-every">
+        <option value="day">Every day</option>
+        <option value="week">Every week</option>
+        <option value="2weeks">Every other week</option>
+        <option value="month">Once a month</option>
+      </select></label>
+      <label id="restart-day-label"><span id="restart-on">on</span> <select id="restart-day">
+        <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option>
+        <option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option>
+      </select></label>
+      <label>at <input type="time" id="restart-at" required></label>
+      <button type="submit" class="primary">Save</button>
+    </form>
+    <p id="next-restart" role="status"></p>
+    <p class="help">Only what needs it is restarted: machines that wait for a restart after security updates, and services with a new version. They are gone for a few minutes, one at a time, so choose a time when nobody works. A backup that is running is waited for. The machines have to be on; a time that is missed is not made up for.</p>
+    <div id="restart-error" class="err" role="alert"></div>
+    <h3>New versions are installed</h3>
+    <p><label class="check"><input type="radio" name="when" value="auto"> By themselves, at the time above</label></p>
     <p><label class="check"><input type="radio" name="when" value="ask"> Only when I say so</label></p>
-    <p class="help">A machine that waits for a restart after security updates is restarted on Sundays at 05:00 with both choices.</p>
+    <p class="help">A machine that waits for a restart after security updates is restarted at the time above with both choices. Without the restart, such an update has not taken full effect.</p>
   </section>
 
   <section class="card">

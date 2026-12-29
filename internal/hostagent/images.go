@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/clbi/emergencycompany/internal/agentapi"
 )
 
 // ImageUpdater pulls the workloads' images again every night and reports
@@ -13,7 +15,7 @@ import (
 // them in the maintenance window.
 type ImageUpdater struct {
 	C interface {
-		Pull(ctx context.Context) ([]string, error)
+		Pull(ctx context.Context) ([]agentapi.ImageCheck, error)
 		Pending(ctx context.Context) ([]string, error)
 	}
 	Log *slog.Logger
@@ -34,7 +36,7 @@ type ImageUpdater struct {
 const askedFor = 8 * 24 * time.Hour
 
 // PullAsked is PullOnce at the conductor's request.
-func (u *ImageUpdater) PullAsked(ctx context.Context) ([]string, error) {
+func (u *ImageUpdater) PullAsked(ctx context.Context) ([]agentapi.ImageCheck, []string, error) {
 	u.mu.Lock()
 	u.asked = time.Now()
 	u.mu.Unlock()
@@ -68,26 +70,33 @@ func (u *ImageUpdater) Run(ctx context.Context) {
 		case <-t.C:
 		}
 		if u.nightly() {
-			_, _ = u.PullOnce(ctx)
+			_, _, _ = u.PullOnce(ctx)
 		}
 	}
 }
 
-// PullOnce pulls the images now and gives the workloads that wait for a restart.
+// PullOnce pulls the images now and gives what it looked at and the workloads
+// that wait for a restart.
 // An image that could not be pulled does not stop the others.
-func (u *ImageUpdater) PullOnce(ctx context.Context) ([]string, error) {
+func (u *ImageUpdater) PullOnce(ctx context.Context) ([]agentapi.ImageCheck, []string, error) {
 	u.pulling.Lock()
 	defer u.pulling.Unlock()
-	changed, err := u.C.Pull(ctx)
+	images, err := u.C.Pull(ctx)
 	if err != nil {
 		// Without internet this is expected; the conductor does not show it as an error.
 		u.Log.Warn("cannot download new container images", "error", err)
+	}
+	var changed []string
+	for _, i := range images {
+		if i.Changed {
+			changed = append(changed, i.Image)
+		}
 	}
 	if len(changed) > 0 {
 		u.Log.Info("new container images downloaded, the services restart in the maintenance window", "images", strings.Join(changed, " "))
 	}
 	u.Forget()
-	return u.Pending(ctx), err
+	return images, u.Pending(ctx), err
 }
 
 // Pending returns the workloads waiting for a restart. The answer is kept for a minute,

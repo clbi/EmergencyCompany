@@ -278,7 +278,7 @@ func TestNextMaintenance(t *testing.T) {
 		{"2026-12-16 12:00", "2026-12-20 05:00"}, // onsdag
 	} {
 		now, _ := time.ParseInLocation("2006-01-02 15:04", c.now, loc)
-		if got := nextMaintenance(now).Format("2006-01-02 15:04"); got != c.want {
+		if got := defaultRestarts.next(now).Format("2006-01-02 15:04"); got != c.want {
 			t.Errorf("%s: %s, vill ha %s", c.now, got, c.want)
 		}
 	}

@@ -172,7 +172,7 @@ The 24-word password that encrypts the backups. Shown once during the build and 
 Reading back a backup: a folder on the file server, a service's data, or the whole company when the conductor is installed from the USB stick.
 
 **Maintenance window** (_underhållsfönster_)
-Sundays at 05:00, when the conductor restarts what needs restarting after updates: one machine or service at a time, the router host last among the hosts and the conductor very last (ADR 0021). Security updates are installed every night at 04:00.
+The time, Sundays at 05:00 unless another is chosen on the Updates page (ADR 0051), when the conductor restarts what needs restarting after updates: one machine or service at a time, the router host last among the hosts and the conductor very last (ADR 0021). Security updates are installed every night at 04:00.
 _Avoid_: service window, patch window.
 
 **Update** (_uppdatering_)

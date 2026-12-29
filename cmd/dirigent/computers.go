@@ -96,11 +96,19 @@ type computersView struct {
 	ClientsNote string             `json:"clientsNote,omitempty"`
 }
 
+// nextWindow is the first maintenance window after now.
+func (env *Env) nextWindow(now time.Time) time.Time {
+	if env.Updates == nil {
+		return defaultRestarts.next(now)
+	}
+	return env.Updates.nextWindow(now)
+}
+
 // computers gathers the Computers page. The hosts are asked in parallel with
 // a short time limit, so a switched-off host does not make the page slow.
 func (env *Env) computers(ctx context.Context) computersView {
 	v := computersView{Hosts: []hostView{}, Candidates: []pairing.Found{}, Clients: []clientapi.Client{}}
-	v.Conductor = conductorView{Version: version.Version, Maintenance: nextMaintenance(time.Now())}
+	v.Conductor = conductorView{Version: version.Version, Maintenance: env.nextWindow(time.Now())}
 	if env.LocalUpdates != nil {
 		v.Conductor.Updates = env.LocalUpdates()
 	}

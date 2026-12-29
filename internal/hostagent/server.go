@@ -73,8 +73,8 @@ func WithImages(u *ImageUpdater) Option {
 		mux.HandleFunc("POST /v1/images/pull", func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Minute)
 			defer cancel()
-			pending, err := u.PullAsked(ctx)
-			res := agentapi.PullResult{Pending: pending}
+			images, pending, err := u.PullAsked(ctx)
+			res := agentapi.PullResult{Pending: pending, Images: images}
 			if err != nil {
 				res.Error = err.Error()
 			}

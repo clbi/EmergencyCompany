@@ -141,8 +141,8 @@ func run(listen, stateDir, cccpTool, rollFil string, ttys []string) error {
 	backups := newBackupRunner(env, log)
 	env.backups = backups
 	go backups.Run(ctx)
-	// New programs from the release and restarts after security updates on
-	// Sundays at 05.00 (ADR 0021).
+	// New programs from the release and restarts after security updates in
+	// the maintenance window (ADR 0021, 0051).
 	env.Programs = newProgramUpdates(stateDir, log)
 	maint := newMaintenance(env, log)
 	env.Updates = newUpdater(env, maint, log)

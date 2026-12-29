@@ -995,6 +995,7 @@ def security_updates():
         machines["dirigent"] = v["self"]
     for name, s in machines.items():
         check(s and s.get("lastUpgrade") and not s.get("upgradeError"), f"security updates on {name}: {s}")
+    check(any("/" in c["name"] for c in v["components"]), f"the page shows the images that were checked: {v['components']}")
 
 
 def client(pw):

@@ -10,9 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,35 +52,43 @@ func (c *Containers) loadSpec(name string) (agentapi.Workload, error) {
 
 // Pull fetches the images that the workloads use again, with the same
 // tag (for example postgres:16-alpine gets the next 16.x). It gives the
-// images that changed. Without internet it fails and nothing changes.
-func (c *Containers) Pull(ctx context.Context) ([]string, error) {
+// images it looked at and last, without an image, the workloads that only run our
+// own programs. Without internet it fails and nothing changes.
+func (c *Containers) Pull(ctx context.Context) ([]agentapi.ImageCheck, error) {
 	list, err := c.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	refs := map[string]bool{}
+	refs := map[string][]string{} // image: workloads
 	specs := map[string]agentapi.Workload{}
 	for _, s := range list {
-		if w, err := c.loadSpec(s.Name); err == nil && w.Image != "" {
-			refs[w.Image] = true
-			if specs[w.Image].RegistryAuth == nil {
+		if w, err := c.loadSpec(s.Name); err == nil {
+			refs[w.Image] = append(refs[w.Image], s.Name)
+			if w.Image != "" && specs[w.Image].RegistryAuth == nil {
 				specs[w.Image] = w
 			}
 		}
 	}
-	var changed []string
+	var out []agentapi.ImageCheck
 	var errs []error
-	for _, ref := range sortedKeys(refs) {
+	for _, ref := range slices.Sorted(maps.Keys(refs)) {
+		if ref == "" {
+			continue
+		}
+		check := agentapi.ImageCheck{Image: ref, Workloads: refs[ref]}
 		before, _ := c.imageID(ctx, ref)
 		if err := c.pull(ctx, specs[ref]); err != nil {
 			errs = append(errs, err)
-			continue
+			check.Error = err.Error()
+		} else if after, err := c.imageID(ctx, ref); err == nil && after != before {
+			check.Changed = true
 		}
-		if after, err := c.imageID(ctx, ref); err == nil && after != before {
-			changed = append(changed, ref)
-		}
+		out = append(out, check)
 	}
-	return changed, errors.Join(errs...)
+	if own := refs[""]; len(own) > 0 {
+		out = append(out, agentapi.ImageCheck{Workloads: own})
+	}
+	return out, errors.Join(errs...)
 }
 
 // pull fetches the workload's image, with its sign-in if it has one. The
@@ -192,13 +201,4 @@ func (c *Containers) Restart(ctx context.Context, name string) (agentapi.Workloa
 		return agentapi.WorkloadStatus{}, err
 	}
 	return c.Apply(ctx, w)
-}
-
-func sortedKeys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
