@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -51,9 +52,10 @@ func fakeRelease(t *testing.T, version string, changes []release.Changes) *relea
 // fakeImages has a newer image for the chat after a pull.
 type fakeImages struct{ pulled atomic.Bool }
 
-func (f *fakeImages) Pull(context.Context) ([]string, error) {
+func (f *fakeImages) Pull(context.Context) ([]agentapi.ImageCheck, error) {
 	f.pulled.Store(true)
-	return []string{"chat"}, errors.New("cannot reach ghcr.io")
+	return []agentapi.ImageCheck{{Image: "ghcr.io/x/chat", Workloads: []string{"chat"}, Changed: true},
+		{Image: "ghcr.io/x/app", Workloads: []string{"app"}, Error: "cannot reach ghcr.io"}, {Workloads: []string{"dns"}}}, errors.New("cannot reach ghcr.io")
 }
 
 func (f *fakeImages) Pending(context.Context) ([]string, error) {
@@ -158,6 +160,19 @@ func TestLookForUpdates(t *testing.T) {
 	if h := v.Hosts[0]; !h.Online || len(h.Pending) != 1 || !strings.Contains(h.Note, "ghcr.io") ||
 		h.Security == nil || h.Security.Upgrading || h.Security.UpgradeError == "" || asked.Load() != 1 {
 		t.Fatalf("the host: %+v", h)
+	}
+	want := []component{
+		{Name: releaseName, Parts: []string{"conductor", "host agent", "kernel", "dns"}, State: compNew, Detail: "v2026.12.23"},
+		{Name: "ghcr.io/x/chat", Host: "router", Parts: []string{"chat"}, State: compNew},
+		{Name: "ghcr.io/x/app", Host: "router", Parts: []string{"app"}, State: compFailed, Detail: "cannot reach ghcr.io"},
+		{Name: securityName, Host: "router", State: compFailed, Detail: "no space left on device"},
+	}
+	if !reflect.DeepEqual(v.Components, want) {
+		t.Fatalf("components: %+v", v.Components)
+	}
+	// They are still shown after a restart of the conductor.
+	if u := newUpdater(env, env.Updates.maint, env.Updates.log); !reflect.DeepEqual(u.state.Components, want) {
+		t.Fatalf("after a restart: %+v", u.state.Components)
 	}
 }
 
@@ -287,5 +302,43 @@ func TestLookBySchedule(t *testing.T) {
 	_, v = callUpdates(t, env, "GET", "/api/updates", "")
 	if v.Schedule.Every != "3h" || v.Checked.IsZero() || !v.NextLook.After(time.Now()) || v.NextLook.After(time.Now().Add(3*time.Hour)) {
 		t.Fatalf("after a restart: %+v", v)
+	}
+}
+
+func TestChooseWhenToRestart(t *testing.T) {
+	dir := t.TempDir()
+	env, m := updatesEnv(t, dir, &release.Client{}, "v2026.12.21")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.Run(ctx)
+	if code, _ := callUpdates(t, env, "PUT", "/api/updates/restarts", `{"every":"never","at":"05:00"}`); code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid: %d", code)
+	}
+	if code, _ := callUpdates(t, env, "PUT", "/api/updates/restarts", `{"every":"2weeks","at":"22:30","day":3}`); code != http.StatusNoContent {
+		t.Fatalf("restarts: %d", code)
+	}
+	env, _ = updatesEnv(t, dir, &release.Client{}, "v2026.12.21")
+	_, v := callUpdates(t, env, "GET", "/api/updates", "")
+	next := v.Maintenance.Local()
+	if v.Restarts.Every != "2weeks" || next.Weekday() != time.Wednesday || next.Format("15:04") != "22:30" ||
+		next.After(time.Now().Add(8*24*time.Hour)) {
+		t.Fatalf("after a restart: %+v %s", v.Restarts, next)
+	}
+}
+
+func TestWindowWaitsForBackup(t *testing.T) {
+	env, m := updatesEnv(t, t.TempDir(), &release.Client{}, "v2026.12.21")
+	h := &updateHostFake{backupState: agentapi.BackupRunning}
+	m.hosts = func() []namedHost { return []namedHost{{"router", true, h}} }
+	m.backupWait = 20 * time.Millisecond
+	env.Updates.state.Ask, env.Updates.state.Approved = true, true
+	m.window(context.Background())
+	if _, v := callUpdates(t, env, "GET", "/api/updates", ""); len(h.restarted) != 0 || !v.Approved || !strings.Contains(v.Last.Error, "backup") {
+		t.Fatalf("restarted %v during a backup: %+v %+v", h.restarted, v, v.Last)
+	}
+	h.backupState = ""
+	m.window(context.Background())
+	if len(h.restarted) != 1 {
+		t.Fatal("not restarted after the backup")
 	}
 }

@@ -68,7 +68,7 @@ It works without preparation too, but then the first day goes to finding compute
 For level 2, the computer must not be possible to reach from the ordinary network, otherwise it is encrypted along with everything else:
 
 - Give it its own switch and its own way out to the internet. Never join it to the ordinary domain, and don't reuse any passwords.
-- Leave it on, or start it at least every other week and leave it on from Saturday evening to Sunday noon. It then installs its updates (Sundays at 05:00) and renews its certificates, which are valid for 90 days.
+- Leave it on, or start it at least every other week and leave it on from Saturday evening to Sunday noon. It then installs its updates (Sundays at 05:00, unless you choose another time on the Updates page) and renews its certificates, which are valid for 90 days.
 - Let the collector in the ordinary network [send its packages](docs/export.md#automatic-collection) to the computer's receiver over the internet. It only works one way: from the ordinary network nothing can be read or changed.
 - Don't move the company's email (the MX records) to it in advance. That is done if something happens.
 

@@ -146,6 +146,20 @@ type PullResult struct {
 	Pending []string `json:"pending,omitempty"`
 	// Error is why some images could not be pulled. The others were.
 	Error string `json:"error,omitempty"`
+	// Images is what was looked at (ADR 0051). Empty from an older host agent.
+	Images []ImageCheck `json:"images,omitempty"`
+}
+
+// ImageCheck is a container image that the host looked for a new version of.
+type ImageCheck struct {
+	// Image is empty for the workloads that run on our own programs without an
+	// image. They get new versions with the release.
+	Image     string   `json:"image,omitempty"`
+	Workloads []string `json:"workloads"`
+	// Changed means that a new version was downloaded, and Error why it could
+	// not be looked for.
+	Changed bool   `json:"changed,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 // PullImages asks the host to look for new versions of its container images

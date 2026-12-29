@@ -44,6 +44,43 @@ function renderSchedule(v) {
   $("next-look").textContent = new Date(v.nextLook) > new Date() ? `Next time: ${when(v.nextLook)}.` : "Next time: within a quarter of an hour.";
 }
 
+// Fills in the restart form once, for the same reason.
+let restartsShown = false;
+function restartDay() {
+  $("restart-day-label").hidden = $("restart-every").value === "day";
+  $("restart-on").textContent = $("restart-every").value === "month" ? "on the first" : "on";
+}
+function renderRestarts(v) {
+  if (!restartsShown) {
+    restartsShown = true;
+    $("restart-every").value = v.restarts.every;
+    $("restart-day").value = v.restarts.day;
+    $("restart-at").value = v.restarts.at;
+    restartDay();
+  }
+  $("next-restart").textContent = `Next time: ${when(v.maintenance)}.`;
+}
+
+const results = { looking: ["", "checking…"], current: ["ok", "Up to date"], new: ["warning", "New version, waits to be installed"], failed: ["failed", "Failed"] };
+
+function renderComponents(v) {
+  const cs = v.components;
+  $("components-card").hidden = !cs.length;
+  const n = (s) => cs.filter((c) => c.state === s).length;
+  const counts = [[n("current"), "up to date"], [n("new"), "with something new"], [n("failed"), "failed"]].filter(([k]) => k).map(([k, s]) => `${k} ${s}`);
+  $("components-summary").textContent = v.looking ? `Checking ${cs.length} components, ${cs.length - n("looking")} done.`
+    : `${cs.length} components checked ${when(v.checked)}: ${counts.join(", ")}.`;
+  $("components").replaceChildren(...cs.map((c) => {
+    let [state, text] = results[c.state];
+    // A security update is already installed; its detail says what is left.
+    if (c.state === "new" && c.detail && c.detail.startsWith("installed")) text = "Installed, the machine waits for a restart";
+    else if (c.detail) text += (c.state === "failed" ? ": " : ", ") + c.detail;
+    return el("tr", {}, el("td", {}, c.name, c.parts ? el("div", { class: "help" }, c.parts.join(", ")) : null),
+      el("td", {}, c.host || (c.name.startsWith("Ubuntu") ? "The conductor" : "All")),
+      el("td", {}, el("span", { class: "verdict lines " + state }, text)));
+  }));
+}
+
 let timer = null;
 let view = null;
 
@@ -100,7 +137,7 @@ function render(v) {
   $("now").hidden = busy || !(something || reboot);
   if ($("now").hidden) $("confirm").hidden = true;
   $("approve").hidden = busy || !something || !v.ask;
-  $("approve").textContent = v.approved ? "Do not install on Sunday" : `Install ${when(v.maintenance)}`;
+  $("approve").textContent = v.approved ? `Do not install ${when(v.maintenance)}` : `Install ${when(v.maintenance)}`;
   $("look").disabled = busy;
 
   $("changes-card").hidden = !v.available;
@@ -110,6 +147,8 @@ function render(v) {
   for (const i of document.querySelectorAll("input[name=when]")) i.checked = (i.value === "ask") === v.ask;
 
   renderSchedule(v);
+  renderRestarts(v);
+  renderComponents(v);
   const self = v.self ? [el("tr", {}, el("td", {}, "The conductor"), el("td", {}, v.version), security(v.self), el("td", {}, v.self.rebootRequired ? "– (waits for a restart)" : "–"))] : [];
   $("hosts").replaceChildren(...self, ...v.hosts.map((h) => el("tr", { class: h.online ? "" : "bad" },
     el("td", {}, h.name), el("td", {}, h.online ? h.version || "–" : "does not answer"),
@@ -167,6 +206,19 @@ $("schedule").addEventListener("submit", async (ev) => {
   }
   await load();
   $("next-look").textContent = "Saved. " + $("next-look").textContent;
+});
+$("restart-every").addEventListener("change", restartDay);
+$("restarts").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("restart-error").textContent = "";
+  try {
+    await call("PUT", "api/updates/restarts", { every: $("restart-every").value, at: $("restart-at").value, day: Number($("restart-day").value) });
+  } catch (e) {
+    $("restart-error").textContent = e.message;
+    return;
+  }
+  await load();
+  $("next-restart").textContent = "Saved. " + $("next-restart").textContent;
 });
 for (const i of document.querySelectorAll("input[name=when]")) {
   i.addEventListener("change", () => act("PUT", "api/updates/choice", { ask: i.value === "ask" }));

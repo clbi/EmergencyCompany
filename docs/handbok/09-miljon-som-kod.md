@@ -80,7 +80,7 @@ The conductor starts the apps and answers at `https://orders.<domain>` with a ce
 
 - **Secrets** are set on the page Apps, never in the file. The file only has their names. An app whose secret has no value is not started.
 - **Private images** need a sign-in to the registry, also on the page Apps. For GitHub: the registry `ghcr.io`, your user name and a personal access token (classic) with the scope `read:packages`.
-- **A new version**: change the tag in `image`. If the tag stays the same (`:latest`), the image is downloaded at night and the app restarts in the maintenance window on Sunday at 05:00; **Update now** does it at once.
+- **A new version**: change the tag in `image`. If the tag stays the same (`:latest`), the image is downloaded at night and the app restarts in the maintenance window (Sundays at 05:00, or the time chosen on the **Updates** page); **Update now** does it at once.
 - **Another host**: set `host`. The data moves along through the backup.
 - **An image that does not run as root** needs `owner`, the user's number, to be allowed to write in `data`.
 - **Sign-in with the company account**, for apps that support OpenID Connect: `signIn: {redirects: [/oauth2/callback]}`, with the path the app's documentation gives. The issuer is `https://id.<domain>`, the client ID `app-<name>`, and the client secret is the secret `<name>.sign-in`, which the conductor makes; give it to the app under `secrets`. The app has to trust the company CA, which it finds in `/etc/ec/ca.crt`.

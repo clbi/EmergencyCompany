@@ -31,7 +31,7 @@ Alerts raised before the update to English keep their Swedish titles in socd.
 | high | **Many failed sign-ins in socd from {src_ip}** | Someone is guessing the password for socd. |
 | high | **A service could not be started on {host}** | See the plan and [Troubleshooting](08-felsokning.md). |
 | high | **SSH brute force against {host} from {src_ip}** / **New local user {user} on {host}** | Should not happen on a host. Investigate as an intrusion. |
-| high | **The restart of {host} in the maintenance window failed** | The machine didn't come back after the restart on Sunday at 05:00, and maintenance was aborted. Check the machine on site; choose the previous entry in the boot menu if the new one doesn't start. |
+| high | **The restart of {host} in the maintenance window failed** | The machine didn't come back after the restart, and maintenance was aborted. Check the machine on site; choose the previous entry in the boot menu if the new one doesn't start. |
 | high | **The update of {workload} on {host} failed** | The service got a new image or version in the maintenance window but didn't start. Read the service's log on the Computers page. |
 | high | **Deviation from company.yaml: {id}** | The environment differs from the file, for example the firewall or the directory changed behind the conductor's back. See the Deviations page and [The environment as code](09-miljon-som-kod.md#deviations). |
 | high | **company.yaml on the USB stick could not be read in** | Fix the file and load it on the Environment page, or answer the plan's questions as usual. |

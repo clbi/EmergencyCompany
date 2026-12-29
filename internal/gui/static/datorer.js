@@ -100,7 +100,7 @@ function updatesFacts(u, maintenance, ask) {
   const old = !since || Date.now() - new Date(since) > 72 * 3600000;
   const out = [el("dt", {}, "Updates"), el("dd", { class: old ? "err" : "" }, "security updates " + (u.lastUpgrade ? when(u.lastUpgrade) : "not installed yet") + (old ? " (too old, see the Updates page)" : ""))];
   if (u.pendingWorkloads && u.pendingWorkloads.length) {
-    const at = maintenance ? new Date(maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
+    const at = maintenance ? new Date(maintenance).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
     out.push(el("dt", {}, "New version"), el("dd", {}, `${u.pendingWorkloads.join(", ")} ${ask ? "wait for your approval on the Updates page" : "restart " + at}`));
   }
   if (u.kernel) {
@@ -112,14 +112,14 @@ function updatesFacts(u, maintenance, ask) {
       (u.rebootRequired && u.kernelInstalled && u.kernelInstalled !== u.kernel ? `, ${u.kernelInstalled} boots at the restart` : "")));
   }
   if (u.rebootRequired) {
-    const at = maintenance ? new Date(maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
+    const at = maintenance ? new Date(maintenance).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
     out.push(el("dt", {}, "Restart"), el("dd", {}, `pending, done ${at}` + (u.rebootPackages && u.rebootPackages.length ? ` (${u.rebootPackages.join(", ")})` : "")));
   }
   return out;
 }
 
 function renderConductor(c) {
-  const at = c.maintenance ? new Date(c.maintenance).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
+  const at = c.maintenance ? new Date(c.maintenance).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
   let release = c.releaseError ? `cannot download: ${c.releaseError}` : (c.checked ? `last checked ${when(c.checked)}` : "not checked yet");
   if (c.available) release = `${c.available} is downloaded and ${c.ask ? "waits for your approval on the Updates page" : "is installed " + at}` + (c.availableKernel ? `, with the kernel ${c.availableKernel}` : "");
   // The log box survives the page's refreshes, so an open log stays open.

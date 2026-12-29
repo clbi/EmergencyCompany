@@ -60,6 +60,10 @@ type updateState struct {
 	Schedule    schedule  `json:"schedule,omitzero"`
 	ScheduleSet time.Time `json:"scheduleSet,omitzero"`
 	Looked      time.Time `json:"looked,omitzero"`
+	// Restarts is when the maintenance window is (ADR 0051).
+	Restarts restartSchedule `json:"restarts,omitzero"`
+	// Components is what the latest look for updates looked at.
+	Components []component `json:"components,omitempty"`
 }
 
 // updater is the Updates page's choices and actions.
@@ -76,6 +80,8 @@ type updater struct {
 	run        *updateRun
 	restarting bool
 	looking    bool
+	// components is what the ongoing look for updates looks at.
+	components *components
 	// notes are why a host's container images could not be looked for.
 	notes map[string]string
 	plan  func() []plan.Status
@@ -111,6 +117,9 @@ func newUpdater(env *Env, maint *maintenance, log *slog.Logger) *updater {
 	}
 	maint.use = &env.Programs.use
 	maint.install = u.installInWindow
+	maint.next = u.nextWindow
+	maint.rescheduled = make(chan struct{}, 1)
+	maint.busy = u.busy
 	maint.progress = u.progress
 	maint.began = func(install bool) { u.begin("", install) }
 	maint.ended = u.end
@@ -148,6 +157,13 @@ func (u *updater) installInWindow() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return !u.state.Ask || u.state.Approved
+}
+
+// nextWindow is the first maintenance window after from.
+func (u *updater) nextWindow(from time.Time) time.Time {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.state.Restarts.orDefault().next(from)
 }
 
 func (u *updater) begin(by string, install bool) {
@@ -198,7 +214,7 @@ func (u *updater) end(err error) {
 	}
 	u.run, u.restarting = nil, false
 	if err == nil && r.By == "" && len(r.Steps) == 0 && len(r.Problems) == 0 {
-		return // a Sunday with nothing to do
+		return // a maintenance window with nothing to do
 	}
 	r.Finished = time.Now()
 	if err != nil {
@@ -268,15 +284,24 @@ func (u *updater) look(ctx context.Context) error {
 func (u *updater) lookNow(ctx context.Context) {
 	u.mu.Lock()
 	u.looking = true
+	hosts := u.env.Hosts.List()
+	names := make([]string, len(hosts))
+	for i, h := range hosts {
+		names[i] = h.Name
+	}
+	cs := newComponents(names, u.upgradeSelf != nil)
+	u.components = cs
 	u.mu.Unlock()
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	notes := map[string]string{}
-	for _, h := range u.env.Hosts.List() {
+	for _, h := range hosts {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			if err := u.pull(ctx, h.Name); err != nil {
+			res, err := u.pull(ctx, h.Name)
+			cs.images(h.Name, res, err)
+			if err != nil {
 				mu.Lock()
 				defer mu.Unlock()
 				notes[h.Name] = err.Error()
@@ -284,7 +309,9 @@ func (u *updater) lookNow(ctx context.Context) {
 		}()
 		go func() {
 			defer wg.Done()
-			if err := u.upgradeHost(ctx, h.Name); err != nil {
+			s, err := u.upgradeHost(ctx, h.Name)
+			cs.security(h.Name, s, err)
+			if err != nil {
 				u.log.Warn("the host could not be asked to install security updates", "host", h.Name, "error", err)
 			}
 		}()
@@ -294,29 +321,33 @@ func (u *updater) lookNow(ctx context.Context) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = u.upgraded(ctx, func(context.Context) (agentapi.UpdateStatus, error) { return u.env.LocalUpdates(), nil })
+			s, err := u.upgraded(ctx, func(context.Context) (agentapi.UpdateStatus, error) { return u.env.LocalUpdates(), nil })
+			cs.security("", s, err)
 		}()
 	}
 	u.env.Programs.check(ctx)
+	available, kernel, _, errText := u.env.Programs.Status()
+	cs.programs(u.env.Programs.current, available, kernel, errText)
 	wg.Wait()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.looking, u.notes = false, notes
+	u.looking, u.notes, u.components = false, notes, nil
+	u.state.Components = cs.list()
 	u.state.Looked = time.Now()
 	u.save()
 }
 
 // upgradeHost has the host install its security updates and waits until it is
 // done. How it went is in the host's own status.
-func (u *updater) upgradeHost(ctx context.Context, host string) error {
+func (u *updater) upgradeHost(ctx context.Context, host string) (agentapi.UpdateStatus, error) {
 	c, err := u.env.Hosts.Client(host)
 	if err != nil {
-		return err
+		return agentapi.UpdateStatus{}, err
 	}
 	sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := c.SecurityUpdates(sctx); err != nil {
-		return err
+		return agentapi.UpdateStatus{}, err
 	}
 	return u.upgraded(ctx, func(ctx context.Context) (agentapi.UpdateStatus, error) {
 		info, err := c.Info(ctx)
@@ -330,26 +361,26 @@ func (u *updater) upgradeHost(ctx context.Context, host string) error {
 // upgraded waits until a machine has installed its security updates, at most as
 // long as the machine itself lets it take. A machine that does not answer for a
 // while may be updating its network.
-func (u *updater) upgraded(ctx context.Context, status func(context.Context) (agentapi.UpdateStatus, error)) error {
+func (u *updater) upgraded(ctx context.Context, status func(context.Context) (agentapi.UpdateStatus, error)) (agentapi.UpdateStatus, error) {
 	ctx, cancel := context.WithTimeout(ctx, osupdate.UpgradeTimeout)
 	defer cancel()
 	for {
 		if err := sleep(ctx, u.poll); err != nil {
-			return err
+			return agentapi.UpdateStatus{}, err
 		}
 		sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		s, err := status(sctx)
 		cancel()
 		if err == nil && !s.Upgrading {
-			return nil
+			return s, nil
 		}
 	}
 }
 
-func (u *updater) pull(ctx context.Context, host string) error {
+func (u *updater) pull(ctx context.Context, host string) (agentapi.PullResult, error) {
 	c, err := u.env.Hosts.Client(host)
 	if err != nil {
-		return err
+		return agentapi.PullResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, pullTimeout)
 	defer cancel()
@@ -357,11 +388,11 @@ func (u *updater) pull(ctx context.Context, host string) error {
 	if err == nil && res.Error != "" {
 		err = errors.New(res.Error)
 	}
-	return err
+	return res, err
 }
 
-// now installs what is new at once, in the background.
-func (u *updater) now(ctx context.Context, by string) error {
+// busy gives an error if a step in the plan or a backup is running.
+func (u *updater) busy(ctx context.Context) error {
 	u.mu.Lock()
 	steps := u.plan
 	u.mu.Unlock()
@@ -372,7 +403,12 @@ func (u *updater) now(ctx context.Context, by string) error {
 			}
 		}
 	}
-	if err := u.backupRunning(ctx); err != nil {
+	return u.backupRunning(ctx)
+}
+
+// now installs what is new at once, in the background.
+func (u *updater) now(ctx context.Context, by string) error {
+	if err := u.busy(ctx); err != nil {
 		return err
 	}
 	if !u.env.Programs.use.TryLock() {
@@ -392,7 +428,7 @@ func (u *updater) now(ctx context.Context, by string) error {
 }
 
 // backupRunning gives an error if a backup is running anywhere: restarting the
-// services would break it. In the maintenance window it has long been done.
+// services would break it.
 func (u *updater) backupRunning(ctx context.Context) error {
 	busy := errors.New("a backup is running; wait until it is done")
 	if b := u.env.backups; b != nil {
@@ -452,9 +488,13 @@ type updatesView struct {
 	Self  *agentapi.UpdateStatus `json:"self,omitempty"`
 	Hosts []updateHost           `json:"hosts"`
 	// Schedule is when to look for updates, and NextLook the next time.
-	Schedule schedule   `json:"schedule"`
-	NextLook time.Time  `json:"nextLook"`
-	Last     *updateRun `json:"last,omitempty"`
+	Schedule schedule  `json:"schedule"`
+	NextLook time.Time `json:"nextLook"`
+	// Restarts is when the maintenance window is.
+	Restarts restartSchedule `json:"restarts"`
+	// Components is what the latest look, or the ongoing one, looked at.
+	Components []component `json:"components"`
+	Last       *updateRun  `json:"last,omitempty"`
 }
 
 func (u *updater) summary() updatesSummary {
@@ -465,7 +505,7 @@ func (u *updater) summary() updatesSummary {
 }
 
 func (u *updater) view(ctx context.Context) updatesView {
-	v := updatesView{updatesSummary: u.summary(), Maintenance: nextMaintenance(time.Now())}
+	v := updatesView{updatesSummary: u.summary(), Maintenance: u.nextWindow(time.Now())}
 	_, v.Kernel, v.Checked, v.Error = u.env.Programs.Status()
 	v.Changes, v.Fetching = u.env.Programs.Changes()
 	if v.Changes == nil {
@@ -482,6 +522,14 @@ func (u *updater) view(ctx context.Context) updatesView {
 	u.mu.Lock()
 	v.Looking = u.looking
 	v.Schedule = u.state.Schedule.orDefault()
+	v.Restarts = u.state.Restarts.orDefault()
+	v.Components = u.state.Components
+	if u.components != nil {
+		v.Components = u.components.list()
+	}
+	if v.Components == nil {
+		v.Components = []component{}
+	}
 	if u.state.Looked.After(v.Checked) {
 		// Before the conductor last started.
 		v.Checked = u.state.Looked
@@ -569,6 +617,27 @@ func (u *updater) api(ctx context.Context, user func(*http.Request) string) http
 		default:
 		}
 		u.log.Info("the schedule for updates changed", "every", s.Every, "at", s.At, "day", s.Day, "user", user(r))
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("PUT /api/updates/restarts", func(w http.ResponseWriter, r *http.Request) {
+		var s restartSchedule
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&s); err != nil {
+			httpjson.Error(w, http.StatusBadRequest, errors.New("invalid request"))
+			return
+		}
+		if err := s.validate(); err != nil {
+			httpjson.Error(w, http.StatusUnprocessableEntity, err)
+			return
+		}
+		u.mu.Lock()
+		u.state.Restarts = s.startingAfter(time.Now())
+		u.save()
+		u.mu.Unlock()
+		select {
+		case u.maint.rescheduled <- struct{}{}:
+		default:
+		}
+		u.log.Info("the maintenance window changed", "every", s.Every, "at", s.At, "day", s.Day, "user", user(r))
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("PUT /api/updates/choice", func(w http.ResponseWriter, r *http.Request) {

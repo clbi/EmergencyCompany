@@ -2,8 +2,8 @@ package main
 
 // The maintenance window (ADR 0021): the security updates are installed every
 // night by unattended-upgrades on the conductor and the hosts. If an update
-// requires a restart, the conductor does it on Sundays at 05.00, one machine
-// at a time: the other hosts first, the router host last among the hosts and
+// requires a restart, the conductor does it in the maintenance window, on
+// Sundays at 05.00 or when the administrator chose (ADR 0051), one machine at a time: the other hosts first, the router host last among the hosts and
 // the conductor very last. No host is restarted while it takes a backup.
 
 import (
@@ -26,8 +26,6 @@ import (
 
 // Times for the maintenance.
 const (
-	maintenanceWeekday = time.Sunday
-	maintenanceHour    = 5
 	// updatesStaleAfter is how long a machine may go without security updates
 	// before the conductor raises an alert.
 	updatesStaleAfter = 72 * time.Hour
@@ -86,6 +84,14 @@ type maintenance struct {
 	// window (ADR 0033). Nil means yes. Without it only the restarts that the
 	// security updates require are done.
 	install func() bool
+	// next is the first maintenance window after a time (ADR 0051), and
+	// rescheduled wakes Run when it has changed. Nil means the default.
+	next        func(time.Time) time.Time
+	rescheduled chan struct{}
+	// busy gives an error while something runs that a restart would break: a
+	// backup or a step in the plan. The window waits for it, at most backupWait.
+	// Nil means never.
+	busy func(context.Context) error
 	// progress is told what happens, for the Updates page: a step, or with
 	// problem something that went wrong without stopping the maintenance. Nil
 	// means nobody listens.
@@ -136,26 +142,23 @@ func newMaintenance(env *Env, log *slog.Logger) *maintenance {
 	}
 }
 
-// nextMaintenance is the next Sunday 05.00 after now.
-func nextMaintenance(now time.Time) time.Time {
-	t := time.Date(now.Year(), now.Month(), now.Day(), maintenanceHour, 0, 0, 0, now.Location())
-	for t.Weekday() != maintenanceWeekday || !t.After(now) {
-		t = t.AddDate(0, 0, 1)
-	}
-	return t
-}
-
-// Run waits for the maintenance window every week and checks every hour that
+// Run waits for each maintenance window and checks every hour that
 // the machines get their security updates.
 func (m *maintenance) Run(ctx context.Context) {
 	check := time.NewTicker(time.Hour)
 	defer check.Stop()
 	for {
-		t := time.NewTimer(time.Until(nextMaintenance(m.now())))
+		next := defaultRestarts.next
+		if m.next != nil {
+			next = m.next
+		}
+		t := time.NewTimer(time.Until(next(m.now())))
 		select {
 		case <-ctx.Done():
 			t.Stop()
 			return
+		case <-m.rescheduled:
+			t.Stop()
 		case <-check.C:
 			t.Stop()
 			m.CheckStale(ctx)
@@ -165,11 +168,22 @@ func (m *maintenance) Run(ctx context.Context) {
 	}
 }
 
-// window is the maintenance on Sundays.
+// window is the maintenance at the chosen time.
 func (m *maintenance) window(ctx context.Context) {
 	if m.use != nil {
 		m.use.Lock()
 		defer m.use.Unlock()
+	}
+	if err := m.waitIdle(ctx); err != nil {
+		m.log.Error("the maintenance was stopped", "error", err)
+		// Nothing was installed, so an approval still holds.
+		if m.began != nil {
+			m.began(false)
+		}
+		if m.ended != nil {
+			m.ended(err)
+		}
+		return
 	}
 	install := m.install == nil || m.install()
 	if m.began != nil {
@@ -181,6 +195,27 @@ func (m *maintenance) window(ctx context.Context) {
 	}
 	if m.ended != nil {
 		m.ended(err)
+	}
+}
+
+// waitIdle waits until nothing runs that a restart would break. The window can
+// be at the same time as the night's backup.
+func (m *maintenance) waitIdle(ctx context.Context) error {
+	if m.busy == nil {
+		return nil
+	}
+	end := m.now().Add(m.backupWait)
+	for {
+		err := m.busy(ctx)
+		if err == nil {
+			return nil
+		}
+		if m.now().After(end) {
+			return fmt.Errorf("nothing was restarted, the next try is in the next maintenance window: %w", err)
+		}
+		if err := sleep(ctx, m.poll); err != nil {
+			return err
+		}
 	}
 }
 
@@ -490,7 +525,7 @@ func (m *maintenance) waitBackup(ctx context.Context, h namedHost) error {
 			return nil
 		}
 		if m.now().After(deadline) {
-			return errors.New("the backup did not finish; the host is restarted next Sunday")
+			return errors.New("the backup did not finish; the host is restarted in the next maintenance window")
 		}
 		if err := sleep(ctx, m.poll); err != nil {
 			return err
