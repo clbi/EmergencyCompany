@@ -5,7 +5,7 @@
 #
 #   installera-karna SOURCE [ROOT]
 #
-# SOURCE is ec-karna-linux-amd64.tar.zst unpacked: karnversion, uki.efi and
+# SOURCE is ec-kernel-linux-amd64.tar.zst unpacked: karnversion, uki.efi and
 # modules/<version>. The modules go in /usr/lib/modules/<version> and the UKI on
 # the ESP as EFI/Linux/<prefix>-<version>+3.efi, with the same prefix as the UKI of
 # the running kernel. systemd-boot then picks the one with the highest version, that is the

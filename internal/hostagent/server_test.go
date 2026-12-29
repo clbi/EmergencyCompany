@@ -1,19 +1,33 @@
 package hostagent
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
+
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/hostbackup"
 	"github.com/clbi/emergencycompany/internal/pki"
+	"github.com/clbi/emergencycompany/internal/programupdate"
+	"github.com/clbi/emergencycompany/internal/release"
 	"github.com/clbi/emergencycompany/internal/runtime"
 )
 
@@ -225,5 +239,62 @@ func TestBackupAPI(t *testing.T) {
 	}
 	if st, _ := c.Backup(ctx); st.State != agentapi.BackupRunning {
 		t.Fatalf("status: %+v", st)
+	}
+}
+
+// TestProgramAndKernelFromTheSameRelease sends a release as the conductor does:
+// the programs first and the kernel in a call of its own. The version file lists
+// both, and the programs must be accepted before the kernel has arrived.
+func TestProgramAndKernelFromTheSameRelease(t *testing.T) {
+	const kver = "6.8.0-94-generic"
+	dir := t.TempDir()
+	pack := func(name string, files map[string]string) (string, release.File) {
+		var b bytes.Buffer
+		zw, _ := zstd.NewWriter(&b)
+		tw := tar.NewWriter(zw)
+		for n, body := range files {
+			_ = tw.WriteHeader(&tar.Header{Name: n, Mode: 0o755, Size: int64(len(body)), Typeflag: tar.TypeReg})
+			_, _ = tw.Write([]byte(body))
+		}
+		_ = tw.Close()
+		_ = zw.Close()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(b.Bytes())
+		return p, release.File{Name: name, Size: int64(b.Len()), SHA256: hex.EncodeToString(sum[:])}
+	}
+	programs, pf := pack(programupdate.Artifact, map[string]string{"vardagent": "v2"})
+	kernel, kf := pack(programupdate.KernelArtifact, map[string]string{programupdate.KernelVersionFile: kver + "\n", "uki.efi": "MZ"})
+	man, _ := json.Marshal(release.Manifest{Version: "v2026.12.28", Files: []release.File{pf, kf}})
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	sig := release.Sign(priv, man)
+
+	script := filepath.Join(dir, "install")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nls \"$1\" >> "+dir+"/log\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	restarted := make(chan struct{})
+	inst := &programupdate.Installer{Current: "v2026.12.27", Key: base64.StdEncoding.EncodeToString(pub), Script: script, KernelScript: script, TempDir: dir}
+	srv := httptest.NewServer(Handler(&fakeRuntime{w: map[string]agentapi.Workload{}}, func() agentapi.HostInfo { return agentapi.HostInfo{} }, nil,
+		WithProgram(inst, filepath.Join(dir, "received"), func() { close(restarted) })))
+	defer srv.Close()
+	c := agentapi.NewClient(srv.URL, nil)
+	ctx := context.Background()
+
+	if res, err := c.InstallProgram(ctx, man, sig, programs); err != nil || res.Version != "v2026.12.28" {
+		t.Fatalf("the programs: %+v %v", res, err)
+	}
+	select {
+	case <-restarted:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the host agent did not restart")
+	}
+	if res, err := c.InstallKernel(ctx, man, sig, kernel); err != nil || res.Kernel != kver {
+		t.Fatalf("the kernel: %+v %v", res, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "log")); string(b) != "vardagent\nkarnversion\nuki.efi\n" {
+		t.Fatalf("installed: %q", b)
 	}
 }
