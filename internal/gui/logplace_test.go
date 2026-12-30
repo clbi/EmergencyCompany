@@ -26,7 +26,7 @@ func TestLogKeepsPlace(t *testing.T) {
 	answer := func(path, body string) {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, body)
+			_, _ = fmt.Fprint(w, body)
 		})
 	}
 	answer("/api/datorer", `{"conductor":{"version":"1"},"candidates":[],"clients":[],"hosts":[
@@ -37,11 +37,11 @@ func TestLogKeepsPlace(t *testing.T) {
 	var n atomic.Int64
 	log := func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"text":"answer %d`, n.Add(1))
+		_, _ = fmt.Fprintf(w, `{"text":"answer %d`, n.Add(1))
 		for i := range 300 {
-			fmt.Fprintf(w, `\nline %d`, i)
+			_, _ = fmt.Fprintf(w, `\nline %d`, i)
 		}
-		fmt.Fprint(w, `"}`)
+		_, _ = fmt.Fprint(w, `"}`)
 	}
 	mux.HandleFunc("GET /api/datorer/dirigent/logg", log)
 	mux.HandleFunc("GET /api/datorer/vardar/{host}/tjanster/{name}/logg", log)
