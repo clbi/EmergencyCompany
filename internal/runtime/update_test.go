@@ -214,3 +214,16 @@ func TestPrivateImage(t *testing.T) {
 		}
 	}
 }
+
+func TestStartAll(t *testing.T) {
+	f := &updPodman{}
+	c := &Containers{Run: f.run}
+	if err := c.StartAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// Only ours, and only those that should always run.
+	want := []string{"start --all --filter restart-policy=always --filter label=" + labelManaged + "=true"}
+	if !reflect.DeepEqual(f.ran, want) {
+		t.Fatalf("%q", f.ran)
+	}
+}

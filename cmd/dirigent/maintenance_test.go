@@ -173,9 +173,15 @@ type staleHost struct {
 	// broken: the new version does not start.
 	broken    bool
 	installed []string
+	// silent is how many calls are not answered while the host agent restarts.
+	silent int
 }
 
 func (h *staleHost) Info(context.Context) (agentapi.HostInfo, error) {
+	if len(h.installed) > 0 && h.silent > 0 {
+		h.silent--
+		return agentapi.HostInfo{}, errors.New("connection refused")
+	}
 	return agentapi.HostInfo{Version: h.version, Updates: &h.s}, nil
 }
 
@@ -233,6 +239,17 @@ func TestMaintenanceInstallsPrograms(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), `msg="update failed" host=vard2 workload=vardagent`) {
 		t.Fatalf("the alert is missing:\n%s", buf)
+	}
+
+	// A host agent that comes back with the previous version is not waited for.
+	v2 = &staleHost{version: "v2026.12.14", broken: true, silent: 2, s: agentapi.UpdateStatus{Apt: true}}
+	m, _ = testMaintenance([]namedHost{{"router", true, v2}}, agentapi.UpdateStatus{Apt: true}, &order)
+	m.program = func() (programupdate.Bundle, *release.Manifest, bool) {
+		return programupdate.Bundle{}, rel, true
+	}
+	m.down, m.up = time.Hour, time.Hour
+	if err := m.RunOnce(context.Background()); err == nil || !strings.Contains(err.Error(), "went back to v2026.12.14") {
+		t.Fatalf("the rollback was not noticed: %v", err)
 	}
 }
 func (h *staleHost) InstallKernel(context.Context, []byte, []byte, string) (agentapi.KernelResult, error) {
