@@ -43,6 +43,13 @@ func TestWindowsStepsInPlan(t *testing.T) {
 			}
 		}
 	}
+	// Installations from before Ubuntu have the step done without having read the answer.
+	if ids["windeploy"].Revision < 1 {
+		t.Error("windeploy is not rerun after an update that adds Ubuntu")
+	}
+	if !ids["windeploy"].Follows {
+		t.Error("Ubuntu cannot be chosen on the Plan page once the plan is done")
+	}
 	addr, err := conductor.PlanAddresses("10.20.0.0/24")
 	if err != nil {
 		t.Fatal(err)

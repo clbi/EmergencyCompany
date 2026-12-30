@@ -47,7 +47,15 @@ type Step struct {
 	// the step is rerun at reconciliation. Answers to questions need not be listed here:
 	// the steps that asked or read a question are rerun when the answer changes.
 	Reads []string
-	Run   func(ctx context.Context, sc *StepContext) error
+	// Revision is raised when a new version of the conductor makes the step do
+	// something that an installation where it is already done also needs, for
+	// example when it starts to read the answer of a new step. The step is then
+	// rerun once there; otherwise a done step stays done after an update.
+	Revision int
+	// Follows means that the step can safely be rerun when it is done, so an
+	// answer that it has read can still be changed on the Plan page.
+	Follows bool
+	Run     func(ctx context.Context, sc *StepContext) error
 }
 
 // Question is a question that a step asks the technician.
@@ -77,6 +85,8 @@ type Status struct {
 	Question  *Question `json:"question,omitempty"`
 	Started   time.Time `json:"started,omitzero"`
 	Finished  time.Time `json:"finished,omitzero"`
+	// Revision is the step's Revision when it last ran.
+	Revision int `json:"revision,omitempty"`
 }
 
 // Event is sent to subscribers when a step changes.
@@ -187,6 +197,12 @@ func New(steps []Step, store Store, log *slog.Logger) (*Engine, error) {
 				cur.Question = nil
 				if cur.State == Running || cur.State == Asking {
 					cur.State = Pending // interrupted; is rerun
+				}
+				if cur.State == Done && cur.Revision < e.byID[id].Revision {
+					cur.State = Pending
+					cur.Message, cur.Error, cur.Progress = "running again after an update of the conductor", "", 0
+					cur.Finished = time.Time{}
+					e.log.Info("step runs again after an update", "step", id, "revision", e.byID[id].Revision)
 				}
 			}
 		}
@@ -355,6 +371,7 @@ func (e *Engine) runStep(ctx context.Context, s *Step, done chan<- string) {
 	default:
 		st.State = Done
 		st.Progress = 1
+		st.Revision = s.Revision
 		sc.Log.Info("step done")
 	}
 	e.changedLocked(s.ID)
@@ -665,8 +682,8 @@ func (e *Engine) title(id string) string {
 
 // affectedLocked gives the steps that must be rerun when the answer to questionID
 // changes: the step that asked the question and the steps that read the answer. The answer cannot
-// be changed if another step has already finished with it, or if any of
-// the steps is working right now.
+// be changed if another step has already finished with it (unless that step
+// has Follows), or if any of the steps is working right now.
 func (e *Engine) affectedLocked(questionID string) ([]string, error) {
 	if _, ok := e.answers[questionID]; !ok {
 		return nil, fmt.Errorf("the question %q is not answered", questionID)
@@ -685,7 +702,7 @@ func (e *Engine) affectedLocked(questionID string) ([]string, error) {
 		if st.State == Running {
 			return ids, fmt.Errorf("the step %q is working right now. Wait until it is done, waiting for an answer or has failed", e.title(id))
 		}
-		if id != a.Step && st.State == Done {
+		if id != a.Step && st.State == Done && !e.byID[id].Follows {
 			used = append(used, e.title(id))
 		}
 	}

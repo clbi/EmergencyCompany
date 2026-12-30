@@ -217,3 +217,45 @@ func TestChangeAnswerBlockedWhileRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The network installation has read the answer and is done. Choosing the system
+// afterwards runs the download first and then the installation.
+func TestChangeAnswerRerunsDoneStepThatFollows(t *testing.T) {
+	var ran []string
+	steps := []Step{
+		{ID: "media", Title: "Media", Run: func(ctx context.Context, sc *StepContext) error {
+			v, err := sc.Ask(ctx, Question{ID: "ubuntu.download", Prompt: "Ubuntu?"})
+			ran = append(ran, "media "+v)
+			return err
+		}},
+		{ID: "deploy", Title: "Deploy", DependsOn: []string{"media"}, Follows: true, Run: func(ctx context.Context, sc *StepContext) error {
+			v, err := sc.Ask(ctx, Question{ID: "ubuntu.download", Prompt: "ubuntu.download"})
+			ran = append(ran, "deploy "+v)
+			return err
+		}},
+	}
+	e, err := New(steps, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &answerer{vals: map[string]string{"ubuntu.download": "skip"}}
+	a.run(t, e)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := e.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if q := e.AnsweredQuestions()[0]; q.Blocked != "" || strings.Join(q.Rerun, ",") != "Media,Deploy" {
+		t.Fatalf("answered: %+v", q)
+	}
+	a.set("ubuntu.download", "yes")
+	if err := e.ChangeAnswer("ubuntu.download"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(ran, ","); got != "media skip,deploy skip,media yes,deploy yes" {
+		t.Fatalf("ran %s", got)
+	}
+}
