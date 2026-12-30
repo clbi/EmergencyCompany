@@ -631,6 +631,7 @@ func (m *maintenance) installProgram(ctx context.Context, h namedHost, b program
 	}
 	m.note("Waiting for the host agent to start with the new version")
 	end := m.now().Add(m.down + m.up)
+	wentDown := false
 	for m.now().Before(end) {
 		if err := sleep(ctx, m.poll); err != nil {
 			return err
@@ -638,6 +639,12 @@ func (m *maintenance) installProgram(ctx context.Context, h namedHost, b program
 		ictx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		info, err := h.C.Info(ictx)
 		cancel()
+		if err != nil {
+			wentDown = true
+		} else if wentDown && info.Version != want {
+			// ec-forra has put the previous version back; waiting longer does not help.
+			return fmt.Errorf("the host agent did not start with version %s and went back to %s", want, info.Version)
+		}
 		if err == nil && info.Version == want {
 			m.log.Info("the host agent runs the new version", "host", h.Name, "version", want)
 			m.finish(nil)
