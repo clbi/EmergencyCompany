@@ -73,6 +73,14 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, rollFil, localCod
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Podman keeps a container's supervisor (conmon) in the service that started
+	// the container when systemd has set INVOCATION_ID. The containers would then
+	// be stopped with the host agent every time it restarts for an update. Without
+	// it each supervisor gets a scope of its own.
+	if err := os.Unsetenv("INVOCATION_ID"); err != nil {
+		return err
+	}
+
 	// A host from before the web application firewall puts the program with the
 	// others when it is updated, and not in the services' root directory (ADR 0035).
 	if err := os.Rename("/usr/local/bin/waf", filepath.Join(serviceRootfs, "waf")); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -101,6 +109,11 @@ func run(listen, stateDir, ctrBinary, serviceRootfs, cccpTool, rollFil, localCod
 		// The images are fetched again every night (ADR 0021).
 		images = &hostagent.ImageUpdater{C: ctrs, Log: log, Hour: 4}
 		go images.Run(ctx)
+		go func() {
+			if err := ctrs.StartAll(ctx); err != nil {
+				log.Warn("cannot start the containers that have stopped", "error", err)
+			}
+		}()
 	}
 	if _, err := exec.LookPath("virsh"); err == nil {
 		rt[agentapi.VM] = &runtime.VMs{}

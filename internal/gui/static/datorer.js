@@ -59,36 +59,23 @@ async function showLog(host, name, box) {
   return fetchLog(`api/datorer/vardar/${encodeURIComponent(host)}/tjanster/${encodeURIComponent(name)}/logg?rader=200`, box);
 }
 
-async function fetchLog(url, box) {
-  box.textContent = "getting the log…";
-  try {
-    const r = await fetch(url);
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || r.statusText);
-    box.textContent = j.text.trim() || "(the log is empty)";
-    box.scrollTop = box.scrollHeight;
-  } catch (e) {
-    box.textContent = "Could not get the log: " + e.message;
-  }
-}
-
 function workloadRow(h, w) {
   const key = h.name + "/" + w.name;
-  const box = el("pre", { class: "log" });
-  const logRow = el("tr", {}, el("td", { colspan: 4 }, box));
-  logRow.hidden = !openLogs.has(key);
+  const open = openLogs.has(key);
   const btn = el("button", { type: "button", onclick: () => {
-    if (openLogs.has(key)) { openLogs.delete(key); logRow.hidden = true; btn.textContent = "Show log"; return; }
-    openLogs.add(key); logRow.hidden = false; btn.textContent = "Hide log"; showLog(h.name, w.name, box);
-  } }, openLogs.has(key) ? "Hide log" : "Show log");
-  if (openLogs.has(key)) showLog(h.name, w.name, box);
+    if (open) { openLogs.delete(key); closeLog(key); } else openLogs.add(key);
+    keepLogPlaces(() => renderHosts(shownHosts));
+  } }, open ? "Hide log" : "Show log");
   const state = w.state === "running" ? "running" : (w.detail || w.state);
   const bad = w.state !== "running" || w.restarts > 0;
   const row = el("tr", { class: bad ? "bad" : "" },
     el("td", {}, w.name), el("td", {}, w.kind === "vm" ? "VM" : "container"),
     el("td", {}, el("span", { class: w.state === "running" ? "live on" : "live off" }, state + (w.restarts ? `, restarted ${w.restarts} time(s)` : ""))),
     el("td", { class: "actions" }, w.kind === "vm" ? null : btn));
-  return [row, logRow];
+  if (!open) return [row];
+  const box = logBox(key);
+  showLog(h.name, w.name, box);
+  return [row, el("tr", {}, el("td", { colspan: 4 }, box))];
 }
 
 // Security updates on the conductor and hosts (ADR 0021).
@@ -122,25 +109,29 @@ function renderConductor(c) {
   const at = c.maintenance ? new Date(c.maintenance).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "in the maintenance window";
   let release = c.releaseError ? `cannot download: ${c.releaseError}` : (c.checked ? `last checked ${when(c.checked)}` : "not checked yet");
   if (c.available) release = `${c.available} is downloaded and ${c.ask ? "waits for your approval on the Updates page" : "is installed " + at}` + (c.availableKernel ? `, with the kernel ${c.availableKernel}` : "");
-  // The log box survives the page's refreshes, so an open log stays open.
-  if (!conductorLog) {
-    conductorLog = el("pre", { class: "log" });
+  // Only the facts are redrawn. The log is left alone in the page, because moving
+  // it would scroll it back to its start.
+  if (!conductorFacts) {
+    conductorFacts = el("dl", { class: "facts" });
+    const conductorLog = el("pre", { class: "log" });
     conductorLog.hidden = true;
     const btn = el("button", { type: "button", onclick: () => {
       conductorLog.hidden = !conductorLog.hidden;
       btn.textContent = conductorLog.hidden ? "Show the conductor's log" : "Hide the conductor's log";
-      if (!conductorLog.hidden) fetchLog("api/datorer/dirigent/logg?rader=300", conductorLog);
+      if (conductorLog.hidden) return;
+      conductorLog.textContent = "getting the log…";
+      conductorLog.dataset.loaded = "";
+      fetchLog("api/datorer/dirigent/logg?rader=300", conductorLog);
     } }, "Show the conductor's log");
-    conductorLogButton = el("p", {}, btn);
+    $("conductor").replaceChildren(conductorFacts, el("p", {}, btn), conductorLog);
   }
-  $("conductor").replaceChildren(el("dl", { class: "facts" },
+  conductorFacts.replaceChildren(
     el("dt", {}, "Version"), el("dd", {}, c.version || "–"),
     el("dt", {}, "New version"), el("dd", { class: c.releaseError && !c.available ? "err" : "" }, release),
-    ...updatesFacts(c.updates, c.maintenance, c.ask)), conductorLogButton, conductorLog);
+    ...updatesFacts(c.updates, c.maintenance, c.ask));
 }
 
-let conductorLog = null;
-let conductorLogButton = null;
+let conductorFacts = null;
 
 // usageFact is a row with a bar for how much of the CPU or memory is in use.
 function usageFact(name, percent, text) {
@@ -167,7 +158,10 @@ let updatesAsk = false;
 // agentVersion is the conductor's version; the client agents are updated to it.
 let agentVersion = "";
 
+let shownHosts = [];
+
 function renderHosts(hosts) {
+  shownHosts = hosts;
   const root = $("hosts");
   root.replaceChildren();
   if (!hosts.length) {
@@ -352,7 +346,7 @@ async function load() {
     updatesAsk = !!(v.conductor && v.conductor.ask);
     agentVersion = v.conductor && v.conductor.version !== "dev" ? v.conductor.version : "";
     if (v.conductor) renderConductor(v.conductor);
-    renderHosts(v.hosts);
+    keepLogPlaces(() => renderHosts(v.hosts));
     renderCandidates(v.candidates);
     renderClients(v.clients, v.clientsNote);
     $("status").className = "conn";

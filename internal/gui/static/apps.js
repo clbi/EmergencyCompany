@@ -108,16 +108,8 @@ function showURL() {
   $("url").textContent = n && $("port").value && view.domain ? `https://${n}.${view.domain}` : "";
 }
 
-async function showLog(a, box) {
-  try {
-    const r = await fetch(`api/datorer/vardar/${encodeURIComponent(a.on)}/tjanster/app-${encodeURIComponent(a.name)}/logg?rader=200`);
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || r.statusText);
-    box.textContent = j.text.trim() || "(the log is empty)";
-    box.scrollTop = box.scrollHeight;
-  } catch (e) {
-    box.textContent = "Could not get the log: " + e.message;
-  }
+function showLog(a, box) {
+  return fetchLog(`api/datorer/vardar/${encodeURIComponent(a.on)}/tjanster/app-${encodeURIComponent(a.name)}/logg?rader=200`, box);
 }
 
 async function act(a, method, path, doing) {
@@ -136,8 +128,8 @@ async function act(a, method, path, doing) {
 }
 
 function appRows(a) {
-  const box = el("pre", { class: "log" });
   const open = openLog === a.name;
+  const box = open ? logBox(a.name) : null;
   if (open) showLog(a, box);
   const dis = busy === a.name ? "" : null;
   const bad = a.state !== "running" || a.restarts > 0 || (a.missing || []).length > 0;
@@ -147,7 +139,7 @@ function appRows(a) {
     el("td", {}, a.on),
     el("td", {}, el("span", { class: a.state === "running" ? "live on" : "live off" }, a.state + (a.restarts ? `, restarted ${a.restarts} time(s)` : "") + ((a.missing || []).length ? `; no value for the secret ${a.missing.join(", ")}` : ""))),
     el("td", { class: "actions" },
-      el("button", { type: "button", onclick: () => { openLog = open ? "" : a.name; render(); } }, open ? "Hide log" : "Show log"),
+      el("button", { type: "button", onclick: () => { closeLog(openLog); openLog = open ? "" : a.name; render(); } }, open ? "Hide log" : "Show log"),
       el("button", { type: "button", disabled: dis, title: "Download the image again and restart the app now", onclick: () => act(a, "POST", "/update", `Downloading ${a.image} and restarting ${a.name}…`) }, "Update now"),
       el("button", { type: "button", onclick: () => { fillForm(a); $("form").scrollIntoView(); $("image").focus(); } }, "Change"),
       removeButton(a, dis)));
@@ -205,7 +197,7 @@ function render() {
   renderWAF(view.waf);
   $("apps").hidden = !view.apps.length;
   $("none").hidden = view.apps.length > 0;
-  $("apps").tBodies[0].replaceChildren(...view.apps.flatMap(appRows));
+  keepLogPlaces(() => $("apps").tBodies[0].replaceChildren(...view.apps.flatMap(appRows)));
   const st = view.step;
   $("step").className = st.state === "failed" ? "err" : "help";
   $("step").style.whiteSpace = "pre-wrap";

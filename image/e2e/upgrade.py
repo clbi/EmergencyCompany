@@ -36,6 +36,8 @@ MNT = f"{W}/disk"
 WORKLOADS = "var/lib/emergencycompany/vardagent/workloads"
 # Workloads with data, by the name they had before ADR 0053. A release after it has only the new.
 RENAMED = {"brandvagg": "firewall", "filserver": "fileserver", "klient": "clientmgmt", "valv": "vault", "backuplager": "backupstore"}
+# The firewall and the backup store keep nothing in their own directories.
+WITH_DATA = {"filserver", "klient", "valv"}
 MARK = "e2e-before-the-update"
 
 
@@ -157,7 +159,7 @@ def main():
     turn_off()
     before = disk(update)
     if swedish:
-        check(set(RENAMED) <= before, f"the services with old names have data: {', '.join(sorted(before))}")
+        check(WITH_DATA <= before, f"the services with old names have data: {', '.join(sorted(before))}")
     e2e.vms["vard1"] = e2e.boots["vard1"]()
     m = e2e.vms["vard1"].expect(r"Code to sign in:\s+(\d{4}) (\d{4})", timeout=600)
     e2e.GUI_CODE = m.group(1) + m.group(2)

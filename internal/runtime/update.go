@@ -141,6 +141,14 @@ func (c *Containers) imageID(ctx context.Context, ref string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// StartAll starts the containers that have stopped, as podman-restart.service
+// does when the machine starts. Every workload should be running, so one that has
+// stopped did so together with the host agent. Containers that run are left alone.
+func (c *Containers) StartAll(ctx context.Context) error {
+	_, err := c.run(ctx, "start", "--all", "--filter", "restart-policy=always", "--filter", "label="+labelManaged+"=true")
+	return err
+}
+
 // Pending gives the workloads that need to be restarted to get a newer
 // image or a newer ec-svc than the one they started with.
 func (c *Containers) Pending(ctx context.Context) ([]string, error) {

@@ -288,6 +288,9 @@ func TestMoveService(t *testing.T) {
 // A service placed on a host that is switched off is not moved: it keeps
 // running where it is and the step says why.
 func TestMoveServiceHostDown(t *testing.T) {
+	old := hostStarts
+	defer func() { hostStarts = old }()
+	hostStarts = 0
 	ctx := context.Background()
 	env, ms, _, _ := miljoEnv(t)
 	reg, err := hosts.Open(t.TempDir())

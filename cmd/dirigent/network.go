@@ -36,10 +36,31 @@ func answer(ctx context.Context, sc *plan.StepContext, id string) (string, error
 	return sc.Ask(ctx, plan.Question{ID: id, Prompt: id})
 }
 
+// hostStarts is how long a step waits for a host that does not answer. When the
+// machines start, the conductor may be up before the host agent, and a step that
+// runs again then (ADR 0053) must not fail and wait for somebody to retry it.
+var hostStarts = 3 * time.Minute
+
 // site gathers answers and the host's details. WAN and LAN are empty before
 // the router step has asked for them.
 func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) (*conductor.Site, error) {
-	return env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts, env.placedHost(ctx, sc.StepID()))
+	host := env.placedHost(ctx, sc.StepID())
+	var s *conductor.Site
+	var other error
+	err := waitFor(ctx, hostStarts, func() error {
+		var err error
+		s, err = env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts, host)
+		if dial := (*net.OpError)(nil); errors.As(err, &dial) && dial.Op == "dial" {
+			sc.Progress(0, "waiting for the host to answer")
+			return err
+		}
+		other = err
+		return nil
+	})
+	if err = errors.Join(err, other); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 // savedSite is site outside the plan, for example for the GUI's pages, with
