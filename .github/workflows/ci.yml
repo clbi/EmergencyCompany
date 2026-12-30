@@ -44,6 +44,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y eapoltest
       - name: Test
         run: go test -race ./...
+      - name: The conductor's pages in a real browser
+        run: |
+          npm install -g playwright@1.49
+          npx -y playwright@1.49 install --with-deps --only-shell chromium
+          NODE_PATH=$(npm root -g) go test -run 'TestLogKeepsPlace' -v ./internal/gui/ | tee /tmp/browser.log
+          grep -q -- '--- PASS: TestLogKeepsPlace' /tmp/browser.log
       - name: Build
         run: make build
       - name: The client agent for Windows
