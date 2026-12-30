@@ -31,8 +31,10 @@ type programUpdates struct {
 
 	mu     sync.Mutex
 	staged *release.Manifest
-	// fetching is the version being fetched right now.
-	fetching string
+	// fetching is the version being fetched right now, and fetched how much of
+	// its fetchSize bytes.
+	fetching           string
+	fetched, fetchSize int64
 	// kernel is the kernel in the fetched release, if it has one.
 	kernel  string
 	checked time.Time
@@ -64,17 +66,17 @@ func (p *programUpdates) load() (*release.Manifest, string) {
 func (p *programUpdates) check(ctx context.Context) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
-	m, err := programupdate.Download(cctx, p.client, p.current, p.dir, func(m *release.Manifest) {
+	m, err := programupdate.Download(cctx, p.client, p.current, p.dir, func(m *release.Manifest, done, size int64) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.fetching = m.Version
+		p.fetching, p.fetched, p.fetchSize = m.Version, done, size
 		// The previous one is removed to make room.
 		p.staged, p.kernel = nil, ""
 	})
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	fetched := p.fetching
-	p.fetching = ""
+	p.fetching, p.fetched, p.fetchSize = "", 0, 0
 	p.checked = time.Now()
 	switch {
 	case errors.Is(err, release.ErrNoKey):
@@ -124,8 +126,8 @@ func (p *programUpdates) Staged() (programupdate.Bundle, *release.Manifest, bool
 }
 
 // Changes is what is new in the fetched release since the conductor's version,
-// newest first, and the version being fetched right now.
-func (p *programUpdates) Changes() (changes []release.Changes, fetching string) {
+// newest first.
+func (p *programUpdates) Changes() (changes []release.Changes) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.staged != nil {
@@ -135,7 +137,14 @@ func (p *programUpdates) Changes() (changes []release.Changes, fetching string) 
 			}
 		}
 	}
-	return changes, p.fetching
+	return changes
+}
+
+// Fetching is the version being fetched right now, if any, and how much of it.
+func (p *programUpdates) Fetching() (version string, done, size int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.fetching, p.fetched, p.fetchSize
 }
 
 // Status is what the Computers page shows: the fetched version and its kernel.

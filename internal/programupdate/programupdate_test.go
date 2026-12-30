@@ -85,7 +85,16 @@ func TestDownloadAndInstall(t *testing.T) {
 	if m, err := Download(ctx, c, "v2026.12.21", dir, nil); err != nil || m != nil {
 		t.Fatalf("the same version should not be fetched: %v %v", m, err)
 	}
-	m, err := Download(ctx, c, "v2026.12.14", dir, nil)
+	var done, size int64 = -1, 0
+	m, err := Download(ctx, c, "v2026.12.14", dir, func(_ *release.Manifest, d, s int64) {
+		if d < done || d > s {
+			t.Errorf("%d of %d bytes after %d", d, s, done)
+		}
+		done, size = d, s
+	})
+	if done != size || size == 0 {
+		t.Errorf("fetched %d of %d bytes", done, size)
+	}
 	if err != nil || m == nil || m.Version != "v2026.12.21" {
 		t.Fatalf("fetch: %+v %v", m, err)
 	}

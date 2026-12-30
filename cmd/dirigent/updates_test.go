@@ -236,8 +236,15 @@ func TestUpdateNow(t *testing.T) {
 	if code, _ := callUpdates(t, env, "POST", "/api/updates/look", ""); code != http.StatusConflict {
 		t.Fatalf("look during an update: %d", code)
 	}
+	// The step is shown while it runs.
+	waitUpdates(t, env, func(v updatesView) bool {
+		return v.Last != nil && len(v.Last.Steps) == 1 && v.Last.Steps[0].State == stepRunning && v.Last.Steps[0].Text == "Restart chat" && v.Last.Progress == 0
+	})
 	close(h.wait)
 	v := waitUpdates(t, env, func(v updatesView) bool { return !v.Running })
+	if s := v.Last.Steps[0]; s.State != stepDone || s.Finished.Before(s.Started) || v.Last.Progress != 1 {
+		t.Fatalf("the step: %+v", s)
+	}
 	if v.Last.By != "anna" || v.Last.Error != "" || len(h.restarted) != 1 {
 		t.Fatalf("done: %+v %v", v.Last, h.restarted)
 	}
@@ -274,6 +281,13 @@ func TestUpdateResultAfterRestart(t *testing.T) {
 		if v.Running || v.Last == nil || v.Last.To != "v2026.12.23" || v.Last.Finished.IsZero() ||
 			(tc.want == "") != (v.Last.Error == "") || !strings.Contains(v.Last.Error, tc.want) {
 			t.Fatalf("started again with %s: %+v", tc.after, v.Last)
+		}
+		state := stepDone
+		if tc.want != "" {
+			state = stepFailed
+		}
+		if s := v.Last.Steps; len(s) != 2 || s[0].State != stepDone || s[1].Text != restartConductor || s[1].State != state {
+			t.Fatalf("steps after a restart with %s: %+v", tc.after, s)
 		}
 	}
 }

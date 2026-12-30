@@ -150,9 +150,10 @@ func fileExists(p string) bool {
 
 // Download fetches the latest release to dir if it is newer than current.
 // It gives nil if there is no newer one. Without a release key in the build
-// it gives release.ErrNoKey. found, if not nil, is called when a newer release
-// has been found and its files are about to be fetched, which takes a while.
-func Download(ctx context.Context, c *release.Client, current, dir string, found func(*release.Manifest)) (*release.Manifest, error) {
+// it gives release.ErrNoKey. progress, if not nil, is called when a newer release
+// has been found and then as its files are fetched, which takes a while: done of
+// size bytes.
+func Download(ctx context.Context, c *release.Client, current, dir string, progress func(m *release.Manifest, done, size int64)) (*release.Manifest, error) {
 	key := c.Key
 	if key == "" {
 		key = release.PublicKey
@@ -197,8 +198,18 @@ func Download(ctx context.Context, c *release.Client, current, dir string, found
 			return have, nil
 		}
 	}
-	if found != nil {
-		found(m)
+	names := []string{Artifact}
+	if _, ok := m.File(KernelArtifact); ok {
+		names = append(names, KernelArtifact)
+	}
+	count := &counter{}
+	for _, name := range names {
+		f, _ := m.File(name)
+		count.size += f.Size
+	}
+	if progress != nil {
+		count.report = func(done, size int64) { progress(m, done, size) }
+		count.report(0, count.size)
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return nil, err
@@ -206,17 +217,13 @@ func Download(ctx context.Context, c *release.Client, current, dir string, found
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	names := []string{Artifact}
-	if _, ok := m.File(KernelArtifact); ok {
-		names = append(names, KernelArtifact)
-	}
 	for _, name := range names {
 		tmp := filepath.Join(dir, name+".ny")
 		f, err := os.Create(tmp)
 		if err != nil {
 			return nil, err
 		}
-		err = c.Fetch(ctx, m, name, f)
+		err = c.Fetch(ctx, m, name, io.MultiWriter(f, count))
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
@@ -235,6 +242,20 @@ func Download(ctx context.Context, c *release.Client, current, dir string, found
 		return nil, err
 	}
 	return m, nil
+}
+
+// counter reports how much has been written to it, of size bytes.
+type counter struct {
+	done, size int64
+	report     func(done, size int64)
+}
+
+func (c *counter) Write(p []byte) (int, error) {
+	c.done += int64(len(p))
+	if c.report != nil {
+		c.report(c.done, c.size)
+	}
+	return len(p), nil
 }
 
 func get(ctx context.Context, hc *http.Client, url string, max int64) ([]byte, error) {
