@@ -211,7 +211,7 @@ func (env *Env) network(ctx context.Context, sc *plan.StepContext) error {
 func withWindows(env *Env, steps []plan.Step) []plan.Step {
 	fileServer := false
 	for _, st := range steps {
-		fileServer = fileServer || st.ID == "filserver"
+		fileServer = fileServer || st.ID == "fileserver"
 	}
 	steps = append(steps, windowsSteps(env, fileServer)...)
 	return append(steps, unixSteps(env, fileServer)...)

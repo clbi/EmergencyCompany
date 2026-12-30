@@ -60,11 +60,11 @@ func TestCompanyDNS(t *testing.T) {
 		cancel() // nothing is sent, so a forwarded question fails at once
 		return env.companyDNS().Answer(ctx, new(mdns.Msg).SetQuestion(name, mdns.TypeA)).Rcode
 	}
-	if r := ask("chatt.contoso.se."); r != mdns.RcodeRefused {
+	if r := ask("chat.contoso.se."); r != mdns.RcodeRefused {
 		t.Fatalf("before the answers: %d", r)
 	}
 	fp.answers[conductor.QDomain], fp.answers[conductor.QSubnet] = "Contoso.se", "10.20.0.0/24"
-	if r := ask("chatt.contoso.se."); r != mdns.RcodeServerFailure {
+	if r := ask("chat.contoso.se."); r != mdns.RcodeServerFailure {
 		t.Fatalf("the company's name is not forwarded: %d", r)
 	}
 	if r := ask("example.com."); r != mdns.RcodeRefused {

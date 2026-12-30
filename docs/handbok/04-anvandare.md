@@ -37,11 +37,11 @@ Do it yourself first: add yourself to `admins`, sign in at `https://id.<domain>`
 
 If someone leaves, disable or remove the account on the **Users** page. They can then no longer sign in through the sign-in service, and a new person who gets the same username does not take over their passkeys. In a service that is already open they can stay signed in for some hours.
 
-Files on the file server are never deleted when a user or group is removed. If a new user or group gets the same name, it starts with an empty folder. The earlier files are then on the file server's host, in `/var/lib/emergencycompany/vardagent/workloads/filserver/data/previous/`, in a folder named `<name>-<number>` (home directories under `hem/`). They can't be opened over the network.
+Files on the file server are never deleted when a user or group is removed. If a new user or group gets the same name, it starts with an empty folder. The earlier files are then on the file server's host, in `/var/lib/emergencycompany/vardagent/workloads/fileserver/data/previous/`, in a folder named `<name>-<number>` (home directories under `hem/`). They can't be opened over the network.
 
 The same goes for email: a new user or group with an earlier one's name or address gets an empty mailbox. The earlier emails remain on the mail server and in its backup, but can't be opened in the webmail. If you remove a user and add a new one with the same username, wait two minutes in between, so that no email to the new user is lost.
 
-The computer or phone must trust the company CA, otherwise the browser shows certificate warnings. The company's managed computers and phones with a phone profile already do. For other devices, open `http://klient.<domain>` (HTTP, not HTTPS) on the device while it is on the company network and follow the steps for iPhone, Android, Windows, Mac or Linux. The page shows the certificate's fingerprint; compare it with the one on the Plan page under *Install the company CA on phones and other devices*.
+The computer or phone must trust the company CA, otherwise the browser shows certificate warnings. The company's managed computers and phones with a phone profile already do. For other devices, open `http://clients.<domain>` (HTTP, not HTTPS) on the device while it is on the company network and follow the steps for iPhone, Android, Windows, Mac or Linux. The page shows the certificate's fingerprint; compare it with the one on the Plan page under *Install the company CA on phones and other devices*.
 
 ### A lost phone or computer
 
@@ -49,7 +49,7 @@ The chat stays signed in for 30 days on each device, also after a new password o
 
 ## The chat
 
-`https://chatt.<domain>` opens in the web browser and needs no setup: everyone in the directory can sign in, and each group has a channel.
+`https://chat.<domain>` opens in the web browser and needs no setup: everyone in the directory can sign in, and each group has a channel.
 
 - On a phone, turn on the VPN if you are outside the office, open the address and add the page to the home screen. On an iPhone this has to be done before notifications can be turned on.
 - The bell at the bottom of the channel list turns on notifications on that device, and has a button that sends a test.
@@ -68,7 +68,7 @@ An environment built before the intranet existed needs the steps Firewall and ro
 
 ## The vault
 
-`https://valv.<domain>` is the staff's place for shared passwords. The conductor adds:
+`https://vault.<domain>` is the staff's place for shared passwords. The conductor adds:
 
 - *RADIUS for the Wi-Fi access points*: the secret for the access points
 

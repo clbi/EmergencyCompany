@@ -52,7 +52,7 @@ func TestParseOldFormat(t *testing.T) {
 		len(f.Clients.Programs) != 1 || f.Clients.Programs[0].DetectKey != `SOFTWARE\Mozilla` {
 		t.Errorf("clients = %+v", f.Clients)
 	}
-	if p := f.Placement(); p["valv"] != "vard1" {
+	if p := f.Placement(); p["vault"] != "vard1" {
 		t.Errorf("placement = %v", p)
 	}
 	// Written back, it has English keys only.
@@ -122,5 +122,22 @@ func TestRepoReadsOldFileName(t *testing.T) {
 	}
 	if d, err := r.Show(ctx, c2); err != nil || !strings.Contains(d, "+company:") {
 		t.Errorf("show: %v\n%s", err, d)
+	}
+}
+
+// Today's format with the services' Swedish names (ADR 0053).
+func TestOldServiceNames(t *testing.T) {
+	f, err := Parse([]byte("version: 2\ncompany: {}\nhosts:\n  - {name: vard1, services: [chatt, filserver, klienthantering, valv]}\nwaf: {apps: {chatt: detect, id: \"off\"}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := f.Placement()
+	for _, n := range []string{"chat", "fileserver", "clientmgmt", "vault"} {
+		if p[n] != "vard1" {
+			t.Errorf("%s is placed on %q", n, p[n])
+		}
+	}
+	if f.WAF.ModeOf("chat") != WAFDetect || f.WAF.ModeOf("id") != WAFOff {
+		t.Errorf("waf = %+v", f.WAF)
 	}
 }

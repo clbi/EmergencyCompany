@@ -83,14 +83,14 @@ func windowsSteps(env *Env, fileServer bool) []plan.Step {
 	return []plan.Step{
 		{ID: "windows", Title: "Windows: join", DependsOn: []string{"m365", "ldap"}, Run: env.windowsJoin},
 		// Samba AD puts its passwords in the vault.
-		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns", "valv"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
+		{ID: "sambaad", Title: "Windows: Samba AD", DependsOn: []string{"windows", "dns", "vault"}, Run: func(ctx context.Context, sc *plan.StepContext) error {
 			return env.sambaStep(ctx, sc, !fileServer)
 		}},
-		{ID: "klienthantering", Title: "Windows: client management", DependsOn: []string{"windows", "pki", "socd", "cccp", "vpn", "chatt"},
+		{ID: "clientmgmt", Title: "Windows: client management", DependsOn: []string{"windows", "pki", "socd", "cccp", "vpn", "chat"},
 			Reads: []string{"clients"}, Run: env.clientMgmtStep},
 		{ID: "windowsmedia", Title: "Windows: installation media", DependsOn: []string{"windows"}, Run: env.mediaStep},
 		{ID: "ubuntumedia", Title: "Ubuntu: installation media", DependsOn: []string{"windows"}, Run: env.ubuntuMediaStep},
-		{ID: "windeploy", Title: "Network installation of computers", DependsOn: []string{"windowsmedia", "ubuntumedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
+		{ID: "windeploy", Title: "Network installation of computers", DependsOn: []string{"windowsmedia", "ubuntumedia", "clientmgmt", "sambaad", "dhcp", "vault"}, Run: env.windeployStep},
 		{ID: "windowsvm", Title: "Windows: virtual computers", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
 	}
 }
@@ -176,9 +176,9 @@ const sambaSyncCert = "sambaad.synk"
 // The file server only fetches NT hashes (ADR 0013).
 func (env *Env) ldapSyncClients() []string {
 	if env.Secrets.value(secretSambaActive) == "" {
-		return []string{"filserver"}
+		return []string{"fileserver"}
 	}
-	return []string{"filserver", sambaSyncCert}
+	return []string{"fileserver", sambaSyncCert}
 }
 
 // ldapListen gives the directory's addresses. Samba AD has 389 and 636 on its
@@ -332,7 +332,7 @@ func (env *Env) clientMgmtStep(ctx context.Context, sc *plan.StepContext) error 
 	if _, err := env.deployService(ctx, sc, s, conductor.Service{
 		Name: conductor.SvcClients, What: "client management", CA: conductor.NoCA,
 		Workload: agentapi.Workload{
-			Name: "klient", Service: "klient", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcPKI, conductor.SvcSOC, conductor.SvcVPN),
+			Name: "clientmgmt", Service: "clientmgmt", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcPKI, conductor.SvcSOC, conductor.SvcVPN),
 			Inbound: &agentapi.Inbound{Ports: agentapi.TCP(80, 443, 7444)},
 			Files: map[string]string{"config.json": conductor.MustJSON(cfg), "foretags-ca.crt": string(caPEM), "admin-ca.crt": env.hostsCAPEM(),
 				"admin.crt": adminCrt, "admin.key": adminKey},
@@ -347,7 +347,7 @@ func (env *Env) clientMgmtStep(ctx context.Context, sc *plan.StepContext) error 
 		sum, err = env.setupScriptSHA256(ctx, s)
 		return err
 	}); err != nil {
-		return withLog(ctx, s.Client, "klient", fmt.Errorf("client management is not responding: %w", err))
+		return withLog(ctx, s.Client, "clientmgmt", fmt.Errorf("client management is not responding: %w", err))
 	}
 	if _, err := env.Secrets.set(secretSetupSHA256, sum); err != nil {
 		return err

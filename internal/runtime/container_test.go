@@ -149,9 +149,9 @@ func TestRunArgs(t *testing.T) {
 
 	// Service in its own image: ec-svc is mounted in and becomes the entrypoint.
 	got = strings.Join(c.runArgs(agentapi.Workload{
-		Name: "filserver", Image: "ghcr.io/x/samba", Service: "filserver", Data: true,
+		Name: "fileserver", Image: "ghcr.io/x/samba", Service: "fileserver", Data: true,
 	}, "h"), " ")
-	if want := "-v /d/filserver/data:/data -v /r/ec-svc:/ec-svc:ro --entrypoint /ec-svc ghcr.io/x/samba filserver"; !strings.HasSuffix(got, want) {
+	if want := "-v /d/fileserver/data:/data -v /r/ec-svc:/ec-svc:ro --entrypoint /ec-svc ghcr.io/x/samba fileserver"; !strings.HasSuffix(got, want) {
 		t.Errorf("\ngot  %s\nwanted it to end with %s", got, want)
 	}
 	if strings.Contains(got, "--rootfs") || strings.Contains(got, "--read-only") {
@@ -162,7 +162,7 @@ func TestRunArgs(t *testing.T) {
 func TestNetworkPortIPAndOwner(t *testing.T) {
 	f := &fakePodman{ctr: map[string]map[string]string{}}
 	c := &Containers{Run: f.run, DataRoot: t.TempDir()}
-	w := agentapi.Workload{Name: "chatt", Image: "mm", Network: "ec", Data: true,
+	w := agentapi.Workload{Name: "chat", Image: "mm", Network: "ec", Data: true,
 		Ports: []agentapi.Port{{HostIP: "10.20.0.5", Host: 443, Container: 8065}}}
 	w.Hosts = map[string]string{"id.exempel.se": "10.20.0.10"}
 	w.Devices = []string{"/dev/net/tun"}
@@ -197,7 +197,7 @@ func TestNetworkPortIPAndOwner(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, p := range []string{"etc", "etc/tls.key", "data"} {
-			st, _ := os.Stat(filepath.Join(c.DataRoot, "chatt", p))
+			st, _ := os.Stat(filepath.Join(c.DataRoot, "chat", p))
 			if st.Sys().(*syscall.Stat_t).Uid != 2000 {
 				t.Errorf("%s is not owned by 2000", p)
 			}
@@ -499,33 +499,75 @@ func TestContainersPurgeData(t *testing.T) {
 	root := t.TempDir()
 	c := &Containers{Run: f.run, DataRoot: root}
 	ctx := context.Background()
-	w := agentapi.Workload{Name: "valv", Kind: agentapi.Container, Image: "ec/valv:1", Data: true}
+	w := agentapi.Workload{Name: "vault", Kind: agentapi.Container, Image: "ec/vault:1", Data: true}
 	if _, err := c.Apply(ctx, w); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, "valv", "data"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "vault", "data"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "valv", "data", "x"), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "vault", "data", "x"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// The data of a workload that exists is not deleted.
-	if err := c.PurgeData(ctx, "valv"); err == nil {
+	if err := c.PurgeData(ctx, "vault"); err == nil {
 		t.Fatal("the data of a running workload was deleted")
 	}
-	if err := c.Remove(ctx, "valv"); err != nil {
+	if err := c.Remove(ctx, "vault"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "valv", "data", "x")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "vault", "data", "x")); err != nil {
 		t.Fatalf("Remove should keep the data: %v", err)
 	}
-	if err := c.PurgeData(ctx, "valv"); err != nil {
+	if err := c.PurgeData(ctx, "vault"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "valv")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "vault")); !os.IsNotExist(err) {
 		t.Fatalf("the data is still there: %v", err)
 	}
 	if err := c.PurgeData(ctx, "../etc"); err == nil {
 		t.Fatal("an invalid name was accepted")
+	}
+}
+
+// A host that ran the vault under its Swedish name keeps the data when the
+// workload gets its new one (ADR 0053).
+func TestTakesOverOldName(t *testing.T) {
+	f := &fakePodman{ctr: map[string]map[string]string{"ec-valv": {"spec": "x", "image": "img", "status": "running"}}}
+	root := t.TempDir()
+	c := &Containers{Run: f.run, DataRoot: root}
+	ctx := context.Background()
+	put := func(dir, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(root, dir, "data"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, dir, "data", "x"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("valv", "secret")
+	w := agentapi.Workload{Name: "vault", Kind: agentapi.Container, Image: "ec/vault:1", Data: true}
+	apply := func(want string) {
+		t.Helper()
+		if _, err := c.Apply(ctx, w); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(filepath.Join(root, "vault", "data", "x")); err != nil || string(b) != want {
+			t.Fatalf("data = %q, %v", b, err)
+		}
+	}
+	apply("secret")
+	if f.ctr["ec-valv"] != nil || f.ctr["ec-vault"] == nil {
+		t.Fatalf("containers: %v", f.ctr)
+	}
+	if _, err := os.Stat(filepath.Join(root, "valv")); !os.IsNotExist(err) {
+		t.Fatalf("the old directory is still there: %v", err)
+	}
+	// Data that is already there is never replaced, nor is the old deleted.
+	put("valv", "old")
+	apply("secret")
+	if b, _ := os.ReadFile(filepath.Join(root, "valv", "data", "x")); string(b) != "old" {
+		t.Fatalf("the old data is gone: %q", b)
 	}
 }

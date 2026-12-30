@@ -217,8 +217,8 @@ func (p Program) key() string {
 // the first paired host. The router's own services (firewall, DNS, NTP, DHCP,
 // the directory, RADIUS and the VPN) and the backup store, which is tied to
 // the backup disks, stay on the router and cannot be listed.
-var MovableServices = []string{"pki", "idp", "valv", "chatt", "socd", "cccp",
-	"filserver", "sambaad", "klienthantering", "windeploy", "intranet", "waf"}
+var MovableServices = []string{"pki", "idp", "vault", "chat", "socd", "cccp",
+	"fileserver", "sambaad", "clientmgmt", "windeploy", "intranet", "waf"}
 
 // Placement gives the host for each service listed under hosts[].services.
 func (f *Description) Placement() map[string]string {

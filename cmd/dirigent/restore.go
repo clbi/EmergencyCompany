@@ -23,6 +23,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hostbackup"
+	"github.com/clbi/emergencycompany/internal/oldnames"
 	"github.com/clbi/emergencycompany/internal/pki"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/backupstore"
@@ -162,7 +163,7 @@ type resticSnapshot struct {
 func (s resticSnapshot) workload() string {
 	for _, t := range s.Tags {
 		if w, ok := strings.CutPrefix(t, "arbetslast:"); ok {
-			return w
+			return oldnames.Workload(w)
 		}
 	}
 	return ""

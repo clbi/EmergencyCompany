@@ -224,7 +224,7 @@ func TestMailTurnedOff(t *testing.T) {
 		}
 		var f firewall.Config
 		var d dns.Config
-		_ = json.Unmarshal([]byte(rt.applied["brandvagg"].Files["config.json"]), &f)
+		_ = json.Unmarshal([]byte(rt.applied["firewall"].Files["config.json"]), &f)
 		_ = json.Unmarshal([]byte(rt.applied["dns"].Files["config.json"]), &d)
 		return f, d
 	}

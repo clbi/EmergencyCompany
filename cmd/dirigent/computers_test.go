@@ -78,8 +78,8 @@ func TestComputersPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := &logRuntime{w: map[string]agentapi.WorkloadStatus{
-		"dns":  {Name: "dns", Kind: agentapi.Container, State: agentapi.Running},
-		"valv": {Name: "valv", Kind: agentapi.Container, State: agentapi.Stopped, Restarts: 3},
+		"dns":   {Name: "dns", Kind: agentapi.Container, State: agentapi.Running},
+		"vault": {Name: "vault", Kind: agentapi.Container, State: agentapi.Stopped, Restarts: 3},
 	}}
 	fakeHost(t, reg, "vard1", rt)
 	// The second host is switched off.
@@ -103,7 +103,7 @@ func TestComputersPage(t *testing.T) {
 	if u := v.Hosts[0].Info.Usage; u == nil || u.CPUPercent != 12.5 || u.MemoryUsedMB != 2048 {
 		t.Fatalf("usage: %+v", u)
 	}
-	if len(v.Hosts[0].Workloads) != 2 || v.Hosts[0].Workloads[1].Name != "valv" || v.Hosts[0].Workloads[1].Restarts != 3 {
+	if len(v.Hosts[0].Workloads) != 2 || v.Hosts[0].Workloads[1].Name != "vault" || v.Hosts[0].Workloads[1].Restarts != 3 {
 		t.Fatalf("services: %+v", v.Hosts[0].Workloads)
 	}
 	if v.Hosts[1].Router || v.Hosts[1].Online || v.Hosts[1].Error == "" {
@@ -114,12 +114,12 @@ func TestComputersPage(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/datorer/vardar/vard1/tjanster/valv/logg?rader=30", nil))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/datorer/vardar/vard1/tjanster/vault/logg?rader=30", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "lacks a domain (30 lines)") {
 		t.Fatalf("logg: %d %s", rec.Code, rec.Body)
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/datorer/vardar/okand/tjanster/valv/logg", nil))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/datorer/vardar/okand/tjanster/vault/logg", nil))
 	if rec.Code != 404 {
 		t.Fatalf("unknown host: %d", rec.Code)
 	}
@@ -131,11 +131,11 @@ func TestDeployFailureShowsLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt := &logRuntime{w: map[string]agentapi.WorkloadStatus{"valv": {Name: "valv", Kind: agentapi.Container, State: agentapi.Stopped}}}
+	rt := &logRuntime{w: map[string]agentapi.WorkloadStatus{"vault": {Name: "vault", Kind: agentapi.Container, State: agentapi.Stopped}}}
 	fakeHost(t, reg, "vard1", rt)
 	c, _ := reg.Client("vard1")
-	err = withLog(context.Background(), c, "valv", errors.New("valv does not start"))
-	if err == nil || !strings.Contains(err.Error(), "valv does not start. Last lines of the log for valv:\nline 1 from valv\nerror: config.json lacks a domain (25 lines)") {
+	err = withLog(context.Background(), c, "vault", errors.New("vault does not start"))
+	if err == nil || !strings.Contains(err.Error(), "vault does not start. Last lines of the log for vault:\nline 1 from vault\nerror: config.json lacks a domain (25 lines)") {
 		t.Fatalf("%v", err)
 	}
 	err = withLog(context.Background(), c, "saknas", errors.New("saknas does not start"))

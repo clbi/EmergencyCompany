@@ -1,6 +1,6 @@
 package clientmgmt
 
-// The start page at http://klient.<domain>: how a user's own phone or computer
+// The start page at http://clients.<domain>: how a user's own phone or computer
 // comes to trust the company CA. It is on HTTP, since the device does not
 // trust the company's certificates yet.
 

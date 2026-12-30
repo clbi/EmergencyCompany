@@ -288,7 +288,7 @@ func (env *Env) deployFirewall(ctx context.Context, sc *plan.StepContext, s *con
 	}
 	sc.Progress(0.3, fmt.Sprintf("starting the firewall: %s to the internet, %s (%s) to the company network", cfg.WAN, cfg.LAN, cfg.LANAddress))
 	if err := env.deploy(ctx, sc, s, agentapi.Workload{
-		Name: "brandvagg", Service: "firewall",
+		Name: "firewall", Service: "firewall",
 		HostNetwork: true, IPForward: true, Capabilities: []string{"NET_ADMIN"},
 		// The router does not accept anything itself; the VPN opens its port.
 		Inbound: &agentapi.Inbound{},
@@ -352,6 +352,9 @@ func (env *Env) deployDNS(ctx context.Context, sc *plan.StepContext, s *conducto
 			at = conductor.SvcWAF
 		}
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(n), Type: "A", Value: s.Svc(at)})
+		if old, ok := conductor.OldNames[n]; ok {
+			cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(old), Type: "A", Value: s.Svc(at)})
+		}
 	}
 	// The conductor is the Git server (ADR 0045).
 	if a, _, err := env.conductorAddr(s); err == nil {
@@ -548,14 +551,14 @@ func certCovers(crt string, names []string) bool {
 	return !slices.ContainsFunc(names, func(n string) bool { return c.VerifyHostname(n) != nil })
 }
 
-// lacksAddress says whether the certificate was issued before the service got
-// one of the addresses in names (ADR 0036).
-func lacksAddress(crt string, names []string) bool {
+// lacksName says whether the certificate was issued before the service got
+// one of the addresses (ADR 0036) or names (ADR 0053).
+func lacksName(crt string, names []string) bool {
 	c, err := pki.DecodeCert([]byte(crt))
 	if err != nil {
 		return false
 	}
-	return slices.ContainsFunc(names, func(n string) bool { return net.ParseIP(n) != nil && c.VerifyHostname(n) != nil })
+	return slices.ContainsFunc(names, func(n string) bool { return c.VerifyHostname(n) != nil })
 }
 
 // storePair saves a certificate and its key.

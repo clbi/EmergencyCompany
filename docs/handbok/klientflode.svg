@@ -6,7 +6,7 @@
 .lane{font-size:13px;font-weight:700;fill:#0b4f8a;letter-spacing:.5px}.lbl{font-size:12px;fill:#555;font-style:italic}</style></defs>
 <rect width="100%" height="100%" fill="#fff"/>
 <text x="30" y="40" class="h">EmergencyCompany – how the computers are installed and connected</text>
-<text x="30" y="64" class="sub">Windows (physical computers and VMs), Mac and Linux. The addresses apply to the default network 10.20.0.0/24. Based on ADR 0008, 0015 and 0016 and the code in internal/services/windeploy, klient and klientagent.</text>
+<text x="30" y="64" class="sub">Windows (physical computers and VMs), Mac and Linux. The addresses apply to the default network 10.20.0.0/24. Based on ADR 0008, 0015 and 0016 and the code in internal/services/windeploy, clientmgmt and clientagent.</text>
 <rect x="30" y="80" width="22" height="14" rx="3" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/><text x="60" y="92" class="s">Happens automatically</text>
 <rect x="220" y="80" width="22" height="14" rx="3" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/><text x="250" y="92" class="s">Done by hand</text>
 <rect x="410" y="80" width="22" height="14" rx="3" fill="#fff" stroke="#8a74c2" stroke-width="1.6" stroke-dasharray="6 4"/><text x="440" y="92" class="s">Only with Entra ID / Mac</text>
@@ -61,7 +61,7 @@
 <path d="M700.0,480 L700.0,710" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <rect x="40" y="830" width="870" height="95" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="52" y="851" class="t">specialize: setup.ps1 from client management</text>
-<text x="52" y="870" class="s">Fetched over HTTP from klient.&lt;domain&gt; (.18) and checked against the SHA-256 in the answer file.</text>
+<text x="52" y="870" class="s">Fetched over HTTP from clients.&lt;domain&gt; (.18) and checked against the SHA-256 in the answer file.</text>
 <text x="52" y="888" class="s">Installs the company CA, fetches ec-klient over HTTPS, checks its SHA-256 and installs it as a Windows service.</text>
 <path d="M475.0,805 L475.0,830" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
 <rect x="40" y="955" width="420.0" height="105" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
@@ -81,7 +81,7 @@
 <text x="450.0" y="945" class="lbl" text-anchor="end">according to the plan's choice</text>
 <rect x="940" y="295" width="420" height="110" rx="9" fill="#f6f6f6" stroke="#777" stroke-width="1.6"/>
 <text x="952" y="316" class="t">Run the command from the conductor</text>
-<text x="952" y="335" class="s">curl -fsSo ec.sh http://klient.&lt;domain&gt;/install.sh</text>
+<text x="952" y="335" class="s">curl -fsSo ec.sh http://clients.&lt;domain&gt;/install.sh</text>
 <text x="952" y="353" class="s">checks SHA-256, then sudo sh ec.sh.</text>
 <text x="952" y="371" class="s">The command is shown in the step Mac and Linux:</text>
 <text x="952" y="389" class="s">connection.</text>
@@ -103,7 +103,7 @@
 <text x="952" y="786" class="t">The environment on the computer</text>
 <text x="952" y="805" class="s">Wi-Fi: EAP-TTLS against radius.&lt;domain&gt;, NetworkManager</text>
 <text x="952" y="823" class="s">asks for the directory's name and password.</text>
-<text x="952" y="841" class="s">File server: bookmarks (Linux) or ~/Filservern (Mac).</text>
+<text x="952" y="841" class="s">File server: bookmarks (Linux) or ~/File server (Mac).</text>
 <text x="952" y="859" class="s">Bookmarks to sign-in, chat, vault and VPN.</text>
 <text x="952" y="877" class="s">Sign-in to the computer uses the local account.</text>
 <path d="M1150.0,405 L1150.0,425" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#ar)"/>
@@ -121,7 +121,7 @@
 <text x="52" y="1226" class="s">client certificate from client management's CA.</text>
 <rect x="490" y="1150" width="420" height="95" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
 <text x="502" y="1171" class="t">Check-in every five minutes</text>
-<text x="502" y="1190" class="s">Mutual TLS against klient.&lt;domain&gt; (.18).</text>
+<text x="502" y="1190" class="s">Mutual TLS against clients.&lt;domain&gt; (.18).</text>
 <text x="502" y="1208" class="s">Reports machine info, installed packages,</text>
 <text x="502" y="1226" class="s">errors and the latest hardening.</text>
 <rect x="940" y="1150" width="420" height="95" rx="9" fill="#fff" stroke="#2f6ea8" stroke-width="1.6"/>
@@ -176,6 +176,6 @@
 <text x="52" y="1620" class="s">1. Signs in: Samba AD account (the initial password handed over in person), the work account in Entra ID, or the local account on Mac and Linux.</text>
 <text x="52" y="1638" class="s">2. Opens https://id.&lt;domain&gt; (.10) and creates their passkey; after that the user signs in to chat, vault, VPN and M365 with it.</text>
 <text x="52" y="1656" class="s">3. Creates their personal VPN connection at https://vpn.&lt;domain&gt; (.13) with a QR code or file for WireGuard.</text>
-<text x="52" y="1674" class="s">4. Reaches the file server \\filer.&lt;domain&gt; (.19): on Windows via the domain, on Linux as a bookmark and on Mac in ~/Filservern.</text>
+<text x="52" y="1674" class="s">4. Reaches the file server \\files.&lt;domain&gt; (.19): on Windows via the domain, on Linux as a bookmark and on Mac in ~/File server.</text>
 <text x="40" y="1720" class="s">Check on the Computers page that each computer checks in, has the socd agent and no errors, according to chapter 6 of the handbook.</text>
 </svg>

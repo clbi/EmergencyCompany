@@ -130,7 +130,7 @@ func (c Config) Links() map[string]string {
 		// hosts' announcements (ADR 0016). On a machine that is also a host,
 		// the host's firewall does that instead (ADR 0023): two tables with
 		// policy drop would stop both the services and the routing.
-		wants("sysinit.target", "ec-brandvagg.service")
+		wants("sysinit.target", "ec-firewall.service")
 	}
 	return links
 }

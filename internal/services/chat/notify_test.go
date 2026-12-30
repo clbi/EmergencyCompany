@@ -281,8 +281,8 @@ func TestOpenPusher(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	a, err := openPusher(st, dir, "https://chatt.contoso.se/oidc/callback", nil)
-	b, err2 := openPusher(st, dir, "https://chatt.contoso.se/oidc/callback", nil)
+	a, err := openPusher(st, dir, "https://chat.contoso.se/oidc/callback", nil)
+	b, err2 := openPusher(st, dir, "https://chat.contoso.se/oidc/callback", nil)
 	if errors.Join(err, err2) != nil || a.key == "" || a.key != b.key {
 		t.Errorf("the key was not kept: %v %v", err, err2)
 	}

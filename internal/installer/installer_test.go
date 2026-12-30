@@ -115,10 +115,10 @@ func TestWriteRoot(t *testing.T) {
 		t.Fatal("the kiosk should only be enabled for the conductor")
 	}
 	d := Config{Role: Conductor, Hostname: "dirigent"}
-	if d.Links()["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"] != "/usr/lib/systemd/system/ec-brandvagg.service" {
+	if d.Links()["etc/systemd/system/sysinit.target.wants/ec-firewall.service"] != "/usr/lib/systemd/system/ec-firewall.service" {
 		t.Fatalf("the firewall was not enabled for the conductor: %v", d.Links())
 	}
-	if _, ok := cfg.Links()["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"]; ok {
+	if _, ok := cfg.Links()["etc/systemd/system/sysinit.target.wants/ec-firewall.service"]; ok {
 		t.Fatal("the conductor's firewall should not be enabled for hosts")
 	}
 	if d.Links()["etc/systemd/system/multi-user.target.wants/ec-kiosk.service"] != "/usr/lib/systemd/system/ec-kiosk.service" {
@@ -156,7 +156,7 @@ func TestDirigentOchVard(t *testing.T) {
 			t.Errorf("%s was not enabled: %v", svc, links)
 		}
 	}
-	if _, ok := links["etc/systemd/system/sysinit.target.wants/ec-brandvagg.service"]; ok {
+	if _, ok := links["etc/systemd/system/sysinit.target.wants/ec-firewall.service"]; ok {
 		t.Fatal("the conductor's firewall would stop the host's services and the routing")
 	}
 }

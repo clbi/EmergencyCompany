@@ -238,7 +238,7 @@ func (ns *networkSettings) subnetFixed(ctx context.Context) string {
 	if ns.env.Secrets != nil && ns.env.Secrets.value(secretSambaActive) != "" {
 		return "The IP network cannot be changed after the Windows domain (Samba AD) has been created, since the domain controller cannot change address. It requires a new installation."
 	}
-	if ns.env.stepDone("klienthantering") {
+	if ns.env.stepDone("clientmgmt") {
 		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		if cs, err := ns.env.clients(cctx); err != nil {
@@ -618,7 +618,7 @@ func (env *Env) networkChanged(ctx context.Context, answers map[string]string) e
 	if env.stepDone("router") && answers[conductor.QSubnet] == "" && answers[conductor.QWAN] == "" {
 		if _, c, err := env.routerHost(); err == nil {
 			rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			if _, err := c.Restart(rctx, "brandvagg"); err != nil && env.Log != nil {
+			if _, err := c.Restart(rctx, "firewall"); err != nil && env.Log != nil {
 				env.Log.Warn("the firewall service could not be restarted", "error", err)
 			}
 			cancel()

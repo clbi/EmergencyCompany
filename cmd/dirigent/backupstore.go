@@ -27,8 +27,8 @@ const backupDiskHostDir = "/run/emergencycompany/backupdisk"
 
 func backupSteps(env *Env) []plan.Step {
 	return []plan.Step{
-		{ID: "backupnyckel", Title: "Backup: recovery key", DependsOn: []string{"valv"}, Run: env.backupKeyStep},
-		{ID: "backuplager", Title: "Backup store", DependsOn: []string{"socd", "backupnyckel"}, Run: env.backupStoreStep},
+		{ID: "backupnyckel", Title: "Backup: recovery key", DependsOn: []string{"vault"}, Run: env.backupKeyStep},
+		{ID: "backupstore", Title: "Backup store", DependsOn: []string{"socd", "backupnyckel"}, Run: env.backupStoreStep},
 	}
 }
 
@@ -72,11 +72,11 @@ func (env *Env) backupStoreStep(ctx context.Context, sc *plan.StepContext) error
 	files["config.json"] = conductor.MustJSON(cfg)
 	sc.Progress(0.2, "starting the backup store on "+ip)
 	w := agentapi.Workload{
-		Name: "backuplager", Service: "backuplager", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
+		Name: "backupstore", Service: "backupstore", HostNetwork: true, Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 		Files:   files,
 		Volumes: []agentapi.Volume{{Host: backupDiskHostDir, Container: backupstore.DiskDir, Propagation: "rslave"}},
 	}
-	if _, err := env.deployService(ctx, sc, s, conductor.Service{Name: conductor.SvcBackup, What: "the backup store", CertName: "backuplager", CA: conductor.CompanyCA, Workload: w}); err != nil {
+	if _, err := env.deployService(ctx, sc, s, conductor.Service{Name: conductor.SvcBackup, What: "the backup store", CertName: "backupstore", CA: conductor.CompanyCA, Workload: w}); err != nil {
 		return err
 	}
 	// Saved (0600, like the secrets) so the backup store can let in hosts paired

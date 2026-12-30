@@ -28,9 +28,9 @@ func TestPickSnapshots(t *testing.T) {
 	}
 	got := pickSnapshots([]resticSnapshot{
 		s("a", "ldap", -24), s("b", "ldap", 0), s("c", "ldap", 24), // c is the night after
-		s("d", "filserver", 1), s("e", "sambaad", 0), s("f", "dirigent", 0),
+		s("d", "fileserver", 1), s("e", "sambaad", 0), s("f", "dirigent", 0),
 	}, at)
-	if len(got) != 3 || got["ldap"] != "b" || got["filserver"] != "d" || got["sambaad"] != "e" {
+	if len(got) != 3 || got["ldap"] != "b" || got["fileserver"] != "d" || got["sambaad"] != "e" {
 		t.Fatalf("%v", got)
 	}
 }
@@ -85,7 +85,7 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	if _, err := localRepo(context.Background(), key, "backup", "--host", "vard1", "--tag", "arbetslast:ldap", ldapData); err != nil {
 		t.Fatal(err)
 	}
-	filData := filepath.Join(tmp, "filserver", "data")
+	filData := filepath.Join(tmp, "fileserver", "data")
 	_ = os.MkdirAll(filData, 0o755)
 	_ = os.WriteFile(filepath.Join(filData, "avtal.pdf"), []byte("avtal"), 0o644)
 	if _, err := localRepo(context.Background(), key, "backup", "--host", "vard1", "--tag", "arbetslast:filserver", filData); err != nil {
@@ -219,8 +219,8 @@ func testRestoreWholeCompany(t *testing.T, cloud bool) {
 	_ = res.Body.Close()
 
 	// When the last service is restored, the copy of the cloud copy is removed.
-	e3, _ := plan.New([]plan.Step{{ID: "filserver", Title: "Filserver", Run: func(ctx context.Context, sc *plan.StepContext) error {
-		return env.restoreBeforeDeploy(ctx, sc, s, agentapi.Workload{Name: "filserver", Data: true})
+	e3, _ := plan.New([]plan.Step{{ID: "fileserver", Title: "Filserver", Run: func(ctx context.Context, sc *plan.StepContext) error {
+		return env.restoreBeforeDeploy(ctx, sc, s, agentapi.Workload{Name: "fileserver", Data: true})
 	}}}, nil, nil)
 	if err := e3.Run(ctx); err != nil {
 		t.Fatal(err)

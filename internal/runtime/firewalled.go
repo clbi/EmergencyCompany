@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/oldnames"
 )
 
 // Firewall is the host's firewall (hostfw), which should know which ports
@@ -26,7 +27,17 @@ func (f Firewalled) Apply(ctx context.Context, w agentapi.Workload) (agentapi.Wo
 	if err := f.FW.Set(ctx, w); err != nil {
 		return agentapi.WorkloadStatus{}, fmt.Errorf("the host firewall: %w", err)
 	}
-	return f.Runtime.Apply(ctx, w)
+	st, err := f.Runtime.Apply(ctx, w)
+	if err != nil {
+		return st, err
+	}
+	// The workload has taken over from the one with its old name (ADR 0053).
+	if old := oldnames.WorkloadBefore(w.Name); old != "" {
+		if err := f.FW.Remove(ctx, old); err != nil {
+			return st, fmt.Errorf("the host firewall: %w", err)
+		}
+	}
+	return st, nil
 }
 
 // Remove implementerar Runtime.

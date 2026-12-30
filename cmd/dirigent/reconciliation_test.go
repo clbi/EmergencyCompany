@@ -273,7 +273,7 @@ func TestSyncPlanDuringReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, w := range []string{"pki", "idp", "valv"} {
+	for _, w := range []string{"pki", "idp", "vault"} {
 		if err := env.updatePlacements(func(p *placements) { p.Deployed[w] = "vard1" }); err != nil {
 			t.Fatal(err)
 		}
@@ -285,7 +285,7 @@ func TestSyncPlanDuringReconciliation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(cur.Hosts[0].Services, ","); got != "idp,pki,valv" || len(cur.DNS.Records) != 1 {
+	if got := strings.Join(cur.Hosts[0].Services, ","); got != "idp,pki,vault" || len(cur.DNS.Records) != 1 {
 		t.Fatalf("services = %s, DNS records = %v", got, cur.DNS.Records)
 	}
 	// Nothing changed: no new commit.

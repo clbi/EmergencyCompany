@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/clbi/emergencycompany/internal/oldnames"
 )
 
 // OldFileName is the company description's name in version 1 of the format,
@@ -108,18 +110,25 @@ func QuestionID(id string) string {
 	return id
 }
 
-// upgrade turns a version 1 file (Swedish keys) into today's format. Other
-// files are returned as they are. Comments are kept.
+// upgrade turns a version 1 file (Swedish keys) and a file with the services'
+// Swedish names (ADR 0053) into today's format. Other files are returned as
+// they are. Comments are kept.
 func upgrade(b []byte) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(b, &doc); err != nil {
 		return nil, fmt.Errorf("%s is not valid YAML: %w", FileName, err)
 	}
-	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode || !isOld(doc.Content[0]) {
+	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
 		return b, nil
 	}
-	renameKeys(doc.Content[0], oldKeys, "")
 	root := doc.Content[0]
+	old := isOld(root)
+	if old {
+		renameKeys(root, oldKeys, "")
+	}
+	if !renameServices(root) && !old {
+		return b, nil
+	}
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		if root.Content[i].Value == "version" {
 			root.Content[i+1].Value = fmt.Sprint(Version)
@@ -132,6 +141,45 @@ func upgrade(b []byte) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), enc.Close()
+}
+
+// renameServices gives the services their new names under hosts[].services and
+// waf.apps. It says whether anything changed.
+func renameServices(root *yaml.Node) bool {
+	changed := false
+	rename := func(n *yaml.Node) {
+		if v := oldnames.Service(n.Value); v != n.Value {
+			n.Value, changed = v, true
+		}
+	}
+	if hosts := child(root, "hosts"); hosts != nil {
+		for _, h := range hosts.Content {
+			if list := child(h, "services"); list != nil {
+				for _, s := range list.Content {
+					rename(s)
+				}
+			}
+		}
+	}
+	if apps := child(child(root, "waf"), "apps"); apps != nil && apps.Kind == yaml.MappingNode {
+		for i := 0; i < len(apps.Content); i += 2 {
+			rename(apps.Content[i])
+		}
+	}
+	return changed
+}
+
+// child is the value of key in the mapping n, or nil.
+func child(n *yaml.Node, key string) *yaml.Node {
+	if n == nil || n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == key {
+			return n.Content[i+1]
+		}
+	}
+	return nil
 }
 
 // isOld is true for a version 1 file: it has version 1 or the Swedish key foretag.

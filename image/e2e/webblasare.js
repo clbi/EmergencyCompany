@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 
 const [domain, user, password, shots, vpnFile, resultFile] = process.argv.slice(2);
-const chat = `https://chatt.${domain}`;
+const chat = `https://chat.${domain}`;
 const result = { checks: [], done: false };
 const secrets = {};
 // The secrets are saved separately, so that the result file can be uploaded.
@@ -43,7 +43,7 @@ async function viaIdp(page) {
 }
 
 async function inChat(page) {
-  await page.waitForURL((u) => u.hostname === `chatt.${domain}` && !/^\/(login|oidc)/.test(u.pathname), { timeout: 60000 });
+  await page.waitForURL((u) => u.hostname === `chat.${domain}` && !/^\/(login|oidc)/.test(u.pathname), { timeout: 60000 });
   await page.waitForSelector('#channels a');
   const state = await page.evaluate(async () => (await fetch('/api/state', { headers: { 'X-Requested-With': 'chat' } })).json());
   return state.me || {};
@@ -80,7 +80,7 @@ async function signedIn(page, url) {
     await page.click('#passkey-register');
     let me = await inChat(page);
     check(me.uid === user, `chat: signed in with password as ${me.uid}`);
-    await shot(page, 'chatt-forsta-inloggning');
+    await shot(page, 'chat-forsta-inloggning');
     const creds = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
     check(creds.credentials.length === 1, `passkey created (${creds.credentials.length} in the authenticator)`);
 
@@ -98,7 +98,7 @@ async function signedIn(page, url) {
     await page.reload();
     await page.locator('#log').getByText(text).waitFor();
     check(true, 'chat: a message is sent and still there after a reload');
-    await shot(page, 'chatt-passkey-inloggning');
+    await shot(page, 'chat-passkey-inloggning');
 
     // 1b. The ready-made apps. Anna is their first administrator.
     for (const name of ['wiki', 'hr']) {
@@ -124,8 +124,8 @@ async function signedIn(page, url) {
     check(/\[Interface\][\s\S]*\[Peer\]/.test(fs.readFileSync(vpnFile, 'utf8')), 'VPN: device added and the configuration downloaded');
 
     // 3. Valvet
-    await signedIn(page, `https://valv.${domain}/`);
-    await shot(page, 'valv-lista');
+    await signedIn(page, `https://vault.${domain}/`);
+    await shot(page, 'vault-list');
     for (const name of ['wifi-radius']) {
       const r = await page.evaluate(async (n) => {
         const res = await fetch(`/api/delat/${n}`);
@@ -158,7 +158,7 @@ async function signedIn(page, url) {
       check(true, 'socd: signed in with the company account');
       // The host and the conductor send logs every ten seconds.
       await page.waitForTimeout(15000);
-      const want = ['dirigent', 'vardagent', 'ec-dns', 'ec-dhcp', 'ec-idp', 'ec-valv', 'ec-radius', 'ec-vpn', 'ec-chat', 'ec-app-demo'];
+      const want = ['dirigent', 'vardagent', 'ec-dns', 'ec-dhcp', 'ec-idp', 'ec-vault', 'ec-radius', 'ec-vpn', 'ec-chat', 'ec-app-demo'];
       for (const app of want) {
         await page.goto(`https://soc.${domain}/search?app=${encodeURIComponent(app)}&since=24h0m0s`);
         const h = await page.locator('.card-head h2').first().textContent().catch(() => '');

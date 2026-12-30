@@ -30,7 +30,7 @@ spec = importlib.util.spec_from_file_location("fas2", os.path.join(os.path.dirna
 fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, bg, step, answer = fas2.W, fas2.sh, fas2.ns, fas2.bg, fas2.step, fas2.answer
-fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "chat", "socd", "cccp", "cccp-db", "intranet"]
+fas2.CONTAINERS += ["pki", "idp", "vault", "radius", "vpn", "chat", "socd", "cccp", "cccp-db", "intranet"]
 SHOTS = os.environ.get("EC_DEMO_SKARMBILDER", f"{W}/bilder")
 
 
@@ -101,8 +101,8 @@ def main():
             sys.exit(out[-3000:])
 
     step("VPN: Anna at a café out on the internet")
-    chat_ip = re.findall(r"Address: ([0-9.]+)", ns("ec-cli", "busybox nslookup chatt.exempel.se"))[-1]
-    chat = f"curl -s -m 5 --cacert {W}/ca.crt --resolve chatt.exempel.se:443:{chat_ip} https://chatt.exempel.se/healthz"
+    chat_ip = re.findall(r"Address: ([0-9.]+)", ns("ec-cli", "busybox nslookup chat.exempel.se"))[-1]
+    chat = f"curl -s -m 5 --cacert {W}/ca.crt --resolve chat.exempel.se:443:{chat_ip} https://chat.exempel.se/healthz"
     r = subprocess.run(f"ip netns exec ec-inet {chat}", shell=True, capture_output=True, text=True)
     print(f"   the chat without VPN: {'REACHED (wrong!)' if r.returncode == 0 else 'not reached'}")
     if r.returncode == 0:
@@ -119,8 +119,8 @@ def main():
     print(f"   the tunnel is up with address {addr}")
     out = ns("ec-inet", chat.replace("-m 5", "-m 15"))
     print(f"   the chat through the VPN answers: {out.strip()}")
-    out = ns("ec-inet", "busybox nslookup chatt.exempel.se 10.20.0.1")
-    print(f"   the company's DNS through the VPN: chatt.exempel.se -> {re.findall(r'Address: ([0-9.]+)', out)[-1]}")
+    out = ns("ec-inet", "busybox nslookup chat.exempel.se 10.20.0.1")
+    print(f"   the company's DNS through the VPN: chat.exempel.se -> {re.findall(r'Address: ([0-9.]+)', out)[-1]}")
     step("socd: logs from all servers")
     time.sleep(15)  # the host and the conductor send every ten seconds
     evs = socd_search()

@@ -26,7 +26,7 @@ func TestIntranetConfig(t *testing.T) {
 	}
 	g := cfg.Guide
 	if cfg.Listen != "10.20.0.22:443" || cfg.OIDC.RedirectURL != "https://intranet.contoso.se/oidc/callback" ||
-		g.Chat != "https://chatt.contoso.se" || g.FileServer != "filer.contoso.se" || g.WiFi != "Contoso" || g.Microsoft365 {
+		g.Chat != "https://chat.contoso.se" || g.FileServer != "files.contoso.se" || g.WiFi != "Contoso" || g.Microsoft365 {
 		t.Fatalf("%+v", cfg)
 	}
 	// The directory knows the account by the hash of the same password.

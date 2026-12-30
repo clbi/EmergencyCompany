@@ -1,11 +1,11 @@
-//go:build filserverintegration
+//go:build fileserverintegration
 
 // The integration test runs real smbd and smbclient as root and rewrites
 // /etc/passwd and /etc/group. Only run it in a container, for example
 // the Samba image (see .github/workflows/samba-image.yml):
 //
-//	go test -c -tags filserverintegration -o filserver.test ./internal/services/filserver
-//	docker run --rm -v $PWD/filserver.test:/t:ro ghcr.io/clbi/emergencycompany/samba /t -test.v
+//	go test -c -tags fileserverintegration -o fileserver.test ./internal/services/fileserver
+//	docker run --rm -v $PWD/fileserver.test:/t:ro ghcr.io/clbi/emergencycompany/samba /t -test.v
 package fileserver
 
 import (

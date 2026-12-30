@@ -1,4 +1,4 @@
-// Package filserver is the company's file server: Samba as a standalone SMB server
+// Package fileserver is the company's file server: Samba as a standalone SMB server
 // with a share per group in the directory, a shared share and
 // home directories. Users, groups and NT hashes are synced from the directory, so
 // the same sign-in works regardless of Windows join (see ADR 0013).
@@ -30,7 +30,7 @@ import (
 )
 
 // Config is the service's configuration. In /etc/ec there are also tls.crt and
-// tls.key (client certificate with the name filserver) and ca.crt (the conductor's
+// tls.key (client certificate with the name fileserver) and ca.crt (the conductor's
 // CA) for the directory.
 type Config struct {
 	// IP is the address the file server listens on.
@@ -69,7 +69,7 @@ func (c *Config) validate() error {
 
 // Service is the file server.
 var Service = svc.Service{
-	Name:        "filserver",
+	Name:        "fileserver",
 	Description: "file server (SMB) with a share per group in the directory",
 	Run:         run,
 }

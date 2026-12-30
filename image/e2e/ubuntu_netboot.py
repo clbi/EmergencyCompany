@@ -37,7 +37,7 @@ KVM = os.access("/dev/kvm", os.W_OK)
 MINUTES = 60 if KVM else 400
 BRIDGE, TAP = "ec-ubu", "ec-ubu0"
 ROUTER, DEPLOY, CLIENTS = "10.20.0.1", "10.20.0.16", "10.20.0.18"
-HOST, LDAP = "klient.exempel.se", "ldap.exempel.se"
+HOST, LDAP = "clients.exempel.se", "ldap.exempel.se"
 MAC = "52:54:00:20:00:51"
 NAT = ["POSTROUTING", "-s", "10.20.0.0/24", "!", "-o", BRIDGE, "-j", "MASQUERADE"]
 FORWARD = [["FORWARD", "-i", BRIDGE, "-j", "ACCEPT"], ["FORWARD", "-o", BRIDGE, "-j", "ACCEPT"]]
@@ -179,8 +179,8 @@ def check_package():
         with open(f"{d}/{path}", "w") as f:
             f.write(content)
         os.chmod(f"{d}/{path}", mode)
-    os.makedirs(f"{W}/klient/data/paket")
-    sh("dpkg-deb", "--root-owner-group", "--build", d, f"{W}/klient/data/paket/ec-check.deb", stdout=subprocess.DEVNULL)
+    os.makedirs(f"{W}/clientmgmt/data/paket")
+    sh("dpkg-deb", "--root-owner-group", "--build", d, f"{W}/clientmgmt/data/paket/ec-check.deb", stdout=subprocess.DEVNULL)
 
 
 def put(name, ip, port, path, body):
@@ -194,7 +194,7 @@ def put(name, ip, port, path, body):
 def result():
     """What is still missing, or nothing when everything works."""
     missing = []
-    store = f"{W}/klient/data/klienter.json"
+    store = f"{W}/clientmgmt/data/klienter.json"
     clients = json.loads(read(store))["clients"] if os.path.exists(store) else None
     if not clients or clients[0]["hostname"] != "PC-0001":
         return ["the first check-in"]
@@ -262,7 +262,7 @@ def main():
     service("windeploy", {"ip": DEPLOY, "ipxeDir": "/usr/lib/ipxe", "ubuntuDir": media, "unattend": {},
                           "ubuntu": {"clientsURL": f"https://{HOST}", "companyCA": pki["ca.crt"]}},
             {"share-password": "Dela_losen-1", "ubuntu-password": "Admin-losen-1"})
-    service("klient", {"url": f"https://{HOST}", "ip": CLIENTS, "token": "token-1", "unixDir": f"{W}/klienter",
+    service("clientmgmt", {"url": f"https://{HOST}", "ip": CLIENTS, "token": "token-1", "unixDir": f"{W}/klienter",
                        "policy": {"updates": {"automatic": True, "hour": 3}, "checkinMinutes": 1, "ubuntuApps": APPS,
                                   "packages": [{"name": "ec-check.deb", "platform": "linux", "detectFile": "/usr/sbin/ec-check"}]}},
             {"tls.crt": pki["tls.crt"], "tls.key": pki["tls.key"], "foretags-ca.crt": pki["ca.crt"], "admin-ca.crt": pki["ca.crt"]})
@@ -321,7 +321,7 @@ def main():
             shot = time.time()
             screenshot(f"screen-{int(shot - begin) // 60:03d}")
         time.sleep(5)
-    store = f"{W}/klient/data/klienter.json"
+    store = f"{W}/clientmgmt/data/klienter.json"
     print(read(store) if os.path.exists(store) else "no computer has checked in")
     sys.exit(f"after {MINUTES} minutes this is missing: {', '.join(missing)}; got as far as: {', '.join(seen) or 'nothing'}")
 

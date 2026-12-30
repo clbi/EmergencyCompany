@@ -20,6 +20,7 @@ import (
 	"syscall"
 
 	"github.com/clbi/emergencycompany/internal/logging"
+	"github.com/clbi/emergencycompany/internal/oldnames"
 	"github.com/clbi/emergencycompany/internal/version"
 )
 
@@ -81,7 +82,9 @@ func run(args []string, services []Service, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, version.Version)
 		return 0
 	}
-	s, ok := byName[args[0]]
+	// A container from before the services got English names (ADR 0053) starts
+	// with the old name until the conductor has deployed it again.
+	s, ok := byName[oldnames.Workload(args[0])]
 	if !ok {
 		_, _ = fmt.Fprintf(stderr, "unknown service %q\n", args[0])
 		usage(stderr, services)

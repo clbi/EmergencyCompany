@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
@@ -99,4 +100,17 @@ func (restartRuntime) Restart(_ context.Context, n string) (agentapi.WorkloadSta
 
 func (restartRuntime) Update(_ context.Context, n string) (agentapi.WorkloadStatus, error) {
 	return agentapi.WorkloadStatus{Name: n + " updated"}, nil
+}
+
+// The ports of the workload with the old name are closed when the one with the
+// new name has taken over (ADR 0053).
+func TestFirewalledOldName(t *testing.T) {
+	var calls []string
+	f := Firewalled{Runtime: stubRuntime{calls: &calls}, FW: stubFW{calls: &calls}}
+	if _, err := f.Apply(context.Background(), agentapi.Workload{Name: "vault"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(calls, ", "); got != "open vault, apply vault, close valv" {
+		t.Fatal(got)
+	}
 }

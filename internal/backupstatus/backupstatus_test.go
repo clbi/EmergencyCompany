@@ -101,13 +101,13 @@ func TestDisk(t *testing.T) {
 func TestUnusual(t *testing.T) {
 	st, c, buf := open(t)
 	for i := range 6 {
-		_ = st.RecordBackup(Backup{Host: "vard1", Workload: "filserver", OK: true, Files: int64(300 + i*10)})
+		_ = st.RecordBackup(Backup{Host: "vard1", Workload: "fileserver", OK: true, Files: int64(300 + i*10)})
 		c.t = c.t.Add(24 * time.Hour)
 	}
 	if buf.Len() != 0 {
 		t.Fatalf("alert for ordinary backups: %s", buf)
 	}
-	_ = st.RecordBackup(Backup{Host: "vard1", Workload: "filserver", OK: true, Files: 40000})
+	_ = st.RecordBackup(Backup{Host: "vard1", Workload: "fileserver", OK: true, Files: 40000})
 	if !strings.Contains(buf.String(), "unusually many changed files in backup") || !strings.Contains(buf.String(), "files_changed=40000") {
 		t.Fatalf("no alert: %s", buf)
 	}

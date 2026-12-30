@@ -20,15 +20,15 @@ Go through the list from an ordinary computer connected to the new switch, not f
 ## Sign-in and services
 
 - [ ] You can sign in at `https://id.<domain>` with an initial password and create a passkey.
-- [ ] `https://chatt.<domain>`: sign-in with passkey works. Each group you are in has a channel, and a message shows up right away for someone else in it.
-- [ ] A computer with the client agent has got the shortcut *Chat* within a few minutes: on the desktop and in the Start menu on Windows, in Applications on a Mac. It opens `https://chatt.<domain>`. On Linux the chat is among the bookmarks in the browser.
+- [ ] `https://chat.<domain>`: sign-in with passkey works. Each group you are in has a channel, and a message shows up right away for someone else in it.
+- [ ] A computer with the client agent has got the shortcut *Chat* within a few minutes: on the desktop and in the Start menu on Windows, in Applications on a Mac. It opens `https://chat.<domain>`. On Linux the chat is among the bookmarks in the browser.
 - [ ] `https://intranet.<domain>`: an ordinary user can sign in, the contact list has phone numbers and roles, and a name in the Chat column opens a chat with that person. The published crisis documents are under Documents and can be opened.
-- [ ] `https://valv.<domain>`: the entry for RADIUS exists, and a member of `admins` sees *The services' passwords*.
+- [ ] `https://vault.<domain>`: the entry for RADIUS exists, and a member of `admins` sees *The services' passwords*.
 - [ ] The **Computers** page in the conductor: all hosts answer and no services are red. The bars for CPU and memory on each host show the load right now and turn red at 90 %; a host that stays there needs fewer services or more memory.
 - [ ] Wi-Fi: a phone connects with username and password (EAP-TTLS, PAP).
-- [ ] A phone profile emailed from the Users page installs on a phone, which then reaches `https://chatt.<domain>` over 4G with the VPN on.
-- [ ] `https://vpn.<domain>`: a phone adds a device, scans the QR code and reaches `https://chatt.<domain>` over 4G.
-- [ ] `\\filer.<domain>\gemensam` and `\\filer.<domain>\hem` open with username and password from the directory.
+- [ ] A phone profile emailed from the Users page installs on a phone, which then reaches `https://chat.<domain>` over 4G with the VPN on.
+- [ ] `https://vpn.<domain>`: a phone adds a device, scans the QR code and reaches `https://chat.<domain>` over 4G.
+- [ ] `\\files.<domain>\gemensam` and `\\files.<domain>\hem` open with username and password from the directory.
 - [ ] `https://soc.<domain>`: a member of `admins` can sign in with their passkey, and there are logs from the conductor, the host and the services.
 
 ## Windows (if chosen)
@@ -37,7 +37,7 @@ Go through the list from an ordinary computer connected to the new switch, not f
 - [ ] The computer is shown with logs in socd.
 - [ ] The computer has a time in the column *Hardened* on the Computers page and no hardening error. Hardening runs once a day and after every new version ([ADR 0016](../adr/0016-hardning.md)). Mac and Linux computers are checked the same way.
 - [ ] The Windows computer shows *encrypted* or *encrypting* under BitLocker. The password for the local administrator account `ec-admin` and the BitLocker key are shown with *Show* on the same row; the built-in administrator is disabled.
-- [ ] On the Computers page the column *VPN* says *at the office* for a computer on the office network. If it is taken home (or connected to a mobile hotspot) it says *up* with an address within a minute or so, and `https://chatt.<domain>` can be opened.
+- [ ] On the Computers page the column *VPN* says *at the office* for a computer on the office network. If it is taken home (or connected to a mobile hotspot) it says *up* with an address within a minute or so, and `https://chat.<domain>` can be opened.
 
 ## Ubuntu (if chosen)
 

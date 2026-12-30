@@ -54,7 +54,7 @@ func TestServiceAddressOrder(t *testing.T) {
 		}
 	}
 	s := &Site{Domain: "contoso.se", Addr: p}
-	if s.Name(SvcVault) != "valv.contoso.se" || s.Issuer() != "https://id.contoso.se" || s.Realm() != "ad.contoso.se" ||
+	if s.Name(SvcVault) != "vault.contoso.se" || s.Issuer() != "https://id.contoso.se" || s.Realm() != "ad.contoso.se" ||
 		s.Hosts(SvcID)["id.contoso.se"] != "10.20.0.10" {
 		t.Fatalf("%s %s %s %v", s.Name(SvcVault), s.Issuer(), s.Realm(), s.Hosts(SvcID))
 	}

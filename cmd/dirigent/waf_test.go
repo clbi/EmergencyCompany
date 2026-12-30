@@ -118,7 +118,7 @@ func TestWAFStep(t *testing.T) {
 	if s, _ := vard1.workload("socd"); fileOf[socd.Config](t, vard1, "socd").WAF != "https://waf.contoso.se:9180" || s.Files["waf-token"] != w.Files["token"] || s.Hosts["waf.contoso.se"] != "10.20.0.24" {
 		t.Fatalf("socd: %+v", s)
 	}
-	for name, want := range map[string]string{"id": "10.20.0.24", "chatt": "10.20.0.24", "wiki": "10.20.0.24", "waf": "10.20.0.24", "soc": "10.20.0.15"} {
+	for name, want := range map[string]string{"id": "10.20.0.24", "chat": "10.20.0.24", "wiki": "10.20.0.24", "waf": "10.20.0.24", "soc": "10.20.0.15"} {
 		if got := addressOf(t, vard1, name); got != want {
 			t.Errorf("%s is at %s, want %s", name, got, want)
 		}
@@ -187,7 +187,7 @@ func TestWAFAPI(t *testing.T) {
 	for _, c := range []struct {
 		path, mode string
 		want       int
-	}{{"", "detect", 200}, {"/wiki", "off", 200}, {"/wiki", "maybe", 422}, {"/nothere", "off", 422}, {"/chatt", "block", 200}, {"/chatt", "", 200}} {
+	}{{"", "detect", 200}, {"/wiki", "off", 200}, {"/wiki", "maybe", 422}, {"/nothere", "off", 422}, {"/chat", "block", 200}, {"/chat", "", 200}} {
 		if got := put(c.path, c.mode); (got < 300) != (c.want < 300) || got >= 300 && got != c.want {
 			t.Errorf("%s %s: %d, want %d", c.path, c.mode, got, c.want)
 		}
@@ -197,7 +197,7 @@ func TestWAFAPI(t *testing.T) {
 	for _, a := range v.Apps {
 		modes[a.Name] = a
 	}
-	if v.Mode != "detect" || modes["wiki"].Mode != "off" || modes["chatt"].Choice != "" || modes["chatt"].Mode != "detect" || modes["mqtt"].Direct == "" {
+	if v.Mode != "detect" || modes["wiki"].Mode != "off" || modes["chat"].Choice != "" || modes["chat"].Mode != "detect" || modes["mqtt"].Direct == "" {
 		t.Fatalf("%+v", v)
 	}
 }

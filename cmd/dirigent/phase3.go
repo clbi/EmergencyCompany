@@ -57,15 +57,15 @@ func phase3Steps(env *Env) []plan.Step {
 	return []plan.Step{
 		{ID: "pki", Title: "Company certificates (PKI)", DependsOn: []string{"dns"}, Run: env.pkiStep},
 		{ID: "idp", Title: "Sign-in service with passkeys", DependsOn: []string{"pki", "ldap"}, Reads: []string{"signIn"}, Run: env.idpStep},
-		{ID: "valv", Title: "Secrets vault", DependsOn: []string{"idp"}, Run: env.vaultStep},
-		{ID: "radius", Title: "Wi-Fi sign-in (RADIUS)", DependsOn: []string{"valv"}, Run: env.radiusStep},
+		{ID: "vault", Title: "Secrets vault", DependsOn: []string{"idp"}, Run: env.vaultStep},
+		{ID: "radius", Title: "Wi-Fi sign-in (RADIUS)", DependsOn: []string{"vault"}, Run: env.radiusStep},
 		{ID: "vpn", Title: "VPN (WireGuard)", DependsOn: []string{"idp"}, Run: env.vpnStep},
-		{ID: "chatt", Title: "Chat", DependsOn: []string{"idp"}, Run: env.chatStep},
-		{ID: "socd", Title: "Logging and alerts (socd)", DependsOn: []string{"valv"}, Run: env.socdStep},
-		{ID: "cccp", Title: "Compliance and vulnerabilities (CCCP)", DependsOn: []string{"valv"}, Run: env.cccpCap().Step},
+		{ID: "chat", Title: "Chat", DependsOn: []string{"idp"}, Run: env.chatStep},
+		{ID: "socd", Title: "Logging and alerts (socd)", DependsOn: []string{"vault"}, Run: env.socdStep},
+		{ID: "cccp", Title: "Compliance and vulnerabilities (CCCP)", DependsOn: []string{"vault"}, Run: env.cccpCap().Step},
 		{ID: "git", Title: "Git server for the environment repo", DependsOn: []string{"idp"}, Run: env.gitStep},
-		{ID: "intranet", Title: "Intranet with contact list", DependsOn: []string{"idp", "chatt", "vpn", "filserver", "m365val", "mailchoice"}, Run: env.intranetStep},
-		{ID: "fas3klar", Title: "Sign-in and services are ready", DependsOn: []string{"klart", "radius", "vpn", "chatt", "socd", "cccp"}, Run: env.phase3Summary},
+		{ID: "intranet", Title: "Intranet with contact list", DependsOn: []string{"idp", "chat", "vpn", "fileserver", "m365val", "mailchoice"}, Run: env.intranetStep},
+		{ID: "fas3klar", Title: "Sign-in and services are ready", DependsOn: []string{"klart", "radius", "vpn", "chat", "socd", "cccp"}, Run: env.phase3Summary},
 	}
 }
 
@@ -116,7 +116,7 @@ func (env *Env) companyClientCert(ctx context.Context, s *conductor.Site, name, 
 }
 
 func (env *Env) signCompany(ctx context.Context, s *conductor.Site, name, clientName string, names ...string) (string, string, error) {
-	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" && !lacksAddress(c, names) {
+	if c, k := env.Secrets.value(name+".crt"), env.Secrets.value(name+".key"); c != "" && k != "" && !lacksName(c, names) {
 		return c, k, nil
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -289,7 +289,7 @@ func (env *Env) deployIDP(ctx context.Context, sc *plan.StepContext, s *conducto
 		groups    []string
 	}{
 		{"dirigent", "the conductor", dirigentRedirects, []string{conductor.AdminGroup}},
-		{"valv", "the vault", []string{"https://" + s.Name(conductor.SvcVault) + "/oidc/callback"}, nil},
+		{"vault", "the vault", []string{"https://" + s.Name(conductor.SvcVault) + "/oidc/callback"}, nil},
 		{"vpn", "VPN", []string{"https://" + s.Name(conductor.SvcVPN) + "/oidc/callback"}, nil},
 		{"chat", "the chat", []string{"https://" + s.Name(conductor.SvcChat) + "/oidc/callback"}, nil},
 		{"cccp", "CCCP (compliance and vulnerabilities)", []string{cccp.Redirect(s)}, []string{conductor.AdminGroup}},
@@ -406,7 +406,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	if err != nil {
 		return err
 	}
-	sec, err := env.clientSecret("valv")
+	sec, err := env.clientSecret("vault")
 	if err != nil {
 		return err
 	}
@@ -414,7 +414,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	cfg := vault.Config{
 		Listen: net.JoinHostPort(s.Svc(conductor.SvcVault), "443"),
 		Access: []vault.Access{{CN: clientCN(cn), Prefixes: []string{""}, Write: true}},
-		OIDC: &oidcclient.Config{Issuer: s.Issuer(), ClientID: "valv", ClientSecret: sec,
+		OIDC: &oidcclient.Config{Issuer: s.Issuer(), ClientID: "vault", ClientSecret: sec,
 			RedirectURL: "https://" + s.Name(conductor.SvcVault) + "/oidc/callback", Scopes: []string{"profile", "groups"}},
 		// The administrators need the services' passwords (the Windows local
 		// administrator, the Samba AD Administrator) and see them on the page.
@@ -424,7 +424,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	if _, err := env.deployService(ctx, sc, s, conductor.Service{
 		Name: conductor.SvcVault, What: "the vault", CA: conductor.CompanyCA,
 		Workload: agentapi.Workload{
-			Name: "valv", Service: "vault", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
+			Name: "vault", Service: "vault", HostNetwork: true, Data: true, Hosts: s.Hosts(conductor.SvcID),
 			Inbound: &agentapi.Inbound{Ports: agentapi.TCP(443)},
 			Files:   map[string]string{"config.json": conductor.MustJSON(cfg), "vault.key": vkey, "admin-ca.crt": env.hostsCAPEM()},
 		},
@@ -437,7 +437,7 @@ func (env *Env) vaultStep(ctx context.Context, sc *plan.StepContext) error {
 	if err := waitFor(ctx, time.Minute, func() error {
 		return env.vaultPut(ctx, s, "tjanster/dirigent/kontroll", vault.Entry{Value: "ok"})
 	}); err != nil {
-		return withLog(ctx, s.Client, "valv", fmt.Errorf("the vault is not responding: %w", err))
+		return withLog(ctx, s.Client, "vault", fmt.Errorf("the vault is not responding: %w", err))
 	}
 	for _, n := range env.Secrets.names() {
 		if n == "valv.nyckel" || strings.HasSuffix(n, ".key") || strings.HasSuffix(n, ".crt") || strings.HasSuffix(n, ".hash") {

@@ -68,7 +68,7 @@ func TestInternetPage(t *testing.T) {
 	}
 
 	rt := &logRuntime{w: map[string]agentapi.WorkloadStatus{
-		"brandvagg": {Name: "brandvagg", State: agentapi.Running}, "dns": {Name: "dns", State: agentapi.Running}}}
+		"firewall": {Name: "firewall", State: agentapi.Running}, "dns": {Name: "dns", State: agentapi.Running}}}
 	state := agentapi.CheckOK
 	tested := ""
 	// Hosts in tests have no address, so the LAN card is known from the answer.
@@ -134,7 +134,7 @@ func TestInternetPage(t *testing.T) {
 	if r := test("enp3s0"); r["router"].State != agentapi.CheckSkipped || r["company-dns"].State != agentapi.CheckSkipped {
 		t.Fatalf("%+v", r)
 	}
-	rt.w["brandvagg"] = agentapi.WorkloadStatus{Name: "brandvagg", State: agentapi.Stopped}
+	rt.w["firewall"] = agentapi.WorkloadStatus{Name: "firewall", State: agentapi.Stopped}
 	if r := test("enp3s0"); r["router"].State != agentapi.CheckFailed || !strings.Contains(r["router"].Detail, "stopped") {
 		t.Fatalf("%+v", r)
 	}

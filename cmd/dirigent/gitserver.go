@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	// gitPort is open in the conductor's firewall: brandvagg-dirigent.nft and
+	// gitPort is open in the conductor's firewall: firewall-conductor.nft and
 	// hostfw.ConductorPorts.
 	gitPort = "8443"
 	gitRepo = "company.git"

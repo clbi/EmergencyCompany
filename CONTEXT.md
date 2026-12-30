@@ -4,7 +4,7 @@ A bootable USB stick that rebuilds the critical IT of a company hit by ransomwar
 
 ## Glossary
 
-Everything is in English from now on (Claes, 2026-12-21). Everything shown to people (the GUI, the installer, logs, alerts and documentation) uses the English terms, and new code identifiers, packages and file names use them too. Older code uses the Swedish terms, so each entry gives the Swedish term in brackets. Identifiers that are stored or exchanged (question IDs, step IDs, JSON and YAML fields, vault paths, existing file names) keep their Swedish names so that saved answers and environment repos keep working; don't rename them.
+Everything is in English from now on (Claes, 2026-12-21). Everything shown to people (the GUI, the installer, logs, alerts and documentation) uses the English terms, and new code identifiers, packages and file names use them too. Older code uses the Swedish terms, so each entry gives the Swedish term in brackets. Identifiers that are stored or exchanged (question IDs, step IDs, JSON and YAML fields, vault paths, existing file names) keep their Swedish names so that saved answers and environment repos keep working; don't rename them. The exception is our own services: their containers, steps, places in `company.yaml`, DNS names and log sources are English (ADR 0053), and the old names are translated in `internal/oldnames`.
 
 **Conductor** (_dirigent_)
 The machine that has been booted from the USB stick and installed in the conductor role. Runs the web GUI and orchestrates the whole build. Runs no company services itself, but can share its machine with a host (see Role).
@@ -106,11 +106,11 @@ The security settings every machine gets when it is deployed: the conductor and 
 _Avoid_: security baseline, GPO.
 
 **File server** (_filserver_)
-The service `filserver` at `filer.<domain>` with one share per group in the directory, a common share and home directories. Users sign in with their username and password from the directory.
+The service `fileserver` at `files.<domain>` with one share per group in the directory, a common share and home directories. Users sign in with their username and password from the directory.
 _Avoid_: NAS, file server in Samba AD.
 
 **Share** (_utdelning_)
-A folder on the file server reached over SMB, for example `\\filer.foretaget.se\ekonomi`. The group's members in the directory get access.
+A folder on the file server reached over SMB, for example `\\files.foretaget.se\ekonomi`. The group's members in the directory get access.
 _Avoid_: network drive.
 
 **M365 tenant** (_M365-tenant_)

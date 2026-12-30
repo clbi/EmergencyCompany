@@ -130,7 +130,7 @@ func (s *Server) MobileConfig() ([]byte, error) {
 	if block == nil {
 		return nil, errors.New("the company CA is missing")
 	}
-	host := "klient"
+	host := "clients"
 	if u, err := url.Parse(s.BaseURL); err == nil && u.Hostname() != "" {
 		host = u.Hostname()
 	}
@@ -153,7 +153,7 @@ func (s *Server) MobileConfig() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// reverse turns klient.exempel.se into se.exempel.klient.
+// reverse turns clients.exempel.se into se.exempel.clients.
 func reverse(host string) string {
 	p := strings.Split(host, ".")
 	for i, j := 0, len(p)-1; i < j; i, j = i+1, j-1 {

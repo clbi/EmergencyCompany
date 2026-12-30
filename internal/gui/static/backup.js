@@ -209,7 +209,7 @@ function fillSnapshots() {
   const w = $("r-workload").value;
   $("r-snapshot").replaceChildren(...snaps.filter((s) => s.host + "/" + s.workload === w)
     .map((s) => el("option", { value: s.id }, when(s.time) + " (" + s.id.slice(0, 8) + ")")));
-  $("r-path-row").hidden = !w.endsWith("/filserver");
+  $("r-path-row").hidden = !w.endsWith("/fileserver");
 }
 
 $("snap-load").addEventListener("click", async () => {

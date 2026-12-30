@@ -1,4 +1,4 @@
-// Package klient is client management: it receives the client agents on
+// Package clientmgmt is client management: it receives the client agents on
 // the company's Windows, Mac and Linux computers and gives them policies,
 // update settings, programs, Wi-Fi, shares and certificates for
 // socd (see ADR 0008 and ADR 0015).
@@ -25,7 +25,7 @@ import (
 // CA) and admin.crt and admin.key (client certificate from the conductor's CA,
 // for the company PKI).
 type Config struct {
-	// URL is client management's address, for example https://klient.exempel.se.
+	// URL is client management's address, for example https://clients.exempel.se.
 	URL string `json:"url"`
 	// IP is the address the service listens on (80, 443 and AdminPort).
 	IP string `json:"ip"`
@@ -57,7 +57,7 @@ type Config struct {
 
 // Service is client management.
 var Service = svc.Service{
-	Name:        "klient",
+	Name:        "clientmgmt",
 	Description: "client management for the Windows, Mac and Linux computers",
 	Run:         run,
 }

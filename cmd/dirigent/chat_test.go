@@ -21,7 +21,7 @@ func TestChatConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Listen != "10.20.0.11:443" || cfg.Company != "Contoso AB" || cfg.AdminGroup != conductor.AdminGroup ||
-		cfg.OIDC.Issuer != "https://id.contoso.se" || cfg.OIDC.RedirectURL != "https://chatt.contoso.se/oidc/callback" ||
+		cfg.OIDC.Issuer != "https://id.contoso.se" || cfg.OIDC.RedirectURL != "https://chat.contoso.se/oidc/callback" ||
 		cfg.OIDC.ClientSecret != secs.value("oidc.chat") {
 		t.Fatalf("%+v %+v", cfg, cfg.OIDC)
 	}
@@ -34,7 +34,7 @@ func TestChatConfig(t *testing.T) {
 
 // The workload runs the service that is registered in ec-svc.
 func TestChatServiceName(t *testing.T) {
-	if m, ok := movableNamed("chatt"); !ok || len(m.workloads) != 1 || m.workloads[0] != chat.Service.Name {
+	if m, ok := movableNamed("chat"); !ok || len(m.workloads) != 1 || m.workloads[0] != chat.Service.Name {
 		t.Fatalf("%+v", m)
 	}
 }

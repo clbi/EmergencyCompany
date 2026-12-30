@@ -306,7 +306,7 @@
               "off"
             ]
           },
-          "description": "Services (id, chatt, valv, git, cccp, intranet) and own apps with another mode than the rest. cccp is detect by default."
+          "description": "Services (id, chat, vault, git, cccp, intranet) and own apps with another mode than the rest. cccp is detect by default."
         }
       }
     },
@@ -414,13 +414,13 @@
             "enum": [
               "pki",
               "idp",
-              "valv",
-              "chatt",
+              "vault",
+              "chat",
               "socd",
               "cccp",
-              "filserver",
+              "fileserver",
               "sambaad",
-              "klienthantering",
+              "clientmgmt",
               "windeploy",
               "intranet",
               "waf"

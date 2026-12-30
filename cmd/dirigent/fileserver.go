@@ -15,11 +15,11 @@ import (
 
 func fileServerSteps(env *Env) []plan.Step {
 	return []plan.Step{
-		{ID: "filserver", Title: "File server", DependsOn: []string{"ldap", "dns"}, Run: env.fileServerStep},
+		{ID: "fileserver", Title: "File server", DependsOn: []string{"ldap", "dns"}, Run: env.fileServerStep},
 	}
 }
 
-// fileServerStep deploys the file server on filer.<domain> (ADR 0013).
+// fileServerStep deploys the file server on files.<domain> (ADR 0013).
 func (env *Env) fileServerStep(ctx context.Context, sc *plan.StepContext) error {
 	s, err := env.site(ctx, sc, true)
 	if err != nil {
@@ -27,7 +27,7 @@ func (env *Env) fileServerStep(ctx context.Context, sc *plan.StepContext) error 
 	}
 	// The client certificate for the directory is issued by the conductor's CA, which is the
 	// only one the directory's admin API trusts.
-	crt, key, err := env.internalClientCert("filserver")
+	crt, key, err := env.internalClientCert("fileserver")
 	if err != nil {
 		return err
 	}
@@ -36,11 +36,11 @@ func (env *Env) fileServerStep(ctx context.Context, sc *plan.StepContext) error 
 		IP:          ip,
 		Directory:   "https://" + net.JoinHostPort(s.RouterIP, ldapAdminPort),
 		Workgroup:   workgroup(s.Domain),
-		NetBIOSName: "FILER",
+		NetBIOSName: "FILES",
 	}
 	sc.Progress(0.2, "starting the file server on "+ip)
 	if err := env.deployOnly(ctx, sc, s, agentapi.Workload{
-		Name: "filserver", Image: env.sambaImage(), Service: "filserver", HostNetwork: true, Data: true,
+		Name: "fileserver", Image: env.sambaImage(), Service: "fileserver", HostNetwork: true, Data: true,
 		Inbound: &agentapi.Inbound{Ports: agentapi.TCP(445)},
 		Files:   conductor.WithTLS(map[string]string{"config.json": conductor.MustJSON(cfg)}, crt, key, env.hostsCAPEM()),
 	}); err != nil {
@@ -54,7 +54,7 @@ func (env *Env) fileServerStep(ctx context.Context, sc *plan.StepContext) error 
 		}
 		return err
 	}); err != nil {
-		return withLog(ctx, s.Client, "filserver", fmt.Errorf("the file server is not responding on %s:445: %w", ip, err))
+		return withLog(ctx, s.Client, "fileserver", fmt.Errorf("the file server is not responding on %s:445: %w", ip, err))
 	}
 	host := s.Name(conductor.SvcFiles)
 	sc.Progress(1, fmt.Sprintf(`The file server is running on \\%s. Each group in the directory has a share with the same name (for example \\%s\ekonomi), and everyone has \\%s\gemensam and their own \\%s\hem. Sign in with the user name and password from the directory. Add people to a group under Users to give them access.`,

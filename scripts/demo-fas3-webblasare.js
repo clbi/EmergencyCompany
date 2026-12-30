@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 
 const [user, password, shots, vpnFile, socd] = process.argv.slice(2);
-const chat = 'https://chatt.exempel.se';
+const chat = 'https://chat.exempel.se';
 
 async function shot(page, name) {
   await page.screenshot({ path: `${shots}/${name}.png` });
@@ -24,7 +24,7 @@ async function viaIdp(page) {
 }
 
 async function inChat(page) {
-  await page.waitForURL((u) => u.hostname === 'chatt.exempel.se' && !/^\/(login|oidc)/.test(u.pathname), { timeout: 60000 });
+  await page.waitForURL((u) => u.hostname === 'chat.exempel.se' && !/^\/(login|oidc)/.test(u.pathname), { timeout: 60000 });
   await page.waitForSelector('#channels a');
   const { me } = await page.evaluate(async () => (await fetch('/api/state', { headers: { 'X-Requested-With': 'chat' } })).json());
   if (me?.uid !== user) throw new Error(`not signed in to the chat: ${page.url()} ${JSON.stringify(me)}`);
@@ -52,7 +52,7 @@ async function inChat(page) {
   await page.click('#passkey-register');
   let me = await inChat(page);
   console.log(`   signed in to the chat as ${me.uid} (${me.name})${me.admin ? ", administrator" : ""}`);
-  await shot(page, 'chatt-forsta-inloggning');
+  await shot(page, 'chat-forsta-inloggning');
   const creds = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
   console.log(`   passkeys in the authenticator: ${creds.credentials.length}`);
   if (creds.credentials.length !== 1) throw new Error('no passkey was created');
@@ -65,7 +65,7 @@ async function inChat(page) {
   await page.click('#passkey-login');
   me = await inChat(page);
   console.log(`   signed in again as ${me.uid} without a password`);
-  await shot(page, 'chatt-passkey-inloggning');
+  await shot(page, 'chat-passkey-inloggning');
 
   console.log('   opening the VPN page, which lets in with the same sign-in');
   await page.goto('https://vpn.exempel.se/');

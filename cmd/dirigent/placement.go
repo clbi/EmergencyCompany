@@ -18,6 +18,7 @@ import (
 	"github.com/clbi/emergencycompany/internal/company"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hostbackup"
+	"github.com/clbi/emergencycompany/internal/oldnames"
 	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/addresses"
 )
@@ -37,13 +38,13 @@ type movable struct {
 var movables = []movable{
 	{"pki", conductor.SvcPKI, []string{"pki"}},
 	{"idp", conductor.SvcID, []string{"idp"}},
-	{"valv", conductor.SvcVault, []string{"valv"}},
-	{"chatt", conductor.SvcChat, []string{"chat"}},
+	{"vault", conductor.SvcVault, []string{"vault"}},
+	{"chat", conductor.SvcChat, []string{"chat"}},
 	{"socd", conductor.SvcSOC, []string{"socd"}},
 	{"cccp", conductor.SvcCCCP, []string{cccpDB, "cccp"}},
-	{"filserver", conductor.SvcFiles, []string{"filserver"}},
+	{"fileserver", conductor.SvcFiles, []string{"fileserver"}},
 	{"sambaad", conductor.SvcAD, []string{"sambaad"}},
-	{"klienthantering", conductor.SvcClients, []string{"klient"}},
+	{"clientmgmt", conductor.SvcClients, []string{"clientmgmt"}},
 	{"windeploy", conductor.SvcDeploy, []string{"windeploy"}},
 	{"intranet", conductor.SvcIntranet, []string{"intranet"}},
 	{wafStepID, conductor.SvcWAF, []string{wafWorkload}},
@@ -253,6 +254,19 @@ func (env *Env) loadPlacements() (*placements, error) {
 	}
 	if p.Deployed == nil {
 		p.Deployed = map[string]string{}
+	}
+	// Saved before the services got English names (ADR 0053).
+	for w, h := range p.Deployed {
+		if n := oldnames.Workload(w); n != w {
+			delete(p.Deployed, w)
+			p.Deployed[n] = h
+		}
+	}
+	for _, m := range p.Moved {
+		if m.Restored {
+			continue // its data lies on the old host under the old name
+		}
+		m.Workload = oldnames.Workload(m.Workload)
 	}
 	return p, err
 }

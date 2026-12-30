@@ -29,7 +29,7 @@ where:
 regex:
   message: '^(?:user deleted|användare borttagen)(?: .*)? uid=(?P<user>\S+)'
 ---
-id: ec-valv-nekad
+id: ec-vault-nekad
 title: "The vault denied {{client}} access to {{path}}"
 description: >-
   A service or a program tried to read or write a secret it has no right to.
@@ -37,12 +37,12 @@ description: >-
 severity: high
 tags: [permissions, vault]
 where:
-  app: ec-valv
+  app: [ec-vault, ec-valv]
 regex:
   message: '^(?:vault denied access|valvet nekade åtkomst)(?: .*)? (?:client|klient)=(?P<client>\S+).*(?:^| )(?:path|sökväg)=(?P<path>\S+)'
 suppress: 10m
 ---
-id: ec-valv-tjanstelosenord-visat
+id: ec-vault-tjanstelosenord-visat
 title: "{{user}} viewed the service password {{path}}"
 description: >-
   An administrator has read a password the installation created (for example
@@ -51,7 +51,7 @@ description: >-
 severity: medium
 tags: [permissions, vault]
 where:
-  app: ec-valv
+  app: [ec-vault, ec-valv]
 regex:
   message: '^service password shown(?: .*)? entry=(?P<path>\S+).*(?:^| )user=(?P<user>\S+)'
 ---

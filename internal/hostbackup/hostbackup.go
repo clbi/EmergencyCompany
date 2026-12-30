@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/oldnames"
 	"github.com/clbi/emergencycompany/internal/runtime"
 )
 
@@ -39,7 +40,7 @@ func MethodFor(name string) agentapi.BackupMethod {
 		return agentapi.BackupPgDump
 	case name == "sambaad":
 		return agentapi.BackupSamba
-	case name == "filserver":
+	case oldnames.Workload(name) == "fileserver":
 		return agentapi.BackupLive
 	}
 	return agentapi.BackupPause

@@ -309,11 +309,11 @@ func (m *envStore) checkFirewall(ctx context.Context, f *company.Description) ([
 	if len(names) < len(firewallTables) {
 		detail = "One of the firewall's tables (" + strings.Join(firewallTables, ", ") + ") is missing."
 	}
-	return append(out, &deviation{ID: "brandvaggen/" + host, Check: "firewall",
+	return append(out, &deviation{ID: "firewall/" + host, Check: "firewall",
 		Title:  "The firewall on " + host + " has been changed behind the conductor's back",
 		Detail: detail + " Fix restarts the firewall so that it gets the rules from company.yaml again.",
 		fix: func(ctx context.Context) error {
-			if _, err := c.Restart(ctx, "brandvagg"); err != nil {
+			if _, err := c.Restart(ctx, "firewall"); err != nil {
 				return err
 			}
 			// The firewall puts in the rules when it starts.
@@ -361,7 +361,7 @@ func (m *envStore) missingOpenings(host string, fw agentapi.Firewall, f *company
 		if re.MatchString(rules) {
 			continue
 		}
-		out = append(out, &deviation{ID: fmt.Sprintf("brandvaggen/%s/%s-%d", host, p.Proto, p.Port), Check: "firewall",
+		out = append(out, &deviation{ID: fmt.Sprintf("firewall/%s/%s-%d", host, p.Proto, p.Port), Check: "firewall",
 			Title:  fmt.Sprintf("company.yaml opens %s port %d, but the firewall on %s does not", p.Proto, p.Port, host),
 			Detail: "Fix runs the router step again, so that the firewall gets the openings from company.yaml.",
 			fix: func(context.Context) error {
@@ -450,7 +450,7 @@ func (m *envStore) checkNetwork(ctx context.Context, f *company.Description) ([]
 		Title:  "The network on " + host + " does not match company.yaml",
 		Detail: strings.ToUpper(problems[0][:1]) + strings.Join(problems, "; ")[1:] + ". Fix restarts the firewall, which sets the LAN card's addresses again. A missing card needs a person at the host.",
 		fix: func(ctx context.Context) error {
-			_, err := c.Restart(ctx, "brandvagg")
+			_, err := c.Restart(ctx, "firewall")
 			return err
 		}}}, nil
 }

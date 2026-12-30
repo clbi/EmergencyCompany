@@ -27,9 +27,9 @@ type fakeDirectory struct {
 
 func (d fakeDirectory) Contacts() ([]Contact, error) { return d.contacts, d.err }
 
-var testGuide = Guide{Company: "Contoso & Co", SignIn: "https://id.contoso.se", Chat: "https://chatt.contoso.se",
-	Vault: "https://valv.contoso.se", VPN: "https://vpn.contoso.se", FileServer: "filer.contoso.se",
-	Devices: "http://klient.contoso.se", WiFi: "Contoso", WiFiServer: "radius.contoso.se"}
+var testGuide = Guide{Company: "Contoso & Co", SignIn: "https://id.contoso.se", Chat: "https://chat.contoso.se",
+	Vault: "https://vault.contoso.se", VPN: "https://vpn.contoso.se", FileServer: "files.contoso.se",
+	Devices: "http://clients.contoso.se", WiFi: "Contoso", WiFiServer: "radius.contoso.se"}
 
 type client struct {
 	t *testing.T
@@ -77,8 +77,8 @@ func TestPagesNeedSignIn(t *testing.T) {
 func TestGuideShowsOnlyWhatTheCompanyHas(t *testing.T) {
 	s := newTestServer(t, testGuide, fakeDirectory{})
 	_, body := client{t, s.handler(), s.auth.StartSession("anna")}.do("GET", "/", "")
-	for _, want := range []string{"Contoso &amp; Co", "https://id.contoso.se/konto", "https://chatt.contoso.se", `\\filer.contoso.se\gemensam`,
-		"smb://filer.contoso.se", "https://valv.contoso.se", "https://vpn.contoso.se", "<b>Contoso</b>", "radius.contoso.se", "http://klient.contoso.se"} {
+	for _, want := range []string{"Contoso &amp; Co", "https://id.contoso.se/konto", "https://chat.contoso.se", `\\files.contoso.se\gemensam`,
+		"smb://files.contoso.se", "https://vault.contoso.se", "https://vpn.contoso.se", "<b>Contoso</b>", "radius.contoso.se", "http://clients.contoso.se"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q", want)
 		}
@@ -104,7 +104,7 @@ func TestContactsLinkToTheChat(t *testing.T) {
 	people := fakeDirectory{contacts: []Contact{{UID: "anna.berg", Name: "Anna Berg", Title: "Finance manager", Phone: "070-123 45 67"}}}
 	noChat := testGuide
 	noChat.Chat = ""
-	for want, g := range map[string]Guide{"https://chatt.contoso.se/people/anna.berg": testGuide, "": noChat} {
+	for want, g := range map[string]Guide{"https://chat.contoso.se/people/anna.berg": testGuide, "": noChat} {
 		s := newTestServer(t, g, people)
 		var out []contactItem
 		code, body := client{t, s.handler(), s.auth.StartSession("bo")}.do("GET", "/api/contacts", "")

@@ -99,7 +99,7 @@ func TestIntakeOnRouter(t *testing.T) {
 	}
 	openPorts := func() []firewall.Port {
 		var cfg firewall.Config
-		if err := json.Unmarshal([]byte(rt.applied["brandvagg"].Files["config.json"]), &cfg); err != nil {
+		if err := json.Unmarshal([]byte(rt.applied["firewall"].Files["config.json"]), &cfg); err != nil {
 			t.Fatal(err)
 		}
 		return cfg.OpenPorts

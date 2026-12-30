@@ -77,7 +77,7 @@ description: >-
 severity: critical
 tags: [backup, ransomware]
 where:
-  app: [ec-backuplager, backuplager]
+  app: [ec-backupstore, backupstore, ec-backuplager]
 regex:
   message: '^(?:denied deletion of backup|nekad radering av backup)'
 suppress: 30m
@@ -91,7 +91,7 @@ description: >-
 severity: high
 tags: [backup]
 where:
-  app: [ec-backuplager, backuplager]
+  app: [ec-backupstore, backupstore, ec-backuplager]
 regex:
   message: '^(?:denied client|nekad klient)'
 threshold:
@@ -108,7 +108,7 @@ description: >-
 severity: high
 tags: [backup]
 where:
-  app: [ec-backuplager, backuplager]
+  app: [ec-backupstore, backupstore, ec-backuplager]
 regex:
   message: '^(?:no backup disk|ingen backupdisk)'
 suppress: 12h
@@ -118,7 +118,7 @@ title: "The backup disk {{disk}} was inserted"
 severity: info
 tags: [backup]
 where:
-  app: [ec-backuplager, backuplager]
+  app: [ec-backupstore, backupstore, ec-backuplager]
 regex:
   message: '^(?:backup disk inserted|backupdisk isatt)(?: .*)? disk=(?P<disk>\S+)'
 ---
@@ -128,7 +128,7 @@ description: Expected when the disk is swapped. Insert the other disk the same d
 severity: low
 tags: [backup]
 where:
-  app: [ec-backuplager, backuplager]
+  app: [ec-backupstore, backupstore, ec-backuplager]
 regex:
   message: '^(?:backup disk removed|backupdisk urtagen)'
 ---

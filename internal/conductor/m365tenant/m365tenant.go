@@ -213,7 +213,7 @@ func (cp *Capability) Steps() []plan.Step {
 		{ID: "m365val", Title: "Microsoft 365: choice", DependsOn: []string{"foretag"}, Run: cp.choose},
 		{ID: "m365", Title: "Microsoft 365: connect the tenant", DependsOn: []string{"m365val", "router"}, Run: cp.setup},
 		{ID: "m365doman", Title: "Microsoft 365: domain and email", DependsOn: []string{"m365", "dns"}, Run: cp.domain},
-		{ID: "m365anvandare", Title: "Microsoft 365: users and licences", DependsOn: []string{"m365doman", "ldap", "valv"}, Run: cp.users},
+		{ID: "m365anvandare", Title: "Microsoft 365: users and licences", DependsOn: []string{"m365doman", "ldap", "vault"}, Run: cp.users},
 		{ID: "m365team", Title: "Microsoft 365: Teams and SharePoint", DependsOn: []string{"m365anvandare"}, Run: cp.teams},
 		{ID: "m365passkey", Title: "Microsoft 365: sign-in with passkey", DependsOn: []string{"m365anvandare", "idp"}, Run: cp.federation},
 	}

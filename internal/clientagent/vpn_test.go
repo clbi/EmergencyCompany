@@ -43,7 +43,7 @@ func (f *fakeTunnel) Interface() string { return TunnelName }
 
 var testVPN = clientapi.VPN{Address: "10.99.0.2", ServerPublicKey: "x", Endpoint: "vpn.exempel.se:51820",
 	Routes: []string{"10.99.0.0/22", "10.20.0.0/24"}, DNS: []string{"10.20.0.1"}, Domain: "exempel.se",
-	Office: []string{"10.20.0.0/24"}, Probe: "10.20.0.17:443", ProbeName: "klient.exempel.se"}
+	Office: []string{"10.20.0.0/24"}, Probe: "10.20.0.17:443", ProbeName: "clients.exempel.se"}
 
 // The tunnel is up outside the office and down at the office, and an address in
 // the office network is not enough if client management does not answer there.
@@ -60,7 +60,7 @@ func TestVPNFollowsNetwork(t *testing.T) {
 			if tun.up {
 				t.Error("the query to the office went while the tunnel was up")
 			}
-			if addr != "10.20.0.17:443" || name != "klient.exempel.se" {
+			if addr != "10.20.0.17:443" || name != "clients.exempel.se" {
 				t.Errorf("query to %s %s", addr, name)
 			}
 			if !probeOK {

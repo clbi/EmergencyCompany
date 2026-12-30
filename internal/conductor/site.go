@@ -29,26 +29,26 @@ type AddressPlan struct {
 	Router     netip.Addr // the first address, gateway, DNS and NTP
 	RangeStart netip.Addr
 	RangeEnd   netip.Addr
-	// Services are own addresses for the services (id, chatt, valv, vpn, pki,
-	// soc, filer, backup, cccp and more), below the DHCP range. The router puts them on the LAN card.
+	// Services are own addresses for the services (id, chat, vault, vpn, pki,
+	// soc, files, backup, cccp and more), below the DHCP range. The router puts them on the LAN card.
 	Services map[ServiceName]netip.Addr
 }
 
 // ServiceName is a service's name in the company's domain (for example
-// valv.contoso.se), which also has its own address.
+// vault.contoso.se), which also has its own address.
 type ServiceName string
 
 const (
 	SvcID      ServiceName = "id"
-	SvcChat    ServiceName = "chatt"
-	SvcVault   ServiceName = "valv"
+	SvcChat    ServiceName = "chat"
+	SvcVault   ServiceName = "vault"
 	SvcVPN     ServiceName = "vpn"
 	SvcPKI     ServiceName = "pki"
 	SvcSOC     ServiceName = "soc"
 	SvcDeploy  ServiceName = "deploy"
 	SvcAD      ServiceName = "ad"
-	SvcClients ServiceName = "klient"
-	SvcFiles   ServiceName = "filer"
+	SvcClients ServiceName = "clients"
+	SvcFiles   ServiceName = "files"
 	SvcBackup  ServiceName = "backup"
 	SvcCCCP    ServiceName = "cccp"
 	// SvcIntranet is the staff's start page with the contact list.
@@ -66,6 +66,11 @@ const (
 	// SvcRadius is a name on the router's address, not an own address.
 	SvcRadius ServiceName = "radius"
 )
+
+// OldNames are Swedish names that still work, since computers have them saved:
+// the client agent the address it checks in with, and users the drives they
+// have mapped (ADR 0053).
+var OldNames = map[ServiceName]ServiceName{SvcClients: "klient", SvcFiles: "filer"}
 
 // ServiceNames are the services with their own address, in order from .10.
 // The order must not change: it gives the addresses.

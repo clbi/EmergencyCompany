@@ -26,8 +26,8 @@ import (
 func TestLogFilter(t *testing.T) {
 	var out bytes.Buffer
 	f := &logFilter{out: &out}
-	in := `{"msg":"request","app":"chatt","method":"POST","status":200}
-{"msg":"request","app":"chatt","method":"GET","status":403}
+	in := `{"msg":"request","app":"chat","method":"POST","status":200}
+{"msg":"request","app":"chat","method":"GET","status":403}
 {"msg":"request","app":"id","method":"POST","status":303}
 {"msg":"request blocked","app":"wiki"}
 not JSON
@@ -108,7 +108,7 @@ func TestWithRealWAF(t *testing.T) {
 		_, _ = fmt.Fprintf(w, "%s|%s|%s|%d", r.Host, r.Header.Get("X-Forwarded-For"), r.Header.Get(Header), n)
 	}))
 	up.TLS = &tls.Config{}
-	domains := map[string]string{"id": "block", "chatt": "block", "git": "block", "cccp": "detect", "wiki": "off"}
+	domains := map[string]string{"id": "block", "chat": "block", "git": "block", "cccp": "detect", "wiki": "off"}
 	cfg := Config{Address: "127.0.0.1", Host: "waf.contoso.se", ACME: "https://127.0.0.1:1/acme/directory", Networks: []string{"10.20.0.0/24"}}
 	for n, mode := range domains {
 		up.TLS.Certificates = append(up.TLS.Certificates, pair(n+".contoso.se", n+".contoso.se"))
@@ -116,7 +116,7 @@ func TestWithRealWAF(t *testing.T) {
 		switch n {
 		case "id":
 			a.FreeText, a.NoExamples = []string{"password", "json.password"}, true
-		case "chatt":
+		case "chat":
 			a.FreeText, a.MaxBodyMB, a.Uploads = []string{"json.text", "json.endpoint", "name"}, 1, []Upload{{Path: "/api/files", Types: []string{"application/octet-stream"}}}
 		case "git":
 			a.ExceptRules, a.Uploads = []int{920450, 930130}, []Upload{{Types: []string{"application/x-git-upload-pack-request"}}}
@@ -223,7 +223,7 @@ func TestWithRealWAF(t *testing.T) {
 	}
 
 	// Events reach the page when they happen, although the answer goes on.
-	resp, err := users.Get("https://chatt.contoso.se/api/events")
+	resp, err := users.Get("https://chat.contoso.se/api/events")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,14 +251,14 @@ func TestWithRealWAF(t *testing.T) {
 		{"an attack in the address", "GET", "https://id.contoso.se/?q=" + q, "", nil, nil, 403},
 		{"an attack in the user name", "POST", "https://id.contoso.se/login", form, strings.NewReader("username=" + q + "&password=x"), nil, 403},
 		{"a password that looks like one", "POST", "https://id.contoso.se/login", form, strings.NewReader("username=anna&password=" + q), nil, 200},
-		{"a chat message about SQL", "POST", "https://chatt.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(js), nil, 200},
-		{"the same in another field", "POST", "https://chatt.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(strings.Replace(js, "text", "replyTo", 1)), nil, 403},
-		{"a phone that turns on notifications", "PUT", "https://chatt.contoso.se/api/push", "application/json", strings.NewReader(`{"endpoint":"https://fcm.googleapis.com/fcm/send/dGVzdA:APA91bExample_-x","keys":{"p256dh":"BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM","auth":"tBHItJI5svbpez7KI4CCXg"}}`), nil, 200},
-		{"a reaction", "PUT", "https://chatt.contoso.se/api/messages/1/reactions", "application/json", strings.NewReader(`{"emoji":"👍🏽","on":true}`), nil, 200},
-		{"something large that is not a file", "POST", "https://chatt.contoso.se/api/files", "multipart/form-data; boundary=x",
+		{"a chat message about SQL", "POST", "https://chat.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(js), nil, 200},
+		{"the same in another field", "POST", "https://chat.contoso.se/api/channels/1/messages", "application/json", strings.NewReader(strings.Replace(js, "text", "replyTo", 1)), nil, 403},
+		{"a phone that turns on notifications", "PUT", "https://chat.contoso.se/api/push", "application/json", strings.NewReader(`{"endpoint":"https://fcm.googleapis.com/fcm/send/dGVzdA:APA91bExample_-x","keys":{"p256dh":"BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM","auth":"tBHItJI5svbpez7KI4CCXg"}}`), nil, 200},
+		{"a reaction", "PUT", "https://chat.contoso.se/api/messages/1/reactions", "application/json", strings.NewReader(`{"emoji":"👍🏽","on":true}`), nil, 200},
+		{"something large that is not a file", "POST", "https://chat.contoso.se/api/files", "multipart/form-data; boundary=x",
 			io.MultiReader(strings.NewReader("--x\r\nContent-Disposition: form-data; name=\"files\"; filename=\"a.bin\"\r\n\r\n"), bytes.NewReader(make([]byte, 30<<20)), strings.NewReader("\r\n--x--\r\n")), nil, 413},
-		{"a file with a name and content that look like an attack", "POST", "https://chatt.contoso.se/api/files?channel=1&name=" + q, "application/octet-stream", io.MultiReader(strings.NewReader(attack), bytes.NewReader(make([]byte, 100<<20))), nil, 200},
-		{"an attack next to the name", "POST", "https://chatt.contoso.se/api/files?channel=" + q, "application/octet-stream", strings.NewReader("x"), nil, 403},
+		{"a file with a name and content that look like an attack", "POST", "https://chat.contoso.se/api/files?channel=1&name=" + q, "application/octet-stream", io.MultiReader(strings.NewReader(attack), bytes.NewReader(make([]byte, 100<<20))), nil, 200},
+		{"an attack next to the name", "POST", "https://chat.contoso.se/api/files?channel=" + q, "application/octet-stream", strings.NewReader("x"), nil, 403},
 		{"git with packed requests", "POST", "https://git.contoso.se/org/repo.git/git-upload-pack", "application/x-git-upload-pack-request", &packed, []string{"Content-Encoding", "gzip"}, 200},
 		{"a push larger than the limit", "POST", "https://git.contoso.se/org/repo.git/git-upload-pack", "application/x-git-upload-pack-request", bytes.NewReader(make([]byte, 30<<20)), nil, 200},
 		{"an attack against git's pages", "GET", "https://git.contoso.se/?q=" + q, "", nil, nil, 403},
@@ -278,13 +278,13 @@ func TestWithRealWAF(t *testing.T) {
 	}
 
 	// WebSocket, which the chat needs.
-	c, err := tls.Dial("tcp", web, &tls.Config{RootCAs: pool, ServerName: "chatt.contoso.se", MinVersion: tls.VersionTLS12})
+	c, err := tls.Dial("tcp", web, &tls.Config{RootCAs: pool, ServerName: "chat.contoso.se", MinVersion: tls.VersionTLS12})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-	_, _ = io.WriteString(c, "GET /api/v4/websocket HTTP/1.1\r\nHost: chatt.contoso.se\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nUser-Agent: x\r\nAccept: */*\r\n\r\n")
+	_, _ = io.WriteString(c, "GET /api/v4/websocket HTTP/1.1\r\nHost: chat.contoso.se\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nUser-Agent: x\r\nAccept: */*\r\n\r\n")
 	if b, _ := io.ReadAll(c); !bytes.Contains(b, []byte("101 Switching")) || !bytes.HasSuffix(b, []byte("hello")) {
 		t.Errorf("WebSocket: %q", b)
 	}

@@ -19,6 +19,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/clbi/emergencycompany/internal/oldnames"
 )
 
 // Limits for the alerts (ADR 0014).
@@ -146,6 +148,14 @@ func Open(stateDir string, log *slog.Logger) (*Store, error) {
 	}
 	if err := json.Unmarshal(b, &st.s); err != nil {
 		return nil, err
+	}
+	// Saved before the services got English names (ADR 0053). The next backup
+	// reads the data from a new directory and counts every file as changed, so
+	// what is normal has to be learned again.
+	for _, w := range st.s.Workloads {
+		if n := oldnames.Workload(w.Workload); n != w.Workload {
+			w.Workload, w.History = n, nil
+		}
 	}
 	return st, nil
 }

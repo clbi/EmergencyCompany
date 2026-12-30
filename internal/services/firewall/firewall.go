@@ -40,7 +40,7 @@ type Config struct {
 	// is worked out from it.
 	LANAddress string `json:"lanAddress"`
 	// ServiceAddresses are more addresses in the LAN that are set on the LAN card, for
-	// services with their own address (for example id and chatt), without prefix.
+	// services with their own address (for example id and chat), without prefix.
 	ServiceAddresses []string `json:"serviceAddresses,omitempty"`
 	// ReleaseAddresses are service addresses that are taken off the LAN card if they
 	// are there, since company.yaml has placed their services on another host (ADR 0024).

@@ -54,7 +54,7 @@ func TestBackupRunHost(t *testing.T) {
 	fb := &fakeBackuper{}
 	hoststest.Pair(t, reg, "vard1", &logRuntime{}, nil, hostagent.WithBackup(fb))
 	bs, _ := backupstatus.Open(t.TempDir(), nil)
-	if err := bs.Enable("01:00", map[string][]string{"vard1": {"ldap", "socd", "valv"}}); err != nil {
+	if err := bs.Enable("01:00", map[string][]string{"vard1": {"ldap", "socd", "vault"}}); err != nil {
 		t.Fatal(err)
 	}
 	env := &Env{Hosts: reg, Backup: bs}
@@ -62,7 +62,7 @@ func TestBackupRunHost(t *testing.T) {
 	r.poll = 10 * time.Millisecond
 	c, _ := reg.Client("vard1")
 	r.runHost(context.Background(), "vard1", c, agentapi.BackupRequest{Repository: "rest:https://x/foretag/",
-		Workloads: []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "socd"}, {Name: "valv"}}})
+		Workloads: []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "socd"}, {Name: "vault"}}})
 	if fb.req.Repository != "rest:https://x/foretag/" || len(fb.req.Workloads) != 3 {
 		t.Fatalf("request: %+v", fb.req)
 	}
@@ -76,7 +76,7 @@ func TestBackupRunHost(t *testing.T) {
 	if w := got["socd"]; !w.LastOK.IsZero() || w.LastError != "no backup disk" {
 		t.Fatalf("socd: %+v", w)
 	}
-	if w := got["valv"]; w.LastError == "" {
+	if w := got["vault"]; w.LastError == "" {
 		t.Fatalf("vault was missing but not counted as failed: %+v", w)
 	}
 }
@@ -108,12 +108,12 @@ func TestBackupRestore(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, companyCAFile), pki.EncodeCert(reg.CA().Cert), 0o644)
 	_ = writeJSONFile(filepath.Join(dir, backupStoreFile), backupStoreConn{URL: "https://10.0.0.20:443", ServerName: "backup.foretaget.se"})
 	r := newBackupRunner(&Env{Hosts: reg, StateDir: dir, Secrets: sec}, nil)
-	res, err := r.restore(context.Background(), restoreRequest{Host: "vard1", Workload: "filserver", Snapshot: "abcdef12", Path: "utdelningar/ekonomi/Avtal"})
+	res, err := r.restore(context.Background(), restoreRequest{Host: "vard1", Workload: "fileserver", Snapshot: "abcdef12", Path: "utdelningar/ekonomi/Avtal"})
 	if err != nil || !strings.Contains(res.Target, "Avtal") {
 		t.Fatalf("%+v %v", res, err)
 	}
 	g := fr.got
-	if g.Repository != "rest:https://10.0.0.20:443/foretag/" || g.Password != "apa bil" || g.Cert != "C" || g.Workload != "filserver" || g.Path != "utdelningar/ekonomi/Avtal" {
+	if g.Repository != "rest:https://10.0.0.20:443/foretag/" || g.Password != "apa bil" || g.Cert != "C" || g.Workload != "fileserver" || g.Path != "utdelningar/ekonomi/Avtal" {
 		t.Fatalf("request: %+v", g)
 	}
 	if _, err := r.restore(context.Background(), restoreRequest{Host: "dirigent", Workload: "dirigent", Snapshot: "abcdef12"}); err == nil {

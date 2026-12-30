@@ -22,7 +22,7 @@ import (
 
 func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  ec-klient install -server https://klient.exempel.se -token <token> [-ca foretags-ca.crt]
+  ec-klient install -server https://clients.exempel.se -token <token> [-ca foretags-ca.crt]
   ec-klient run        runs the agent (as a service or in the foreground)
   ec-klient checkin    checks in once
   ec-klient user       adds shares and the CA for the signed-in user (Mac and Linux)

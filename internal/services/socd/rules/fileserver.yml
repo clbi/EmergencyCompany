@@ -1,5 +1,5 @@
-# Base rules for EmergencyCompany: the file server (ec-filserver, ADR 0013).
-id: ec-filserver-gissar-losenord
+# Base rules for EmergencyCompany: the file server (ec-fileserver, ADR 0013).
+id: ec-fileserver-gissar-losenord
 title: "Many failed sign-ins on the file server for {{user}}"
 description: >-
   Someone has given the wrong password for the same account many times
@@ -8,7 +8,7 @@ description: >-
 severity: high
 tags: [sign-in, bruteforce, file-server]
 where:
-  app: ec-filserver
+  app: [ec-fileserver, ec-filserver]
 regex:
   message: '^(?:failed sign-in|misslyckad inloggning)(?: .*)? uid=(?P<user>\S+)'
 threshold:
@@ -17,7 +17,7 @@ threshold:
   group_by: [user]
 suppress: 1h
 ---
-id: ec-filserver-massandring
+id: ec-fileserver-massandring
 title: "{{user}} is renaming or deleting very many files on the file server"
 description: >-
   An account has renamed or deleted hundreds of files in a few minutes. This
@@ -27,7 +27,7 @@ description: >-
 severity: critical
 tags: [file-server, ransomware]
 where:
-  app: ec-filserver
+  app: [ec-fileserver, ec-filserver]
 regex:
   message: '^(?:file (?:renamed|deleted)|fil (?:omdöpt|borttagen))(?: .*)? uid=(?P<user>\S+)'
 threshold:

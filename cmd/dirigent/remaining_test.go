@@ -64,7 +64,7 @@ func TestRemainingFollowsThePlan(t *testing.T) {
 		t.Fatalf("items before any step is done: %v", got)
 	}
 
-	done["ldap"], done["idp"], done["backuplager"] = true, true, true
+	done["ldap"], done["idp"], done["backupstore"] = true, true, true
 	got := getRemaining(t, h)
 	if got["admins"].Done || got["users"].Done || got["backup-disks"].Done || len(got) != 3 {
 		t.Fatalf("items = %+v", got)

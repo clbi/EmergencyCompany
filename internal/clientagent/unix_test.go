@@ -33,7 +33,7 @@ var testInstructions = clientapi.Instructions{
 	CA:      "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
 	Updates: &clientapi.UpdatePolicy{Automatic: true, Hour: 3},
 	Wifi:    &clientapi.Wifi{SSID: "Företaget", ServerName: "radius.exempel.se"},
-	Shares:  []clientapi.Share{{Name: "Gemensam", URL: "smb://filer.exempel.se/gemensam"}, {Name: "Hem", URL: "smb://filer.exempel.se/hem"}},
+	Shares:  []clientapi.Share{{Name: "Gemensam", URL: "smb://files.exempel.se/gemensam"}, {Name: "Hem", URL: "smb://files.exempel.se/hem"}},
 	Links:   []clientapi.Link{{Name: "Inloggning", URL: "https://id.exempel.se"}},
 }
 
@@ -91,7 +91,7 @@ func TestLinuxConfigure(t *testing.T) {
 	// The sign-in helper adds bookmarks once and the CA to NSS.
 	home := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(home, ".config", "gtk-3.0"), 0o700)
-	_ = os.WriteFile(filepath.Join(home, ".config", "gtk-3.0", "bookmarks"), []byte("file:///home/a/Dokument"), 0o644)
+	_ = os.WriteFile(filepath.Join(home, ".config", "gtk-3.0", "bookmarks"), []byte("file:///home/a/Dokument\nsmb://filer.exempel.se/gemensam Gemensam"), 0o644)
 	hf := &fakeCmds{have: map[string]bool{"certutil": true}, fail: map[string]bool{" -L ": true}}
 	h := &User{OS: clientapi.Linux, Home: home, Root: root, Run: hf.run, Has: hf.has}
 	for i := 0; i < 2; i++ {
@@ -100,7 +100,7 @@ func TestLinuxConfigure(t *testing.T) {
 		}
 	}
 	bm := read(t, home, ".config/gtk-3.0/bookmarks")
-	if bm != "file:///home/a/Dokument\nsmb://filer.exempel.se/gemensam Gemensam\nsmb://filer.exempel.se/hem Hem\n" {
+	if bm != "file:///home/a/Dokument\nsmb://files.exempel.se/gemensam Gemensam\nsmb://files.exempel.se/hem Hem\n" {
 		t.Errorf("bookmarks: %q", bm)
 	}
 	// The pretend NSS database forgets, so the CA is added both times.
@@ -147,7 +147,7 @@ func TestMacConfigure(t *testing.T) {
 	if err := (&User{OS: clientapi.Darwin, Home: home, Root: root}).Apply(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(read(t, home, "Filservern/Gemensam.inetloc"), "smb://filer.exempel.se/gemensam") {
+	if !strings.Contains(read(t, home, "File server/Gemensam.inetloc"), "smb://files.exempel.se/gemensam") {
 		t.Error("shortcut to the share")
 	}
 }

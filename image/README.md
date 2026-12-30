@@ -63,7 +63,7 @@ When the installer starts, it looks for up to 30 seconds for the latest release 
 
 ## Hardening
 
-The image is hardened according to [ADR 0016](../docs/adr/0016-hardning.md): the files under `mkosi.extra/etc/` and the script `/usr/lib/emergencycompany/harda`, which runs when the image is built. The conductor gets its own firewall (`ec-brandvagg.service`). This is how the Linux part is tested against CCCP without building the image:
+The image is hardened according to [ADR 0016](../docs/adr/0016-hardning.md): the files under `mkosi.extra/etc/` and the script `/usr/lib/emergencycompany/harda`, which runs when the image is built. The conductor gets its own firewall (`ec-firewall.service`). This is how the Linux part is tested against CCCP without building the image:
 
 ```sh
 git clone https://github.com/clbi/ComplianceCheckerCrossPlatform-CCCP /tmp/cccp
