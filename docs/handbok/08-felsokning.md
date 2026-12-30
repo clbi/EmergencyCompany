@@ -104,6 +104,9 @@ The error messages of the conductor and the installer are in English.
 | Symptom | Cause and remedy |
 |---|---|
 | The computer doesn't boot from the network | Secure Boot is on, or PXE is turned off in the firmware. |
+| `PXE-E16: No valid offer received` | DHCP answers but says nothing about where to boot, so the network installation is not running. **Network installation** should be on the Network page. If it isn't, check on the Plan page that Windows or Ubuntu is chosen and that the step **Network installation of computers** is done. |
+| `PXE-E18: Server response timeout` | No DHCP answers. The computer is on the wrong switch, or on the wrong bridge if it is a virtual computer, or DHCP is not running. |
+| `Access Denied` after `NBP file downloaded successfully` | Secure Boot is on. Turn it off in the firmware. In a Proxmox VM: press Esc at the start, then Device Manager, Secure Boot Configuration. |
 | The download of the ISO fails | The link from Microsoft is valid for a day. Get a new one and answer again. |
 | "the domain controller is not responding" | Samba AD's first start takes a minute or so. **Try again**. |
 | The user can't sign in to a Samba AD computer | The password is changed in the directory and synced every minute. Wait a minute after a new password. |

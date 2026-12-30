@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -265,5 +266,42 @@ func TestLegacyStates(t *testing.T) {
 	}
 	if st["a"] != Done || st["b"] != Failed {
 		t.Errorf("state = %v", st)
+	}
+}
+
+// An update can add a step that a finished step then has to take into account.
+// The finished step has a higher Revision and is rerun once, after the new step.
+func TestRevisionRerunsDoneStepOnce(t *testing.T) {
+	store := FileStore{Path: filepath.Join(t.TempDir(), "plan.json")}
+	run := func(steps func(r *recorder) []Step) []string {
+		t.Helper()
+		r := &recorder{}
+		e, err := New(steps(r), store, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		return r.order
+	}
+	before := func(r *recorder) []Step { return []Step{r.step("windows"), r.step("deploy", "windows")} }
+	after := func(r *recorder) []Step {
+		deploy := r.step("deploy", "windows", "ubuntu")
+		deploy.Revision = 1
+		return []Step{r.step("windows"), r.step("ubuntu"), deploy}
+	}
+	for i, c := range []struct {
+		steps func(r *recorder) []Step
+		want  []string
+	}{
+		{before, []string{"windows", "deploy"}},
+		{before, nil},
+		{after, []string{"ubuntu", "deploy"}},
+		{after, nil},
+	} {
+		if got := run(c.steps); !slices.Equal(got, c.want) {
+			t.Errorf("start %d ran %v, want %v", i+1, got, c.want)
+		}
 	}
 }

@@ -90,7 +90,10 @@ func windowsSteps(env *Env, fileServer bool) []plan.Step {
 			Reads: []string{"clients"}, Run: env.clientMgmtStep},
 		{ID: "windowsmedia", Title: "Windows: installation media", DependsOn: []string{"windows"}, Run: env.mediaStep},
 		{ID: "ubuntumedia", Title: "Ubuntu: installation media", DependsOn: []string{"windows"}, Run: env.ubuntuMediaStep},
-		{ID: "windeploy", Title: "Network installation of computers", DependsOn: []string{"windowsmedia", "ubuntumedia", "klienthantering", "sambaad", "dhcp", "valv"}, Run: env.windeployStep},
+		{ID: "windeploy", Title: "Network installation of computers", DependsOn: []string{"windowsmedia", "ubuntumedia", "klienthantering", "sambaad", "dhcp", "valv"},
+			// 1: Ubuntu (ADR 0048). Where Windows was skipped the step was done without starting anything.
+			// It follows the choice of systems, also when that is changed afterwards.
+			Revision: 1, Follows: true, Run: env.windeployStep},
 		{ID: "windowsvm", Title: "Windows: virtual computers", DependsOn: []string{"windeploy"}, Run: env.windowsVMStep},
 	}
 }
