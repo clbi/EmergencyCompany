@@ -34,3 +34,4 @@ Not changed: the programs `dirigent`, `vardagent` and `ec-klient` with their sys
 - Bookmarks to the chat and the vault have to be changed. People who had turned on notifications in the chat have to do it again at the new address.
 - An own app called `chat`, `vault`, `clients` or `files` must get another name; the file is not valid until then.
 - The first backup of a renamed service reads all of its files again, but restic only stores what is new. What is a normal number of changed files is learned again.
+- `image/e2e/upgrade.py` installs an older release in QEMU, updates it to the branch's programs and checks the services and their data (the workflow *Update from a release*).
