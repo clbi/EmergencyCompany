@@ -31,12 +31,6 @@ jobs:
   upgrade:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    strategy:
-      fail-fast: false
-      matrix:
-        # Both for PR 246 only, which moves data from the Swedish names.
-        release: [v2026.12.27, v2026.12.30]
-    name: upgrade (${{ matrix.release }})
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +55,7 @@ jobs:
       - name: Download the older release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE: ${{ inputs.release || matrix.release }}
+          RELEASE: ${{ inputs.release }}
         run: |
           sudo mkdir -p /mnt/ec && sudo chown "$USER" /mnt/ec
           if [ -z "$RELEASE" ]; then RELEASE=$(gh release view --json tagName --jq .tagName); fi
@@ -79,7 +73,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: upgrade-logs-${{ matrix.release }}
+          name: upgrade-logs
           path: |
             /mnt/ec/work/*.log
             /mnt/ec/work/*.txt
