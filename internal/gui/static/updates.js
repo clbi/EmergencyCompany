@@ -84,9 +84,11 @@ function renderComponents(v) {
 let timer = null;
 let view = null;
 
+const mb = (bytes) => Math.round((bytes || 0) / 1e6);
+
 function verdict(v, services) {
   if (v.running) return ["busy", "Updating. The services come back one at a time."];
-  if (v.fetching) return ["busy", `Downloading ${v.fetching}. It is about 1 GB, so it can take a while.`];
+  if (v.fetching) return ["busy", `Downloading ${v.fetching}: ${mb(v.fetched)} of ${mb(v.fetchSize)} MB.`];
   if (v.looking) return ["busy", "Looking for new versions and installing security updates…"];
   const what = [v.available, services ? `new versions of ${services} service${services > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ");
   const reboot = v.reboot || v.hosts.some((h) => h.reboot);
@@ -102,25 +104,94 @@ function verdict(v, services) {
   return ["ok", "Everything is up to date."];
 }
 
+function setBar(bar, part) {
+  const percent = Math.floor(part * 100);
+  bar.firstElementChild.style.width = percent + "%";
+  bar.setAttribute("aria-valuenow", percent);
+}
+
+function duration(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const min = Math.floor(s / 60);
+  return min < 60 ? `${min} min ${s % 60} s` : `${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+// clock is how far this computer's clock is ahead of the conductor's, whose
+// times the steps have.
+let clock = 0;
+
+const glyphs = { done: "✓", failed: "!" };
+
+function stepRow(s, running) {
+  let state = "";
+  if (s.state === "running") state = duration(Date.now() - clock - new Date(s.started));
+  else if (s.state === "failed") state = "failed";
+  else if (s.state === "waiting") state = running ? "waiting" : "not done";
+  else if (s.started) state = duration(new Date(s.finished) - new Date(s.started));
+  return el("li", { class: "step " + s.state }, glyphs[s.state] ? el("span", { class: "glyph", "aria-hidden": "true" }, glyphs[s.state]) : null,
+    el("div", { class: "row" }, el("span", { class: "title" }, s.text), el("span", { class: "state" }, state)),
+    s.note ? el("div", { class: s.state === "failed" ? "err" : "msg" }, s.note) : null);
+}
+
+// stepGroups shows the steps under the machine they are done on.
+function stepGroups(steps, running) {
+  const out = [];
+  let list = null;
+  steps.forEach((s, i) => {
+    if (!i || s.host !== steps[i - 1].host) {
+      list = el("ol", { class: "steps" });
+      out.push(el("h3", {}, s.host || "The conductor"), list);
+    }
+    list.append(stepRow(s, running));
+  });
+  return out;
+}
+
+// The steps are open while an update runs, and folded when it is done, unless
+// something went wrong. After that the reader decides.
+let shownRun = "";
+
 function renderLast(v) {
   const r = v.last;
   $("last-card").hidden = !r;
   if (!r) return;
   const problems = r.problems || [];
+  const steps = r.stages || [];
+  const failed = steps.filter((s) => s.state === "failed").length;
+  const over = failed + steps.filter((s) => s.state === "done").length;
   $("last-title").textContent = v.running ? "Ongoing update" : "Latest update";
   const who = r.by ? `by ${r.by}` : "in the maintenance window";
   let state = "ok", text = `Done ${when(r.finished || r.started)}, started ${who}.`;
   if (v.running) [state, text] = ["", `Started ${when(r.started)} ${who}.`];
   else if (r.error) [state, text] = ["failed", `Stopped ${when(r.finished)}: ${r.error}`];
-  else if (problems.length) [state, text] = ["warning", `Done ${when(r.finished)}, but not everything worked.`];
+  else if (problems.length || failed) [state, text] = ["warning", `Done ${when(r.finished)}, but not everything worked.`];
   $("last-verdict").className = "verdict " + state;
   $("last-verdict").textContent = text;
-  $("last-steps").replaceChildren(...r.steps.map((s) => el("li", {}, s)));
+
+  $("last-progress").hidden = !v.running;
+  $("last-count").textContent = steps.length ? `${over} of ${steps.length} steps done, ${duration(Date.now() - clock - new Date(r.started))} so far.` : "Asking the machines what they need…";
+  setBar($("last-bar"), r.progress || 0);
+
+  $("last-problems").hidden = !problems.length;
   $("last-problems").replaceChildren(...problems.map((p) => el("li", {}, p)));
+  $("last-details").hidden = !steps.length;
+  const run = r.started + (v.running ? " running" : "");
+  if (shownRun !== run) {
+    shownRun = run;
+    $("last-details").open = v.running || !!r.error || failed > 0;
+  }
+  $("last-steps").replaceChildren(...stepGroups(steps, v.running));
 }
+
+// Between the answers, and while the conductor is away, the times go on.
+setInterval(() => { if (view && view.running) renderLast(view); }, 1000);
 
 function render(v) {
   view = v;
+  clock = Date.now() - new Date(v.now);
+  $("fetch-bar").hidden = !v.fetching;
+  if (v.fetching) setBar($("fetch-bar"), (v.fetched || 0) / (v.fetchSize || 1));
   const services = v.hosts.reduce((n, h) => n + h.pending.length, 0);
   const [state, text] = verdict(v, services);
   $("verdict").className = "verdict " + state;

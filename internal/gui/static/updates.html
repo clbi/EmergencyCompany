@@ -16,6 +16,7 @@
     <h2>New versions</h2>
     <p class="help">The conductor looks for new versions by the schedule below: EmergencyCompany's own programs with what comes with them (the log system, the CCCP audit, the Windows deployment), and the images of the services and the company's own apps.</p>
     <p id="verdict" class="verdict" role="status">Loading…</p>
+    <div id="fetch-bar" class="bar" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" hidden><div></div></div>
     <dl id="facts" class="facts"></dl>
     <div class="actions">
       <button type="button" id="now" class="primary" hidden>Update now</button>
@@ -27,6 +28,17 @@
       <div class="actions"><button type="button" id="confirm-now" class="primary">Update now</button> <button type="button" id="cancel">Cancel</button></div>
     </div>
     <div id="error" class="err" role="alert"></div>
+  </section>
+
+  <section class="card" id="last-card" hidden>
+    <h2 id="last-title">Latest update</h2>
+    <p id="last-verdict" class="verdict"></p>
+    <div id="last-progress" hidden>
+      <p id="last-count"></p>
+      <div id="last-bar" class="bar" role="progressbar" aria-label="Update" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+    </div>
+    <ul id="last-problems" class="err"></ul>
+    <details id="last-details"><summary>Steps</summary><div id="last-steps"></div></details>
   </section>
 
   <section class="card" id="components-card" hidden>
@@ -92,12 +104,6 @@
     <table><thead><tr><th>Name</th><th>Version</th><th>Security updates</th><th>Services with a new version</th></tr></thead><tbody id="hosts"></tbody></table>
   </section>
 
-  <section class="card" id="last-card" hidden>
-    <h2 id="last-title">Latest update</h2>
-    <p id="last-verdict" class="verdict"></p>
-    <ol id="last-steps"></ol>
-    <ul id="last-problems" class="err"></ul>
-  </section>
 </main>
 <script src="updates.js"></script>
 <script src="nav.js"></script>

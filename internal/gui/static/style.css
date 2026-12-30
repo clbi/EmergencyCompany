@@ -93,7 +93,7 @@ nav .brand { display:none; }
 #cells.finished .cell::after { animation-delay:calc(var(--i) * 28ms); }
 
 /* The steps: a line down the plan with a mark for each one. */
-#steps { list-style:none; padding:0; margin:0; }
+#steps, .steps { list-style:none; padding:0; margin:0; }
 .step { position:relative; padding:.7rem 1rem .7rem 3.25rem; border-radius:.75rem; scroll-margin:5rem; --mark:var(--muted); }
 .step::before { content:""; position:absolute; left:1rem; top:.8rem; width:1.4rem; height:1.4rem; border-radius:50%; border:2px solid var(--mark); background:var(--bg); z-index:1; }
 .step:not(:last-child)::after { content:""; position:absolute; left:calc(1.7rem - 1px); top:2.2rem; bottom:-.8rem; width:2px; background:var(--line); }
@@ -117,6 +117,7 @@ nav .brand { display:none; }
 .step.pointed { animation:pointed 1.4s ease-out; }
 
 .bar { height:.5rem; background:var(--line); border-radius:.25rem; overflow:hidden; }
+#fetch-bar, #last-bar { margin-bottom:1rem; }
 .bar > div { height:100%; background:var(--run); border-radius:inherit; width:0; transition:width .5s var(--ease); }
 
 .question { background:color-mix(in srgb, var(--ask) 11%, var(--card)); border:1px solid color-mix(in srgb, var(--ask) 55%, transparent); border-radius:.9rem; padding:1.1rem 1.25rem; margin-bottom:1rem; animation:rise .5s var(--ease); }
