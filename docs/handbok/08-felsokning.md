@@ -61,6 +61,8 @@ The error messages of the conductor and the installer are in English.
 |---|---|
 | The **Updates** page says that it could not look for new versions | The conductor has no internet. Run the test on the **Internet** page. |
 | "Could not look for new images" on a host | The host has no internet, a registry is down or refuses, or the host agent is older than the conductor and gets the function with the next update. The services keep running as they are. |
+| An update seems to stand still | *Ongoing update* on the **Updates** page shows the step, how long it has taken and what it waits for. A machine gets 15 minutes to come back after a restart, and a running backup is waited for up to two hours. While the conductor restarts, the page comes back by itself. |
+| "The conductor restarted before the update was done" | The power was lost or the conductor was restarted by hand. The steps under *Latest update* show how far it came. Press **Update now** again. |
 | **Update now** says that the plan is running a step or that a backup is running | Wait until it is done and press again. |
 | "{host}: the kernel in {version} is missing" | An error in versions up to v2026.12.28. Press **Look now** on the **Updates** page so that a newer version is downloaded, then **Update now**. |
 | "The update stopped before the conductor had …" | The new version didn't start on the conductor and it went back to the previous one, or the power was lost. Read the conductor's log on the Computers page and try **Update now** again. |

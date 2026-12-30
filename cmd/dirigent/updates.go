@@ -40,9 +40,15 @@ type updateRun struct {
 	By string `json:"by,omitempty"`
 	// From and To are the conductor's version before and after. To is empty if
 	// only services and machines are restarted.
-	From     string   `json:"from"`
-	To       string   `json:"to,omitempty"`
-	Steps    []string `json:"steps"`
+	From  string      `json:"from"`
+	To    string      `json:"to,omitempty"`
+	Steps updateSteps `json:"stages"`
+	// Progress is how much is done, 0 to 1. It never goes back, although steps
+	// are added when a host says what more it needs.
+	Progress float64 `json:"progress"`
+	// OldSteps are what versions up to v2026.12.29 saved, the texts alone. The
+	// name is kept so that such a version can read the file after a rollback.
+	OldSteps []string `json:"steps"`
 	Problems []string `json:"problems,omitempty"`
 	// Error is why it stopped.
 	Error string `json:"error,omitempty"`
@@ -107,12 +113,26 @@ func newUpdater(env *Env, maint *maintenance, log *slog.Logger) *updater {
 		log.Error("the choice for updates cannot be read; new versions wait for an approval", "error", err)
 		u.state = updateState{Ask: true}
 	}
+	if r := u.state.Last; r != nil && len(r.OldSteps) > 0 {
+		for _, s := range r.OldSteps {
+			r.Steps = append(r.Steps, updateStep{Text: s, State: stepDone})
+		}
+		r.OldSteps = []string{}
+	}
 	// The conductor restarts last in an update; the new process sees how it went.
 	if r := u.state.Last; r != nil && r.Finished.IsZero() {
 		r.Finished = time.Now()
+		whole := r.Steps.onlyRestartLeft()
 		if r.To != "" && release.Newer(r.To, env.Programs.current) {
 			r.Error = fmt.Sprintf("The update stopped before the conductor had %s. It runs %s.", r.To, env.Programs.current)
+		} else if !whole {
+			r.Error = "The conductor restarted before the update was done."
 		}
+		var err error
+		if r.Error != "" {
+			err = errors.New(r.Error)
+		}
+		r.Steps.finish(err, r.Finished)
 		u.save()
 	}
 	maint.use = &env.Programs.use
@@ -173,7 +193,7 @@ func (u *updater) begin(by string, install bool) {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.run = &updateRun{Started: time.Now(), By: by, From: u.env.Programs.current, To: to, Steps: []string{}}
+	u.run = &updateRun{Started: time.Now(), By: by, From: u.env.Programs.current, To: to, Steps: updateSteps{}, OldSteps: []string{}}
 	u.restarting = false
 	if install {
 		// An approval is for one time.
@@ -182,18 +202,21 @@ func (u *updater) begin(by string, install bool) {
 	u.save()
 }
 
-// progress records a step or a problem. Each is saved, since the conductor may
-// restart after any of them.
-func (u *updater) progress(text string, problem bool) {
+// progress records the steps and a problem, if any. Each change is saved, since
+// the conductor may restart after any of them.
+func (u *updater) progress(steps updateSteps, problem string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.run == nil {
 		return
 	}
-	if problem {
-		u.run.Problems = append(u.run.Problems, text)
-	} else {
-		u.run.Steps = append(u.run.Steps, text)
+	u.run.Steps = slices.Clone(steps)
+	u.run.Progress = max(u.run.Progress, steps.progress())
+	if problem != "" {
+		u.run.Problems = append(u.run.Problems, problem)
+	}
+	if len(u.run.Steps) == 0 && len(u.run.Problems) == 0 {
+		return
 	}
 	u.state.Last = u.run
 	u.save()
@@ -480,7 +503,12 @@ type updatesView struct {
 	Error   string            `json:"error,omitempty"`
 	Looking bool              `json:"looking"`
 	// Fetching is the version being downloaded right now.
-	Fetching    string    `json:"fetching,omitempty"`
+	Fetching string `json:"fetching,omitempty"`
+	// Fetched is how much of it, of FetchSize bytes.
+	Fetched   int64 `json:"fetched,omitempty"`
+	FetchSize int64 `json:"fetchSize,omitempty"`
+	// Now is the conductor's clock, which the steps' times follow.
+	Now         time.Time `json:"now"`
 	Maintenance time.Time `json:"maintenance"`
 	// Reboot means that the conductor's own machine waits for a restart.
 	Reboot bool `json:"reboot,omitempty"`
@@ -505,9 +533,10 @@ func (u *updater) summary() updatesSummary {
 }
 
 func (u *updater) view(ctx context.Context) updatesView {
-	v := updatesView{updatesSummary: u.summary(), Maintenance: u.nextWindow(time.Now())}
+	v := updatesView{updatesSummary: u.summary(), Maintenance: u.nextWindow(time.Now()), Now: time.Now()}
 	_, v.Kernel, v.Checked, v.Error = u.env.Programs.Status()
-	v.Changes, v.Fetching = u.env.Programs.Changes()
+	v.Changes = u.env.Programs.Changes()
+	v.Fetching, v.Fetched, v.FetchSize = u.env.Programs.Fetching()
 	if v.Changes == nil {
 		v.Changes = []release.Changes{}
 	}

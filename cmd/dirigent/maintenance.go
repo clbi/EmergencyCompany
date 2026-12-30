@@ -92,10 +92,12 @@ type maintenance struct {
 	// backup or a step in the plan. The window waits for it, at most backupWait.
 	// Nil means never.
 	busy func(context.Context) error
-	// progress is told what happens, for the Updates page: a step, or with
-	// problem something that went wrong without stopping the maintenance. Nil
-	// means nobody listens.
-	progress func(text string, problem bool)
+	// steps are what the ongoing run does. Only the run touches them.
+	steps updateSteps
+	// progress is told what happens, for the Updates page: the steps when they
+	// change, and in problem something that went wrong outside them without
+	// stopping the maintenance. Nil means nobody listens.
+	progress func(steps updateSteps, problem string)
 	// began and ended are called around each run in the maintenance window.
 	began func(install bool)
 	ended func(error)
@@ -219,16 +221,121 @@ func (m *maintenance) waitIdle(ctx context.Context) error {
 	}
 }
 
-func (m *maintenance) step(format string, args ...any) {
+func (m *maintenance) report(problem string) {
 	if m.progress != nil {
-		m.progress(fmt.Sprintf(format, args...), false)
+		m.progress(m.steps, problem)
 	}
 }
 
-func (m *maintenance) problem(format string, args ...any) {
-	if m.progress != nil {
-		m.progress(fmt.Sprintf(format, args...), true)
+func (m *maintenance) problem(format string, args ...any) { m.report(fmt.Sprintf(format, args...)) }
+
+// replan says what is left to do on a host, or on the conductor if it is empty.
+func (m *maintenance) replan(host string, texts []string) {
+	m.steps.replan(host, texts)
+	m.report("")
+}
+
+func (m *maintenance) begin(host, text string) {
+	m.steps.begin(host, text, m.now())
+	m.report("")
+}
+
+// note says what the running step waits for.
+func (m *maintenance) note(text string) {
+	if r := m.steps.running(); r != nil && r.Note != text {
+		r.Note = text
+		m.report("")
 	}
+}
+
+func (m *maintenance) finish(err error) {
+	m.steps.finish(err, m.now())
+	m.report("")
+}
+
+// What is done on a machine.
+func installStep(version string) string { return "Install " + version }
+func kernelStep(kver string) string     { return "Install the kernel " + kver }
+func workloadStep(name string) string   { return "Restart " + name }
+
+const (
+	rebootStep = "Restart the machine"
+	// ownServicesStep stands for the services that run on our programs, until
+	// the host has the programs and says which they are.
+	ownServicesStep = "Restart the services that use the programs"
+)
+
+// hostSteps are what is left to do on a host. want is the release's version,
+// empty if no programs are installed.
+func (m *maintenance) hostSteps(h namedHost, info agentapi.HostInfo, want, kver string, install bool) []string {
+	var out []string
+	program := want != "" && release.Newer(want, info.Version)
+	if program {
+		out = append(out, installStep(want))
+	}
+	kernel := kver != "" && needsKernel(info.Updates, kver)
+	if kernel {
+		out = append(out, kernelStep(kver))
+	}
+	if info.Updates != nil && install {
+		for _, w := range info.Updates.PendingWorkloads {
+			out = append(out, workloadStep(w))
+		}
+	}
+	if program {
+		out = append(out, ownServicesStep)
+	}
+	if h.Name != m.localHost && (kernel || info.Updates != nil && info.Updates.RebootRequired) {
+		out = append(out, rebootStep)
+	}
+	return out
+}
+
+// conductorSteps are what is left to do on the conductor. installed means that
+// the host agent on the same machine puts the programs and the kernel in place.
+func (m *maintenance) conductorSteps(want, kver string, installed bool) []string {
+	var out []string
+	s := m.local()
+	kernel := kver != "" && needsKernel(&s, kver) && (installed || m.installSelfKernel != nil)
+	if want != "" && !installed {
+		out = append(out, installStep(want))
+		if kernel {
+			out = append(out, kernelStep(kver))
+		}
+	}
+	switch {
+	case s.RebootRequired || kernel:
+		out = append(out, rebootConductor)
+	case want != "" && m.restartSelf != nil:
+		out = append(out, restartConductor)
+	}
+	return out
+}
+
+// planAll asks every host what it needs, so that the whole update is shown from
+// the start. A host that does not answer is asked again when its turn comes.
+func (m *maintenance) planAll(ctx context.Context, hs []namedHost, want, kver string, install bool) {
+	steps := make([][]string, len(hs))
+	sameMachine := false
+	var wg sync.WaitGroup
+	for i, h := range hs {
+		sameMachine = sameMachine || h.Name == m.localHost
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			if info, err := h.C.Info(ictx); err == nil {
+				steps[i] = m.hostSteps(h, info, want, kver, install)
+			}
+		}()
+	}
+	wg.Wait()
+	for i, h := range hs {
+		m.steps = append(m.steps, waitingSteps(h.Name, steps[i])...)
+	}
+	m.steps = append(m.steps, waitingSteps("", m.conductorSteps(want, kver, sameMachine))...)
+	m.report("")
 }
 
 // CheckStale logs "no security update" for every machine that has not had
@@ -287,7 +394,13 @@ func (m *maintenance) RunOnce(ctx context.Context) error { return m.run(ctx, tru
 // run restarts the machines waiting for a restart, one at a time, and first
 // installs new versions if install is true. A host that does not come back
 // stops the maintenance, so no more hosts go down.
-func (m *maintenance) run(ctx context.Context, install bool) error {
+func (m *maintenance) run(ctx context.Context, install bool) (err error) {
+	m.steps = nil
+	defer func() {
+		if err != nil {
+			m.finish(err)
+		}
+	}()
 	hs := m.hosts()
 	// The router host last, because the other hosts and the conductor reach
 	// the internet and each other through it.
@@ -323,6 +436,11 @@ func (m *maintenance) run(ctx context.Context, install bool) error {
 	// in place.
 	var local *namedHost
 	localDone := false
+	want := ""
+	if haveProgram {
+		want = rel.Version
+	}
+	m.planAll(ctx, ordered, want, kver, install)
 	for _, h := range ordered {
 		if h.Name == m.localHost {
 			local = &h
@@ -332,20 +450,24 @@ func (m *maintenance) run(ctx context.Context, install bool) error {
 		cancel()
 		if err != nil {
 			m.log.Warn("maintenance: the host is not responding, skipping it", "host", h.Name, "error", err)
+			m.replan(h.Name, nil)
 			m.problem("The host %s does not answer and was skipped.", h.Name)
 			continue
 		}
+		m.replan(h.Name, m.hostSteps(h, info, want, kver, install))
 		if haveProgram && release.Newer(rel.Version, info.Version) {
 			if err := m.installProgram(ctx, h, bundle, rel.Version); err != nil {
 				m.log.Error("update failed", "host", h.Name, "workload", "vardagent", "version", rel.Version, "error", err)
 				return fmt.Errorf("%s: %w", h.Name, err)
 			}
 			// The services with ec-svc are now waiting for a restart.
+			info.Version = want
 			ictx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			if ni, err := h.C.Info(ictx); err == nil {
 				info = ni
 			}
 			cancel()
+			m.replan(h.Name, m.hostSteps(h, info, want, kver, install))
 		}
 		if h.Name == m.localHost && haveProgram && !release.Newer(rel.Version, info.Version) {
 			localDone = true
@@ -362,6 +484,7 @@ func (m *maintenance) run(ctx context.Context, install bool) error {
 				info = ni
 			}
 			cancel()
+			m.replan(h.Name, m.hostSteps(h, info, want, kver, install))
 		}
 		if info.Updates != nil && install {
 			for _, w := range info.Updates.PendingWorkloads {
@@ -393,39 +516,44 @@ func (m *maintenance) run(ctx context.Context, install bool) error {
 			m.log.Info("the host runs the new kernel", "host", h.Name, "kernel", kver)
 		}
 	}
-	if haveProgram {
-		m.step("Installing %s on the conductor", rel.Version)
-	}
+	m.replan("", m.conductorSteps(want, kver, localDone))
 	if haveProgram && localDone {
 		// The host agent on the same machine has already installed the
 		// programs and the kernel; the conductor only needs to restart.
 		m.log.Warn("new programs installed on the conductor", "version", rel.Version, "via", m.localHost)
 		if s := m.local(); !s.RebootRequired && m.restartSelf != nil {
+			m.begin("", restartConductor)
 			m.restartSelf()
 			return nil
 		}
 	} else if haveProgram && m.installSelf != nil {
+		m.begin("", installStep(want))
 		if err := m.installSelf(ctx, bundle); err != nil && !errors.Is(err, programupdate.ErrNotNewer) {
 			m.log.Error("update failed", "host", "dirigent", "workload", "dirigent", "version", rel.Version, "error", err)
 			return err
 		}
+		m.finish(nil)
 		m.log.Warn("new programs installed on the conductor", "version", rel.Version)
 		if kver != "" && m.installSelfKernel != nil && needsKernel(ptr(m.local()), kver) {
 			// A kernel that cannot be installed does not stop the conductor's new
 			// programs; the previous kernel is used and the error raises an alert.
-			if v, err := m.installSelfKernel(ctx, bundle); err != nil {
+			m.begin("", kernelStep(kver))
+			v, err := m.installSelfKernel(ctx, bundle)
+			m.finish(err)
+			if err != nil {
 				m.log.Error("update failed", "host", "dirigent", "workload", "kernel", "version", rel.Version, "error", err)
-				m.problem("The kernel could not be installed on the conductor: %v", err)
 			} else {
 				m.log.Warn("new kernel installed on the conductor", "kernel", v)
 			}
 		}
 		if s := m.local(); !s.RebootRequired && m.restartSelf != nil {
+			m.begin("", restartConductor)
 			m.restartSelf()
 			return nil
 		}
 	}
 	if s := m.local(); s.RebootRequired {
+		m.begin("", rebootConductor)
 		if local != nil {
 			// The restart also takes the host on the same machine with it.
 			if err := m.waitBackup(ctx, *local); err != nil {
@@ -433,7 +561,7 @@ func (m *maintenance) run(ctx context.Context, install bool) error {
 				return err
 			}
 		}
-		m.step("Restarting the conductor's machine")
+		m.note("")
 		m.log.Warn("the conductor restarts after security updates", "packages", strings.Join(s.RebootPackages, " "))
 		if err := m.rebootSelf(ctx); err != nil {
 			m.log.Error("restart failed", "host", "dirigent", "error", err)
@@ -455,7 +583,7 @@ func ptr[T any](v T) *T { return &v }
 // installKernel sends the kernel to the host, which puts it in place and then
 // waits for a restart.
 func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programupdate.Bundle, kver string) error {
-	m.step("Installing the kernel %s on the host %s", kver, h.Name)
+	m.begin(h.Name, kernelStep(kver))
 	m.log.Info("installing a new kernel on the host", "host", h.Name, "kernel", kver)
 	res, err := h.C.InstallKernel(ctx, b.Manifest, b.Signature, b.Kernel)
 	if err != nil {
@@ -464,6 +592,7 @@ func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programu
 	if res.Kernel != kver {
 		return fmt.Errorf("the host installed the kernel %q, expected %s", res.Kernel, kver)
 	}
+	m.finish(nil)
 	return nil
 }
 
@@ -471,7 +600,7 @@ func (m *maintenance) installKernel(ctx context.Context, h namedHost, b programu
 // until it runs. A service that does not start is logged and socd raises an
 // alert; the maintenance continues with the next.
 func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name string) {
-	m.step("Restarting %s on the host %s", name, h.Name)
+	m.begin(h.Name, workloadStep(name))
 	m.log.Info("restarting the service with a new version", "host", h.Name, "workload", name)
 	st, err := h.C.Restart(ctx, name)
 	end := m.now().Add(m.up)
@@ -486,18 +615,21 @@ func (m *maintenance) restartWorkload(ctx context.Context, h namedHost, name str
 	}
 	if err != nil {
 		m.log.Error("update failed", "host", h.Name, "workload", name, "error", err)
-		m.problem("%s on the host %s did not start with the new version: %v", name, h.Name, err)
+		err = fmt.Errorf("did not start with the new version: %w", err)
 	}
+	m.finish(err)
 }
 
 // installProgram sends the programs to the host and waits until the host
 // agent answers with the new version.
 func (m *maintenance) installProgram(ctx context.Context, h namedHost, b programupdate.Bundle, want string) error {
-	m.step("Installing %s on the host %s", want, h.Name)
+	m.begin(h.Name, installStep(want))
+	m.note("Sending the programs to the host")
 	m.log.Info("updating the programs on the host", "host", h.Name, "version", want)
 	if _, err := h.C.InstallProgram(ctx, b.Manifest, b.Signature, b.Programs); err != nil {
 		return err
 	}
+	m.note("Waiting for the host agent to start with the new version")
 	end := m.now().Add(m.down + m.up)
 	for m.now().Before(end) {
 		if err := sleep(ctx, m.poll); err != nil {
@@ -508,6 +640,7 @@ func (m *maintenance) installProgram(ctx context.Context, h namedHost, b program
 		cancel()
 		if err == nil && info.Version == want {
 			m.log.Info("the host agent runs the new version", "host", h.Name, "version", want)
+			m.finish(nil)
 			return nil
 		}
 	}
@@ -524,6 +657,7 @@ func (m *maintenance) waitBackup(ctx context.Context, h namedHost) error {
 		if err != nil || b.State != agentapi.BackupRunning {
 			return nil
 		}
+		m.note("Waiting for the backup to finish")
 		if m.now().After(deadline) {
 			return errors.New("the backup did not finish; the host is restarted in the next maintenance window")
 		}
@@ -536,10 +670,11 @@ func (m *maintenance) waitBackup(ctx context.Context, h namedHost) error {
 // rebootHost waits out an ongoing backup, restarts the host and waits until
 // it answers again.
 func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string) error {
+	m.begin(h.Name, rebootStep)
 	if err := m.waitBackup(ctx, h); err != nil {
 		return err
 	}
-	m.step("Restarting the host %s", h.Name)
+	m.note("Waiting for the machine to go down")
 	m.log.Warn("restarting the host after security updates", "host", h.Name, "packages", strings.Join(pkgs, " "))
 	before, _ := h.C.Info(ctx)
 	if err := h.C.Reboot(ctx); err != nil {
@@ -563,12 +698,14 @@ func (m *maintenance) rebootHost(ctx context.Context, h namedHost, pkgs []string
 	if !wentDown {
 		return errors.New("the host did not restart")
 	}
+	m.note("Waiting for the machine to come back")
 	end = m.now().Add(m.up)
 	for m.now().Before(end) {
 		ictx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		info, err := h.C.Info(ictx)
 		cancel()
 		if err == nil && (info.Updates == nil || !info.Updates.RebootRequired) {
+			m.finish(nil)
 			m.log.Info("the host is up after the restart", "host", h.Name, "version", info.Version, "before", before.Version)
 			return nil
 		}
