@@ -96,7 +96,7 @@ The column *Programs* in the list of computers shows how many are installed, and
 
 Ubuntu can be installed over the network in the same way as Windows, with or without Windows in the plan. It needs no licence and has LibreOffice. Background: [ADR 0048](../adr/0048-ubuntu-over-the-network.md).
 
-**Should Ubuntu be installed on computers over the network?** *Ubuntu 26.04 LTS Desktop (free)* makes the host download it from ubuntu.com (6–7 GB; the host needs 14 GB of free disk meanwhile and 7 GB after that). *Skip* goes on without it. To add it later, set `ubuntu.download` in `company.yaml` to `Ubuntu 26.04 LTS Desktop (free)`.
+**Should Ubuntu be installed on computers over the network?** *Ubuntu 26.04 LTS Desktop (free)* makes the host download it from ubuntu.com (6–7 GB; the host needs 14 GB of free disk meanwhile and 7 GB after that). *Skip* goes on without it. To add it later, press **Change answer** at the question on the **Plan** page, or set `ubuntu.download` in `company.yaml` to `Ubuntu 26.04 LTS Desktop (free)`. The network installation starts by itself when the download is done.
 
 Install a computer when the step **Network installation of computers** is done:
 
