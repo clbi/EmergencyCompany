@@ -14,7 +14,7 @@ function el(tag, props = {}, ...children) {
 async function call(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status });
   return j;
 }
 
@@ -240,6 +240,9 @@ async function load() {
     render(v);
     if (v.running || v.looking) wait = 3000;
   } catch (e) {
+    // The conductor forgets the sign-ins when it restarts. The sign-in page
+    // leads back here.
+    if (e.status === 401) return location.reload();
     if (view && view.running) {
       $("verdict").textContent = "The conductor restarts. This page comes back by itself.";
     } else {
