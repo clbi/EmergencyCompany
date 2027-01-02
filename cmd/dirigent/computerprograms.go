@@ -79,7 +79,7 @@ func setPrograms(f *company.Description, windows, ubuntu []string) {
 
 // usbReady says what is missing before a USB stick can be made.
 func (env *Env) usbReady() error {
-	if !env.stepDone("klienthantering") || !env.stepDone("sambaad") {
+	if !env.stepDone("clientmgmt") || !env.stepDone("sambaad") {
 		return errors.New("the steps Windows: client management and Windows: Samba AD have to be done first")
 	}
 	return nil

@@ -14,6 +14,7 @@ import (
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/httpjson"
+	"github.com/clbi/emergencycompany/internal/oldnames"
 )
 
 // snapshot is a snapshot the Backup page shows.
@@ -57,7 +58,7 @@ func (env *Env) snapshots(ctx context.Context) ([]snapshot, error) {
 		s := snapshot{ID: r.ID, Time: r.Time, Host: r.Hostname}
 		for _, t := range r.Tags {
 			if w, ok := strings.CutPrefix(t, "arbetslast:"); ok {
-				s.Workload = w
+				s.Workload = oldnames.Workload(w)
 			}
 		}
 		if s.Workload != "" {

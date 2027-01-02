@@ -34,7 +34,7 @@ type web struct {
 }
 
 func newWeb(store *Store, oidc *oidcclient.Client, groups, admins []string, log *slog.Logger) *web {
-	return &web{store: store, auth: weblogin.New(oidc, groups, "ec_valv", log), admins: admins, log: log, now: time.Now}
+	return &web{store: store, auth: weblogin.New(oidc, groups, "ec_vault", log), admins: admins, log: log, now: time.Now}
 }
 
 func (w *web) isAdmin(r *http.Request) bool {

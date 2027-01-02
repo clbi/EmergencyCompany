@@ -35,12 +35,12 @@ type Config struct {
 // field is empty is left out.
 type Guide struct {
 	Company string `json:"company"`
-	// Web addresses, for example https://chatt.example.com.
+	// Web addresses, for example https://chat.example.com.
 	SignIn string `json:"signIn"`
 	Chat   string `json:"chat,omitempty"`
 	Vault  string `json:"vault,omitempty"`
 	VPN    string `json:"vpn,omitempty"`
-	// FileServer is the file server's name, for example filer.example.com.
+	// FileServer is the file server's name, for example files.example.com.
 	FileServer string `json:"fileServer,omitempty"`
 	// Devices is the page that sets up a user's own phone or computer.
 	Devices string `json:"devices,omitempty"`

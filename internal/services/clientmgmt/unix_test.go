@@ -30,7 +30,7 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 	}
 	company, _ := pki.NewCA("Company CA")
 	agentCA, _ := pki.NewCA("Klientagenter")
-	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
+	srvCert, _ := company.IssueKeyPair("clients.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	store, err := OpenStore(filepath.Join(dir, "klienter.json"), clientapi.Policy{Updates: clientapi.UpdatePolicy{Automatic: true, Hour: 3}})
 	if err != nil {
 		t.Fatal(err)
@@ -67,8 +67,8 @@ func TestMacAndLinuxAgainstServer(t *testing.T) {
 	}
 	env := clientapi.Environment{
 		Wifi:   &clientapi.Wifi{SSID: "Företaget", ServerName: "radius.exempel.se"},
-		Shares: []clientapi.Share{{Name: "Gemensam", URL: "smb://filer.exempel.se/gemensam"}},
-		Links:  []clientapi.Link{{Name: "Chatt", URL: "https://chatt.exempel.se"}},
+		Shares: []clientapi.Share{{Name: "Gemensam", URL: "smb://files.exempel.se/gemensam"}},
+		Links:  []clientapi.Link{{Name: "Chatt", URL: "https://chat.exempel.se"}},
 	}
 	if c := put("/v1/miljo", clientapi.Environment{Wifi: &clientapi.Wifi{SSID: `a"b`, ServerName: "radius.exempel.se"}}); c != 422 {
 		t.Errorf("SSID with quotes gave %d", c)

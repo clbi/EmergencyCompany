@@ -36,10 +36,31 @@ func answer(ctx context.Context, sc *plan.StepContext, id string) (string, error
 	return sc.Ask(ctx, plan.Question{ID: id, Prompt: id})
 }
 
+// hostStarts is how long a step waits for a host that does not answer. When the
+// machines start, the conductor may be up before the host agent, and a step that
+// runs again then (ADR 0053) must not fail and wait for somebody to retry it.
+var hostStarts = 3 * time.Minute
+
 // site gathers answers and the host's details. WAN and LAN are empty before
 // the router step has asked for them.
 func (env *Env) site(ctx context.Context, sc *plan.StepContext, withPorts bool) (*conductor.Site, error) {
-	return env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts, env.placedHost(ctx, sc.StepID()))
+	host := env.placedHost(ctx, sc.StepID())
+	var s *conductor.Site
+	var other error
+	err := waitFor(ctx, hostStarts, func() error {
+		var err error
+		s, err = env.siteWith(ctx, func(id string) (string, error) { return answer(ctx, sc, id) }, withPorts, host)
+		if dial := (*net.OpError)(nil); errors.As(err, &dial) && dial.Op == "dial" {
+			sc.Progress(0, "waiting for the host to answer")
+			return err
+		}
+		other = err
+		return nil
+	})
+	if err = errors.Join(err, other); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 // savedSite is site outside the plan, for example for the GUI's pages, with
@@ -288,7 +309,7 @@ func (env *Env) deployFirewall(ctx context.Context, sc *plan.StepContext, s *con
 	}
 	sc.Progress(0.3, fmt.Sprintf("starting the firewall: %s to the internet, %s (%s) to the company network", cfg.WAN, cfg.LAN, cfg.LANAddress))
 	if err := env.deploy(ctx, sc, s, agentapi.Workload{
-		Name: "brandvagg", Service: "firewall",
+		Name: "firewall", Service: "firewall",
 		HostNetwork: true, IPForward: true, Capabilities: []string{"NET_ADMIN"},
 		// The router does not accept anything itself; the VPN opens its port.
 		Inbound: &agentapi.Inbound{},
@@ -352,6 +373,9 @@ func (env *Env) deployDNS(ctx context.Context, sc *plan.StepContext, s *conducto
 			at = conductor.SvcWAF
 		}
 		cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(n), Type: "A", Value: s.Svc(at)})
+		if old, ok := conductor.OldNames[n]; ok {
+			cfg.Zones[0].Records = append(cfg.Zones[0].Records, dns.Record{Name: string(old), Type: "A", Value: s.Svc(at)})
+		}
 	}
 	// The conductor is the Git server (ADR 0045).
 	if a, _, err := env.conductorAddr(s); err == nil {
@@ -548,14 +572,14 @@ func certCovers(crt string, names []string) bool {
 	return !slices.ContainsFunc(names, func(n string) bool { return c.VerifyHostname(n) != nil })
 }
 
-// lacksAddress says whether the certificate was issued before the service got
-// one of the addresses in names (ADR 0036).
-func lacksAddress(crt string, names []string) bool {
+// lacksName says whether the certificate was issued before the service got
+// one of the addresses (ADR 0036) or names (ADR 0053).
+func lacksName(crt string, names []string) bool {
 	c, err := pki.DecodeCert([]byte(crt))
 	if err != nil {
 		return false
 	}
-	return slices.ContainsFunc(names, func(n string) bool { return net.ParseIP(n) != nil && c.VerifyHostname(n) != nil })
+	return slices.ContainsFunc(names, func(n string) bool { return c.VerifyHostname(n) != nil })
 }
 
 // storePair saves a certificate and its key.

@@ -216,24 +216,24 @@ var shownServices = []shownService{
 	{name: "Wi-Fi sign-in (RADIUS)", step: "radius", workloads: []string{"radius"}, dns: "radius", udp: 1812},
 	{name: "Web application firewall", step: wafStepID, workloads: []string{wafWorkload}, service: conductor.SvcWAF, try: tryTLS, port: 9180},
 	{name: "Sign-in service", step: "idp", workloads: []string{"idp"}, service: conductor.SvcID, try: tryTLS, port: 443, web: true},
-	{name: "Chat", step: "chatt", workloads: []string{"chat"}, service: conductor.SvcChat, try: tryTLS, port: 443, web: true},
-	{name: "Vault", step: "valv", workloads: []string{"valv"}, service: conductor.SvcVault, try: tryTLS, port: 443, web: true},
+	{name: "Chat", step: "chat", workloads: []string{"chat"}, service: conductor.SvcChat, try: tryTLS, port: 443, web: true},
+	{name: "Vault", step: "vault", workloads: []string{"vault"}, service: conductor.SvcVault, try: tryTLS, port: 443, web: true},
 	{name: "VPN", step: "vpn", workloads: []string{"vpn"}, service: conductor.SvcVPN, try: tryTLS, port: 443, web: true},
 	{name: "Certificates (PKI)", step: "pki", workloads: []string{"pki"}, service: conductor.SvcPKI, try: tryTLS, port: 443},
 	{name: "Logs and alerts (socd)", step: "socd", workloads: []string{"socd"}, service: conductor.SvcSOC, try: tryTLS, port: 443, web: true},
 	{name: "Intranet", step: "intranet", workloads: []string{"intranet"}, service: conductor.SvcIntranet, try: tryTLS, port: 443, web: true},
 	{name: "Email", step: "mail", workloads: []string{mail.WebWorkload, mail.ServerWorkload}, service: conductor.SvcMail, try: tryTLS, port: 443, web: true},
-	{name: "File server", step: "filserver", workloads: []string{"filserver"}, service: conductor.SvcFiles, try: tryTCP, port: 445},
-	{name: "Backup store", step: "backuplager", workloads: []string{"backuplager"}, service: conductor.SvcBackup, try: tryTLS, port: 443},
+	{name: "File server", step: "fileserver", workloads: []string{"fileserver"}, service: conductor.SvcFiles, try: tryTCP, port: 445},
+	{name: "Backup store", step: "backupstore", workloads: []string{"backupstore"}, service: conductor.SvcBackup, try: tryTLS, port: 443},
 	{name: "Compliance (CCCP)", step: "cccp", workloads: []string{"cccp", cccpDB}, service: conductor.SvcCCCP, try: tryTLS, port: 443, web: true},
-	{name: "Client management", step: "klienthantering", workloads: []string{"klient"}, service: conductor.SvcClients, try: tryTLS, port: 443},
+	{name: "Client management", step: "clientmgmt", workloads: []string{"clientmgmt"}, service: conductor.SvcClients, try: tryTLS, port: 443},
 	{name: "Windows domain (Samba AD)", step: "sambaad", workloads: []string{"sambaad"}, service: conductor.SvcAD, try: tryTCP, port: 389},
 	{name: "Network installation", step: "windeploy", workloads: []string{"windeploy"}, service: conductor.SvcDeploy, try: tryTCP, port: 80},
 	{name: "Receiver for collected packages", step: "intake", workloads: []string{intakeWorkload}},
 }
 
 // quietWorkloads hold up something else on the map.
-var quietWorkloads = []string{"brandvagg", addressesWorkload, appProxyWorkload}
+var quietWorkloads = []string{"firewall", addressesWorkload, appProxyWorkload}
 
 // hostAnswer is what a host says about itself.
 type hostAnswer struct {
@@ -346,7 +346,7 @@ func (env *Env) mapView(ctx context.Context, p *mapProbe) networkMap {
 // mapComputers are the computers in client management, or why they are not shown.
 func (env *Env) mapComputers(ctx context.Context) ([]mapComputer, string) {
 	out := []mapComputer{}
-	if !env.stepDone("klienthantering") {
+	if !env.stepDone("clientmgmt") {
 		return out, "The computers show up here when the step Windows: client management is done."
 	}
 	ctx, cancel := context.WithTimeout(ctx, mapClientsTimeout)
@@ -390,7 +390,7 @@ func (env *Env) mapRouter(a hostAnswer, plan *conductor.AddressPlan) *mapRouter 
 		r.WAN, _, _ = strings.Cut(c.Addresses[0], "/")
 	}
 	lan := cardNamed(a.info.Interfaces, r.LANCard)
-	fw := a.workloads["brandvagg"]
+	fw := a.workloads["firewall"]
 	switch {
 	case a.err != nil:
 		r.reach = reach{reachFailed, "the host " + a.host.Name + " does not answer, so nothing can be said about the router"}

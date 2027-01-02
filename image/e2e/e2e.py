@@ -168,6 +168,7 @@ GUI_CODE = ""  # the code on the conductor's screen
 ANSWERED = {}  # the answers given, per question
 procs = []
 vms = {}
+boots = {}  # starts each installed machine from its disk
 failures = []
 
 
@@ -306,7 +307,11 @@ def install(name, role, nics, disk_size, mem, address, gateway="", dns="", lan_m
            "-device", "usb-storage,drive=usb,removable=on,bootindex=1"]
     vm = VM(name, mem, 2, nics, usb + ["-drive", f"if=none,id=disk,format=raw,file={disk}", "-device", "virtio-blk-pci,drive=disk,bootindex=2"], vars_file)
     try:
-        vm.expect(r"Which role should this machine have\?.*?Choose: ", timeout=900)
+        # A release looks for a newer one first, if there is one.
+        role_question = r"Which role should this machine have\?.*?Choose: "
+        if "Answer Y or N" in vm.expect(role_question + r"|Answer Y or N.*?: ", timeout=900).group(0):
+            vm.send("N")
+            vm.expect(role_question)
         vm.send({"dirigent": "1", "vard": "2", "samma": "3"}[role])
         vm.expect(r"Which disk.*?1\) /dev/vda.*?Choose: ")
         vm.send("1")
@@ -558,9 +563,8 @@ def conductor_log():
             return
 
 
-def run_plan(code):
+def run_plan(code, moved=False):
     step("running the plan via the conductor's API")
-    moved = False
     answered = set()
     started = time.time()
     last = ""
@@ -603,8 +607,8 @@ def run_plan(code):
 
 
 # Workloads that belong to a step with another name.
-STEP_WORKLOADS = {"chatt": ["chat"], "router": ["brandvagg"], "socd": ["socd"],
-                  "klienthantering": ["klient"], "windeploy": ["deploy"], "filserver": ["filer"],
+STEP_WORKLOADS = {"chat": ["chat"], "router": ["firewall"], "socd": ["socd"],
+                  "clientmgmt": ["clientmgmt"], "windeploy": ["deploy"], "fileserver": ["fileserver"],
                   "apps": ["app-cache", "app-demo", "app-wiki", "app-wiki-db", "app-hr", "app-hr-db", "appproxy"],
                   "waf": ["waf", "socd", "dns"]}
 
@@ -747,6 +751,7 @@ def install_same():
     info(f"the installation took {int(time.time() - t0)} s")
 
     step("booting the installed machine from disk")
+    boots["vard1"] = boot
     vms["vard1"] = boot()
     m = vms["vard1"].expect(r"Code to sign in:\s+(\d{4}) (\d{4})", timeout=600)
     gui_code = m.group(1) + m.group(2)
@@ -867,7 +872,7 @@ def network_map():
     for x in m["hosts"] + services:
         check(x["state"] == "ok", f"{x['name']} {x.get('addr', '')} is {x['state']}: {x.get('detail', '')}")
     got = {s["workload"] for s in services}
-    want = {"dns", "dhcp", "ntp", "ldap", "idp", "waf", "valv", "vpn", "pki", "socd", "app-demo"}
+    want = {"dns", "dhcp", "ntp", "ldap", "idp", "waf", "vault", "vpn", "pki", "socd", "app-demo"}
     check(want <= got, f"the map shows {', '.join(sorted(got))}")
 
 
@@ -911,7 +916,7 @@ def waf():
     step("the web application firewall in front of the web services and the apps")
     v = api("GET", "/api/apps").get("waf") or {}
     check(v.get("active") and v["step"]["state"] == "done", f"it is in use: the step is {(v.get('step') or {}).get('state')}")
-    for name in ["id", "chatt", "valv", "cccp", "intranet", "demo"]:
+    for name in ["id", "chat", "vault", "cccp", "intranet", "demo"]:
         out = ns("ec-cli", f"busybox nslookup {name}.{DOMAIN}", check=False)
         ips = re.findall(r"Address:\s+([0-9.]+)", out)
         check(bool(ips) and ips[-1] == WAF, f"DNS: {name} -> {ips[-1] if ips else '?'}")
@@ -998,7 +1003,7 @@ def security_updates():
     check(any("/" in c["name"] for c in v["components"]), f"the page shows the images that were checked: {v['components']}")
 
 
-def client(pw):
+def client(pw, chat="chat"):
     step("Anna's computer: DHCP, DNS, internet and LDAP")
     script = f"{W}/udhcpc.sh"
     open(script, "w").write("""#!/bin/sh
@@ -1014,7 +1019,7 @@ esac
     out = ns("ec-cli", f"busybox udhcpc -i eth0 -n -q -t 10 -s {script}", check=False)
     got = [line for line in out.splitlines() if line.startswith("got")]
     check(bool(got) and f"gateway {ROUTER}" in got[0] and DOMAIN in got[0], f"DHCP: {got[0] if got else out[-300:]}")
-    for name, want in [(f"ldap.{DOMAIN}", ROUTER), (f"chatt.{DOMAIN}", "10.20.0."), ("www.internet.test", ISP)]:
+    for name, want in [(f"ldap.{DOMAIN}", ROUTER), (f"{chat}.{DOMAIN}", "10.20.0."), ("www.internet.test", ISP)]:
         out = ns("ec-cli", f"busybox nslookup {name}", check=False)
         addrs = re.findall(r"Address:\s+([0-9.]+)", out)
         check(bool(addrs) and addrs[-1].startswith(want), f"DNS: {name} -> {addrs[-1] if addrs else '?'}")
@@ -1102,12 +1107,12 @@ def internet():
     ns("ec-inet", f"ip addr add {addr} dev wg0")
     ns("ec-inet", "ip link set wg0 up")
     ns("ec-inet", "ip route add 10.20.0.0/24 dev wg0")
-    out = ns("ec-inet", f"busybox nslookup chatt.{DOMAIN} {ROUTER}", check=False)
+    out = ns("ec-inet", f"busybox nslookup chat.{DOMAIN} {ROUTER}", check=False)
     ips = re.findall(r"Address:\s+([0-9.]+)", out)
-    check(bool(ips) and ips[-1].startswith("10.20.0."), f"the company's DNS through the VPN: chatt.{DOMAIN} -> {ips[-1] if ips else '?'}")
+    check(bool(ips) and ips[-1].startswith("10.20.0."), f"the company's DNS through the VPN: chat.{DOMAIN} -> {ips[-1] if ips else '?'}")
     if ips:
-        rc, out = curl("--cacert", f"{W}/ca.crt", "--resolve", f"chatt.{DOMAIN}:443:{ips[-1]}",
-                       f"https://chatt.{DOMAIN}/healthz", netns="ec-inet", timeout=20)
+        rc, out = curl("--cacert", f"{W}/ca.crt", "--resolve", f"chat.{DOMAIN}:443:{ips[-1]}",
+                       f"https://chat.{DOMAIN}/healthz", netns="ec-inet", timeout=20)
         check(rc == 0 and out.strip() == "ok", f"the chat through the VPN: {out[:80]}")
     out = demo("--resolve", f"demo.{DOMAIN}:443:{WAF}", "/", netns="ec-inet")
     check(APP_SECRET in out, f"the company's own app through the VPN: {out[:80]!r}")

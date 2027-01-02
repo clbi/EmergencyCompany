@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/oldnames"
 )
 
 const (
@@ -250,6 +251,9 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 			return agentapi.WorkloadStatus{}, fmt.Errorf("turn on IP forwarding: %w", err)
 		}
 	}
+	if err := c.takeOver(ctx, w.Name); err != nil {
+		return agentapi.WorkloadStatus{}, err
+	}
 	hash := specHash(w)
 	// The specification is saved so that the container can be recreated with a new
 	// image in the maintenance window (ADR 0021).
@@ -295,6 +299,42 @@ func (c *Containers) Apply(ctx context.Context, w agentapi.Workload) (agentapi.W
 		return agentapi.WorkloadStatus{}, err
 	}
 	return c.Get(ctx, w.Name)
+}
+
+// takeOver removes the container that ran the workload under its old Swedish
+// name and gives its directory, with the data, the new name (ADR 0053). If the
+// new directory already has data, nothing is touched.
+func (c *Containers) takeOver(ctx context.Context, name string) error {
+	old := oldnames.WorkloadBefore(name)
+	if old == "" {
+		return nil
+	}
+	from, to := filepath.Join(c.dataRoot(), old), filepath.Join(c.dataRoot(), name)
+	_, gerr := c.Get(ctx, old)
+	_, derr := os.Stat(from)
+	if gerr != nil && derr != nil {
+		return nil
+	}
+	if gerr == nil {
+		// The old one has the same ports, and must not write while its data moves.
+		if _, err := c.run(ctx, "rm", "-f", "-v", Prefix+old); err != nil {
+			return fmt.Errorf("remove %s, which is now called %s: %w", old, name, err)
+		}
+	}
+	if derr != nil {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(to, "data")); err == nil {
+		return nil
+	}
+	// Without data there is only configuration, which Apply writes anew.
+	if err := os.RemoveAll(to); err != nil {
+		return err
+	}
+	if err := os.Rename(from, to); err != nil {
+		return fmt.Errorf("move the data of %s to %s: %w", old, name, err)
+	}
+	return nil
 }
 
 func (c *Containers) runArgs(w agentapi.Workload, hash string) []string {

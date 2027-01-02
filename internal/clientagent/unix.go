@@ -529,7 +529,7 @@ type User struct {
 }
 
 // Apply adds the shares as bookmarks (GTK on Linux, shortcuts in
-// the folder Filservern on Mac) and the company CA to the user's NSS database,
+// the folder File server on Mac) and the company CA to the user's NSS database,
 // which Chrome on Linux uses.
 func (h *User) Apply(ctx context.Context) error {
 	u := &Unix{OS: h.OS, Root: h.Root, Run: h.Run, Has: h.Has}
@@ -542,8 +542,12 @@ func (h *User) Apply(ctx context.Context) error {
 		return err
 	}
 	if h.OS == clientapi.Darwin {
-		dir := filepath.Join(h.Home, "Filservern")
+		dir := filepath.Join(h.Home, "File server")
 		if len(env.Shares) > 0 {
+			// The folder's name before the services became English (ADR 0053).
+			if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+				_ = os.Rename(filepath.Join(h.Home, "Filservern"), dir)
+			}
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				return err
 			}
@@ -567,6 +571,13 @@ func (h *User) Apply(ctx context.Context) error {
 	// GTK bookmarks (Files, Nautilus, Thunar and others).
 	bm := filepath.Join(h.Home, ".config", "gtk-3.0", "bookmarks")
 	old, _ := os.ReadFile(bm)
+	before := string(old)
+	for _, s := range env.Shares {
+		// The file server's name before it became English (ADR 0053).
+		if rest, ok := strings.CutPrefix(s.URL, "smb://files."); ok {
+			old = bytes.ReplaceAll(old, []byte("smb://filer."+rest+" "), []byte(s.URL+" "))
+		}
+	}
 	have := map[string]bool{}
 	for _, line := range strings.Split(string(old), "\n") {
 		if f := strings.Fields(line); len(f) > 0 {
@@ -579,7 +590,7 @@ func (h *User) Apply(ctx context.Context) error {
 			fmt.Fprintf(&add, "%s %s\n", s.URL, s.Name)
 		}
 	}
-	if add.Len() > 0 {
+	if add.Len() > 0 || string(old) != before {
 		if err := os.MkdirAll(filepath.Dir(bm), 0o700); err != nil {
 			return err
 		}

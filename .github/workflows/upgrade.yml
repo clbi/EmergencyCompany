@@ -1,0 +1,83 @@
+name: Update from a release
+
+# Installs the latest release in QEMU, updates it to the programs in this branch and
+# checks that everything still works with the data from before (image/e2e/upgrade.py).
+# Runs every week, manually (also from another release) and on PRs that touch the
+# test or what an update has to translate.
+on:
+  schedule:
+    - cron: "17 0 * * 6"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "The release to update from (empty: the latest)"
+        default: ""
+  pull_request:
+    paths:
+      - "image/e2e/e2e.py"
+      - "image/e2e/upgrade.py"
+      - ".github/workflows/upgrade.yml"
+      - "internal/oldnames/**"
+      - "internal/runtime/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrade-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd smbclient \
+            qemu-system-x86 ovmf dnsmasq-base busybox ldap-utils eapoltest wireguard-tools libnss3-tools iptables
+          npm install -g playwright@1.49
+          sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers npx -y playwright@1.49 install --with-deps chromium
+          ls -l /dev/kvm
+          df -h / /mnt
+      - name: Build the programs
+        run: make build socd waf restic cccp windows klienter
+      - name: Download the older release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          sudo mkdir -p /mnt/ec && sudo chown "$USER" /mnt/ec
+          if [ -z "$RELEASE" ]; then RELEASE=$(gh release view --json tagName --jq .tagName); fi
+          echo "Updating from $RELEASE"
+          gh release download "$RELEASE" -D /mnt/ec -p 'emergencycompany.raw.zst.*'
+          cat /mnt/ec/emergencycompany.raw.zst.* | zstd -d --sparse -o /mnt/ec/old.raw
+          rm /mnt/ec/emergencycompany.raw.zst.*
+      - name: Update it
+        run: >
+          sudo env "PATH=$PATH" PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers EC_E2E_IMAGE=/mnt/ec/old.raw
+          EC_E2E_DIR=/mnt/ec/work python3 image/e2e/upgrade.py
+      - name: Save logs and screenshots
+        if: always()
+        run: sudo chmod -R a+rX /mnt/ec/work || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-logs
+          path: |
+            /mnt/ec/work/*.log
+            /mnt/ec/work/*.txt
+            /mnt/ec/work/*.json
+            /mnt/ec/work/tjanster/
+            /mnt/ec/work/bilder/
+          retention-days: 14

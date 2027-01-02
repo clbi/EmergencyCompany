@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
+	"github.com/clbi/emergencycompany/internal/oldnames"
 	"github.com/clbi/emergencycompany/internal/runtime"
 )
 
@@ -55,7 +56,9 @@ func (b *Backup) snapshotPath(ctx context.Context, env []string, id, workload st
 	}
 	ok := false
 	for _, t := range snaps[0].Tags {
-		ok = ok || t == "arbetslast:"+workload
+		// A backup from before the services got English names has the old one.
+		w, tagged := strings.CutPrefix(t, "arbetslast:")
+		ok = ok || tagged && (w == workload || oldnames.Workload(w) == workload)
 	}
 	if !ok {
 		return "", fmt.Errorf("the snapshot %s is not a backup of %s", id, workload)
@@ -137,7 +140,7 @@ func (b *Backup) Restore(ctx context.Context, req agentapi.RestoreRequest) (agen
 		if err != nil {
 			return agentapi.RestoreResult{}, err
 		}
-		// \\filer\ekonomi\Avtal becomes \\filer\ekonomi\restored-<date>\Avtal.
+		// \\files\ekonomi\Avtal becomes \\files\ekonomi\restored-<date>\Avtal.
 		target := filepath.Join(dir, filepath.Dir(sub), "restored-"+stamp, filepath.Base(sub))
 		if msg, err := b.resticEnv(ctx, env, "restore", req.Snapshot+":"+path.Join(src, sub), "--target", target); err != nil {
 			_ = os.RemoveAll(filepath.Dir(target))

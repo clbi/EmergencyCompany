@@ -100,42 +100,42 @@ func TestRulesWithRealSocd(t *testing.T) {
 	}
 	for i := range 10 {
 		// A file server on an older version still logs in Swedish.
-		rec("ec-filserver", "WARN", "misslyckad inloggning", map[string]any{"uid": "frida", "klient": "10.20.0.101", "orsak": "NT_STATUS_WRONG_PASSWORD", "component": "filserver"})
-		rec("ec-filserver", "INFO", "file renamed", map[string]any{"uid": "gustav", "client": "10.20.0.102", "share": "ekonomi",
-			"path": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "component": "filserver"})
+		rec("ec-fileserver", "WARN", "misslyckad inloggning", map[string]any{"uid": "frida", "klient": "10.20.0.101", "orsak": "NT_STATUS_WRONG_PASSWORD", "component": "fileserver"})
+		rec("ec-fileserver", "INFO", "file renamed", map[string]any{"uid": "gustav", "client": "10.20.0.102", "share": "ekonomi",
+			"path": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "component": "fileserver"})
 	}
 	for i := range 200 {
-		rec("ec-filserver", "INFO", "file renamed", map[string]any{"uid": "hanna", "client": "10.20.0.103", "share": "ekonomi",
-			"path": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "new_path": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx.locked", i), "component": "filserver"})
+		rec("ec-fileserver", "INFO", "file renamed", map[string]any{"uid": "hanna", "client": "10.20.0.103", "share": "ekonomi",
+			"path": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx", i), "new_path": fmt.Sprintf("/data/utdelningar/ekonomi/%d.xlsx.locked", i), "component": "fileserver"})
 	}
-	rec("ec-idp", "INFO", "signed in with password", map[string]any{"user": "david", "app": "valv", "component": "idp"})
+	rec("ec-idp", "INFO", "signed in with password", map[string]any{"user": "david", "app": "vault", "component": "idp"})
 	rec("ec-ldap", "INFO", "added to group", map[string]any{"group": "admins", "uid": "bertil", "by": "dirigent", "component": "ldap"})
 	rec("ec-ldap", "INFO", "added to group", map[string]any{"group": "ekonomi", "uid": "cecilia", "by": "dirigent", "component": "ldap"})
-	rec("ec-valv", "WARN", "vault denied access", map[string]any{"client": "vpn", "path": "tjanster/ldap/idp", "write": false, "component": "vault"})
-	rec("ec-valv", "WARN", "service password shown", map[string]any{"user": "bertil", "entry": "tjanster/windows-administrator", "component": "vault"})
+	rec("ec-vault", "WARN", "vault denied access", map[string]any{"client": "vpn", "path": "tjanster/ldap/idp", "write": false, "component": "vault"})
+	rec("ec-vault", "WARN", "service password shown", map[string]any{"user": "bertil", "entry": "tjanster/windows-administrator", "component": "vault"})
 	rec("ec-vpn", "INFO", "VPN device created", map[string]any{"user": "anna", "device": "Anna's laptop", "address": "10.99.0.2", "component": "vpn"})
 	rec("ec-idp", "ERROR", "passkey counter went backwards, possible copy", map[string]any{"user": "erik", "component": "idp"})
 	rec("ec-ldap", "WARN", "failed sign-in for service account", map[string]any{"name": "uid=idp,ou=services,dc=exempel,dc=se", "component": "ldap"})
 	rec("vardagent", "ERROR", "backup failed", map[string]any{"workload": "ldap", "error": "the store is missing", "component": "vardagent"})
 	rec("vardagent", "INFO", "backup done", map[string]any{"workload": "idp", "files_changed": 4, "bytes": 1024, "component": "vardagent"})
-	rec("dirigent", "ERROR", "no successful backup", map[string]any{"workload": "valv", "host": "vard1", "last": "never", "component": "dirigent"})
+	rec("dirigent", "ERROR", "no successful backup", map[string]any{"workload": "vault", "host": "vard1", "last": "never", "component": "dirigent"})
 	rec("dirigent", "ERROR", "no successful backup", map[string]any{"workload": "vpn", "host": "vard1", "last": "never", "component": "dirigent"})
-	rec("dirigent", "ERROR", "unusually many changed files in backup", map[string]any{"workload": "filserver", "host": "vard1", "files_changed": 40000, "normal": 300, "component": "dirigent"})
+	rec("dirigent", "ERROR", "unusually many changed files in backup", map[string]any{"workload": "fileserver", "host": "vard1", "files_changed": 40000, "normal": 300, "component": "dirigent"})
 	rec("dirigent", "WARN", "the same backup disk has been in for a long time", map[string]any{"disk": "EC-BACKUP-1", "days": 15, "component": "dirigent"})
-	rec("ec-backuplager", "ERROR", "denied deletion of backup", map[string]any{"client": "vard1", "path": "/data/keys/abc", "component": "backuplager"})
-	rec("ec-backuplager", "WARN", "no backup disk", map[string]any{"component": "backuplager"})
-	rec("ec-backuplager", "INFO", "backup disk inserted", map[string]any{"disk": "EC-BACKUP-2", "component": "backuplager"})
+	rec("ec-backupstore", "ERROR", "denied deletion of backup", map[string]any{"client": "vard1", "path": "/data/keys/abc", "component": "backupstore"})
+	rec("ec-backupstore", "WARN", "no backup disk", map[string]any{"component": "backupstore"})
+	rec("ec-backupstore", "INFO", "backup disk inserted", map[string]any{"disk": "EC-BACKUP-2", "component": "backupstore"})
 	rec("dirigent", "WARN", "no security update", map[string]any{"host": "vard2", "last": "2026-12-15 04:12", "component": "dirigent"})
 	rec("dirigent", "ERROR", "restart failed", map[string]any{"host": "router", "error": "the host did not answer within 15m0s after the restart", "component": "dirigent"})
-	rec("dirigent", "ERROR", "update failed", map[string]any{"host": "router", "workload": "chatt", "error": "the service is not running: exited", "component": "dirigent"})
+	rec("dirigent", "ERROR", "update failed", map[string]any{"host": "router", "workload": "chat", "error": "the service is not running: exited", "component": "dirigent"})
 	rec("dirigent", "INFO", "environment changed by a proposal", map[string]any{"by": "eva", "commit": "abcdef012345", "proposal": 3, "change": "Add bo", "component": "dirigent"})
 	rec("dirigent", "ERROR", "the change could not be written to the environment repo", map[string]any{"error": "the change clashes with another change in company.yaml", "component": "dirigent"})
-	rec("dirigent", "WARN", "deviation", map[string]any{"check": "firewall", "id": "brandvaggen/router", "description": "The firewall on router has been changed past the conductor", "component": "dirigent"})
+	rec("dirigent", "WARN", "deviation", map[string]any{"check": "firewall", "id": "firewall/router", "description": "The firewall on router has been changed past the conductor", "component": "dirigent"})
 	rec("dirigent", "ERROR", "reconciliation failed", map[string]any{"commit": "0123456789ab", "error": "foretag.doman cannot be changed", "component": "dirigent"})
 	rec("dirigent", "ERROR", "company.yaml on the USB stick could not be read in", map[string]any{"error": "invalid file", "component": "dirigent"})
 	rec("dirigent", "ERROR", "no collected package has arrived", map[string]any{"since": "2026-12-15T02:00:00Z", "component": "dirigent"})
 	for range 3 {
-		rec("ec-backuplager", "WARN", "denied client", map[string]any{"from": "10.20.0.66:4444", "component": "backuplager"})
+		rec("ec-backupstore", "WARN", "denied client", map[string]any{"from": "10.20.0.66:4444", "component": "backupstore"})
 	}
 	for range 5 {
 		rec("ec-waf", "WARN", "request blocked", map[string]any{"app": "wiki", "event": "abc", "client": "10.20.0.77", "method": "GET", "path": "/",
@@ -169,9 +169,9 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"Many failed sign-ins on the file server for frida",
 		"hanna is renaming or deleting very many files on the file server",
 		"The backup of ldap on vm failed",
-		"No successful backup of valv on vard1 in the last day",
+		"No successful backup of vault on vard1 in the last day",
 		"No successful backup of vpn on vard1 in the last day",
-		"The backup of filserver has unusually many changed files",
+		"The backup of fileserver has unusually many changed files",
 		"The backup disk EC-BACKUP-1 has not been swapped in over two weeks",
 		"Someone tried to delete or overwrite backup",
 		"No backup disk is inserted in the backup host",
@@ -179,11 +179,11 @@ func TestRulesWithRealSocd(t *testing.T) {
 		"The backup store denied an unknown client",
 		"vard2 has not had security updates in three days",
 		"The restart of router in the maintenance window failed",
-		"The update of chatt on router failed",
+		"The update of chat on router failed",
 		"The reconciliation against company.yaml (0123456789ab) failed",
 		"eva merged a change to the environment (abcdef012345)",
 		"A change in the conductor's GUI is not in company.yaml",
-		"Deviation from company.yaml: brandvaggen/router",
+		"Deviation from company.yaml: firewall/router",
 		"company.yaml on the USB stick could not be read in",
 		"The scheduled collection does not reach the receiver",
 		"The web application firewall is stopping many requests from 10.20.0.77",

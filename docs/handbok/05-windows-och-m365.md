@@ -90,7 +90,7 @@ The column *Programs* in the list of computers shows how many are installed, and
 
 ### Client management
 
-`https://klient.<domain>` keeps the computers up to date (Windows Update is installed automatically at 03:00) and installs the socd agent so that the computers' logs end up in socd. The computers also audit themselves with CCCP every day and send the report to `https://cccp.<domain>`. The computers are shown on the **Computers** page in the conductor's GUI with name, Windows version, last check-in, address, whether the socd agent is installed, when the last CCCP report was sent, which programs were installed, and errors. A computer that hasn't checked in for half an hour is marked red.
+`https://clients.<domain>` keeps the computers up to date (Windows Update is installed automatically at 03:00) and installs the socd agent so that the computers' logs end up in socd. The computers also audit themselves with CCCP every day and send the report to `https://cccp.<domain>`. The computers are shown on the **Computers** page in the conductor's GUI with name, Windows version, last check-in, address, whether the socd agent is installed, when the last CCCP report was sent, which programs were installed, and errors. A computer that hasn't checked in for half an hour is marked red.
 
 ## Ubuntu
 

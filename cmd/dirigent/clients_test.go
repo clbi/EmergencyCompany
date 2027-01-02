@@ -33,7 +33,7 @@ func TestUnixEnvironment(t *testing.T) {
 	if err := clientmgmt.ValidateEnvironment(e); err != nil {
 		t.Fatal(err)
 	}
-	if e.Wifi.ServerName != "radius.exempel.se" || len(e.Shares) != 2 || e.Shares[0].URL != "smb://filer.exempel.se/gemensam" {
+	if e.Wifi.ServerName != "radius.exempel.se" || len(e.Shares) != 2 || e.Shares[0].URL != "smb://files.exempel.se/gemensam" {
 		t.Errorf("%+v", e)
 	}
 	if e := unixEnvironment(s, "", false, false); e.Wifi != nil || len(e.Shares) != 0 || len(e.Links) == 0 {
@@ -52,8 +52,8 @@ func TestUnixEnvironment(t *testing.T) {
 	if err := clientmgmt.ValidateEnvironment(clientapi.Environment{Directory: d}); err != nil || d.URL != "ldaps://ldap.exempel.se" || d.BindPassword == "" {
 		t.Errorf("%+v %v", d, err)
 	}
-	cmd := installCommand("klient.exempel.se", "abc")
-	if !strings.Contains(cmd, "http://klient.exempel.se/install.sh") || !strings.Contains(cmd, `echo "abc  ec.sh" | shasum -a 256 -c`) {
+	cmd := installCommand("clients.exempel.se", "abc")
+	if !strings.Contains(cmd, "http://clients.exempel.se/install.sh") || !strings.Contains(cmd, `echo "abc  ec.sh" | shasum -a 256 -c`) {
 		t.Error(cmd)
 	}
 }

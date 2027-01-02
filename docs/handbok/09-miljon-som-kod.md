@@ -49,10 +49,10 @@ hosts:
   - name: vard1
     services: [idp, pki, socd]
   - name: vard2
-    services: [chatt, filserver, valv]
+    services: [chat, fileserver, vault]
 ```
 
-The services that can be moved are `pki`, `idp`, `valv`, `chatt`, `socd`, `waf`, `cccp`, `filserver`, `sambaad`, `klienthantering` and `windeploy`. The router's own services (firewall, DNS, NTP, DHCP, the directory, RADIUS, VPN) and the backup store stay on the router. A service not listed runs on the router.
+The services that can be moved are `pki`, `idp`, `vault`, `chat`, `socd`, `waf`, `cccp`, `fileserver`, `sambaad`, `clientmgmt` and `windeploy`. The router's own services (firewall, DNS, NTP, DHCP, the directory, RADIUS, VPN) and the backup store stay on the router. A service not listed runs on the router.
 
 When the change is merged the conductor backs the service up on the old host, stops it there, restores it on the new host and starts it. The service keeps its address and name, so the computers notice nothing but a short break. The old host keeps the data for 30 days and then deletes it; the backup has it as usual. If the old host does not answer, nothing moves and the step on the Plan page says why. The decisions are in [ADR 0024](../adr/0024-services-on-several-hosts.md).
 

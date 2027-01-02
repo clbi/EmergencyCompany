@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -31,7 +32,7 @@ func TestDeployService(t *testing.T) {
 	dir := t.TempDir()
 	secs, _ := openSecrets(dir)
 	// A certificate already issued by the company's PKI is used again.
-	_, _, _ = (&Env{Secrets: secs}).storePair("valv", "CRT", "KEY")
+	_, _, _ = (&Env{Secrets: secs}).storePair("vault", "CRT", "KEY")
 	env := &Env{Hosts: reg, Secrets: secs, StateDir: dir}
 	// Any CA will do as the company's in the test; it is only passed on.
 	companyCA := pki.EncodeCert(mustCA(t).Cert)
@@ -43,9 +44,13 @@ func TestDeployService(t *testing.T) {
 	s := &conductor.Site{Domain: "contoso.se", Addr: ap, Host: "router", RouterHost: "router", Client: c}
 
 	sv := conductor.Service{Name: conductor.SvcVault, What: "the vault", CA: conductor.CompanyCA,
-		Workload: agentapi.Workload{Name: "valv", Service: "vault", Files: map[string]string{"config.json": "{}"}}}
-	if got := sv.CertNames(s); len(got) != 2 || got[0] != "valv.contoso.se" || got[1] != "10.20.0.12" {
+		Workload: agentapi.Workload{Name: "vault", Service: "vault", Files: map[string]string{"config.json": "{}"}}}
+	if got := sv.CertNames(s); len(got) != 2 || got[0] != "vault.contoso.se" || got[1] != "10.20.0.12" {
 		t.Fatalf("cert names %v", got)
+	}
+	// Computers have the old address saved (ADR 0053).
+	if got := (conductor.Service{Name: conductor.SvcClients}).CertNames(s); !slices.Contains(got, "clients.contoso.se") || !slices.Contains(got, "klient.contoso.se") {
+		t.Fatalf("client management's cert names %v", got)
 	}
 	run := func(sv conductor.Service) error {
 		e, _ := plan.New([]plan.Step{{ID: "x", Run: func(ctx context.Context, sc *plan.StepContext) error {
@@ -60,7 +65,7 @@ func TestDeployService(t *testing.T) {
 	if err := run(sv); err != nil {
 		t.Fatal(err)
 	}
-	w := rt.applied["valv"]
+	w := rt.applied["vault"]
 	if w.Files["tls.crt"] != "CRT" || w.Files["tls.key"] != "KEY" || w.Files["ca.crt"] != string(companyCA) || w.Files["config.json"] != "{}" || w.Kind != agentapi.Container {
 		t.Fatalf("workload: %+v", w)
 	}

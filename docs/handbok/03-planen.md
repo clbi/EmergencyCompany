@@ -23,7 +23,7 @@ The page also shows internal DNS names that pointed to the old network, DHCP res
 ### The company's details
 
 - **What is the company called?** Shown in interfaces and M365.
-- **Which domain name should the new environment use?** For example `foretaget.se`. All internal names become `<service>.foretaget.se` (`id`, `chatt`, `valv`, `vpn`, `pki`, `soc`, `deploy`, `ad`, `klient`, `filer`, `mail`), and email and M365 use the same domain. Use the company's real domain, not a made-up one.
+- **Which domain name should the new environment use?** For example `foretaget.se`. All internal names become `<service>.foretaget.se` (`id`, `chat`, `vault`, `vpn`, `pki`, `soc`, `deploy`, `ad`, `clients`, `files`, `mail`), and email and M365 use the same domain. Use the company's real domain, not a made-up one.
 
 ### Pair host
 
@@ -60,7 +60,7 @@ When the sign-in service is running: add yourself to the group `admins` under **
 Start without questions:
 
 - **Wi-Fi sign-in (RADIUS)**: set the access points to WPA2/WPA3-Enterprise with the router's address as RADIUS server, port 1812. The secret is in the vault under *RADIUS for the Wi-Fi access points*. Users choose EAP-TTLS with PAP, the server name `radius.<domain>` and the company CA.
-- **Chat** at `https://chatt.<domain>`. Everyone in the directory can sign in with their passkey, and each group has a channel of its own. Members of `admins` are its administrators. There is nothing to set up.
+- **Chat** at `https://chat.<domain>`. Everyone in the directory can sign in with their passkey, and each group has a channel of its own. Members of `admins` are its administrators. There is nothing to set up.
 - **Logging and alerts (socd)** at `https://soc.<domain>`. Sign in with your passkey (group `admins`); a fallback password is in the vault under **The services' passwords**. See [chapter 7](07-larm.md).
 - **Compliance and vulnerabilities (CCCP)** at `https://cccp.<domain>`. Sign in with your passkey (group `admins`); the fallback account `admin` is in the vault under **The services' passwords**. The conductor and the hosts audit themselves every day and send a report and a program list there, and the clients do so via client management. There you see each machine's score, which checks are not met, known vulnerabilities and what to patch first.
 
@@ -80,7 +80,7 @@ The question about **Microsoft 365** comes early, right after the company's deta
 
 ### File server
 
-**File server** starts without questions at `\\filer.<domain>`, with one share per group in the directory, `\\filer.<domain>\gemensam` (common) and everyone's own `\\filer.<domain>\hem` (home).
+**File server** starts without questions at `\\files.<domain>`, with one share per group in the directory, `\\files.<domain>\gemensam` (common) and everyone's own `\\files.<domain>\hem` (home).
 
 ### Sign-in and services are ready
 

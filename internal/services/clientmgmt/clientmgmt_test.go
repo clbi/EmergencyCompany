@@ -35,13 +35,13 @@ func TestAgentAgainstServer(t *testing.T) {
 
 	company, _ := pki.NewCA("Company CA")
 	agentCA, _ := pki.NewCA("Klientagenter")
-	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
+	srvCert, _ := company.IssueKeyPair("clients.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	store, err := OpenStore(filepath.Join(dir, "klienter.json"), clientapi.Policy{Updates: clientapi.UpdatePolicy{Automatic: true, Hour: 3, DeferQualityDays: 2}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var signedName string
-	s := &Server{ChatURL: "https://chatt.exempel.se", Store: store, CA: agentCA, Token: "hemlig-token", CompanyCA: pki.EncodeCert(company.Cert),
+	s := &Server{ChatURL: "https://chat.exempel.se", Store: store, CA: agentCA, Token: "hemlig-token", CompanyCA: pki.EncodeCert(company.Cert),
 		BuiltinDir: builtin, PackageDir: filepath.Join(dir, "paket"), Socd: &clientapi.Socd{Server: "soc.exempel.se:6514"},
 		SignSocd: func(_ context.Context, csrPEM, name string) (clientapi.SocdCertResponse, error) {
 			signedName = name
@@ -134,7 +134,7 @@ func TestAgentAgainstServer(t *testing.T) {
 	if sim.Registry[auKey+`\AUOptions`] != "4" || sim.Registry[auKey+`\ScheduledInstallTime`] != "3" || sim.Registry[wuKey+`\DeferQualityUpdatesPeriodInDays`] != "2" {
 		t.Errorf("Windows Update-policy: %v", sim.Registry)
 	}
-	if len(sim.Shortcuts) != 1 || sim.Shortcuts[0].URL != "https://chatt.exempel.se" {
+	if len(sim.Shortcuts) != 1 || sim.Shortcuts[0].URL != "https://chat.exempel.se" {
 		t.Errorf("shortcuts: %+v", sim.Shortcuts)
 	}
 	if sim.Hardened != "windows.ps1" {
@@ -248,7 +248,7 @@ func TestCCCPAgainstServer(t *testing.T) {
 
 	company, _ := pki.NewCA("Company CA")
 	agentCA, _ := pki.NewCA("Klientagenter")
-	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
+	srvCert, _ := company.IssueKeyPair("clients.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	store, err := OpenStore(filepath.Join(dir, "klienter.json"), clientapi.Policy{})
 	if err != nil {
 		t.Fatal(err)

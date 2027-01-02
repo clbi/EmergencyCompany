@@ -38,7 +38,7 @@ func newCountLog(n *atomic.Int32) *log.Logger { return log.New(countLog{n}, "", 
 // mapNames is what the company's DNS answers. The hosts are on the loopback
 // address in tests.
 var mapNames = map[string]string{nettest.LookupName: "203.0.113.9", "dns.contoso.se": "10.20.0.1", "ntp.contoso.se": "10.20.0.1",
-	"id.contoso.se": "10.20.0.10", "chatt.contoso.se": "10.20.0.11", "pki.contoso.se": "10.20.0.14", "ad.contoso.se": "10.20.0.17",
+	"id.contoso.se": "10.20.0.10", "chat.contoso.se": "10.20.0.11", "pki.contoso.se": "10.20.0.14", "ad.contoso.se": "10.20.0.17",
 	"wiki.contoso.se": "127.0.0.1"}
 
 // okProbe reaches everything, except the addresses in bad.
@@ -107,7 +107,7 @@ func TestNetworkMap(t *testing.T) {
 
 	answers[conductor.QSubnet] = "10.20.0.0/24"
 	answers[conductor.QLAN], answers[conductor.QWAN] = "br0 (10.20.0.2/24)", "enp3s0 (203.0.113.7/24)"
-	for _, s := range []string{"router", "dns", "ntp", "dhcp", "pki", "idp", "chatt", "sambaad", "apps"} {
+	for _, s := range []string{"router", "dns", "ntp", "dhcp", "pki", "idp", "chat", "sambaad", "apps"} {
 		fp.done[s] = true
 	}
 	if err := os.WriteFile(filepath.Join(env.StateDir, companyCAFile), pki.EncodeCert(reg.CA().Cert), 0o644); err != nil {
@@ -124,7 +124,7 @@ func TestNetworkMap(t *testing.T) {
 		}
 		return m
 	}
-	one := &logRuntime{w: run("brandvagg", "dns", "ntp", "dhcp", "pki", "chat", "app-wiki", "app-wiki-db", "appproxy", "pc-vm01")}
+	one := &logRuntime{w: run("firewall", "dns", "ntp", "dhcp", "pki", "chat", "app-wiki", "app-wiki-db", "appproxy", "pc-vm01")}
 	two := &logRuntime{w: run("idp", "addresses")}
 	br0 := agentapi.Interface{Name: "br0", Up: true, Addresses: []string{"10.20.0.2/24", "10.20.0.1/24", "10.20.0.14/24"}}
 	wan := agentapi.Interface{Name: "enp3s0", Up: true, DefaultRoute: true, Addresses: []string{"203.0.113.7/24"}}
@@ -156,7 +156,7 @@ func TestNetworkMap(t *testing.T) {
 		t.Fatalf("apps and computers: %+v", h1.Services)
 	}
 	// Not chosen, or only something the others need.
-	for _, n := range []string{"Windows domain (Samba AD)", "Email", "brandvagg", "appproxy"} {
+	for _, n := range []string{"Windows domain (Samba AD)", "Email", "firewall", "appproxy"} {
 		if h1.service(n) != nil {
 			t.Errorf("%s is shown", n)
 		}
@@ -185,8 +185,8 @@ func TestNetworkMap(t *testing.T) {
 	// Everything answers on its address, but not by name.
 	one.w["ntp"] = agentapi.WorkloadStatus{Name: "ntp", State: agentapi.Running}
 	one.w["chat"] = agentapi.WorkloadStatus{Name: "chat", State: agentapi.Running}
-	v = getMap(t, env, okProbe(map[string]error{"name chatt.contoso.se": nettest.ErrNoAddress, "name " + nettest.LookupName: errors.New("SERVFAIL"), "own": errors.New("no such host")}))
-	if s := v.Hosts[0].service("Chat"); s.State != reachFailed || !strings.Contains(s.Detail, "chatt.contoso.se is not in the company's DNS") {
+	v = getMap(t, env, okProbe(map[string]error{"name chat.contoso.se": nettest.ErrNoAddress, "name " + nettest.LookupName: errors.New("SERVFAIL"), "own": errors.New("no such host")}))
+	if s := v.Hosts[0].service("Chat"); s.State != reachFailed || !strings.Contains(s.Detail, "chat.contoso.se is not in the company's DNS") {
 		t.Errorf("a name that is missing: %+v", s)
 	}
 	if s := v.Hosts[0].service("DNS"); s.State != reachWarning || !strings.Contains(s.Detail, "not names on the internet") {

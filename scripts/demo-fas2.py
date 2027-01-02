@@ -27,7 +27,7 @@ import time
 
 W = "/tmp/ec-demo-fas2"
 NS = ["ec-inet", "ec-rtr", "ec-dir", "ec-cli"]
-CONTAINERS = ["brandvagg", "dns", "ntp", "ldap", "dhcp"]
+CONTAINERS = ["firewall", "dns", "ntp", "ldap", "dhcp"]
 # The zones in the internet's DNS.
 ZONES = [{"name": "internet.test", "records": [{"name": "www", "type": "A", "value": "198.51.100.1"}]}]
 procs = []

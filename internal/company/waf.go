@@ -33,7 +33,7 @@ var WAFModes = []string{WAFBlock, WAFDetect, WAFOff}
 // behind the firewall. socd is not among them since it controls the firewall
 // and has to work when the firewall does not. Neither is anything that talks to
 // machines with client certificates or other protocols than HTTPS.
-var WAFServices = []string{"id", "chatt", "valv", "cccp", "intranet"}
+var WAFServices = []string{"id", "chat", "vault", "cccp", "intranet"}
 
 // wafDefaults are services with a default of their own. CCCP takes in every
 // machine's whole audit report, with commands and settings that look like attacks.

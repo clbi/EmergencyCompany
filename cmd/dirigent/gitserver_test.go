@@ -84,7 +84,7 @@ func TestConductorAddr(t *testing.T) {
 
 // Both firewalls let git clients in.
 func TestGitPortIsOpen(t *testing.T) {
-	b, err := os.ReadFile("../../image/mkosi.extra/usr/lib/emergencycompany/brandvagg-dirigent.nft")
+	b, err := os.ReadFile("../../image/mkosi.extra/usr/lib/emergencycompany/firewall-conductor.nft")
 	if err != nil {
 		t.Fatal(err)
 	}

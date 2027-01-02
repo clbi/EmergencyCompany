@@ -52,7 +52,7 @@ type Config struct {
 
 // App is a service or an own app behind the WAF.
 type App struct {
-	// Name is the app's name in the WAF and in socd, for example chatt.
+	// Name is the app's name in the WAF and in socd, for example chat.
 	Name string `json:"name"`
 	// Domain is the name the users browse to.
 	Domain string `json:"domain"`

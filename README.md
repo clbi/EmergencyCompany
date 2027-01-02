@@ -119,9 +119,9 @@ Level 2 uses the ordinary installation. That it works after having been turned o
    - *Ubuntu:* the same, if there are not enough Windows licences or the company prefers it.
    - *Mac and other Linux:* a clean computer is connected with one command shown in the plan.
    - *Phone:* the technician emails a profile with instructions to a private address. It contains the company certificate and the VPN, and Wi-Fi settings (on Android, Wi-Fi is set up by hand with the instructions).
-   - *Other devices:* open `http://klient.<domain>` on the company network and follow the steps.
+   - *Other devices:* open `http://clients.<domain>` on the company network and follow the steps.
 3. **They sign in at `https://id.<domain>`** and create a passkey. The same passkey then opens the chat, the vault, the VPN page and, if chosen, Microsoft 365.
-4. **They say hello in the chat** at `https://chatt.<domain>`. That is the sign that the person is reached. Tick off the name on the list.
+4. **They say hello in the chat** at `https://chat.<domain>`. That is the sign that the person is reached. Tick off the name on the list.
 5. **They find the rest on the intranet** at `https://intranet.<domain>`: a contact list with everyone's phone number, role and chat, and a guide to where the services are and how to use them.
 
 People who work remotely get the phone profile first and reach the services through the VPN. A company computer that has been connected gets its own VPN tunnel outside the office automatically.
@@ -220,7 +220,7 @@ The host becomes the company's router and firewall and runs all services as cont
 | Network | Firewall and router, DNS, DHCP, NTP, Wi-Fi with RADIUS, WireGuard VPN that is always up outside the office, a test of the internet connection with troubleshooting help, a network map with the address and state of every part, and network settings that can be corrected afterwards |
 | Identity | User directory (LDAP), sign-in with passkeys and SSO, internal PKI, secrets vault, Samba AD for Windows |
 | Collaboration | Chat, file server with one share per group, a crisis intranet with a contact list and a guide to the services, email as an option: Microsoft 365 or an own server with webmail |
-| Computers and phones | Windows via network install or as a VM, Ubuntu via network install with sign-in from the directory, chosen programs on both, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://klient.<domain>` |
+| Computers and phones | Windows via network install or as a VM, Ubuntu via network install with sign-in from the directory, chosen programs on both, Mac and Linux, our own client management with updates, phone profiles by email, a start page for own devices at `http://clients.<domain>` |
 | Security | Hardening according to CCCP's baseline, a web application firewall, logs and alerts in socd, compliance auditing of all machines |
 | Backup | Nightly backup to a store that cannot be deleted, rotating backup disks, locked cloud copy, restore of everything from the USB stick |
 | Preparation | Guide that collects users, groups, DNS, DHCP and crisis documents, daily collection to USB, S3 or a one-way receiver |

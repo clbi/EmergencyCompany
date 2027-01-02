@@ -183,16 +183,16 @@ func TestMoveService(t *testing.T) {
 	defer func(d time.Duration) { deployCheckInterval = d }(deployCheckInterval)
 	deployCheckInterval = time.Millisecond
 	// The vault runs on the router, deployed before the places were recorded.
-	_, _ = vard1.Apply(ctx, agentapi.Workload{Name: "valv", Data: true})
+	_, _ = vard1.Apply(ctx, agentapi.Workload{Name: "vault", Data: true})
 
 	deployVault := func() {
 		t.Helper()
-		e, err := plan.New(addPlacementReads([]plan.Step{{ID: "valv", Title: "Vault", Run: func(ctx context.Context, sc *plan.StepContext) error {
+		e, err := plan.New(addPlacementReads([]plan.Step{{ID: "vault", Title: "Vault", Run: func(ctx context.Context, sc *plan.StepContext) error {
 			s, err := env.site(ctx, sc, false)
 			if err != nil {
 				return err
 			}
-			return env.deployOnly(ctx, sc, s, agentapi.Workload{Name: "valv", Service: "vault", HostNetwork: true, Data: true})
+			return env.deployOnly(ctx, sc, s, agentapi.Workload{Name: "vault", Service: "vault", HostNetwork: true, Data: true})
 		}}}), nil, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -210,16 +210,16 @@ func TestMoveService(t *testing.T) {
 
 	commitFile(t, ms, "version: 1\nforetag: {namn: Contoso AB, doman: contoso.se}\nnatverk: {subnat: 10.20.0.0/24}\nvarder: [{namn: vard1}, {namn: vard2, tjanster: [valv]}]\n")
 	deployVault()
-	if _, ok := vard1.workload("valv"); ok {
+	if _, ok := vard1.workload("vault"); ok {
 		t.Fatal("the vault still runs on vard1")
 	}
-	if len(vard1.backups) != 1 || len(vard1.backups[0].Workloads) != 1 || vard1.backups[0].Workloads[0].Name != "valv" || vard1.backups[0].Cert != "C1" {
+	if len(vard1.backups) != 1 || len(vard1.backups[0].Workloads) != 1 || vard1.backups[0].Workloads[0].Name != "vault" || vard1.backups[0].Cert != "C1" {
 		t.Fatalf("backup on vard1: %+v", vard1.backups)
 	}
-	if _, ok := vard2.workload("valv"); !ok {
+	if _, ok := vard2.workload("vault"); !ok {
 		t.Fatal("the vault does not run on vard2")
 	}
-	if len(vard2.restores) != 1 || vard2.restores[0].Workload != "valv" || vard2.restores[0].Snapshot != "snap1" || vard2.restores[0].Cert != "C2" {
+	if len(vard2.restores) != 1 || vard2.restores[0].Workload != "vault" || vard2.restores[0].Snapshot != "snap1" || vard2.restores[0].Cert != "C2" {
 		t.Fatalf("restore on vard2: %+v", vard2.restores)
 	}
 	// The vault's address (10.20.0.12) moves with it.
@@ -246,7 +246,7 @@ func TestMoveService(t *testing.T) {
 
 	// The file shows where the vault runs.
 	f := ms.export(ctx, company.New(), false)
-	if p := f.Placement(); p["valv"] != "vard2" {
+	if p := f.Placement(); p["vault"] != "vard2" {
 		t.Fatalf("export: %v", p)
 	}
 
@@ -260,7 +260,7 @@ func TestMoveService(t *testing.T) {
 	// again and is not deleted; the data on vard2 is.
 	commitFile(t, ms, "version: 1\nforetag: {namn: Contoso AB, doman: contoso.se}\nnatverk: {subnat: 10.20.0.0/24}\nvarder: [{namn: vard1, tjanster: [valv]}, {namn: vard2}]\n")
 	deployVault()
-	if _, ok := vard1.workload("valv"); !ok || len(vard1.restores) != 1 || vard1.restores[0].Snapshot != "snap1" {
+	if _, ok := vard1.workload("vault"); !ok || len(vard1.restores) != 1 || vard1.restores[0].Snapshot != "snap1" {
 		t.Fatalf("the vault did not come back: %+v", vard1.restores)
 	}
 	w, _ = vard2.workload(addressesWorkload)
@@ -269,7 +269,7 @@ func TestMoveService(t *testing.T) {
 		t.Fatalf("vard2 still keeps the vault's address: %+v %v", cfg, err)
 	}
 	p, _ := env.loadPlacements()
-	if len(p.Moved) != 1 || p.Moved[0].From != "vard2" || p.Deployed["valv"] != "vard1" {
+	if len(p.Moved) != 1 || p.Moved[0].From != "vard2" || p.Deployed["vault"] != "vard1" {
 		t.Fatalf("placements: %+v %+v", p, p.Moved)
 	}
 	env.purgeMoved(ctx, slog.New(slog.DiscardHandler), time.Now().Add(29*24*time.Hour))
@@ -277,7 +277,7 @@ func TestMoveService(t *testing.T) {
 		t.Fatal("the data was deleted before 30 days")
 	}
 	env.purgeMoved(ctx, slog.New(slog.DiscardHandler), time.Now().Add(31*24*time.Hour))
-	if !slices.Equal(vard2.purged, []string{"valv"}) || len(vard1.purged) != 0 {
+	if !slices.Equal(vard2.purged, []string{"vault"}) || len(vard1.purged) != 0 {
 		t.Fatalf("purged: vard1 %v, vard2 %v", vard1.purged, vard2.purged)
 	}
 	if p, _ := env.loadPlacements(); len(p.Moved) != 0 {
@@ -288,6 +288,9 @@ func TestMoveService(t *testing.T) {
 // A service placed on a host that is switched off is not moved: it keeps
 // running where it is and the step says why.
 func TestMoveServiceHostDown(t *testing.T) {
+	old := hostStarts
+	defer func() { hostStarts = old }()
+	hostStarts = 0
 	ctx := context.Background()
 	env, ms, _, _ := miljoEnv(t)
 	reg, err := hosts.Open(t.TempDir())
@@ -300,9 +303,9 @@ func TestMoveServiceHostDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	env.Hosts = reg
-	_, _ = vard1.Apply(ctx, agentapi.Workload{Name: "valv", Data: true})
+	_, _ = vard1.Apply(ctx, agentapi.Workload{Name: "vault", Data: true})
 	commitFile(t, ms, "version: 1\nforetag: {namn: Contoso AB, doman: contoso.se}\nvarder: [{namn: vard2, tjanster: [valv]}]\n")
-	e, _ := plan.New([]plan.Step{{ID: "valv", Title: "Vault", Run: func(ctx context.Context, sc *plan.StepContext) error {
+	e, _ := plan.New([]plan.Step{{ID: "vault", Title: "Vault", Run: func(ctx context.Context, sc *plan.StepContext) error {
 		_, err := env.site(ctx, sc, false)
 		return err
 	}}}, nil, nil)
@@ -313,7 +316,7 @@ func TestMoveServiceHostDown(t *testing.T) {
 	if st := e.Snapshot()[0]; st.State != plan.Failed {
 		t.Fatalf("%+v", st)
 	}
-	if _, ok := vard1.workload("valv"); !ok {
+	if _, ok := vard1.workload("vault"); !ok {
 		t.Fatal("the vault was stopped on vard1")
 	}
 }
@@ -345,7 +348,7 @@ func TestMovablesMatchFile(t *testing.T) {
 // step, and nothing else.
 func TestMoveReconciles(t *testing.T) {
 	noop := func(context.Context, *plan.StepContext) error { return nil }
-	e, err := plan.New(addPlacementReads([]plan.Step{{ID: "router", Run: noop}, {ID: "valv", Run: noop}, {ID: "chatt", Run: noop},
+	e, err := plan.New(addPlacementReads([]plan.Step{{ID: "router", Run: noop}, {ID: "vault", Run: noop}, {ID: "chat", Run: noop},
 		{ID: "windeploy", Run: noop}, {ID: "windowsmedia", Run: noop}, {ID: "ubuntumedia", Run: noop}, {ID: "windowsvm", Run: noop}}), nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -355,12 +358,12 @@ func TestMoveReconciles(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur := old.Copy()
-	cur.Hosts[0].Services, cur.Hosts[1].Services = []string{"windeploy"}, []string{"valv"}
-	if got := e.Affected(change(old, cur, company.Diff(old, cur))); !slices.Equal(got, []string{"router", "valv"}) {
+	cur.Hosts[0].Services, cur.Hosts[1].Services = []string{"windeploy"}, []string{"vault"}
+	if got := e.Affected(change(old, cur, company.Diff(old, cur))); !slices.Equal(got, []string{"router", "vault"}) {
 		t.Fatalf("valv: %v", got)
 	}
 	cur = old.Copy()
-	cur.Hosts[0].Services, cur.Hosts[1].Services = []string{"valv"}, []string{"windeploy"}
+	cur.Hosts[0].Services, cur.Hosts[1].Services = []string{"vault"}, []string{"windeploy"}
 	if got := e.Affected(change(old, cur, company.Diff(old, cur))); !slices.Equal(got, []string{"router", "windeploy", "windowsmedia", "ubuntumedia"}) {
 		t.Fatalf("windeploy: %v", got)
 	}

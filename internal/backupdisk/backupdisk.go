@@ -20,7 +20,7 @@ import (
 const LabelPrefix = "EC-BACKUP-"
 
 // MarkerFile and Marker are the same as the backup store reads
-// (internal/services/backuplager).
+// (internal/services/backupstore).
 const MarkerFile = "ec-backupdisk.json"
 
 // Marker describes a prepared backup disk.

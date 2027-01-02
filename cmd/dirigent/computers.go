@@ -161,7 +161,7 @@ func (env *Env) computers(ctx context.Context) computersView {
 		sort.Slice(v.Candidates, func(i, j int) bool { return v.Candidates[i].Hostname < v.Candidates[j].Hostname })
 	}
 
-	if !env.stepDone("klienthantering") {
+	if !env.stepDone("clientmgmt") {
 		v.ClientsNote = "The computers show up here when the step Windows: client management is done."
 	} else if clients, err := env.clients(ctx); err != nil {
 		v.ClientsNote = err.Error()
@@ -306,7 +306,7 @@ func (env *Env) afterPair(ctx context.Context, host string) {
 		}
 		return strings.TrimSuffix(n, ".") + ". " + extra
 	}
-	if env.stepDone("backuplager") {
+	if env.stepDone("backupstore") {
 		if err := env.admitBackupHost(ctx, s); err != nil {
 			env.hostNotes.set(host, note("paired and sending its logs to socd, but the backup store could not let it in: "+err.Error()+". Run the step Backup store again."))
 			return

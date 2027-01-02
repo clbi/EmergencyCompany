@@ -129,12 +129,12 @@ type wafService struct {
 // wafServices are the services in company.WAFServices.
 var wafServices = map[string]wafService{
 	"id":       {"Sign-in", waf.App{FreeText: passwords, NoExamples: true}},
-	"valv":     {"Vault", waf.App{FreeText: []string{"json.value", "json.note", "json.title", "json.username", "json.url"}, NoExamples: true}},
+	"vault":    {"Vault", waf.App{FreeText: []string{"json.value", "json.note", "json.title", "json.username", "json.url"}, NoExamples: true}},
 	"intranet": {"Intranet", waf.App{}},
 	// Only files are large, and they have a limit of their own. The endpoint is
 	// a browser maker's address for notifications, with random characters. The
 	// chat itself checks whose it is.
-	"chatt": {"Chat", waf.App{MaxBodyMB: 1, NoExamples: true,
+	"chat": {"Chat", waf.App{MaxBodyMB: 1, NoExamples: true,
 		Uploads:  []waf.Upload{{Path: "/api/files", Types: files}},
 		FreeText: []string{"json.text", "json.name", "json.topic", "json.endpoint", "name"}}},
 	"cccp": {"CCCP", waf.App{MaxBodyMB: 110}},

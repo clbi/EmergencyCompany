@@ -34,7 +34,7 @@ func reconcilePlan(c *counter) []Step {
 			c.add("foretag", v)
 			return err
 		}},
-		{ID: "router", Title: "Router", DependsOn: []string{"foretag"}, Reads: []string{"brandvagg"}, Run: func(context.Context, *StepContext) error {
+		{ID: "router", Title: "Router", DependsOn: []string{"foretag"}, Reads: []string{"firewall"}, Run: func(context.Context, *StepContext) error {
 			c.add("router", "")
 			return nil
 		}},

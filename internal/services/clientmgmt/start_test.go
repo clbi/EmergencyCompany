@@ -23,7 +23,7 @@ func TestStartPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Store: store, CompanyCA: pki.EncodeCert(ca.Cert), BaseURL: "https://klient.contoso.se"}
+	s := &Server{Store: store, CompanyCA: pki.EncodeCert(ca.Cert), BaseURL: "https://clients.contoso.se"}
 	get := func(ua string) string {
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.Header.Set("User-Agent", ua)

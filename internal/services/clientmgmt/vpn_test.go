@@ -49,7 +49,7 @@ func TestComputerVPN(t *testing.T) {
 
 	company, _ := pki.NewCA("Company CA")
 	agentCA, _ := pki.NewCA("Klientagenter")
-	srvCert, _ := company.IssueKeyPair("klient.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
+	srvCert, _ := company.IssueKeyPair("clients.exempel.se", pki.Server, []string{"127.0.0.1"}, time.Hour)
 	store, _ := OpenStore(filepath.Join(dir, "klienter.json"), clientapi.Policy{})
 	s := &Server{Store: store, CA: agentCA, Token: "token", CompanyCA: pki.EncodeCert(company.Cert), BuiltinDir: builtin,
 		PackageDir: filepath.Join(dir, "paket"), IP: "10.20.0.17", VPNDomain: "exempel.se",

@@ -32,7 +32,7 @@ func TestWindowsStepsInPlan(t *testing.T) {
 	for _, st := range Steps(&Env{}) {
 		ids[st.ID] = st
 	}
-	for _, id := range []string{"windows", "sambaad", "klienthantering", "windowsmedia", "ubuntumedia", "windeploy", "windowsvm"} {
+	for _, id := range []string{"windows", "sambaad", "clientmgmt", "windowsmedia", "ubuntumedia", "windeploy", "windowsvm"} {
 		st, ok := ids[id]
 		if !ok {
 			t.Fatalf("the step %s is missing", id)
@@ -54,7 +54,7 @@ func TestWindowsStepsInPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for n, want := range map[conductor.ServiceName]string{"deploy": "10.20.0.16", "ad": "10.20.0.17", "klient": "10.20.0.18"} {
+	for n, want := range map[conductor.ServiceName]string{"deploy": "10.20.0.16", "ad": "10.20.0.17", "clients": "10.20.0.18"} {
 		if got := addr.Services[n].String(); got != want {
 			t.Errorf("%s: %s, vill ha %s", n, got, want)
 		}
@@ -64,7 +64,7 @@ func TestWindowsStepsInPlan(t *testing.T) {
 func TestWindeployWorkload(t *testing.T) {
 	windows, ubuntu := agentapi.MediaStatus{Dir: "/m/windows"}, agentapi.MediaStatus{Dir: "/m/ubuntu"}
 	w := winunattend.Options{AdminPassword: "win-hemlig", JoinPassword: "join-hemlig"}
-	u := ubuntuautoinstall.Options{AdminPassword: "ubu-hemlig", ClientsURL: "https://klient.exempel.se"}
+	u := ubuntuautoinstall.Options{AdminPassword: "ubu-hemlig", ClientsURL: "https://clients.exempel.se"}
 	for name, c := range map[string]struct {
 		windows, ubuntu agentapi.MediaStatus
 		mounts, files   string
@@ -127,7 +127,7 @@ func TestVaultWritersWaitForVault(t *testing.T) {
 	}
 	var after func(id string, seen map[string]bool) bool
 	after = func(id string, seen map[string]bool) bool {
-		if id == "valv" {
+		if id == "vault" {
 			return true
 		}
 		if seen[id] {
@@ -146,7 +146,7 @@ func TestVaultWritersWaitForVault(t *testing.T) {
 			t.Fatalf("the step %s is missing", id)
 		}
 		if !after(id, map[string]bool{}) {
-			t.Errorf("%s writes to the vault but does not wait for the step valv", id)
+			t.Errorf("%s writes to the vault but does not wait for the step vault", id)
 		}
 	}
 }

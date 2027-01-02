@@ -49,7 +49,7 @@ type Server struct {
 	Store *Store
 	// CA issues the agents' client certificates.
 	CA *pki.CA
-	// BaseURL is client management's address, for example https://klient.exempel.se.
+	// BaseURL is client management's address, for example https://clients.exempel.se.
 	BaseURL string
 	// Token is the installation token that setup.ps1 gives the agent.
 	Token string

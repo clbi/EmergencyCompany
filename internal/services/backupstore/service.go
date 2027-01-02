@@ -1,4 +1,4 @@
-// Package backuplager receives the company's backups on the backup disk that
+// Package backupstore receives the company's backups on the backup disk that
 // is in the backup host (ADR 0014). It speaks restic's REST protocol (ADR 0047):
 // the hosts can add backups but never change or delete old ones.
 package backupstore
@@ -252,7 +252,7 @@ func (l *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Service is the backup store. It reads config.json, tls.crt and tls.key
 // (server certificate) and ca.crt (the company CA, for the client certificates).
 var Service = svc.Service{
-	Name:        "backuplager",
+	Name:        "backupstore",
 	Description: "receives backups to the backup disk, additions only",
 	Run: func(ctx context.Context, env *svc.Env) error {
 		var cfg Config

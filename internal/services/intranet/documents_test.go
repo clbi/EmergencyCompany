@@ -62,7 +62,7 @@ func TestDocuments(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The file server also has a certificate from the conductor's CA.
-	if code := as("filserver", "PUT", "/v1/documents", publishBody(t, d)); code != http.StatusForbidden {
+	if code := as("fileserver", "PUT", "/v1/documents", publishBody(t, d)); code != http.StatusForbidden {
 		t.Errorf("another service published: %d", code)
 	}
 	if code := as("dirigent", "PUT", "/v1/documents", publishBody(t, d)); code != http.StatusNoContent {

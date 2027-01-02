@@ -25,7 +25,7 @@ type Options struct {
 	ComputerName string `json:"computerName,omitempty"`
 	// AdminPassword becomes the password of AdminUser.
 	AdminPassword string `json:"-"`
-	// ClientsURL is client management, for example https://klient.exempel.se.
+	// ClientsURL is client management, for example https://clients.exempel.se.
 	// The computer connects to it at the first boot.
 	ClientsURL string `json:"clientsURL"`
 	// CompanyCA is the company CA in PEM, which ClientsURL is checked against.

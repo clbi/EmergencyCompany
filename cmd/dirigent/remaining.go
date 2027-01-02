@@ -134,7 +134,7 @@ func (env *Env) remaining(ctx context.Context) []remainingItem {
 			Help:  "The contact list on the intranet shows them. They are filled in on the Users page.",
 			Links: []remainingLink{web("The intranet", conductor.SvcIntranet), {"Users", "users.html"}}})
 	}
-	if env.stepDone("backuplager") {
+	if env.stepDone("backupstore") {
 		n := len(env.preparedBackupDisks())
 		out = append(out, remainingItem{ID: "backup-disks", Title: "Prepare two backup disks",
 			Help: "Nothing is backed up until a backup disk is plugged in to the backup host. Two disks take turns: " +
@@ -159,7 +159,7 @@ func (env *Env) remaining(ctx context.Context) []remainingItem {
 			Help: "Without it they get certificate warnings on the company's pages. Computers in client management get it by themselves. " +
 				"A phone profile from the Users page has it, together with the Wi-Fi and the VPN.",
 			Links: []remainingLink{{"Users", "users.html"}, {"Download the certificate", "foretags-ca.crt"}}}
-		if env.stepDone("klienthantering") {
+		if env.stepDone("clientmgmt") {
 			start := "http://" + s.Name(conductor.SvcClients)
 			it.Help += " On the company network, users can open " + start + " on their own devices and follow the steps there."
 			it.Links = append(it.Links, remainingLink{"Page for own devices", start})
@@ -334,7 +334,7 @@ func (env *Env) remainingM365(answers map[string]string, environment remainingLi
 // remainingComputers is the computers in client management. The conductor
 // does not know how many the company has, so the technician says when all are there.
 func (env *Env) remainingComputers(ctx context.Context) []remainingItem {
-	if !env.stepDone("klienthantering") {
+	if !env.stepDone("clientmgmt") {
 		return nil
 	}
 	it := remainingItem{ID: "computers", Title: "Connect the company's computers",

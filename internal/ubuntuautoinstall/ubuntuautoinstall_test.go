@@ -14,7 +14,7 @@ import (
 const testCA = "-----BEGIN CERTIFICATE-----\nMTIz\n-----END CERTIFICATE-----\n"
 
 func options() Options {
-	return Options{ComputerName: "PC-0001", AdminPassword: "Hemligt-1", ClientsURL: "https://klient.exempel.se", CompanyCA: testCA}
+	return Options{ComputerName: "PC-0001", AdminPassword: "Hemligt-1", ClientsURL: "https://clients.exempel.se", CompanyCA: testCA}
 }
 
 func TestGenerate(t *testing.T) {
@@ -65,7 +65,7 @@ func TestGenerate(t *testing.T) {
 	if out, err := exec.Command("sh", "-n", script).CombinedOutput(); err != nil {
 		t.Errorf("ec-connect: %v\n%s", err, out)
 	}
-	if got, _ := os.ReadFile(script); !strings.Contains(string(got), "'https://klient.exempel.se/install.sh'") {
+	if got, _ := os.ReadFile(script); !strings.Contains(string(got), "'https://clients.exempel.se/install.sh'") {
 		t.Errorf("ec-connect:\n%s", got)
 	}
 }
@@ -74,8 +74,8 @@ func TestInvalidOptions(t *testing.T) {
 	for name, change := range map[string]func(*Options){
 		"computer name": func(o *Options) { o.ComputerName = "pc 1" },
 		"password":      func(o *Options) { o.AdminPassword = "" },
-		"http":          func(o *Options) { o.ClientsURL = "http://klient.exempel.se" },
-		"quote":         func(o *Options) { o.ClientsURL = "https://klient.exempel.se/'; reboot" },
+		"http":          func(o *Options) { o.ClientsURL = "http://clients.exempel.se" },
+		"quote":         func(o *Options) { o.ClientsURL = "https://clients.exempel.se/'; reboot" },
 		"CA":            func(o *Options) { o.CompanyCA = "" },
 	} {
 		o := options()

@@ -8,8 +8,8 @@ import (
 )
 
 func TestChatShortcut(t *testing.T) {
-	s := &Server{ChatURL: "https://chatt.exempel.se"}
-	want := []clientapi.Link{{Name: "Chat", URL: "https://chatt.exempel.se"}}
+	s := &Server{ChatURL: "https://chat.exempel.se"}
+	want := []clientapi.Link{{Name: "Chat", URL: "https://chat.exempel.se"}}
 	for _, p := range []string{clientapi.Windows, clientapi.Darwin} {
 		if got := s.chatShortcut(p); !slices.Equal(got, want) {
 			t.Errorf("%s: %v", p, got)

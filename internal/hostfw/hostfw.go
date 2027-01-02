@@ -166,7 +166,7 @@ func Ruleset(entries map[string]entry) (string, []string) {
 // ConductorPorts is what the conductor needs to let in on a machine that is
 // also a host: the GUI, the Git server and the hosts' pairing
 // announcements, as in
-// brandvagg-dirigent.nft.
+// firewall-conductor.nft.
 const ConductorPorts = "\t\tiifname \"br0\" tcp dport 8080 accept comment \"the conductor's GUI\"\n" +
 	"\t\tiifname \"br0\" tcp dport 8443 accept comment \"the conductor's Git server\"\n" +
 	"\t\tiifname \"br0\" udp dport 7445 accept comment \"the hosts' pairing announcements to the conductor\"\n"

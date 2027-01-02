@@ -28,9 +28,9 @@ import (
 const noWifi = "none"
 
 func unixSteps(env *Env, fileServer bool) []plan.Step {
-	deps := []string{"klienthantering", "radius", "fas3klar", "intranet"}
+	deps := []string{"clientmgmt", "radius", "fas3klar", "intranet"}
 	if fileServer {
-		deps = append(deps, "filserver")
+		deps = append(deps, "fileserver")
 	}
 	return []plan.Step{
 		{ID: "macochlinux", Title: "Mac and Linux: connection", DependsOn: deps, Run: func(ctx context.Context, sc *plan.StepContext) error {
@@ -45,7 +45,7 @@ func unixEnvironment(s *conductor.Site, ssid string, fileServer, mail bool) clie
 		{Name: "Intranet", URL: "https://" + s.Name(conductor.SvcIntranet)},
 		{Name: "Sign-in and passkeys", URL: "https://" + s.Name(conductor.SvcID)},
 		{Name: "Chat", URL: "https://" + s.Name(conductor.SvcChat)},
-		{Name: "Valv", URL: "https://" + s.Name(conductor.SvcVault)},
+		{Name: "Vault", URL: "https://" + s.Name(conductor.SvcVault)},
 		{Name: "VPN", URL: "https://" + s.Name(conductor.SvcVPN)},
 	}}
 	if mail {
@@ -172,7 +172,7 @@ func (env *Env) unixStep(ctx context.Context, sc *plan.StepContext, fileServer b
 		msg += fmt.Sprintf(" The Wi-Fi network %s is set up (on a Mac through the profile that opens, which the user approves in System Settings).", ssid)
 	}
 	if fileServer {
-		msg += fmt.Sprintf(" The shares on %s become bookmarks in Files on Linux and shortcuts in the Filservern folder on a Mac.", s.Name(conductor.SvcFiles))
+		msg += fmt.Sprintf(" The shares on %s become bookmarks in Files on Linux and shortcuts in the File server folder on a Mac.", s.Name(conductor.SvcFiles))
 	}
 	msg += fmt.Sprintf(" On Ubuntu the users sign in to the computer with their name and password from the directory, and members of %s are its administrators.", conductor.AdminGroup)
 	msg += " The computer gets a VPN tunnel that is up automatically outside the office."

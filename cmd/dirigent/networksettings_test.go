@@ -350,7 +350,10 @@ func TestCertificateForAnotherAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	crt := string(pki.EncodeCert(c.Leaf))
-	if lacksAddress(crt, []string{"git.contoso.se", "10.21.0.22"}) || !lacksAddress(crt, []string{"git.contoso.se", "10.20.0.22"}) {
+	if lacksName(crt, []string{"git.contoso.se", "10.21.0.22"}) || !lacksName(crt, []string{"git.contoso.se", "10.20.0.22"}) {
 		t.Fatal("a certificate for the old address is kept, or one for the right address is replaced")
+	}
+	if !lacksName(crt, []string{"code.contoso.se", "10.21.0.22"}) {
+		t.Fatal("a certificate without the name is kept")
 	}
 }

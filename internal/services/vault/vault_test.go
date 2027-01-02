@@ -201,14 +201,14 @@ func TestStaffPage(t *testing.T) {
 	idpTS.StartTLS()
 	defer idpTS.Close()
 	srv, err := idp.NewServer(idp.Config{Issuer: idpTS.URL, Company: "Exempel AB", Clients: []idp.Client{{
-		ID: "valv", Name: "Valvet", SecretSHA256: idp.HashSecret("s3cret"), RedirectURIs: []string{vaultTS.URL + "/oidc/callback"},
+		ID: "vault", Name: "Valvet", SecretSHA256: idp.HashSecret("s3cret"), RedirectURIs: []string{vaultTS.URL + "/oidc/callback"},
 	}}}, fakeDir{"anna": {"personal"}, "gast": {"gaster"}, "berit": {"personal", "admins"}}, t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	idpTS.Config.Handler = srv.Handler()
 	// Both test servers use the same httptest certificate.
-	oc := oidcclient.New(oidcclient.Config{Issuer: idpTS.URL, ClientID: "valv", ClientSecret: "s3cret",
+	oc := oidcclient.New(oidcclient.Config{Issuer: idpTS.URL, ClientID: "vault", ClientSecret: "s3cret",
 		RedirectURL: vaultTS.URL + "/oidc/callback", Scopes: []string{"profile", "groups"}}, idpTS.Client())
 	vaultTS.Config.Handler = Handler(store, nil, oc, []string{"personal"}, []string{"admins"}, nil)
 
@@ -287,7 +287,7 @@ func TestStaffPage(t *testing.T) {
 	if code, _ := jsonReq("DELETE", "/api/delat/wifi-gaster", "", map[string]string{"Content-Type": "text/plain"}); code != 403 {
 		t.Fatalf("delete without X-Requested-With: %d", code)
 	}
-	if code, _ := jsonReq("DELETE", "/api/delat/wifi-gaster", "", map[string]string{"X-Requested-With": "valv"}); code != 204 {
+	if code, _ := jsonReq("DELETE", "/api/delat/wifi-gaster", "", map[string]string{"X-Requested-With": "vault"}); code != 204 {
 		t.Fatalf("radering: %d", code)
 	}
 	// The services' secrets are not visible on the staff page.

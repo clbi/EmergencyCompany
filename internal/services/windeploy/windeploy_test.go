@@ -95,7 +95,7 @@ func TestUbuntu(t *testing.T) {
 	for _, f := range []string{"vmlinuz", "initrd", "minimal.squashfs"} {
 		_ = os.WriteFile(filepath.Join(s.Cfg.UbuntuDir, "casper", f), []byte(f), 0o644)
 	}
-	s.Cfg.Ubuntu = ubuntuautoinstall.Options{AdminPassword: "Admin-2", ClientsURL: "https://klient.exempel.se",
+	s.Cfg.Ubuntu = ubuntuautoinstall.Options{AdminPassword: "Admin-2", ClientsURL: "https://clients.exempel.se",
 		CompanyCA: "-----BEGIN CERTIFICATE-----\nMTIz\n-----END CERTIFICATE-----\n"}
 	h := s.Handler()
 	// With both, the computer asks, and does not erase the disk without an answer.

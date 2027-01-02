@@ -191,7 +191,7 @@ func displayName(u ldap.User) string {
 func smbConf(cfg Config, l Layout, shares []Share) []byte {
 	var b bytes.Buffer
 	s := l.samba()
-	fmt.Fprintf(&b, `# Written by ec-svc filserver, changes are overwritten.
+	fmt.Fprintf(&b, `# Written by ec-svc fileserver, changes are overwritten.
 [global]
 server role = standalone server
 workgroup = %s
@@ -226,7 +226,7 @@ full_audit:syslog = false
 vfs objects = full_audit
 create mask = 0660
 directory mask = 2770
-`, cfg.Workgroup, "Filserver", cfg.NetBIOSName, l.smbpasswd(), s, s, s, s, s, s, cfg.IP)
+`, cfg.Workgroup, "File server", cfg.NetBIOSName, l.smbpasswd(), s, s, s, s, s, s, cfg.IP)
 
 	fmt.Fprintf(&b, `
 [gemensam]

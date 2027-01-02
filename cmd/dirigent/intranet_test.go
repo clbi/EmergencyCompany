@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/clbi/emergencycompany/internal/agentapi"
 	"github.com/clbi/emergencycompany/internal/conductor"
 	"github.com/clbi/emergencycompany/internal/hosts"
 	"github.com/clbi/emergencycompany/internal/hosts/hoststest"
+	"github.com/clbi/emergencycompany/internal/plan"
 	"github.com/clbi/emergencycompany/internal/services/ldap"
 )
 
@@ -26,7 +28,7 @@ func TestIntranetConfig(t *testing.T) {
 	}
 	g := cfg.Guide
 	if cfg.Listen != "10.20.0.22:443" || cfg.OIDC.RedirectURL != "https://intranet.contoso.se/oidc/callback" ||
-		g.Chat != "https://chatt.contoso.se" || g.FileServer != "filer.contoso.se" || g.WiFi != "Contoso" || g.Microsoft365 {
+		g.Chat != "https://chat.contoso.se" || g.FileServer != "files.contoso.se" || g.WiFi != "Contoso" || g.Microsoft365 {
 		t.Fatalf("%+v", cfg)
 	}
 	// The directory knows the account by the hash of the same password.
@@ -60,5 +62,42 @@ func TestSiteOn(t *testing.T) {
 	}
 	if _, err := env.siteOn(context.Background(), s, "gone"); err == nil {
 		t.Fatal("an unknown host was accepted")
+	}
+}
+
+// A step waits for a host that is starting, and says so when it never answers.
+func TestSiteWaitsForHost(t *testing.T) {
+	reg, err := hosts.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Nothing answers on port 1.
+	if err := reg.Add("router", "127.0.0.1", 1, "fp"); err != nil {
+		t.Fatal(err)
+	}
+	env := &Env{Hosts: reg}
+	run := func() error {
+		e, err := plan.New([]plan.Step{{ID: "x", Title: "x", Run: func(ctx context.Context, sc *plan.StepContext) error {
+			_, err := env.site(ctx, sc, false)
+			return err
+		}}}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Preset(map[string]string{conductor.QCompanyName: "Contoso AB", conductor.QDomain: "contoso.se", conductor.QSubnet: "10.20.0.0/24"})
+		return e.Run(context.Background())
+	}
+	old := hostStarts
+	defer func() { hostStarts = old }()
+	hostStarts = 0
+	if err := run(); err == nil {
+		t.Fatal("a host that never answers was accepted")
+	}
+	hostStarts = time.Minute
+	time.AfterFunc(200*time.Millisecond, func() {
+		hoststest.Pair(t, reg, "router", &logRuntime{w: map[string]agentapi.WorkloadStatus{}}, nil)
+	})
+	if err := run(); err != nil {
+		t.Fatalf("the host started, but the step failed: %v", err)
 	}
 }

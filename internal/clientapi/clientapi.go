@@ -1,4 +1,4 @@
-// Package klientapi is the protocol between client management (ec-svc klient)
+// Package klientapi is the protocol between client management (ec-svc clientmgmt)
 // and the client agent (ec-klient) on the company's computers: Windows (ADR 0008),
 // Mac and Linux (ADR 0015).
 package clientapi
@@ -276,7 +276,7 @@ type Wifi struct {
 // Share is a share on the file server.
 type Share struct {
 	Name string `json:"name"` // for example Gemensam
-	URL  string `json:"url"`  // smb://filer.exempel.se/gemensam
+	URL  string `json:"url"`  // smb://files.exempel.se/gemensam
 }
 
 // Link is one of the company's web services.

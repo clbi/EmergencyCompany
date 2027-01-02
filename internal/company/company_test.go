@@ -477,11 +477,11 @@ func TestPlacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := a.Placement(); p["valv"] != "vard2" || p["chatt"] != "vard2" || p["idp"] != "" {
+	if p := a.Placement(); p["vault"] != "vard2" || p["chat"] != "vard2" || p["idp"] != "" {
 		t.Fatalf("%v", p)
 	}
 	b := a.Copy()
-	b.Hosts[1].Services = []string{"valv"}
+	b.Hosts[1].Services = []string{"vault"}
 	b.Hosts[0].Services = []string{"cccp"}
 	var got []string
 	for _, c := range Diff(a, b) {
@@ -489,7 +489,7 @@ func TestPlacement(t *testing.T) {
 			got = append(got, c.Path+": "+c.Description)
 		}
 	}
-	want := []string{"placement.chatt: Move the service chatt back to the router", "placement.cccp: Move the service cccp to the host vard1"}
+	want := []string{"placement.chat: Move the service chat back to the router", "placement.cccp: Move the service cccp to the host vard1"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}

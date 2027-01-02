@@ -48,6 +48,9 @@ type Service struct {
 // CertNames are the names the service's certificate is issued for.
 func (sv Service) CertNames(s *Site) []string {
 	names := []string{s.Name(sv.Name)}
+	if old, ok := OldNames[sv.Name]; ok {
+		names = append(names, s.Name(old))
+	}
 	if a, ok := s.Addr.Services[sv.Name]; ok {
 		names = append(names, a.String())
 	}

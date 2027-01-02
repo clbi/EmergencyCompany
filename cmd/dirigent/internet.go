@@ -198,7 +198,7 @@ func (env *Env) testRouter(ctx context.Context, p *lanProbe, c *agentapi.Client,
 	const restart = "Read the service's log on the Computers page. Restarting the host starts it again."
 
 	fw := internetCheck{InternetCheck: agentapi.InternetCheck{ID: "router", Title: "Through our router", State: agentapi.CheckOK}}
-	switch bad := service("brandvagg"); {
+	switch bad := service("firewall"); {
 	case bad != "":
 		fw.State, fw.Detail, fw.Help = agentapi.CheckFailed, "the firewall is not running: "+bad, []string{restart}
 	case !good("internet"):
@@ -259,7 +259,7 @@ func (env *Env) testThroughRouter(ctx context.Context, p *lanProbe, ch *agentapi
 	ch.State = agentapi.CheckFailed
 	ch.Detail = fmt.Sprintf("the host reaches the internet but the conductor does not, through the gateway %s: %v", routes[0].Gateway, err)
 	ch.Help = []string{"Look at the Deviations page: it shows whether the firewall on the router has been changed, and can put it right.",
-		"Restart the service brandvagg by restarting the host, and test again.",
+		"Restart the service firewall by restarting the host, and test again.",
 		"If the company's computers do reach the internet, the fault is only in the conductor's gateway, which should be the router's address (.1)."}
 }
 

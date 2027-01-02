@@ -42,8 +42,8 @@ spec = importlib.util.spec_from_file_location("fas2", os.path.join(os.path.dirna
 fas2 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fas2)
 W, sh, ns, step, answer, api = fas2.W, fas2.sh, fas2.ns, fas2.step, fas2.answer, fas2.api
-fas2.CONTAINERS += ["pki", "idp", "valv", "radius", "vpn", "chat", "socd",
-                    "sambaad", "klient", "windeploy", "filserver", "intranet"]
+fas2.CONTAINERS += ["pki", "idp", "vault", "radius", "vpn", "chat", "socd",
+                    "sambaad", "clientmgmt", "windeploy", "fileserver", "intranet"]
 
 WIMBOOT = "/usr/lib/emergencycompany/wimboot"
 MEDIA = "/var/lib/emergencycompany/media"
@@ -83,7 +83,7 @@ def wait_plan(answers, timeout=1800):
     else:
         sys.exit("the plan did not finish")
     for s in steps:
-        if s["id"] in ("windows", "sambaad", "filserver", "klienthantering", "windowsmedia", "windeploy", "windowsvm"):
+        if s["id"] in ("windows", "sambaad", "fileserver", "clientmgmt", "windowsmedia", "windeploy", "windowsvm"):
             print(f"   {s['state']:6}  {s['title']}: {s.get('message', '')}")
 
 
@@ -148,16 +148,16 @@ def main():
     step("the file server: the same account and password")
     t0 = time.time()
     while time.time() - t0 < 120:
-        r = smb("//filer.exempel.se/hem", "anna.svensson", u2["password"], "ls")
+        r = smb("//files.exempel.se/hem", "anna.svensson", u2["password"], "ls")
         if r.returncode == 0:
             break
         time.sleep(5)
     else:
         sys.exit("the file server did not let anna.svensson in: " + r.stdout + r.stderr)
-    shares = smb("//filer.exempel.se", "anna.svensson", u2["password"])
-    print("   shares on filer.exempel.se: " + ", ".join(sorted({l.split()[0] for l in shares.stdout.splitlines() if "Disk" in l})))
-    r = smb("//filer.exempel.se/hem", "anna.svensson", u2["password"], "mkdir dokument; ls")
-    print("   in \\\\filer.exempel.se\\hem: " + ", ".join(sorted(f for f in re.findall(r"^\s+(\S+)\s+[A-Z]+\s+\d+", r.stdout, re.M) if f not in (".", ".."))))
+    shares = smb("//files.exempel.se", "anna.svensson", u2["password"])
+    print("   shares on files.exempel.se: " + ", ".join(sorted({l.split()[0] for l in shares.stdout.splitlines() if "Disk" in l})))
+    r = smb("//files.exempel.se/hem", "anna.svensson", u2["password"], "mkdir dokument; ls")
+    print("   in \\\\files.exempel.se\\hem: " + ", ".join(sorted(f for f in re.findall(r"^\s+(\S+)\s+[A-Z]+\s+\d+", r.stdout, re.M) if f not in (".", ".."))))
 
     step("network boot: a PXE computer boots")
     script = f"{W}/pxe.sh"
@@ -195,7 +195,7 @@ def main():
     print("   datorer: " + ns("ec-cli", f"curl -sf http://{server}/datorer"))
 
     step("client management: a simulated Windows computer runs setup.ps1")
-    setup = ns("ec-cli", "curl -sf http://klient.exempel.se/setup.ps1")
+    setup = ns("ec-cli", "curl -sf http://clients.exempel.se/setup.ps1")
     m = re.search(r"install -server '([^']+)' -token '([^']+)'", setup)
     adir = f"{W}/ec-klient"
     shutil.rmtree(adir, ignore_errors=True)

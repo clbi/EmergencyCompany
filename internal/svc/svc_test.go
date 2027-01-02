@@ -31,6 +31,10 @@ func TestRunAndConfig(t *testing.T) {
 	if code := run([]string{"ok"}, services, &out); code != 0 || got.Port != 53 {
 		t.Fatalf("kod %d, port %d: %s", code, got.Port, out.String())
 	}
+	// A container from before the services got English names (ADR 0053).
+	if code := run([]string{"valv"}, []Service{{Name: "vault", Run: func(context.Context, *Env) error { return nil }}}, &out); code != 0 {
+		t.Fatalf("the old name does not start the service: %s", out.String())
+	}
 	if code := run([]string{"fail"}, services, &out); code != 1 || !strings.Contains(out.String(), "broken") {
 		t.Fatalf("kod %d: %s", code, out.String())
 	}

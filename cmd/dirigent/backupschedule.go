@@ -32,8 +32,8 @@ import (
 // and the receiver the packages other networks have sent (ADR 0029). The mail
 // server has the mailboxes and people's signatures (ADR 0032), and
 // the web application firewall what it has learned, its rules and blocks (ADR 0035).
-var backupWorkloads = []string{"ldap", "pki", "idp", "valv", "vpn", "chat",
-	"filserver", "sambaad", "klient", "socd", cccpDB, "intranet", intakeWorkload,
+var backupWorkloads = []string{"ldap", "pki", "idp", "vault", "vpn", "chat",
+	"fileserver", "sambaad", "clientmgmt", "socd", cccpDB, "intranet", intakeWorkload,
 	mail.ServerWorkload, wafWorkload}
 
 // conductorWorkload is the conductor's own state in the backup.

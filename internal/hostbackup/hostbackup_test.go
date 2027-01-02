@@ -28,7 +28,7 @@ func TestMethodFor(t *testing.T) {
 	for name, want := range map[string]agentapi.BackupMethod{
 		"mattermost-db": agentapi.BackupPgDump,
 		"sambaad":       agentapi.BackupSamba,
-		"filserver":     agentapi.BackupLive,
+		"fileserver":    agentapi.BackupLive,
 		"ldap":          agentapi.BackupPause,
 		"mattermost":    agentapi.BackupPause,
 	} {
@@ -160,7 +160,7 @@ func TestBackupAgainstBackupStore(t *testing.T) {
 	// Workloads on the host.
 	for name, files := range map[string]map[string]string{
 		"ldap":          {"katalog.db": "anna,bertil"},
-		"filserver":     {"ekonomi/budget.xlsx": "1", "ekonomi/plan.docx": "2"},
+		"fileserver":    {"ekonomi/budget.xlsx": "1", "ekonomi/plan.docx": "2"},
 		"mattermost-db": {"pgdata/PG_VERSION": "16"},
 		"sambaad":       {"samba/etc/smb.conf": "[global]"},
 		"trasig":        {"x": "y"},
@@ -183,7 +183,7 @@ func TestBackupAgainstBackupStore(t *testing.T) {
 	t.Setenv("FAKE_DATA", b.DataRoot)
 	t.Setenv("FAKE_DUMP", "1")
 	b.Container = filepath.Join(bin, "podman")
-	b.Runtime = fakeRuntime{"ldap": agentapi.Running, "filserver": agentapi.Running, "mattermost-db": agentapi.Running,
+	b.Runtime = fakeRuntime{"ldap": agentapi.Running, "fileserver": agentapi.Running, "mattermost-db": agentapi.Running,
 		"sambaad": agentapi.Running, "trasig": agentapi.Running, "dns": agentapi.Running}
 	var logs syncBuf
 	b.Log = slogJSON(&logs)
@@ -203,14 +203,14 @@ func TestBackupAgainstBackupStore(t *testing.T) {
 	if len(got) != 5 {
 		t.Fatalf("dns has no /data and should not be included: %+v", st.Results)
 	}
-	for _, n := range []string{"ldap", "filserver", "mattermost-db", "sambaad"} {
+	for _, n := range []string{"ldap", "fileserver", "mattermost-db", "sambaad"} {
 		r := got[n]
 		if r.State != agentapi.BackupDone || r.Snapshot == "" || r.FilesChanged == 0 || r.Bytes == 0 {
 			t.Errorf("%s: %+v", n, r)
 		}
 	}
-	if got["filserver"].FilesChanged != 2 || got["filserver"].Method != agentapi.BackupLive {
-		t.Errorf("filserver: %+v", got["filserver"])
+	if got["fileserver"].FilesChanged != 2 || got["fileserver"].Method != agentapi.BackupLive {
+		t.Errorf("fileserver: %+v", got["fileserver"])
 	}
 	if r := got["trasig"]; r.State != agentapi.BackupFailed || !strings.Contains(r.Detail, "cannot pause") {
 		t.Errorf("trasig: %+v", r)
@@ -222,7 +222,7 @@ func TestBackupAgainstBackupStore(t *testing.T) {
 			t.Errorf("podman was not called with %q:\n%s", want, pl)
 		}
 	}
-	for _, notWant := range []string{"pause ec-filserver", "pause ec-mattermost-db", "pause ec-sambaad"} {
+	for _, notWant := range []string{"pause ec-fileserver", "pause ec-mattermost-db", "pause ec-sambaad"} {
 		if strings.Contains(string(pl), notWant) {
 			t.Errorf("%q should not be paused", notWant)
 		}
@@ -259,7 +259,7 @@ func TestBackupAgainstBackupStore(t *testing.T) {
 	// A second backup only includes what changed, and a pg_dump that
 	// fails gives no snapshot.
 	_ = os.WriteFile(filepath.Join(b.DataRoot, "ldap", "data", "katalog.db"), []byte("anna,bertil,cecilia"), 0o644)
-	req.Workloads = []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "filserver"}}
+	req.Workloads = []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "fileserver"}}
 	st, err = b.Run(context.Background(), req)
 	if err != nil || st.State != agentapi.BackupDone {
 		t.Fatalf("andra backupen: %+v %v", st, err)

@@ -46,7 +46,7 @@ const originalRules = "table inet ec_firewall {\n\tchain forward {\n\t\ttype fil
 func (r *routerRuntime) Restart(_ context.Context, name string) (agentapi.WorkloadStatus, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if name == "brandvagg" {
+	if name == "firewall" {
 		r.rules = originalRules
 		if r.restartFW != nil {
 			r.restartFW(r)
@@ -80,7 +80,7 @@ func TestAvvikelseBrandvagg(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := &routerRuntime{logRuntime: logRuntime{w: map[string]agentapi.WorkloadStatus{
-		"brandvagg": {Name: "brandvagg", Kind: agentapi.Container, State: agentapi.Running}}}, rules: originalRules}
+		"firewall": {Name: "firewall", Kind: agentapi.Container, State: agentapi.Running}}}, rules: originalRules}
 	routerHostForTest(t, reg, rt)
 	env.Hosts = reg
 	var logs bytes.Buffer
@@ -100,11 +100,11 @@ func TestAvvikelseBrandvagg(t *testing.T) {
 	rt.rules = strings.Replace(originalRules, "policy drop;", "policy drop;\n\t\ttcp dport 22 accept", 1)
 	rt.mu.Unlock()
 	ms.checkDeviations(ctx)
-	a := ms.deviations.list["brandvaggen/router"]
+	a := ms.deviations.list["firewall/router"]
 	if a == nil || len(ms.deviations.list) != 1 {
 		t.Fatalf("avvikelser = %v", ms.deviations.list)
 	}
-	if !strings.Contains(logs.String(), `msg=deviation check=firewall id=brandvaggen/router`) {
+	if !strings.Contains(logs.String(), `msg=deviation check=firewall id=firewall/router`) {
 		t.Errorf("no alert:\n%s", logs.String())
 	}
 	// The same deviation does not raise an alert again at the next check.
@@ -112,10 +112,10 @@ func TestAvvikelseBrandvagg(t *testing.T) {
 	if strings.Count(logs.String(), "msg=deviation ") != 1 {
 		t.Errorf("alerted twice:\n%s", logs.String())
 	}
-	if _, err := ms.takeIn(ctx, "brandvaggen/router", conductorAuthor); err == nil {
+	if _, err := ms.takeIn(ctx, "firewall/router", conductorAuthor); err == nil {
 		t.Error("the firewall's rules could be taken into the repo")
 	}
-	if err := ms.fix(ctx, "brandvaggen/router"); err != nil {
+	if err := ms.fix(ctx, "firewall/router"); err != nil {
 		t.Fatal(err)
 	}
 	ms.checkDeviations(ctx)
@@ -240,7 +240,7 @@ func TestAvvikelseBrandvaggOppning(t *testing.T) {
 		"\t\tiifname \"wan0\" tcp dport 443 accept\n" +
 		"\t\tiifname \"wan0\" tcp dport 2525 accept\n\t}\n}"}}}
 	got := ms.missingOpenings("router", fw, f)
-	if len(got) != 1 || got[0].ID != "brandvaggen/router/tcp-25" {
+	if len(got) != 1 || got[0].ID != "firewall/router/tcp-25" {
 		t.Fatalf("deviations = %+v", got)
 	}
 	if err := got[0].fix(context.Background()); err != nil {

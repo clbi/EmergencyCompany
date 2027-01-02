@@ -89,7 +89,7 @@ func TestAdmitBackupHost(t *testing.T) {
 	fakeHost(t, reg, "vard1", rt)
 	env := &Env{Hosts: reg, StateDir: t.TempDir()}
 	cfg := backupstore.Config{Listen: "10.0.0.20:443", Clients: env.backupClients()}
-	w := agentapi.Workload{Name: "backuplager", Service: "backuplager", Files: map[string]string{"config.json": conductor.MustJSON(cfg), "tls.key": "K"}}
+	w := agentapi.Workload{Name: "backupstore", Service: "backupstore", Files: map[string]string{"config.json": conductor.MustJSON(cfg), "tls.key": "K"}}
 	if err := writeSecretJSON(filepath.Join(env.StateDir, backupStoreWorkloadFile), w); err != nil {
 		t.Fatal(err)
 	}

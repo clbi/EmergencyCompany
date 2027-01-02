@@ -4,8 +4,8 @@ package windeploy
 
 import (
 	"context"
-	"net"
 	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"

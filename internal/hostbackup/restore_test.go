@@ -41,8 +41,8 @@ func TestRestore(t *testing.T) {
 		}
 	}
 	write("ldap", "katalog.db", "anna,bertil")
-	write("filserver", "utdelningar/ekonomi/Avtal/hyra.pdf", "hyra")
-	write("filserver", "utdelningar/ekonomi/budget.xlsx", "budget")
+	write("fileserver", "utdelningar/ekonomi/Avtal/hyra.pdf", "hyra")
+	write("fileserver", "utdelningar/ekonomi/budget.xlsx", "budget")
 	write("sambaad", "samba/private/sam.ldb", "the domain")
 	write("sambaad", "utdelningar/gemensam/lista.txt", "lista")
 	bin := filepath.Join(tmp, "bin")
@@ -54,8 +54,8 @@ func TestRestore(t *testing.T) {
 	t.Setenv("FAKE_LOG", podLog)
 	t.Setenv("FAKE_DATA", b.DataRoot)
 	b.Container = filepath.Join(bin, "podman")
-	b.Runtime = fakeRuntime{"ldap": agentapi.Running, "filserver": agentapi.Running, "sambaad": agentapi.Running}
-	req.Workloads = []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "filserver"}, {Name: "sambaad"}}
+	b.Runtime = fakeRuntime{"ldap": agentapi.Running, "fileserver": agentapi.Running, "sambaad": agentapi.Running}
+	req.Workloads = []agentapi.BackupWorkload{{Name: "ldap"}, {Name: "fileserver"}, {Name: "sambaad"}}
 	st, err := b.Run(context.Background(), req)
 	if err != nil || st.State != agentapi.BackupDone {
 		t.Fatalf("backup: %+v %v", st, err)
@@ -67,21 +67,21 @@ func TestRestore(t *testing.T) {
 
 	// Ransomware: filerna krypteras.
 	write("ldap", "katalog.db", "KRYPTERAT")
-	write("filserver", "utdelningar/ekonomi/Avtal/hyra.pdf", "KRYPTERAT")
+	write("fileserver", "utdelningar/ekonomi/Avtal/hyra.pdf", "KRYPTERAT")
 
 	// A folder on the file server is read back next to it, without overwriting.
 	ctx := context.Background()
-	res, err := b.Restore(ctx, agentapi.RestoreRequest{BackupRequest: req, Workload: "filserver", Snapshot: snap["filserver"], Path: "utdelningar/ekonomi/Avtal"})
+	res, err := b.Restore(ctx, agentapi.RestoreRequest{BackupRequest: req, Workload: "fileserver", Snapshot: snap["fileserver"], Path: "utdelningar/ekonomi/Avtal"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(res.Target, filepath.Join(b.DataRoot, "filserver", "data", "utdelningar", "ekonomi", "restored-")) {
+	if !strings.HasPrefix(res.Target, filepath.Join(b.DataRoot, "fileserver", "data", "utdelningar", "ekonomi", "restored-")) {
 		t.Fatalf("target: %s", res.Target)
 	}
 	if c, _ := os.ReadFile(filepath.Join(res.Target, "hyra.pdf")); string(c) != "hyra" {
 		t.Fatalf("restored file: %q", c)
 	}
-	if c, _ := os.ReadFile(filepath.Join(b.DataRoot, "filserver/data/utdelningar/ekonomi/Avtal/hyra.pdf")); string(c) != "KRYPTERAT" {
+	if c, _ := os.ReadFile(filepath.Join(b.DataRoot, "fileserver/data/utdelningar/ekonomi/Avtal/hyra.pdf")); string(c) != "KRYPTERAT" {
 		t.Fatal("the original was overwritten")
 	}
 	if filepath.Base(res.Target) != "Avtal" {
@@ -108,7 +108,7 @@ func TestRestore(t *testing.T) {
 	}
 
 	// A workload that does not exist yet (the whole company is restored).
-	b.Runtime = fakeRuntime{"filserver": agentapi.Running}
+	b.Runtime = fakeRuntime{"fileserver": agentapi.Running}
 	_ = os.RemoveAll(filepath.Join(b.DataRoot, "ldap"))
 	_ = os.Truncate(podLog, 0)
 	res, err = b.Restore(ctx, agentapi.RestoreRequest{BackupRequest: req, Workload: "ldap", Snapshot: snap["ldap"]})
@@ -124,10 +124,10 @@ func TestRestore(t *testing.T) {
 
 	// Wrong workload, unknown folder and ".." are refused.
 	for _, r := range []agentapi.RestoreRequest{
-		{BackupRequest: req, Workload: "ldap", Snapshot: snap["filserver"]},
-		{BackupRequest: req, Workload: "filserver", Snapshot: snap["filserver"], Path: "utdelningar/does-not-exist"},
-		{BackupRequest: req, Workload: "filserver", Snapshot: snap["filserver"], Path: "../../etc"},
-		{BackupRequest: req, Workload: "sambaad", Snapshot: snap["filserver"]},
+		{BackupRequest: req, Workload: "ldap", Snapshot: snap["fileserver"]},
+		{BackupRequest: req, Workload: "fileserver", Snapshot: snap["fileserver"], Path: "utdelningar/does-not-exist"},
+		{BackupRequest: req, Workload: "fileserver", Snapshot: snap["fileserver"], Path: "../../etc"},
+		{BackupRequest: req, Workload: "sambaad", Snapshot: snap["fileserver"]},
 		{BackupRequest: req, Workload: "sambaad", Snapshot: snap["sambaad"], Path: "samba"},
 		{BackupRequest: req, Workload: "ldap", Snapshot: "latest; rm -rf /"},
 	} {
